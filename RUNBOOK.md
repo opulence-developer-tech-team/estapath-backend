@@ -38,7 +38,7 @@ docker compose up --build        # or: make up
 
 MongoDB and Redis are hosted, not containers. The API and worker use `MONGODB_URI` (a MongoDB Atlas test cluster, database `estapath-test`) and `REDIS_URL` (Redis Cloud, https://cloud.redis.io) from `.env`. Atlas must allow your IP address (Network Access). Use a test database, not production: start-up syncs indexes, which drops indexes no schema declares, and seeds demo data when `SEED_PASSWORD` is set.
 
-Stop with `docker compose down`. Add `-v` to also delete the database volume.
+Stop with `docker compose down`.
 
 ## 4. Run without Docker
 

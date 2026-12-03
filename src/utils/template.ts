@@ -63,6 +63,18 @@ export const getInvitationTemplate = (
     `<p style="font-size:20px;font-weight:600;color:${BRAND_DARK};">You're invited to ${escapeHtml(organizationName)}</p>
      <p>${escapeHtml(inviterName)} invited you to join ${escapeHtml(organizationName)} on ${BRAND_NAME} as ${escapeHtml(roleLabel)}.</p>
      <p style="margin:28px 0;"><a href="${acceptUrl}" style="display:inline-block;padding:12px 22px;background:${BRAND_PRIMARY};color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">Accept invitation</a></p>
-     <p>The link works once and expires in ${expiresInDays} days.</p>`,
+     <p>The link works once and expires in ${expiresInDays} days.</p>
+     <p style="font-size:12px;color:#888;word-break:break-all;">If the button doesn't work, copy this link into your browser: ${acceptUrl}</p>`,
     `Join ${organizationName} on ${BRAND_NAME}`
   );
+
+// A readable text version of an email for the log transport. Links keep
+// their address ("Accept invitation <https://…>"), so invitation links can
+// be opened from the log like from an inbox.
+export const emailToText = (html: string) =>
+  html
+    .replace(/<a\s[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gis, (_, href: string, label: string) => `${label} <${href}>`)
+    .replace(/<(?!https?:|mailto:)[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();

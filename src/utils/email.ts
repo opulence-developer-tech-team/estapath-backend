@@ -3,7 +3,7 @@ import config, { AppEnvironment } from "../config";
 import Logging from "./loggin";
 import { MailTransport } from "./enum";
 import { IInvitationEmailInput, IOtpEmailInput, IOutboxEmail, ISendEmail } from "./interface";
-import { BRAND_NAME, getEmailVerificationTemplate, getInvitationTemplate, getPasswordResetTemplate } from "./template";
+import { BRAND_NAME, emailToText, getEmailVerificationTemplate, getInvitationTemplate, getPasswordResetTemplate } from "./template";
 
 const { gmailUser, gmailPass, from, zeptomailApiKey, resendApiKey } = config.mail;
 
@@ -107,9 +107,10 @@ export const sendEmail = async (input: ISendEmail) => {
       return;
     case MailTransport.Log:
       emailOutbox.push(input);
-      // Development only: the code is printed so you can sign up without SMTP.
+      // Development only: the whole email, codes and links included, is
+      // printed so you can sign up and accept invitations without SMTP.
       if (config.app.env !== AppEnvironment.PRODUCTION) {
-        Logging.info(`[email:log] To ${input.receiverEmail} — ${input.subject}\n${input.emailTemplate.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400)}`);
+        Logging.info(`[email:log] To ${input.receiverEmail} — ${input.subject}\n${emailToText(input.emailTemplate)}`);
       }
       return;
     case MailTransport.Gmail:
