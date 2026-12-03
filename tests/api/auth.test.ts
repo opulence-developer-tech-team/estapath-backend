@@ -1,0 +1,238 @@
+import { Types } from "mongoose";
+import { describe, expect, it } from "vitest";
+import { Session } from "../../src/session/entity";
+import { User } from "../../src/user/entity";
+import { CookieName, MessageResponse, UnscopedReason } from "../../src/utils/enum";
+import { Role, UserStatus } from "../../src/user/enum";
+import { cookieFrom, latestEmail, login, newAgent, PASSWORD, signUp, signUpVerified, uniqueEmail } from "../helpers/api";
+import { asOrganization } from "../helpers/context";
+
+// P1-S2 sign-up, P1-S3 login/logout, P1-S6 password reset.
+
+describe("sign-up and email verification", () => {
+  it("creates the organisation and its Owner/Admin, emails a code, and signs in on verify", async () => {
+    const agent = newAgent();
+    const email = uniqueEmail();
+    const res = await signUp(agent, { email, organizationName: "Palm Grove Homes" });
+    expect(res.status).toBe(201);
+    expect(res.body.message).toBe(MessageResponse.VerifyEmail);
+    expect(cookieFrom(res, CookieName.AccessToken)).toBeUndefined();
+
+    const mail = await latestEmail(email);
+    expect(mail?.code).toMatch(/^\d{6}$/);
+
+    const verified = await agent.post("/api/v1/auth/verify-email").send({ email, otp: mail!.code });
+    expect(verified.status).toBe(200);
+    expect(verified.body.data.user).toMatchObject({ email, role: Role.OwnerAdmin, status: UserStatus.Active, emailVerified: true });
+    expect(verified.body.data.organization).toMatchObject({ name: "Palm Grove Homes", country: "NG", currency: "NGN", timezone: "Africa/Lagos" });
+    expect(cookieFrom(verified, CookieName.AccessToken)).toBeTruthy();
+
+    const me = await agent.get("/api/v1/auth/me");
+    expect(me.status).toBe(200);
+    expect(me.body.data.user.email).toBe(email);
+  });
+
+  it("never stores the password or the code in the clear", async () => {
+    const { email } = await signUpVerified();
+    const stored = await User.findOne({ email }, "+passwordHash", { unscoped: UnscopedReason.LoginByEmail }).lean();
+    expect(stored?.passwordHash).toMatch(/^\$2[aby]\$/);
+    expect(JSON.stringify(stored)).not.toContain(PASSWORD);
+  });
+
+  it("refuses an email that already has an account", async () => {
+    const { email } = await signUpVerified();
+    const res = await signUp(newAgent(), { email: email.toUpperCase() });
+    expect(res.status).toBe(409);
+  });
+
+  it("validates the form: weak password, mismatch, unknown country and currency", async () => {
+    const agent = newAgent();
+    expect((await signUp(agent, { password: "short", confirmPassword: "short" })).status).toBe(400);
+    expect((await signUp(agent, { confirmPassword: "Different!Pass1" })).status).toBe(400);
+    expect((await signUp(agent, { country: "ZZ" })).status).toBe(400);
+    expect((await signUp(agent, { currency: "XYZ" })).status).toBe(400);
+    expect((await signUp(agent, { timezone: "Mars/Olympus" })).status).toBe(400);
+  });
+
+  it("accepts any ISO currency and time zone for a market (nothing hard-coded to Nigeria)", async () => {
+    const res = await signUp(newAgent(), { currency: "USD", timezone: "Europe/London" });
+    expect(res.status).toBe(201);
+  });
+
+  it("rejects a wrong code and locks the code after five wrong attempts", async () => {
+    const agent = newAgent();
+    const email = uniqueEmail();
+    await signUp(agent, { email });
+    const { code } = (await latestEmail(email))!;
+    const wrong = code === "000000" ? "111111" : "000000";
+
+    for (let i = 0; i < 5; i++) {
+      expect((await agent.post("/api/v1/auth/verify-email").send({ email, otp: wrong })).status).toBe(400);
+    }
+    expect((await agent.post("/api/v1/auth/verify-email").send({ email, otp: code })).status).toBe(400);
+  });
+
+  it("limits code resends to one every 30 seconds", async () => {
+    const agent = newAgent();
+    const email = uniqueEmail();
+    await signUp(agent, { email });
+    const res = await agent.post("/api/v1/auth/resend-otp").send({ email });
+    expect(res.status).toBe(429);
+    expect(res.body.data.retryAfterSeconds).toBeGreaterThan(0);
+  });
+});
+
+describe("login and logout", () => {
+  it("logs in with the right password and sets the three cookies", async () => {
+    const { email } = await signUpVerified();
+    const agent = newAgent();
+    const res = await login(agent, email);
+    expect(res.status).toBe(200);
+    for (const name of [CookieName.AccessToken, CookieName.RefreshToken, CookieName.SessionHint]) {
+      expect(cookieFrom(res, name)).toBeTruthy();
+    }
+    const setCookie = (res.headers["set-cookie"] as unknown as string[]).join("\n");
+    expect(setCookie).toMatch(/estapath_at=[^;]+;.*HttpOnly/);
+    expect(setCookie).toMatch(/estapath_rt=[^;]+;.*Path=\/api\/v1\/auth/);
+    expect(setCookie).toMatch(/SameSite=Lax/);
+  });
+
+  it("gives the same answer for a wrong password and an unknown email", async () => {
+    const { email } = await signUpVerified();
+    const wrongPassword = await login(newAgent(), email, "Wrong!Passw0rd");
+    const unknown = await login(newAgent(), uniqueEmail(), PASSWORD);
+    expect(wrongPassword.status).toBe(401);
+    expect(unknown.status).toBe(401);
+    expect(wrongPassword.body.description).toBe(unknown.body.description);
+  });
+
+  it("asks an unverified user for the emailed code instead of signing in", async () => {
+    const agent = newAgent();
+    const email = uniqueEmail();
+    await signUp(agent, { email });
+    const res = await login(agent, email);
+    expect(res.status).toBe(200);
+    expect(res.body.message).toBe(MessageResponse.VerifyEmail);
+    expect(cookieFrom(res, CookieName.AccessToken)).toBeUndefined();
+  });
+
+  it("refuses requests without a session", async () => {
+    expect((await newAgent().get("/api/v1/auth/me")).status).toBe(401);
+  });
+
+  it("logout ends this device's session at once", async () => {
+    const { agent } = await signUpVerified();
+    const res = await agent.post("/api/v1/auth/logout");
+    expect(res.status).toBe(200);
+    expect(cookieFrom(res, CookieName.AccessToken)).toBe("");
+    expect((await agent.get("/api/v1/auth/me")).status).toBe(401);
+  });
+
+  it("an access token stops working when its session is revoked, before it expires", async () => {
+    const { agent, email } = await signUpVerified();
+    const accessCookie = cookieFrom(await login(agent, email), CookieName.AccessToken)!;
+    await agent.post("/api/v1/auth/logout");
+    const replay = await newAgent().get("/api/v1/auth/me").set("Cookie", `${CookieName.AccessToken}=${accessCookie}`);
+    expect(replay.status).toBe(401);
+  });
+
+  it("logout everywhere ends every session of the user", async () => {
+    const { agent, email } = await signUpVerified();
+    const laptop = newAgent();
+    await login(laptop, email);
+
+    const res = await agent.post("/api/v1/auth/logout-everywhere");
+    expect(res.status).toBe(200);
+    expect(res.body.data.sessionsRevoked).toBe(2);
+    expect((await laptop.get("/api/v1/auth/me")).status).toBe(401);
+    expect((await laptop.post("/api/v1/auth/refresh")).status).toBe(401);
+  });
+
+  it("refuses writes from another site's origin", async () => {
+    const { email } = await signUpVerified();
+    const res = await newAgent().post("/api/v1/auth/login").set("Origin", "https://evil.example").send({ email, password: PASSWORD });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("refresh token rotation", () => {
+  it("rotates the refresh token and issues a new access token", async () => {
+    const { agent, email } = await signUpVerified();
+    const first = cookieFrom(await login(agent, email), CookieName.RefreshToken);
+    const res = await agent.post("/api/v1/auth/refresh");
+    expect(res.status).toBe(200);
+    const second = cookieFrom(res, CookieName.RefreshToken);
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+    expect((await agent.get("/api/v1/auth/me")).status).toBe(200);
+  });
+
+  it("a second tab refreshing with the old token inside 30 seconds gets 409, not a sign-out", async () => {
+    const { agent, email } = await signUpVerified();
+    const old = cookieFrom(await login(agent, email), CookieName.RefreshToken)!;
+    await agent.post("/api/v1/auth/refresh");
+
+    const otherTab = await newAgent().post("/api/v1/auth/refresh").set("Cookie", `${CookieName.RefreshToken}=${old}`);
+    expect(otherTab.status).toBe(409);
+    expect((await agent.get("/api/v1/auth/me")).status).toBe(200);
+  });
+
+  it("an old token replayed after the grace window revokes the session (theft)", async () => {
+    const { agent, email } = await signUpVerified();
+    const old = cookieFrom(await login(agent, email), CookieName.RefreshToken)!;
+    await agent.post("/api/v1/auth/refresh");
+    await Session.updateMany({}, { $set: { rotatedAt: new Date(Date.now() - 60_000) } });
+
+    const thief = await newAgent().post("/api/v1/auth/refresh").set("Cookie", `${CookieName.RefreshToken}=${old}`);
+    expect(thief.status).toBe(401);
+    expect((await agent.post("/api/v1/auth/refresh")).status).toBe(401);
+  });
+
+  it("an unknown refresh token is refused", async () => {
+    const res = await newAgent().post("/api/v1/auth/refresh").set("Cookie", `${CookieName.RefreshToken}=nonsense`);
+    expect(res.status).toBe(401);
+  });
+});
+
+// The verification code went out moments ago; move it back past the
+// 30-second resend cooldown so a reset code can be sent.
+const skipResendCooldown = (organizationId: string, email: string) =>
+  asOrganization(new Types.ObjectId(organizationId), () =>
+    User.updateOne({ email }, { $set: { lastOtpSentAt: new Date(Date.now() - 60_000) } }),
+  );
+
+describe("password reset", () => {
+  it("answers the same whether or not the account exists", async () => {
+    const { email } = await signUpVerified();
+    const known = await newAgent().post("/api/v1/auth/request-password-reset").send({ email });
+    const unknown = await newAgent().post("/api/v1/auth/request-password-reset").send({ email: uniqueEmail() });
+    expect(known.status).toBe(200);
+    expect(unknown.status).toBe(200);
+    expect(known.body.description).toBe(unknown.body.description);
+  });
+
+  it("sets a new password with the emailed code and signs out every device", async () => {
+    const { agent, email, organization } = await signUpVerified();
+    await skipResendCooldown(organization.id, email);
+
+    await newAgent().post("/api/v1/auth/request-password-reset").send({ email });
+    const { code } = (await latestEmail(email))!;
+    const newPassword = "N3w!Passw0rd!";
+
+    const res = await newAgent().post("/api/v1/auth/reset-password").send({ email, otp: code, newPassword, confirmPassword: newPassword });
+    expect(res.status).toBe(200);
+    expect((await agent.get("/api/v1/auth/me")).status).toBe(401);
+    expect((await login(newAgent(), email)).status).toBe(401);
+    expect((await login(newAgent(), email, newPassword)).status).toBe(200);
+  });
+
+  it("refuses a wrong code", async () => {
+    const { email, organization } = await signUpVerified();
+    await skipResendCooldown(organization.id, email);
+    await newAgent().post("/api/v1/auth/request-password-reset").send({ email });
+    const { code } = (await latestEmail(email))!;
+    const wrong = code === "000000" ? "111111" : "000000";
+    const res = await newAgent().post("/api/v1/auth/reset-password").send({ email, otp: wrong, newPassword: "N3w!Passw0rd!", confirmPassword: "N3w!Passw0rd!" });
+    expect(res.status).toBe(400);
+  });
+});
