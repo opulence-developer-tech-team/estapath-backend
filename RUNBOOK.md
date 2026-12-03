@@ -35,8 +35,8 @@ docker compose up --build        # or: make up
 | web | http://localhost:3000 | built from `FRONTEND_PATH` |
 | api | http://localhost:4000/api/v1/health | indexes are synced and demo data seeded on start |
 | worker | (no port) | no queues in Phase 1; starts and waits |
-| mongo | localhost:27017 | single-node replica set `rs0`, initiated by its health check |
-| redis | localhost:6379 | |
+
+MongoDB and Redis are hosted, not containers. The API and worker use `MONGODB_URI` (a MongoDB Atlas test cluster, database `estapath-test`) and `REDIS_URL` (Redis Cloud, https://cloud.redis.io) from `.env`. Atlas must allow your IP address (Network Access). Use a test database, not production: start-up syncs indexes, which drops indexes no schema declares, and seeds demo data when `SEED_PASSWORD` is set.
 
 Stop with `docker compose down`. Add `-v` to also delete the database volume.
 
@@ -142,7 +142,8 @@ Each phase that adds a collection also adds it to the right list above, then run
 
 | Symptom | Fix |
 | --- | --- |
-| `MongoDB must run as a replica set` | Use `docker compose`, `npm run dev:memory`, or start `mongod --replSet rs0` and run `rs.initiate()` |
+| `MongoDB must run as a replica set` | Point `MONGODB_URI` at Atlas (always a replica set), use `npm run dev:memory`, or start `mongod --replSet rs0` and run `rs.initiate()` |
+| API can't reach Atlas (timeout) | Add your IP in Atlas → Network Access |
 | `Environment variable X is missing!` | Copy `.env.example` to `.env` and fill it in |
 | Docker: `failed to connect to the docker API` | Start Docker Desktop |
 | Login works but every request returns 401 | The web app and API must be on the same site (both `localhost`, or `app.` and `api.` under `COOKIE_DOMAIN`) |

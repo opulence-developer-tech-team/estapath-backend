@@ -56,7 +56,7 @@ The architecture was approved on 3 December 2026 with corrections 1–9. All ope
 | --- | --- |
 | Tenant isolation tests pass | ✅ 49 plugin tests cover every Mongoose read and write path across two organisations: populate, insertMany, bulkWrite, findOneAndReplace, aggregate `$lookup`/`$unionWith`/`$graphLookup`/`$facet`, read-only support access, and every unscoped reason. Two more API tests check that one organisation can't read or change another's users or invitations. |
 | Login works for each role | ✅ API tests sign in as every seeded Owner/Admin, sales rep and platform admin. The Playwright tests sign in through the browser. |
-| `docker compose up` runs everything | ⚠️ **Not run here.** The Docker daemon isn't running on this machine. `docker compose config` validates the file and the API image's build output is checked; please run it once (RUNBOOK.md §3). |
+| `docker compose up` runs everything | ✅ Run on 3 December 2026. The api, worker and web containers start healthy. MongoDB and Redis are hosted, not containers: an Atlas test cluster (`estapath-test`) and Redis Cloud, from `.env`, as in onaaga. Health reports database and Redis up. Index sync ran on Atlas. The web app serves `/sign-in`, and a sign-in for an unknown email returns 401. The seed was skipped because `SEED_PASSWORD` isn't set in `.env`. |
 
 **Test totals:**
 - Backend: `typecheck` is clean. `npm test`: 132 tests (14 files), all passing after P1-FIX. This covers plugins, utilities, the static source rules and API tests for every slice.
@@ -75,6 +75,7 @@ The architecture was approved on 3 December 2026 with corrections 1–9. All ope
 - **A platform-admin-created organisation** gets an owner invitation carrying `invitedByPlatformAdminId` (added to 07).
 - **Test-support outbox.** `GET /api/v1/test-support/outbox` is mounted only with `ENABLE_TEST_OUTBOX=true`. Startup refuses it in production.
 - **Demo seed.** It runs only when `SEED_PASSWORD` is set, never in production, and it is idempotent. `docker compose up` syncs indexes and seeds on start.
+- **Hosted MongoDB and Redis under Docker.** Compose runs no database containers. `MONGODB_URI` (Atlas) and `REDIS_URL` (Redis Cloud) come from `.env`. Tests still use the in-memory replica set and never touch Atlas.
 - **Index sync uses `MIGRATION_MONGODB_URI`** when it is set. That is the migration user (correction 8, RUNBOOK.md §8).
 - **Web app → API.** The browser calls the API directly (`NEXT_PUBLIC_API_URL`, with credentials), as designed in Q3. `localhost:3000` and `:4000` are the same site; in production `COOKIE_DOMAIN` covers `app.` and `api.`.
 - **Signed-in pages opt out of instant-navigation validation** (`export const instant = false`). They render after the browser loads the session, so the server can only ever pre-render their loading state.
@@ -86,7 +87,6 @@ The architecture was approved on 3 December 2026 with corrections 1–9. All ope
 
 ## Known issues
 
-- **Docker not verified.** The Docker daemon isn't running on this machine, so `docker compose up` hasn't been run (see the acceptance table).
 - **Node version.** Local Node is 22.16; the project targets Node 24 (`.nvmrc`, `engines`, Dockerfiles). Tests and builds pass on 22. Run `nvm install 24` to match.
 - **Real email not tested.** Gmail SMTP for development is wired but not sent for real here. Tests use the memory transport, and the default locally is `log`.
 - **Integration details still unconfirmed.** These are not Phase 1 work; see `08-integration-feasibility.md`.
@@ -97,7 +97,7 @@ The architecture was approved on 3 December 2026 with corrections 1–9. All ope
 
 ## Next
 
-1. You review P1-FIX and run `docker compose up` once.
+1. You review P1-FIX.
 2. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`.
 
 ## Open questions
