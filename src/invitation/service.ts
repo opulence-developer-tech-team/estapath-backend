@@ -1,0 +1,93 @@
+import { ClientSession, Types } from "mongoose";
+import { Invitation } from "./entity";
+import { InvitationStatus } from "./enum";
+import { ICreateInvitationRecord, IInvitation, IIssuedInvitation, IPublicInvitation } from "./interface";
+import { authUtil } from "../utils/auth";
+import { utils } from "../utils";
+import { UnscopedReason } from "../utils/enum";
+import config from "../config";
+
+class InvitationService {
+  public async createInvitation(input: ICreateInvitationRecord, session?: ClientSession): Promise<IIssuedInvitation> {
+    const token = authUtil.randomToken();
+    const [invitation] = await Invitation.create(
+      [
+        {
+          ...input,
+          tokenHash: authUtil.sha256(token),
+          expiresAt: utils.addDays(new Date(), config.auth.invitationTtlDays),
+        },
+      ],
+      { session }
+    );
+    return { invitation, token };
+  }
+
+  // A new link replaces the old one (the old link stops working).
+  public async reissueToken(invitation: IInvitation, session?: ClientSession): Promise<IIssuedInvitation> {
+    const token = authUtil.randomToken();
+    invitation.tokenHash = authUtil.sha256(token);
+    invitation.expiresAt = utils.addDays(new Date(), config.auth.invitationTtlDays);
+    await invitation.save({ session });
+    return { invitation, token };
+  }
+
+  // The only unscoped invitation read: the link itself identifies it.
+  public async findByToken(token: string) {
+    return Invitation.findOne({ tokenHash: authUtil.sha256(token) }).setOptions({
+      unscoped: UnscopedReason.InvitationAcceptance,
+    });
+  }
+
+  public async findById(id: Types.ObjectId | string, session?: ClientSession) {
+    return Invitation.findById(id).session(session ?? null);
+  }
+
+  public async findPendingByEmail(email: string, session?: ClientSession) {
+    return Invitation.findOne({ email, status: InvitationStatus.Pending }).session(session ?? null);
+  }
+
+  public async listPending() {
+    return Invitation.find({ status: InvitationStatus.Pending }).sort({ createdAt: -1 }).lean();
+  }
+
+  // Conditional, so a link can be used once even if clicked twice at once.
+  public async markAccepted(id: Types.ObjectId, userId: Types.ObjectId, session: ClientSession) {
+    return Invitation.findOneAndUpdate(
+      { _id: id, status: InvitationStatus.Pending, expiresAt: { $gt: new Date() } },
+      { $set: { status: InvitationStatus.Accepted, acceptedAt: new Date(), acceptedUserId: userId } },
+      { returnDocument: "after", session }
+    );
+  }
+
+  public async revoke(invitation: IInvitation, revokedBy: Types.ObjectId, session?: ClientSession) {
+    invitation.status = InvitationStatus.Revoked;
+    invitation.revokedAt = new Date();
+    invitation.revokedBy = revokedBy;
+    return invitation.save({ session });
+  }
+
+  public isUsable(invitation: Pick<IInvitation, "status" | "expiresAt">) {
+    return invitation.status === InvitationStatus.Pending && invitation.expiresAt.getTime() > Date.now();
+  }
+
+  public acceptUrl(token: string) {
+    return `${config.app.appUrl}/accept-invite?token=${encodeURIComponent(token)}`;
+  }
+
+  public toPublic(invitation: Pick<IInvitation, "_id" | "email" | "firstName" | "role" | "permissions" | "status" | "expiresAt" | "createdAt">): IPublicInvitation {
+    return {
+      id: String(invitation._id),
+      email: invitation.email,
+      firstName: invitation.firstName,
+      role: invitation.role,
+      permissions: invitation.permissions,
+      status: invitation.status,
+      expiresAt: invitation.expiresAt,
+      isExpired: invitation.expiresAt.getTime() <= Date.now(),
+      createdAt: invitation.createdAt,
+    };
+  }
+}
+
+export const invitationService = new InvitationService();

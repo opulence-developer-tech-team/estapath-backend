@@ -1,0 +1,244 @@
+import { Request, Response } from "express";
+import { CustomRequest, IQueryId } from "../utils/interface";
+import { ActorType, MessageResponse } from "../utils/enum";
+import { AppError } from "../utils/error";
+import { utils } from "../utils";
+import { requestContext } from "../utils/requestContext";
+import { transactionUtil } from "../utils/transaction";
+import { sendInvitationMail } from "../utils/email";
+import config from "../config";
+import { invitationService } from "./service";
+import { InvitationStatus } from "./enum";
+import { IAcceptInvitationInput, ICreateInvitationInput, IInvitation, IInvitationPreview, ITokenParams } from "./interface";
+import { userService } from "../user/service";
+import { Role, UserStatus } from "../user/enum";
+import { ROLE_LABELS } from "../user/constants";
+import { organizationService } from "../organization/service";
+import { OrganizationStatus } from "../organization/enum";
+import { authService } from "../auth/service";
+import { SessionPrincipalType } from "../session/enum";
+import { auditEventService } from "../auditEvent/service";
+import { AuditAction, AuditEntity } from "../auditEvent/enum";
+
+const EMAIL_TAKEN = "This email already has an Estapath account.";
+const LINK_UNUSABLE = "This invitation link has expired or was already used. Ask your organisation's owner for a new one.";
+
+class InvitationController {
+  public async createInvitation(req: CustomRequest, res: Response) {
+    const body: ICreateInvitationInput = req.body;
+    const inviter = req.user!;
+
+    // Email is globally unique (Q13, correction 9).
+    if (await userService.emailExists(body.email)) {
+      throw new AppError(409, EMAIL_TAKEN);
+    }
+    if (await invitationService.findPendingByEmail(body.email)) {
+      throw new AppError(409, "This email already has a pending invitation. Resend it instead.");
+    }
+
+    const { invitation, token } = await transactionUtil.run(async (session) => {
+      const issued = await invitationService.createInvitation(
+        {
+          organizationId: inviter.organizationId,
+          email: body.email,
+          firstName: body.firstName || undefined,
+          role: body.role,
+          permissions: body.role === Role.OwnerAdmin ? [] : body.permissions,
+          invitedBy: inviter._id,
+        },
+        session
+      );
+      await auditEventService.record(
+        {
+          action: AuditAction.InvitationCreated,
+          entity: AuditEntity.Invitation,
+          entityId: issued.invitation._id,
+          details: { role: body.role, permissions: body.permissions },
+        },
+        session
+      );
+      return issued;
+    });
+
+    this.sendInvitation(invitation, token, req.organization!.name, `${inviter.firstName} ${inviter.lastName}`);
+
+    return utils.customResponse({
+      status: 201,
+      res,
+      message: MessageResponse.Success,
+      description: `Invitation sent to ${invitation.email}.`,
+      data: { invitation: invitationService.toPublic(invitation) },
+    });
+  }
+
+  public async listPending(_req: CustomRequest, res: Response) {
+    const invitations = await invitationService.listPending();
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Invitations fetched successfully.",
+      data: { invitations: invitations.map((invitation) => invitationService.toPublic(invitation)) },
+    });
+  }
+
+  public async resendInvitation(req: CustomRequest, res: Response) {
+    const { id } = req.params as unknown as IQueryId;
+    const inviter = req.user!;
+
+    const { invitation, token } = await transactionUtil.run(async (session) => {
+      const existing = await invitationService.findById(id, session);
+      if (!existing) throw new AppError(404, "Invitation not found.");
+      if (existing.status !== InvitationStatus.Pending) throw new AppError(409, "Only pending invitations can be resent.");
+      const issued = await invitationService.reissueToken(existing, session);
+      await auditEventService.record(
+        { action: AuditAction.InvitationResent, entity: AuditEntity.Invitation, entityId: existing._id },
+        session
+      );
+      return issued;
+    });
+
+    this.sendInvitation(invitation, token, req.organization!.name, `${inviter.firstName} ${inviter.lastName}`);
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: `A new link was sent to ${invitation.email}.`,
+      data: { invitation: invitationService.toPublic(invitation) },
+    });
+  }
+
+  public async revokeInvitation(req: CustomRequest, res: Response) {
+    const { id } = req.params as unknown as IQueryId;
+
+    const invitation = await transactionUtil.run(async (session) => {
+      const existing = await invitationService.findById(id, session);
+      if (!existing) throw new AppError(404, "Invitation not found.");
+      if (existing.status !== InvitationStatus.Pending) throw new AppError(409, "Only pending invitations can be revoked.");
+      await invitationService.revoke(existing, req.userId!, session);
+      await auditEventService.record(
+        { action: AuditAction.InvitationRevoked, entity: AuditEntity.Invitation, entityId: existing._id },
+        session
+      );
+      return existing;
+    });
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Invitation revoked.",
+      data: { invitation: invitationService.toPublic(invitation) },
+    });
+  }
+
+  // Public: what the accept screen shows.
+  public async previewInvitation(req: Request, res: Response) {
+    const { token } = req.params as unknown as ITokenParams;
+    const invitation = await invitationService.findByToken(token);
+
+    if (!invitation || !invitationService.isUsable(invitation)) {
+      throw new AppError(410, LINK_UNUSABLE);
+    }
+
+    const organization = await organizationService.findById(invitation.organizationId);
+    const data: IInvitationPreview = {
+      email: invitation.email,
+      firstName: invitation.firstName,
+      role: invitation.role,
+      organizationName: organization?.name ?? "",
+    };
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Invitation found.",
+      data: { invitation: data },
+    });
+  }
+
+  // Public: set a password and join; signs the new user in.
+  public async acceptInvitation(req: Request, res: Response) {
+    const body: IAcceptInvitationInput = req.body;
+    const invitation = await invitationService.findByToken(body.token);
+
+    if (!invitation || !invitationService.isUsable(invitation)) {
+      throw new AppError(410, LINK_UNUSABLE);
+    }
+
+    const organization = await organizationService.findById(invitation.organizationId);
+    if (!organization || organization.status === OrganizationStatus.Suspended) {
+      throw new AppError(403, "This organisation's account is suspended.", MessageResponse.Suspended);
+    }
+
+    return requestContext.runInOrganization(invitation.organizationId, async () => {
+      const user = await transactionUtil.run(async (session) => {
+        await organizationService.bumpTeamVersion(invitation.organizationId, session);
+        // Checked again inside the transaction; the unique index on
+        // User.email is the final guard.
+        if (await userService.emailExists(invitation.email, session)) {
+          throw new AppError(409, EMAIL_TAKEN);
+        }
+
+        const created = await userService.createUser(
+          {
+            organizationId: invitation.organizationId,
+            firstName: body.firstName,
+            lastName: body.lastName,
+            email: invitation.email,
+            password: body.password,
+            role: invitation.role,
+            permissions: invitation.permissions,
+            // The link was emailed, so the address is proven.
+            status: UserStatus.Active,
+            emailVerified: true,
+            invitedBy: invitation.invitedBy,
+          },
+          session
+        );
+
+        const accepted = await invitationService.markAccepted(invitation._id, created._id, session);
+        if (!accepted) throw new AppError(410, LINK_UNUSABLE);
+
+        await auditEventService.record(
+          {
+            action: AuditAction.InvitationAccepted,
+            entity: AuditEntity.Invitation,
+            entityId: invitation._id,
+            actorType: ActorType.User,
+            actorId: created._id,
+            details: { userId: String(created._id), role: invitation.role },
+          },
+          session
+        );
+        return created;
+      });
+
+      await authService.startSession(req, res, SessionPrincipalType.User, user._id, user.organizationId);
+      await userService.recordLogin(user);
+
+      return utils.customResponse({
+        status: 201,
+        res,
+        message: MessageResponse.Success,
+        description: `Welcome to ${organization.name}!`,
+        data: { user: userService.toPublic(user), organization: organizationService.toPublic(organization) },
+      });
+    });
+  }
+
+  private sendInvitation(invitation: IInvitation, token: string, organizationName: string, inviterName: string) {
+    sendInvitationMail({
+      email: invitation.email,
+      organizationName,
+      inviterName,
+      roleLabel: ROLE_LABELS[invitation.role],
+      acceptUrl: invitationService.acceptUrl(token),
+      expiresInDays: config.auth.invitationTtlDays,
+    });
+  }
+}
+
+export const invitationController = new InvitationController();
