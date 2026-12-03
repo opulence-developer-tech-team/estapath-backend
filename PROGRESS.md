@@ -4,7 +4,7 @@
 
 ## Current state (3 December 2026)
 
-**Stage:** Phase 1 (foundation and accounts) is built and its acceptance checks pass. **Stopped for your review** before Phase 2.
+**Stage:** Phase 1 (foundation and accounts) was approved subject to five review fixes. The fixes are done in slice P1-FIX (below). **Stopped for your review** before Phase 2.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -29,6 +29,27 @@ The architecture was approved on 3 December 2026 with corrections 1–9. All ope
 
 **How the commits were made.** The slices were written in this order, but several share modules: `auth/` serves S2, S3 and S6, and `app.ts` mounts every router. The commits were therefore split by file at the end. Only the last commit in each repo has been built and tested as a whole; the earlier ones are grouped for reading and may not build on their own. The backend's P1-S6 commit is empty: the password-reset endpoints are in `src/auth` (committed with P1-S2) and are tested in `tests/api/auth.test.ts` (P1-S3).
 
+## P1-FIX review fixes
+
+| Repo | Commit |
+| --- | --- |
+| Backend | `2414671` |
+| Frontend | `25cecc7` |
+
+1. **Login timing leak.** The dummy hash used for unknown emails is now built with `config.auth.bcryptRounds` rather than cost 4, so an unknown email takes as long as a wrong password. Test (`tests/utils/auth.test.ts`): the cost read from the hash prefix equals the configured rounds.
+2. **OTP attempt race.** `checkOtp` now counts the attempt before it compares the code. It does this in one `findOneAndUpdate` (`userService.consumeOtpAttempt`) that matches only while attempts < max, the code is unexpired and a code exists, and it uses `$inc`. If that matches nothing, the result is Expired, TooManyAttempts or NoneActive. The field names come from a `UserOtpField` enum. API tests send 20 wrong codes at once (`Promise.all`), for email verification and for password reset. They check that at most 5 were evaluated, the stored count is 5, and the correct code is refused until a new one is sent; the new code then works.
+3. **OTP storage.** Email verification and password reset codes are stored as `authUtil.keyedHash` (HMAC with `HASH_SECRET`). Refresh and invitation tokens stay sha256. An API test checks the stored value equals the HMAC and not the sha256. Codes issued before this change can't be verified; they expire within minutes, and users can ask for a new one.
+4. **Frontend typecheck.** The script is now `next typegen && tsc --noEmit`. It passes after deleting `.next/` and `tsconfig.tsbuildinfo`.
+5. **Open redirect.** `safeRedirect(value, origin = window.location.origin)` refuses:
+   - backslashes and control characters, both as written and after percent-decoding;
+   - broken percent-encoding;
+   - `//`;
+   - anything where `new URL(value, origin).origin` is not `origin`.
+
+   The frontend now has Vitest unit tests (`npm test`, `tests/unit/`). They cover `/\evil.com`, `//evil.com`, `/%5Cevil.com`, `https://evil.com`, encoded and raw tabs and newlines, and `javascript:`. `/settings/team` passes through.
+
+**Commit rule from Phase 2 on:** each slice is committed in both repos as soon as it builds and its tests pass, with no author trailer.
+
 ## Acceptance (spec §13)
 
 | Check | Result |
@@ -38,8 +59,8 @@ The architecture was approved on 3 December 2026 with corrections 1–9. All ope
 | `docker compose up` runs everything | ⚠️ **Not run here.** The Docker daemon isn't running on this machine. `docker compose config` validates the file and the API image's build output is checked; please run it once (RUNBOOK.md §3). |
 
 **Test totals:**
-- Backend `npm test`: 127 (13 files) tests, all passing. This covers plugins, utilities, the static source rules and API tests for every slice.
-- Frontend: `typecheck`, `lint` and `build` are clean. `npm run test:e2e`: 10/10 passing (sign-up and verify, redirect to sign-in and back, wrong password, sign out, password reset, login per role, invite and accept, rep blocked from team settings, platform console, organisation session refused by the console).
+- Backend: `typecheck` is clean. `npm test`: 132 tests (14 files), all passing after P1-FIX. This covers plugins, utilities, the static source rules and API tests for every slice.
+- Frontend: `typecheck` (from a fresh `.next/`), `lint` and `build` are clean. `npm test`: 15 unit tests passing. `npm run test:e2e`: 10/10 passing (sign-up and verify, redirect to sign-in and back, wrong password, sign out, password reset, login per role, invite and accept, rep blocked from team settings, platform console, organisation session refused by the console).
 
 ## Decisions made during Phase 1
 
@@ -76,7 +97,7 @@ The architecture was approved on 3 December 2026 with corrections 1–9. All ope
 
 ## Next
 
-1. You review Phase 1 and run `docker compose up` once.
+1. You review P1-FIX and run `docker compose up` once.
 2. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`.
 
 ## Open questions
