@@ -1,0 +1,109 @@
+import { Router } from "express";
+import { utils } from "../utils";
+import GeneralMiddleware from "../middleware/general";
+import { isPlatformAdminAuth } from "../middleware/is_platform_admin_auth";
+import { platformAdminController } from "./controller";
+import { platformAdminValidator } from "./validator";
+
+export const PlatformAdminRouter = Router();
+
+/**
+ * @route POST /api/v1/platform-admin/auth/login
+ * @desc Platform staff sign-in (separate from organisation users)
+ * @access Public
+ */
+PlatformAdminRouter.post(
+  "/auth/login",
+  [GeneralMiddleware.AuthRateLimiting, platformAdminValidator.login],
+  utils.wrapAsync(platformAdminController.login.bind(platformAdminController))
+);
+
+/**
+ * @route POST /api/v1/platform-admin/auth/refresh
+ * @access Public (platform refresh cookie)
+ */
+PlatformAdminRouter.post("/auth/refresh", utils.wrapAsync(platformAdminController.refresh.bind(platformAdminController)));
+
+/**
+ * @route POST /api/v1/platform-admin/auth/logout
+ * @access Public (cookies)
+ */
+PlatformAdminRouter.post("/auth/logout", utils.wrapAsync(platformAdminController.logout.bind(platformAdminController)));
+
+PlatformAdminRouter.use(isPlatformAdminAuth);
+
+/**
+ * @route GET /api/v1/platform-admin/auth/me
+ * @access Platform admin
+ */
+PlatformAdminRouter.get("/auth/me", utils.wrapAsync(platformAdminController.me.bind(platformAdminController)));
+
+/**
+ * @route GET /api/v1/platform-admin/organizations?page=
+ * @desc Every organisation with its user count
+ * @access Platform admin
+ */
+PlatformAdminRouter.get("/organizations", utils.wrapAsync(platformAdminController.listOrganizations.bind(platformAdminController)));
+
+/**
+ * @route POST /api/v1/platform-admin/organizations
+ * @desc Create an organisation and invite its owner
+ * @access Platform admin
+ */
+PlatformAdminRouter.post(
+  "/organizations",
+  [platformAdminValidator.createOrganization],
+  utils.wrapAsync(platformAdminController.createOrganization.bind(platformAdminController))
+);
+
+/**
+ * @route PATCH /api/v1/platform-admin/organizations/:id/suspend
+ * @access Platform admin
+ */
+PlatformAdminRouter.patch(
+  "/organizations/:id/suspend",
+  [platformAdminValidator.organizationId, platformAdminValidator.suspend],
+  utils.wrapAsync(platformAdminController.suspendOrganization.bind(platformAdminController))
+);
+
+/**
+ * @route PATCH /api/v1/platform-admin/organizations/:id/reactivate
+ * @access Platform admin
+ */
+PlatformAdminRouter.patch(
+  "/organizations/:id/reactivate",
+  [platformAdminValidator.organizationId],
+  utils.wrapAsync(platformAdminController.reactivateOrganization.bind(platformAdminController))
+);
+
+/**
+ * @route GET /api/v1/platform-admin/health
+ * @desc Database, Redis and uptime
+ * @access Platform admin
+ */
+PlatformAdminRouter.get("/health", utils.wrapAsync(platformAdminController.systemHealth.bind(platformAdminController)));
+
+/**
+ * @route GET /api/v1/platform-admin/audit-events
+ * @desc Platform-level audit events
+ * @access Platform admin
+ */
+PlatformAdminRouter.get("/audit-events", utils.wrapAsync(platformAdminController.platformAuditEvents.bind(platformAdminController)));
+
+/**
+ * @route GET /api/v1/platform-admin/support/grants
+ * @desc Active support grants naming the signed-in admin
+ * @access Platform admin
+ */
+PlatformAdminRouter.get("/support/grants", utils.wrapAsync(platformAdminController.listMyGrants.bind(platformAdminController)));
+
+/**
+ * @route GET /api/v1/platform-admin/support/organizations/:id/team
+ * @desc Read an organisation's team under an active grant (audited, read-only)
+ * @access Platform admin with a grant
+ */
+PlatformAdminRouter.get(
+  "/support/organizations/:id/team",
+  [platformAdminValidator.organizationId],
+  utils.wrapAsync(platformAdminController.supportViewTeam.bind(platformAdminController))
+);
