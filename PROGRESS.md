@@ -1,0 +1,84 @@
+**File: `PROGRESS.md`**
+
+# PROGRESS
+
+## Current state (3 December 2026)
+
+**Stage:** Phase 1 (foundation and accounts) is built and its acceptance checks pass. **Stopped for your review** before Phase 2.
+
+The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
+
+## Repositories (Q1, final)
+
+- **estapath-backend** (this repo): API, worker, `docker-compose.yml`, PROJECT_SPEC.md, PROGRESS.md, RUNBOOK.md, docs/.
+- **estapath-frontend**: the Next.js app. It keeps its original `.git`, and its README points here.
+- The parent folder is not a repo. Each slice is committed in both repos with the same message prefix, and the hashes are listed below.
+
+## Phase 1 slices
+
+| Slice | What | Backend commit | Frontend commit |
+| --- | --- | --- | --- |
+| P1-S1 foundation | Config, market files, tenant/append-only/soft-delete/audit-scope plugins, request context, transactions, health, audit log, Docker, compose, runbook; web app shell, theme, HTTP layer, store, proxy | `4f2b9e0` | `a80ec01` |
+| P1-S2 sign-up | Organisation and Owner/Admin, email code, verification; sign-up and verify screens | `0642075` | `ecb17ce` |
+| P1-S3 login/logout | Sessions, refresh rotation with reuse detection, logout, logout everywhere; sign-in screen, refresh-and-retry | `a1ed04f` | `8074054` |
+| P1-S4 roles and permissions | Team list, role and permission changes, last-Owner rule, deactivation; team and company settings | `4a32e3a` | `147b033` |
+| P1-S5 invite a sales rep | Invitations: create, resend, revoke, preview, accept; invite form and accept-invite screen | `98f49c4` | `1b25928` |
+| P1-S6 password reset | Reset code, new password, sign out everywhere; forgot and reset screens | `6340d96` | `944c7d4` |
+| P1-S7 platform admin | Platform sign-in, organisations, create with owner invite, suspend/reactivate, health, platform audit, support access (Q17); platform console and support-access settings | `7a677fc` | `7c84c8a` |
+| P1-S8 seed and acceptance | Demo seed, in-memory E2E server, acceptance tests; Playwright tests | `72793e2` | `aca8885` |
+
+**How the commits were made.** The slices were written in this order, but several share modules: `auth/` serves S2, S3 and S6, and `app.ts` mounts every router. The commits were therefore split by file at the end. Only the last commit in each repo has been built and tested as a whole; the earlier ones are grouped for reading and may not build on their own. The backend's P1-S6 commit is empty: the password-reset endpoints are in `src/auth` (committed with P1-S2) and are tested in `tests/api/auth.test.ts` (P1-S3).
+
+## Acceptance (spec §13)
+
+| Check | Result |
+| --- | --- |
+| Tenant isolation tests pass | ✅ 49 plugin tests cover every Mongoose read and write path across two organisations: populate, insertMany, bulkWrite, findOneAndReplace, aggregate `$lookup`/`$unionWith`/`$graphLookup`/`$facet`, read-only support access, and every unscoped reason. Two more API tests check that one organisation can't read or change another's users or invitations. |
+| Login works for each role | ✅ API tests sign in as every seeded Owner/Admin, sales rep and platform admin. The Playwright tests sign in through the browser. |
+| `docker compose up` runs everything | ⚠️ **Not run here.** The Docker daemon isn't running on this machine. `docker compose config` validates the file and the API image's build output is checked; please run it once (RUNBOOK.md §3). |
+
+**Test totals:**
+- Backend `npm test`: 127 (13 files) tests, all passing. This covers plugins, utilities, the static source rules and API tests for every slice.
+- Frontend: `typecheck`, `lint` and `build` are clean. `npm run test:e2e`: 10/10 passing (sign-up and verify, redirect to sign-in and back, wrong password, sign out, password reset, login per role, invite and accept, rep blocked from team settings, platform console, organisation session refused by the console).
+
+## Decisions made during Phase 1
+
+- **Tenant scoping uses a request context.** It is set per request and per job (AsyncLocalStorage, correction 1). A query must be awaited inside the context: `runInOrganization(id, () => Model.find())` returns a query that would run outside it, so tests and services always `await` inside.
+- **Organisation-level audit events always need an organisation.** `scope` must match `organizationId`, and both cases are tested (correction 4).
+- **The team lock.** Every team change first increments `Organization.teamVersion` inside its transaction, so two Owner/Admins demoting each other at the same moment can't leave none. The API test runs both requests at once.
+- **Refresh grace window.** The old refresh token presented within 30 s after rotation is a second tab: the API returns 409 and the web app retries. After 30 s it is treated as theft and the session is revoked.
+- **Session hint cookie.** A non-httpOnly cookie, `estapath_session` (`estapath_platform_session` for platform staff), lets the web app's proxy send signed-out visitors to sign in before a page loads. The API checks the real session on every request.
+- **Unverified login.** The right password on an unverified email sends a new code (respecting the 30 s cooldown) and asks for it; it does not sign in.
+- **Password reset.** The request always answers 200, the same whether or not the account exists. A successful reset marks the email verified and signs out every device.
+- **Accepting an invitation** marks the email verified. The link proved the address.
+- **A platform-admin-created organisation** gets an owner invitation carrying `invitedByPlatformAdminId` (added to 07).
+- **Test-support outbox.** `GET /api/v1/test-support/outbox` is mounted only with `ENABLE_TEST_OUTBOX=true`. Startup refuses it in production.
+- **Demo seed.** It runs only when `SEED_PASSWORD` is set, never in production, and it is idempotent. `docker compose up` syncs indexes and seeds on start.
+- **Index sync uses `MIGRATION_MONGODB_URI`** when it is set. That is the migration user (correction 8, RUNBOOK.md §8).
+- **Web app → API.** The browser calls the API directly (`NEXT_PUBLIC_API_URL`, with credentials), as designed in Q3. `localhost:3000` and `:4000` are the same site; in production `COOKIE_DOMAIN` covers `app.` and `api.`.
+- **Signed-in pages opt out of instant-navigation validation** (`export const instant = false`). They render after the browser loads the session, so the server can only ever pre-render their loading state.
+- **Tests never read `.env`.** Settings come from `vitest.config.mts` only, so a developer's local `.env` can't change test results.
+- **Source rules enforced by a test.**
+  - No `Model.collection.*` driver calls and no raw DB handles in `src/`.
+  - `process.env` is read only in `src/config/index.ts`.
+  - The frontend reads it only in `src/lib/config.ts` (playwright.config.ts excepted).
+
+## Known issues
+
+- **Docker not verified.** The Docker daemon isn't running on this machine, so `docker compose up` hasn't been run (see the acceptance table).
+- **Node version.** Local Node is 22.16; the project targets Node 24 (`.nvmrc`, `engines`, Dockerfiles). Tests and builds pass on 22. Run `nvm install 24` to match.
+- **Real email not tested.** Gmail SMTP for development is wired but not sent for real here. Tests use the memory transport, and the default locally is `log`.
+- **Integration details still unconfirmed.** These are not Phase 1 work; see `08-integration-feasibility.md`.
+  - TikTok/Snapchat lead push
+  - WhatsApp coexistence in Nigeria
+  - Twilio Nigerian numbers
+  - Exact Meta service-message pricing
+
+## Next
+
+1. You review Phase 1 and run `docker compose up` once.
+2. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`.
+
+## Open questions
+
+None open. Decisions are in `docs/architecture/05-open-questions.md`.
