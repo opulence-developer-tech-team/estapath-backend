@@ -1,0 +1,108 @@
+import { Router } from "express";
+
+import { authController } from "./controller";
+import { utils } from "../utils";
+import { authValidator } from "./validator";
+import { isAuth } from "../middleware/is_auth";
+import { isVerified } from "../middleware/is_verified";
+import GeneralMiddleware from "../middleware/general";
+
+export const AuthRouter = Router();
+
+/**
+ * @route POST /api/v1/auth/sign-up
+ * @desc Create an organisation (country, currency, time zone) and its first Owner/Admin; emails a code
+ * @access Public
+ */
+AuthRouter.post(
+  "/sign-up",
+  [GeneralMiddleware.AuthRateLimiting, authValidator.signUp],
+  utils.wrapAsync(authController.signUp.bind(authController))
+);
+
+/**
+ * @route POST /api/v1/auth/verify-email
+ * @desc Check the emailed code; signs the user in
+ * @access Public
+ */
+AuthRouter.post(
+  "/verify-email",
+  [GeneralMiddleware.AuthRateLimiting, authValidator.verifyEmail],
+  utils.wrapAsync(authController.verifyEmail.bind(authController))
+);
+
+/**
+ * @route POST /api/v1/auth/resend-otp
+ * @desc Send a new verification code (30-second cooldown)
+ * @access Public
+ */
+AuthRouter.post(
+  "/resend-otp",
+  [GeneralMiddleware.AuthRateLimiting, authValidator.email],
+  utils.wrapAsync(authController.resendVerificationOtp.bind(authController))
+);
+
+/**
+ * @route POST /api/v1/auth/login
+ * @desc Email + password; sets the session cookies, or asks for the email code
+ * @access Public
+ */
+AuthRouter.post(
+  "/login",
+  [GeneralMiddleware.AuthRateLimiting, authValidator.login],
+  utils.wrapAsync(authController.login.bind(authController))
+);
+
+/**
+ * @route POST /api/v1/auth/refresh
+ * @desc Rotate the refresh cookie and issue a new access cookie
+ * @access Public (refresh cookie)
+ */
+AuthRouter.post("/refresh", utils.wrapAsync(authController.refresh.bind(authController)));
+
+/**
+ * @route POST /api/v1/auth/logout
+ * @desc End this device's session
+ * @access Public (cookies)
+ */
+AuthRouter.post("/logout", utils.wrapAsync(authController.logout.bind(authController)));
+
+/**
+ * @route POST /api/v1/auth/request-password-reset
+ * @desc Email a reset code if the account exists (same answer either way)
+ * @access Public
+ */
+AuthRouter.post(
+  "/request-password-reset",
+  [GeneralMiddleware.AuthRateLimiting, authValidator.email],
+  utils.wrapAsync(authController.requestPasswordReset.bind(authController))
+);
+
+/**
+ * @route POST /api/v1/auth/reset-password
+ * @desc Check the reset code and set a new password; signs out every device
+ * @access Public
+ */
+AuthRouter.post(
+  "/reset-password",
+  [GeneralMiddleware.AuthRateLimiting, authValidator.resetPassword],
+  utils.wrapAsync(authController.resetPassword.bind(authController))
+);
+
+/**
+ * @route GET /api/v1/auth/me
+ * @desc The signed-in user and their organisation
+ * @access Private
+ */
+AuthRouter.get("/me", [isAuth, isVerified], utils.wrapAsync(authController.me.bind(authController)));
+
+/**
+ * @route POST /api/v1/auth/logout-everywhere
+ * @desc End every session of the signed-in user
+ * @access Private
+ */
+AuthRouter.post(
+  "/logout-everywhere",
+  [isAuth, isVerified],
+  utils.wrapAsync(authController.logoutEverywhere.bind(authController))
+);

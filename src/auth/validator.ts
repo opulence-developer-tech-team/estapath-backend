@@ -1,0 +1,95 @@
+import Joi from "joi";
+import { Request, Response, NextFunction } from "express";
+import { commonValidator } from "../utils/validator";
+import { RequestSource } from "../utils/enum";
+import { marketConfig } from "../config/market";
+import { IEmailInput, IEmailVerifyInput, ILoginInput, IResetPasswordInput, ISignUpInput } from "./interface";
+
+class AuthValidator {
+  public signUp(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<ISignUpInput>({
+      organizationName: Joi.string().trim().min(2).max(120).required().messages({
+        "any.required": "Company name is required.",
+        "string.empty": "Company name is required.",
+        "string.min": "Company name must be at least 2 characters.",
+        "string.max": "Company name must be at most 120 characters.",
+      }),
+      // Only countries with a market file can sign up (Q16).
+      country: Joi.string()
+        .trim()
+        .uppercase()
+        .valid(...marketConfig.countries())
+        .required()
+        .messages({
+          "any.required": "Country is required.",
+          "any.only": "Estapath is not yet available in this country.",
+        }),
+      currency: Joi.string()
+        .trim()
+        .uppercase()
+        .custom((value, helpers) => (marketConfig.isCurrency(value) ? value : helpers.error("any.invalid")))
+        .required()
+        .messages({
+          "any.required": "Currency is required.",
+          "any.invalid": "Please choose a valid currency.",
+        }),
+      timezone: Joi.string()
+        .trim()
+        .custom((value, helpers) => (marketConfig.isTimezone(value) ? value : helpers.error("any.invalid")))
+        .required()
+        .messages({
+          "any.required": "Time zone is required.",
+          "any.invalid": "Please choose a valid time zone.",
+        }),
+      firstName: commonValidator.personName("First name").required(),
+      lastName: commonValidator.personName("Last name").required(),
+      email: commonValidator.email().required(),
+      password: commonValidator.password().required(),
+      confirmPassword: commonValidator.confirmPassword("password").required(),
+    });
+
+    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+  }
+
+  public verifyEmail(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IEmailVerifyInput>({
+      email: commonValidator.email().required(),
+      otp: commonValidator.otp().required(),
+    });
+
+    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+  }
+
+  public email(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IEmailInput>({
+      email: commonValidator.email().required(),
+    });
+
+    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+  }
+
+  public login(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<ILoginInput>({
+      email: commonValidator.email().required(),
+      password: Joi.string().max(128).required().messages({
+        "any.required": "Password is required.",
+        "string.empty": "Password is required.",
+      }),
+    });
+
+    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+  }
+
+  public resetPassword(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IResetPasswordInput>({
+      email: commonValidator.email().required(),
+      otp: commonValidator.otp().required(),
+      newPassword: commonValidator.password("New password").required(),
+      confirmPassword: commonValidator.confirmPassword("newPassword").required(),
+    });
+
+    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+  }
+}
+
+export const authValidator = new AuthValidator();

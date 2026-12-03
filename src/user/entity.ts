@@ -1,0 +1,80 @@
+import mongoose, { Schema } from "mongoose";
+import { IUser } from "./interface";
+import { Permission, Role, UserStatus } from "./enum";
+import { tenantPlugin } from "../plugins/tenant";
+
+const userSchema = new Schema<IUser>(
+  {
+    firstName: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 60,
+    },
+    lastName: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 60,
+    },
+    // Globally unique (Q13): one user belongs to one organisation.
+    email: {
+      type: String,
+      required: true,
+      lowercase: true,
+      trim: true,
+      maxlength: 254,
+    },
+    phoneE164: {
+      type: String,
+      match: /^\+[1-9]\d{6,14}$/,
+    },
+    passwordHash: {
+      type: String,
+      required: true,
+      select: false,
+    },
+    role: {
+      type: String,
+      enum: Object.values(Role),
+      required: true,
+    },
+    // Ignored for owner_admin, who has every permission.
+    permissions: {
+      type: [{ type: String, enum: Object.values(Permission) }],
+      default: [],
+      validate: { validator: (value: Permission[]) => value.length <= 10, message: "Too many permissions." },
+    },
+    status: {
+      type: String,
+      enum: Object.values(UserStatus),
+      required: true,
+    },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    emailVerificationOtpHash: { type: String, select: false },
+    emailVerificationOtpExpiration: { type: Date, select: false },
+    emailVerificationAttempts: { type: Number, default: 0, select: false },
+    passwordResetOtpHash: { type: String, select: false },
+    passwordResetOtpExpiration: { type: Date, select: false },
+    passwordResetAttempts: { type: Number, default: 0, select: false },
+    // 30-second resend cooldown for every code we email.
+    lastOtpSentAt: { type: Date },
+    lastLoginAt: { type: Date },
+    invitedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    deactivatedAt: { type: Date },
+    deactivatedBy: { type: Schema.Types.ObjectId, ref: "User" },
+  },
+  { timestamps: true }
+);
+
+userSchema.plugin(tenantPlugin);
+
+// Login, sign-up and invitation checks (one email, one account everywhere).
+userSchema.index({ email: 1 }, { unique: true });
+// Team list, round-robin assignment, last-owner check.
+userSchema.index({ organizationId: 1, status: 1, role: 1 });
+
+export const User = mongoose.model<IUser>("User", userSchema);
