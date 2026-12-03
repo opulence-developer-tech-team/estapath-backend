@@ -1,0 +1,56 @@
+import path from "path";
+import { MongoMemoryReplSet } from "mongodb-memory-server";
+
+// The binary cache of this repo, wherever the command is started from (the
+// frontend's Playwright runs it from its own folder).
+const BINARY_DIR = path.resolve(__dirname, "../../node_modules/.cache/mongodb-memory-server");
+
+// For the frontend's Playwright tests and quick local runs without Docker:
+// an in-memory replica set, the demo seed, and the API on PORT, with emails
+// kept in memory and readable through /api/v1/test-support/outbox.
+// Test tooling, so it lives outside src/ and may set the environment.
+const start = async () => {
+  const replSet = await MongoMemoryReplSet.create({
+    binary: { downloadDir: BINARY_DIR },
+    replSet: { count: 1, storageEngine: "wiredTiger" },
+  });
+  process.env.MONGODB_URI = replSet.getUri("estapath_e2e");
+  // No Redis in Phase 1 tests; an empty value also stops a developer's
+  // .env from pointing the health check at a Redis that isn't running.
+  process.env.REDIS_URL = "";
+  process.env.MAIL_TRANSPORT = "memory";
+  process.env.ENABLE_TEST_OUTBOX = "true";
+  process.env.SEED_PASSWORD ||= "Estapath!Demo1";
+  process.env.JWT_SECRET ||= "e2e-only-jwt-secret";
+  process.env.JWT_SECRET_PLATFORM_ADMIN ||= "e2e-only-platform-admin-secret";
+  process.env.HASH_SECRET ||= "e2e-only-hash-secret";
+  process.env.RATE_LIMIT_PER_MINUTE ||= "100000";
+  process.env.AUTH_RATE_LIMIT_PER_15_MINUTES ||= "100000";
+
+  const { default: config } = await import("../../src/config");
+  const { connectDB } = await import("../../src/config/db");
+  const { seedDemoData } = await import("../../src/scripts/seedDemo");
+  const { default: app } = await import("../../src/app");
+  const { default: mongoose } = await import("mongoose");
+
+  await connectDB();
+  // As npm run db:sync-indexes: collections and indexes before any transaction.
+  for (const model of Object.values(mongoose.models)) {
+    await model.createCollection();
+    await model.syncIndexes();
+  }
+  await seedDemoData(config.seed.password);
+  app.listen(config.app.port, () => console.log(`E2E API listening on port ${config.app.port}; demo accounts use SEED_PASSWORD`));
+
+  const stop = async () => {
+    await replSet.stop();
+    process.exit(0);
+  };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+};
+
+start().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
