@@ -1,4 +1,5 @@
 import { ClientSession, Types } from "mongoose";
+import { utils } from "../utils";
 import { Organization } from "./entity";
 import { OrganizationStatus } from "./enum";
 import { ICreateOrganizationInput, IOrganization, IPublicOrganization, IUpdateOrganizationInput } from "./interface";
@@ -30,10 +31,12 @@ class OrganizationService {
     await Organization.updateOne({ _id: id }, { $inc: { teamVersion: 1 } }, { session });
   }
 
-  public async listOrganizations(limit: number, skip: number) {
+  // Newest first; `search` matches anywhere in the name, ignoring case.
+  public async listOrganizations(limit: number, skip: number, search = "") {
+    const filter = search ? { name: { $regex: utils.escapeRegex(search), $options: "i" } } : {};
     const [organizations, total] = await Promise.all([
-      Organization.find().sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
-      Organization.countDocuments(),
+      Organization.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      Organization.countDocuments(filter),
     ]);
     return { organizations, total };
   }

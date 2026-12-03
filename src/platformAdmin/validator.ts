@@ -4,7 +4,7 @@ import { commonValidator } from "../utils/validator";
 import { RequestSource } from "../utils/enum";
 import { IQueryId } from "../utils/interface";
 import { marketConfig } from "../config/market";
-import { IPlatformCreateOrganizationInput, IPlatformLoginInput, ISuspendOrganizationInput } from "./interface";
+import { IListOrganizationsQuery, IPlatformCreateOrganizationInput, IPlatformLoginInput, ISuspendOrganizationInput } from "./interface";
 
 class PlatformAdminValidator {
   public login(req: Request, res: Response, next: NextFunction) {
@@ -35,6 +35,14 @@ class PlatformAdminValidator {
       ownerFirstName: commonValidator.personName("Owner's first name").allow(""),
     });
     return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+  }
+
+  public listOrganizations(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IListOrganizationsQuery>({
+      page: Joi.number().integer().min(1).max(10_000),
+      search: Joi.string().trim().max(120).allow(""),
+    });
+    return commonValidator.validate(schema, RequestSource.Query, req, res, next);
   }
 
   public organizationId(req: Request, res: Response, next: NextFunction) {

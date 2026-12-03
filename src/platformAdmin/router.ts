@@ -43,7 +43,11 @@ PlatformAdminRouter.get("/auth/me", utils.wrapAsync(platformAdminController.me.b
  * @desc Every organisation with its user count
  * @access Platform admin
  */
-PlatformAdminRouter.get("/organizations", utils.wrapAsync(platformAdminController.listOrganizations.bind(platformAdminController)));
+PlatformAdminRouter.get(
+  "/organizations",
+  [platformAdminValidator.listOrganizations],
+  utils.wrapAsync(platformAdminController.listOrganizations.bind(platformAdminController))
+);
 
 /**
  * @route POST /api/v1/platform-admin/organizations

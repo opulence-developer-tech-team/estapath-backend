@@ -23,6 +23,11 @@ class Utils {
     return Array.from({ length: digits }, () => Crypto.randomInt(0, 10)).join("");
   };
 
+  // User text inside a MongoDB $regex matches literally ("a.b" is not "a?b").
+  public escapeRegex(value: string) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
   public addMinutes(date: Date, minutes: number) {
     return new Date(date.getTime() + minutes * 60 * 1000);
   }

@@ -58,3 +58,8 @@ export interface IPlatformOrganizationRow extends IPublicOrganization {
 export interface ISuspendOrganizationInput {
   reason: string;
 }
+
+export interface IListOrganizationsQuery {
+  page?: number;
+  search?: string;
+}

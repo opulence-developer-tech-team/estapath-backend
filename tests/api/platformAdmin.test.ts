@@ -59,6 +59,32 @@ describe("platform admin", () => {
     expect((await owner.get("/api/v1/users")).status).toBe(200);
   });
 
+  // P1-QA: the console showed only the first 25 organisations, with no way
+  // to reach older ones; once there were more, an admin couldn't find
+  // (or suspend) them. The list is now searchable and paged.
+  it("finds an organisation beyond the first page by name, and pages through the rest", async () => {
+    const admin = await signedInPlatformAdmin();
+    const tag = Date.now().toString(36);
+    const create = (name: string) =>
+      admin.agent.post("/api/v1/platform-admin/organizations").send({ name, country: "NG", ownerEmail: uniqueEmail("pg") });
+    expect((await create(`Needle Homes ${tag}`)).status).toBe(201);
+    for (let i = 0; i < 25; i += 1) expect((await create(`Hay ${tag} ${i}`)).status).toBe(201);
+
+    const firstPage = await admin.agent.get("/api/v1/platform-admin/organizations");
+    expect(firstPage.body.data.organizations).toHaveLength(firstPage.body.data.pageSize);
+    expect(JSON.stringify(firstPage.body.data.organizations)).not.toContain(`Needle Homes ${tag}`);
+    const secondPage = await admin.agent.get("/api/v1/platform-admin/organizations?page=2");
+    expect(JSON.stringify(secondPage.body.data.organizations)).toContain(`Needle Homes ${tag}`);
+
+    const found = await admin.agent.get(`/api/v1/platform-admin/organizations?search=${encodeURIComponent(`needle homes ${tag}`)}`);
+    expect(found.body.data.total).toBe(1);
+    expect(found.body.data.organizations[0].name).toBe(`Needle Homes ${tag}`);
+    // Typed text is matched literally, not as a pattern.
+    const pattern = await admin.agent.get(`/api/v1/platform-admin/organizations?search=${encodeURIComponent(`Needle.* ${tag}`)}`);
+    expect(pattern.body.data.total).toBe(0);
+    expect((await admin.agent.get("/api/v1/platform-admin/organizations?page=0")).status).toBe(400);
+  });
+
   it("suspending an organisation blocks its users at once; reactivating restores them", async () => {
     const owner = await signUpVerified();
     const admin = await signedInPlatformAdmin();

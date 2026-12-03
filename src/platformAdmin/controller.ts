@@ -12,7 +12,13 @@ import config from "../config";
 import { marketConfig } from "../config/market";
 import { platformAdminService } from "./service";
 import { PlatformAdminStatus } from "./enum";
-import { IPlatformCreateOrganizationInput, IPlatformLoginInput, IPlatformOrganizationRow, ISuspendOrganizationInput } from "./interface";
+import {
+  IListOrganizationsQuery,
+  IPlatformCreateOrganizationInput,
+  IPlatformLoginInput,
+  IPlatformOrganizationRow,
+  ISuspendOrganizationInput,
+} from "./interface";
 import { authService } from "../auth/service";
 import { sessionService } from "../session/service";
 import { RefreshOutcome, SessionPrincipalType, SessionRevokedReason } from "../session/enum";
@@ -109,8 +115,10 @@ class PlatformAdminController {
   // ── Organisations ──
 
   public async listOrganizations(req: CustomRequest, res: Response) {
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const { organizations, total } = await organizationService.listOrganizations(PAGE_SIZE, (page - 1) * PAGE_SIZE);
+    const query = req.query as unknown as IListOrganizationsQuery;
+    const page = Math.max(1, Number(query.page) || 1);
+    const search = String(query.search ?? "").trim();
+    const { organizations, total } = await organizationService.listOrganizations(PAGE_SIZE, (page - 1) * PAGE_SIZE, search);
     const counts = await userService.countUsersByOrganization(organizations.map((organization) => organization._id));
     const usersByOrganization = new Map(counts.map((row) => [String(row._id), row.users]));
 
