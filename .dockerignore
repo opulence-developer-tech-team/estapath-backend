@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+.env*
+!.env.example
+*service-account*.json
+*.pem
+.git
+docs
+tests
+*.md

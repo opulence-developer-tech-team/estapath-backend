@@ -1,0 +1,64 @@
+import { Document, Types } from "mongoose";
+import { LeadAssignment, OrganizationCreatedVia, OrganizationStatus } from "./enum";
+
+export interface IOrganizationQuietHours {
+  start: string;
+  end: string;
+}
+
+export interface IOrganizationSettings {
+  salesPhoneE164?: string;
+  quietHours?: IOrganizationQuietHours;
+  requireReminderApproval: boolean;
+  requireDifferentVerifier: boolean;
+  leadAssignment: LeadAssignment;
+  hiddenSources: string[];
+}
+
+export interface IOrganization extends Document {
+  _id: Types.ObjectId;
+  name: string;
+  country: string;
+  currency: string;
+  timezone: string;
+  locale: string;
+  status: OrganizationStatus;
+  createdVia: OrganizationCreatedVia;
+  createdByPlatformAdminId?: Types.ObjectId;
+  settings: IOrganizationSettings;
+  currencyLockedAt?: Date;
+  teamVersion: number;
+  suspendedAt?: Date;
+  suspendedReason?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ICreateOrganizationInput {
+  name: string;
+  country: string;
+  currency: string;
+  timezone: string;
+  locale: string;
+  createdVia: OrganizationCreatedVia;
+  createdByPlatformAdminId?: Types.ObjectId;
+}
+
+export interface IUpdateOrganizationInput {
+  name?: string;
+  currency?: string;
+  timezone?: string;
+}
+
+// What the API returns about an organisation.
+export interface IPublicOrganization {
+  id: string;
+  name: string;
+  country: string;
+  currency: string;
+  timezone: string;
+  locale: string;
+  status: OrganizationStatus;
+  currencyLocked: boolean;
+  createdAt: Date;
+}

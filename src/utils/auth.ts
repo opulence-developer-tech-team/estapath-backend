@@ -1,0 +1,114 @@
+import bcrypt from "bcrypt";
+import crypto from "crypto";
+import jwt from "jsonwebtoken";
+import { CookieOptions, Response } from "express";
+import config from "../config";
+import { CookieName } from "./enum";
+import { IAccessTokenPayload, ISessionCookieNames, ISessionTokens } from "./interface";
+import { SessionPrincipalType } from "../session/enum";
+
+// A bcrypt hash of a random string, compared against when no account exists,
+// so a wrong email takes as long as a wrong password.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync(crypto.randomUUID(), 4);
+
+const ACCESS_COOKIE_MAX_AGE_MS = 15 * 60 * 1000;
+
+class AuthUtil {
+  public hashPassword(password: string): Promise<string> {
+    return bcrypt.hash(password, config.auth.bcryptRounds);
+  }
+
+  public comparePassword(password: string, hashed: string | undefined | null): Promise<boolean> {
+    return bcrypt.compare(password, hashed ?? DUMMY_PASSWORD_HASH);
+  }
+
+  // Refresh tokens, invitation tokens and OTPs are stored as SHA-256 hashes:
+  // looked up directly, useless if the database leaks (deviations D3, D4).
+  public sha256(value: string): string {
+    return crypto.createHash("sha256").update(value).digest("hex");
+  }
+
+  // Keyed hash for values we only need to compare (IP addresses).
+  public keyedHash(value: string): string {
+    return crypto.createHmac("sha256", config.auth.hashSecret).update(value).digest("hex");
+  }
+
+  public randomToken(bytes = 32): string {
+    return crypto.randomBytes(bytes).toString("base64url");
+  }
+
+  public safeEqual(a: string, b: string): boolean {
+    const left = Buffer.from(a);
+    const right = Buffer.from(b);
+    return left.length === right.length && crypto.timingSafeEqual(left, right);
+  }
+
+  private secretFor(principalType: SessionPrincipalType) {
+    return principalType === SessionPrincipalType.PlatformAdmin ? config.jwt.platformAdminSecret : config.jwt.secret;
+  }
+
+  public generateAccessToken(payload: IAccessTokenPayload): string {
+    return jwt.sign(payload, this.secretFor(payload.typ), {
+      expiresIn: config.jwt.accessExpiresIn as jwt.SignOptions["expiresIn"],
+    });
+  }
+
+  public verifyAccessToken(token: string, principalType: SessionPrincipalType): IAccessTokenPayload | null {
+    try {
+      const decoded = jwt.verify(token, this.secretFor(principalType)) as IAccessTokenPayload;
+      return decoded.typ === principalType ? decoded : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private baseCookie(): CookieOptions {
+    return {
+      httpOnly: true,
+      secure: config.cookies.secure,
+      sameSite: "lax",
+      domain: config.cookies.domain,
+    };
+  }
+
+  // Organisation users and platform admins use different cookie names and
+  // refresh paths, so the two kinds of session never mix in one browser.
+  public cookieNames(principalType: SessionPrincipalType): ISessionCookieNames {
+    return principalType === SessionPrincipalType.User
+      ? {
+          access: CookieName.AccessToken,
+          refresh: CookieName.RefreshToken,
+          hint: CookieName.SessionHint,
+          refreshPath: "/api/v1/auth",
+        }
+      : {
+          access: CookieName.PlatformAccessToken,
+          refresh: CookieName.PlatformRefreshToken,
+          hint: CookieName.PlatformSessionHint,
+          refreshPath: "/api/v1/platform-admin/auth",
+        };
+  }
+
+  public setSessionCookies(res: Response, principalType: SessionPrincipalType, tokens: ISessionTokens) {
+    const names = this.cookieNames(principalType);
+    const refreshMaxAge = config.auth.refreshTtlDays * 24 * 60 * 60 * 1000;
+
+    res.cookie(names.access, tokens.accessToken, { ...this.baseCookie(), path: "/", maxAge: ACCESS_COOKIE_MAX_AGE_MS });
+    res.cookie(names.refresh, tokens.refreshToken, {
+      ...this.baseCookie(),
+      path: names.refreshPath,
+      maxAge: refreshMaxAge,
+    });
+    res.cookie(names.hint, "1", { ...this.baseCookie(), httpOnly: false, path: "/", maxAge: refreshMaxAge });
+  }
+
+  public clearSessionCookies(res: Response, principalType: SessionPrincipalType) {
+    const names = this.cookieNames(principalType);
+    const base = this.baseCookie();
+    res.clearCookie(names.access, { ...base, path: "/" });
+    res.clearCookie(names.refresh, { ...base, path: names.refreshPath });
+    res.clearCookie(names.hint, { ...base, httpOnly: false, path: "/" });
+  }
+}
+
+export const authUtil = new AuthUtil();

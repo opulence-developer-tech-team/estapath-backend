@@ -1,0 +1,30 @@
+import { Router } from "express";
+import { utils } from "../utils";
+import { isAuth } from "../middleware/is_auth";
+import { isVerified } from "../middleware/is_verified";
+import { requireRole } from "../middleware/require_role";
+import { Role } from "../user/enum";
+import { organizationController } from "./controller";
+import { organizationValidator } from "./validator";
+
+export const OrganizationRouter = Router();
+
+OrganizationRouter.use(isAuth, isVerified);
+
+/**
+ * @route GET /api/v1/organizations/current
+ * @desc The signed-in user's organisation
+ * @access Private
+ */
+OrganizationRouter.get("/current", utils.wrapAsync(organizationController.getCurrent.bind(organizationController)));
+
+/**
+ * @route PATCH /api/v1/organizations/current
+ * @desc Change name, time zone, or currency (until the first sale)
+ * @access Owner/Admin
+ */
+OrganizationRouter.patch(
+  "/current",
+  [requireRole(Role.OwnerAdmin), organizationValidator.updateOrganization],
+  utils.wrapAsync(organizationController.updateCurrent.bind(organizationController))
+);

@@ -1,0 +1,89 @@
+export enum MessageResponse {
+  Error = "error",
+  Success = "success",
+  VerifyEmail = "verify_email",
+  Suspended = "suspended",
+  Deactivated = "deactivated",
+  MethodNotAllowed = "method_not_allowed",
+  Conflict = "conflict",
+}
+
+export enum ErrorName {
+  ValidationError = "ValidationError",
+  CastError = "CastError",
+  JsonWebTokenError = "JsonWebTokenError",
+  TokenExpiredError = "TokenExpiredError",
+  MongoServerError = "MongoServerError",
+}
+
+// Who performed an action (request context, audit events).
+export enum ActorType {
+  User = "user",
+  Ai = "ai",
+  System = "system",
+  PlatformAdmin = "platform_admin",
+}
+
+// Whose data a request works on: one organisation, or the platform itself
+// (platform admin routes).
+export enum ContextScope {
+  Organization = "organization",
+  Platform = "platform",
+}
+
+// The only allowed bypasses of the tenant plugin (07 §1a). A query passes
+// { unscoped: UnscopedReason.X }; any other value throws.
+export enum UnscopedReason {
+  LoginByEmail = "login_by_email",
+  EmailUniquenessCheck = "email_uniqueness_check",
+  EmailVerificationLookup = "email_verification_lookup",
+  PasswordResetLookup = "password_reset_lookup",
+  InvitationAcceptance = "invitation_acceptance",
+  SessionPrincipalLoad = "session_principal_load",
+  PlatformAdminListing = "platform_admin_listing",
+  JobTargetCheck = "job_target_check",
+  TrackedLinkRedirect = "tracked_link_redirect",
+  WebhookRouting = "webhook_routing",
+  SchedulerSweep = "scheduler_sweep",
+}
+
+export enum CookieName {
+  AccessToken = "estapath_at",
+  RefreshToken = "estapath_rt",
+  // Not a credential: tells the web app's proxy that a session probably
+  // exists, so signed-out visitors are sent to sign in before a page loads.
+  SessionHint = "estapath_session",
+  PlatformAccessToken = "estapath_pat",
+  PlatformRefreshToken = "estapath_prt",
+  PlatformSessionHint = "estapath_platform_session",
+}
+
+// Where a validator reads its input from.
+export enum RequestSource {
+  Body = "body",
+  Query = "query",
+  Params = "params",
+}
+
+export enum LogLevel {
+  Debug = "debug",
+  Info = "info",
+  Warn = "warn",
+  Error = "error",
+}
+
+export enum LogFormat {
+  Json = "json",
+  Pretty = "pretty",
+}
+
+export enum MailTransport {
+  // Printed to the console (development without SMTP).
+  Log = "log",
+  // Kept in an in-process outbox (tests, end-to-end runs).
+  Memory = "memory",
+  // Gmail SMTP (development).
+  Gmail = "gmail",
+  // Production: ZeptoMail, with Resend as the fallback.
+  ZeptoMail = "zeptomail",
+}

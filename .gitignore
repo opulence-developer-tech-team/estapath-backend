@@ -1,0 +1,20 @@
+# Secrets: never committed. Only .env.example is tracked.
+.env*
+!.env.example
+*service-account*.json
+*.pem
+
+# Dependencies and builds
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local data (uploads in development)
+.data/
+
+# OS and editor
+.DS_Store
+.vscode/
+.idea/
+*.log

@@ -1,0 +1,56 @@
+import { ClientSession, Types } from "mongoose";
+import { Organization } from "./entity";
+import { OrganizationStatus } from "./enum";
+import { ICreateOrganizationInput, IOrganization, IPublicOrganization, IUpdateOrganizationInput } from "./interface";
+
+class OrganizationService {
+  public async createOrganization(input: ICreateOrganizationInput, session?: ClientSession) {
+    const [organization] = await Organization.create([input], { session });
+    return organization;
+  }
+
+  public async findById(id: Types.ObjectId | string, session?: ClientSession) {
+    return Organization.findById(id).session(session ?? null);
+  }
+
+  public async updateOrganization(id: Types.ObjectId, update: IUpdateOrganizationInput, session?: ClientSession) {
+    return Organization.findByIdAndUpdate(id, { $set: update }, { returnDocument: "after", runValidators: true, session });
+  }
+
+  public async setStatus(id: Types.ObjectId, status: OrganizationStatus, reason: string | undefined, session?: ClientSession) {
+    const update =
+      status === OrganizationStatus.Suspended
+        ? { $set: { status, suspendedAt: new Date(), suspendedReason: reason } }
+        : { $set: { status }, $unset: { suspendedAt: 1, suspendedReason: 1 } };
+    return Organization.findByIdAndUpdate(id, update, { returnDocument: "after", session });
+  }
+
+  // The per-organisation team lock (see teamVersion in entity.ts).
+  public async bumpTeamVersion(id: Types.ObjectId, session: ClientSession) {
+    await Organization.updateOne({ _id: id }, { $inc: { teamVersion: 1 } }, { session });
+  }
+
+  public async listOrganizations(limit: number, skip: number) {
+    const [organizations, total] = await Promise.all([
+      Organization.find().sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      Organization.countDocuments(),
+    ]);
+    return { organizations, total };
+  }
+
+  public toPublic(organization: Pick<IOrganization, "_id" | "name" | "country" | "currency" | "timezone" | "locale" | "status" | "currencyLockedAt" | "createdAt">): IPublicOrganization {
+    return {
+      id: String(organization._id),
+      name: organization.name,
+      country: organization.country,
+      currency: organization.currency,
+      timezone: organization.timezone,
+      locale: organization.locale,
+      status: organization.status,
+      currencyLocked: Boolean(organization.currencyLockedAt),
+      createdAt: organization.createdAt,
+    };
+  }
+}
+
+export const organizationService = new OrganizationService();

@@ -1,0 +1,168 @@
+import express, { NextFunction, Request, Response, Express } from "express";
+import cors from "cors";
+import compression from "compression";
+import cookieParser from "cookie-parser";
+
+import config, { AppEnvironment } from "./config";
+import Logging from "./utils/loggin";
+import { MessageResponse } from "./utils/enum";
+import { AppError, AppendOnlyViolationError, TenantViolationError } from "./utils/error";
+import { utils } from "./utils";
+import GeneralMiddleware from "./middleware/general";
+import { AuthRouter } from "./auth/router";
+import { MarketRouter } from "./market/router";
+import { HealthRouter } from "./health/router";
+import { OrganizationRouter } from "./organization/router";
+import { UserRouter } from "./user/router";
+import { InvitationRouter } from "./invitation/router";
+import { SupportAccessRouter } from "./supportAccess/router";
+import { AuditEventRouter } from "./auditEvent/router";
+import { PlatformAdminRouter } from "./platformAdmin/router";
+import { TestSupportRouter } from "./testSupport/router";
+
+const app: Express = express();
+
+/**
+ * Express Application Configuration
+ * Decoupled from server listening logic for better testability and scalability.
+ */
+app.set("trust proxy", 1);
+
+// Middleware
+app.use(compression());
+app.use(GeneralMiddleware.Helmet);
+app.use(GeneralMiddleware.RequestContext);
+app.use(GeneralMiddleware.RateLimiting);
+
+app.use(
+  cors({
+    origin: config.app.corsOrigins,
+    credentials: true,
+  })
+);
+
+app.use(GeneralMiddleware.SameOrigin);
+app.use(cookieParser());
+
+app.use(
+  express.json({
+    limit: "1mb",
+    verify: (req: Request & { rawBody?: Buffer }, _res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
+
+// Global middleware to catch malformed JSON
+app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+  if (err instanceof SyntaxError && "status" in err && err.status === 400 && "body" in err) {
+    Logging.error(`Malformed JSON request: ${err.message}`);
+    return utils.customResponse({
+      status: 400,
+      res,
+      message: MessageResponse.Error,
+      description: "Malformed JSON: Please check your request formatting (e.g., missing quotes or commas)",
+      data: null,
+    });
+  }
+  next(err);
+});
+
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+
+// Request Logging (no bodies: they can hold personal data)
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const startTime = Date.now();
+
+  res.on("finish", () => {
+    const duration = Date.now() - startTime;
+    Logging.info(`[${req.method}] ${req.originalUrl.split("?")[0]} - status: [${res.statusCode}] - duration: [${duration}ms]`);
+  });
+
+  next();
+});
+
+// Routes
+app.use("/api/v1/health", HealthRouter);
+app.use("/api/v1/markets", MarketRouter);
+app.use("/api/v1/auth", AuthRouter);
+app.use("/api/v1/organizations", OrganizationRouter);
+app.use("/api/v1/users", UserRouter);
+app.use("/api/v1/invitations", InvitationRouter);
+app.use("/api/v1/support-access", SupportAccessRouter);
+app.use("/api/v1/audit-events", AuditEventRouter);
+app.use("/api/v1/platform-admin", PlatformAdminRouter);
+
+// End-to-end tests read emailed codes from here; never in production (config).
+if (config.testSupport.outboxEnabled) {
+  app.use("/api/v1/test-support", TestSupportRouter);
+}
+
+// 405 Handler (Method Not Allowed)
+app.use(GeneralMiddleware.MethodNotAllowed);
+
+// 404 Handler
+app.use((_req: Request, res: Response) => {
+  return utils.customResponse({
+    status: 404,
+    res,
+    message: MessageResponse.Error,
+    description: "Url not found 😟",
+    data: null,
+  });
+});
+
+/**
+ * Global Error Handler
+ * Never exposes internal stack traces to the client in production.
+ */
+app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof AppError) {
+    return utils.customResponse({
+      status: err.status,
+      res,
+      message: err.messageResponse,
+      description: err.description,
+      data: err.data,
+    });
+  }
+
+  // Our own bugs: logged loudly, generic to the client.
+  if (err instanceof TenantViolationError || err instanceof AppendOnlyViolationError) {
+    Logging.error(`${err.name}: ${err.message} [${req.method} ${req.originalUrl}]`);
+    return utils.customResponse({
+      status: 500,
+      res,
+      message: MessageResponse.Error,
+      description: "Internal Server Error",
+      data: null,
+    });
+  }
+
+  Logging.error(`Error occurred: ${err.message}`);
+
+  if (config.app.env !== AppEnvironment.PRODUCTION) {
+    Logging.error(`Error stack: ${err.stack}`);
+  }
+
+  // Check for MongoDB duplicate key error (E11000)
+  if (err.code === 11000) {
+    return utils.customResponse({
+      status: 409,
+      res,
+      message: MessageResponse.Error,
+      description: "This entry already exists.",
+      data: null,
+    });
+  }
+
+  return utils.customResponse({
+    status: err.status ?? 500,
+    res,
+    message: MessageResponse.Error,
+    description: config.app.env === AppEnvironment.PRODUCTION ? "Internal Server Error" : err.message || "Internal Server Error",
+    data: null,
+  });
+});
+
+export default app;

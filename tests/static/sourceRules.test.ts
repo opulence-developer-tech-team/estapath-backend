@@ -1,0 +1,42 @@
+import fs from "fs";
+import path from "path";
+import { describe, expect, it } from "vitest";
+
+// Rules that a code review could miss, checked over every file in src/.
+const SRC = path.resolve(__dirname, "../../src");
+
+const sourceFiles = (dir: string): string[] =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(full);
+    return entry.name.endsWith(".ts") ? [full] : [];
+  });
+
+const offenders = (pattern: RegExp, allowed: string[] = []) =>
+  sourceFiles(SRC)
+    .filter((file) => !allowed.includes(path.relative(SRC, file)))
+    .flatMap((file) =>
+      fs
+        .readFileSync(file, "utf8")
+        .split("\n")
+        .map((line, index) => ({ line, index }))
+        .filter(({ line }) => pattern.test(line) && !line.trim().startsWith("//"))
+        .map(({ index }) => `${path.relative(SRC, file)}:${index + 1}`),
+    );
+
+describe("source rules", () => {
+  // Correction 1: driver calls skip every Mongoose hook, so they would skip
+  // tenant isolation and append-only. Migrations live outside src/.
+  it("no Model.collection.* driver calls", () => {
+    expect(offenders(/\.collection\.(?!collectionName\b)\w+\s*\(/)).toEqual([]);
+  });
+
+  it("no raw database handles (connection.db.collection, getClient)", () => {
+    expect(offenders(/connection\.db\??\.collection\s*\(|connection\.getClient\s*\(/)).toEqual([]);
+  });
+
+  // Every setting comes through src/config (user convention).
+  it("process.env is read only in src/config/index.ts", () => {
+    expect(offenders(/process\.env/, [path.join("config", "index.ts")])).toEqual([]);
+  });
+});

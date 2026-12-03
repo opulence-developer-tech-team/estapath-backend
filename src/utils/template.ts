@@ -1,0 +1,68 @@
+import config from "../config";
+
+export const BRAND_NAME = config.app.brandName;
+export const BRAND_PRIMARY = "#0F5132";
+export const BRAND_DARK = "#0A0A0A";
+export const SUPPORT_EMAIL = config.mail.supportEmail;
+
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
+
+// One layout for every staff email (onaaga's getOnaagaEmailTemplate).
+export const getEstapathEmailTemplate = (content: string, previewText: string) => `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${BRAND_NAME}</title>
+</head>
+<body style="margin:0;padding:0;background:#F7F7F7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',sans-serif;color:${BRAND_DARK};">
+  <span style="display:none;max-height:0;overflow:hidden;">${escapeHtml(previewText)}</span>
+  <div style="width:100%;padding:20px 0;">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden;">
+      <div style="padding:24px 32px;border-bottom:1px solid #e0e0e0;font-size:20px;font-weight:700;color:${BRAND_PRIMARY};">${BRAND_NAME}</div>
+      <div style="padding:32px;font-size:14px;line-height:1.7;color:#444;">${content}</div>
+      <div style="padding:20px 32px;border-top:1px solid #e0e0e0;font-size:12px;color:#888;">
+        Questions? Write to <a href="mailto:${SUPPORT_EMAIL}" style="color:${BRAND_PRIMARY};">${SUPPORT_EMAIL}</a>.
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+const codeBox = (otp: string) =>
+  `<div style="margin:24px 0;padding:24px;text-align:center;background:#f8f8f8;border:1px solid #e0e0e0;border-radius:6px;font-size:32px;letter-spacing:8px;font-weight:700;color:${BRAND_DARK};">${otp}</div>`;
+
+export const getEmailVerificationTemplate = (firstName: string, otp: string, minutes: number) =>
+  getEstapathEmailTemplate(
+    `<p style="font-size:20px;font-weight:600;color:${BRAND_DARK};">Hi ${escapeHtml(firstName)},</p>
+     <p>Use this code to verify your email address and finish setting up ${BRAND_NAME}.</p>
+     ${codeBox(otp)}
+     <p>The code expires in ${minutes} minutes. If you did not sign up, you can ignore this email.</p>`,
+    `Your ${BRAND_NAME} verification code`
+  );
+
+export const getPasswordResetTemplate = (firstName: string, otp: string, minutes: number) =>
+  getEstapathEmailTemplate(
+    `<p style="font-size:20px;font-weight:600;color:${BRAND_DARK};">Hi ${escapeHtml(firstName)},</p>
+     <p>Use this code to reset your ${BRAND_NAME} password.</p>
+     ${codeBox(otp)}
+     <p>The code expires in ${minutes} minutes. If you did not ask for this, ignore this email; your password stays the same.</p>`,
+    `Reset your ${BRAND_NAME} password`
+  );
+
+export const getInvitationTemplate = (
+  organizationName: string,
+  inviterName: string,
+  roleLabel: string,
+  acceptUrl: string,
+  expiresInDays: number
+) =>
+  getEstapathEmailTemplate(
+    `<p style="font-size:20px;font-weight:600;color:${BRAND_DARK};">You're invited to ${escapeHtml(organizationName)}</p>
+     <p>${escapeHtml(inviterName)} invited you to join ${escapeHtml(organizationName)} on ${BRAND_NAME} as ${escapeHtml(roleLabel)}.</p>
+     <p style="margin:28px 0;"><a href="${acceptUrl}" style="display:inline-block;padding:12px 22px;background:${BRAND_PRIMARY};color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">Accept invitation</a></p>
+     <p>The link works once and expires in ${expiresInDays} days.</p>`,
+    `Join ${organizationName} on ${BRAND_NAME}`
+  );

@@ -1,0 +1,12 @@
+import { Router } from "express";
+import { utils } from "../utils";
+import { testSupportController } from "./controller";
+
+export const TestSupportRouter = Router();
+
+/**
+ * @route GET /api/v1/test-support/outbox?email=
+ * @desc The latest email sent to an address, with its code or link
+ * @access Test environments only (ENABLE_TEST_OUTBOX)
+ */
+TestSupportRouter.get("/outbox", utils.wrapAsync(testSupportController.latestEmail.bind(testSupportController)));

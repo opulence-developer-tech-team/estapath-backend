@@ -1,0 +1,30 @@
+{
+  "country": "NG",
+  "name": "Nigeria",
+  "currency": "NGN",
+  "timezone": "Africa/Lagos",
+  "locale": "en-NG",
+  "phoneCountryCode": "234",
+  "dateFormat": "dd MMM yyyy",
+  "dataProtectionLaw": "Nigeria Data Protection Act 2023",
+  "quietHours": { "start": "21:00", "end": "08:00" },
+  "reminderSendTime": "09:00",
+  "regions": [
+    "Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bayelsa", "Benue", "Borno", "Cross River",
+    "Delta", "Ebonyi", "Edo", "Ekiti", "Enugu", "Federal Capital Territory", "Gombe", "Imo", "Jigawa",
+    "Kaduna", "Kano", "Katsina", "Kebbi", "Kogi", "Kwara", "Lagos", "Nasarawa", "Niger", "Ogun", "Ondo",
+    "Osun", "Oyo", "Plateau", "Rivers", "Sokoto", "Taraba", "Yobe", "Zamfara"
+  ],
+  "titleDocuments": [
+    { "code": "c_of_o", "label": "Certificate of Occupancy (C of O)" },
+    { "code": "governors_consent", "label": "Governor's Consent" },
+    { "code": "deed_of_assignment", "label": "Deed of Assignment" },
+    { "code": "registered_survey", "label": "Registered Survey Plan" },
+    { "code": "excision", "label": "Excision" },
+    { "code": "gazette", "label": "Gazette" },
+    { "code": "right_of_occupancy", "label": "Right of Occupancy (R of O)" }
+  ],
+  "paymentMethods": ["bank_transfer", "cash", "pos", "cheque", "other"],
+  "sizeUnits": ["sqm", "plot", "acre", "hectare"],
+  "sms": { "senderIdRegistrationRequired": true, "doNotDisturbRegistry": true }
+}
