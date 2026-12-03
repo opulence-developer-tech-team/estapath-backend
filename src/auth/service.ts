@@ -3,18 +3,32 @@ import { Types } from "mongoose";
 import config from "../config";
 import { utils } from "../utils";
 import { authUtil } from "../utils/auth";
-import { OtpCheckResult, OtpPurpose } from "./enum";
-import { IIssuedOtp } from "./interface";
+import { OtpCheckResult, OtpPurpose, UserOtpField } from "./enum";
+import { IIssuedOtp, IOtpFields } from "./interface";
+import { userService } from "../user/service";
 import { IUser } from "../user/interface";
 import { SessionPrincipalType } from "../session/enum";
 import { sessionService } from "../session/service";
+
+const OTP_FIELDS: Record<OtpPurpose, IOtpFields> = {
+  [OtpPurpose.EmailVerification]: {
+    hash: UserOtpField.EmailVerificationHash,
+    expiration: UserOtpField.EmailVerificationExpiration,
+    attempts: UserOtpField.EmailVerificationAttempts,
+  },
+  [OtpPurpose.PasswordReset]: {
+    hash: UserOtpField.PasswordResetHash,
+    expiration: UserOtpField.PasswordResetExpiration,
+    attempts: UserOtpField.PasswordResetAttempts,
+  },
+};
 
 class AuthService {
   public issueOtp(): IIssuedOtp {
     const otp = utils.generateOtp(config.auth.otpLength);
     return {
       otp,
-      otpHash: authUtil.sha256(otp),
+      otpHash: authUtil.keyedHash(otp),
       expiration: utils.addMinutes(new Date(), config.auth.otpTtlMinutes),
     };
   }
@@ -23,26 +37,22 @@ class AuthService {
     return utils.secondsUntil(user.lastOtpSentAt, config.auth.otpResendCooldownSeconds);
   }
 
-  // Codes are compared by hash, expire after 10 minutes and allow 5 tries
-  // (Q12). A wrong try is counted on the user before answering.
+  // Codes are compared by keyed hash, expire after 10 minutes and allow 5
+  // tries (Q12). The try is counted atomically before the code is compared
+  // (userService.consumeOtpAttempt), so concurrent guesses can't exceed it.
   public async checkOtp(user: IUser, otp: string, purpose: OtpPurpose): Promise<OtpCheckResult> {
-    const isVerification = purpose === OtpPurpose.EmailVerification;
-    const hash = isVerification ? user.emailVerificationOtpHash : user.passwordResetOtpHash;
-    const expiration = isVerification ? user.emailVerificationOtpExpiration : user.passwordResetOtpExpiration;
-    const attempts = (isVerification ? user.emailVerificationAttempts : user.passwordResetAttempts) ?? 0;
+    const fields = OTP_FIELDS[purpose];
+    const counted = await userService.consumeOtpAttempt(user._id, fields, config.auth.otpMaxAttempts);
 
-    if (!hash || !expiration) return OtpCheckResult.NoneActive;
-    if (attempts >= config.auth.otpMaxAttempts) return OtpCheckResult.TooManyAttempts;
-    if (expiration.getTime() < Date.now()) return OtpCheckResult.Expired;
-
-    if (!authUtil.safeEqual(hash, authUtil.sha256(otp))) {
-      if (isVerification) user.emailVerificationAttempts = attempts + 1;
-      else user.passwordResetAttempts = attempts + 1;
-      await user.save();
-      return OtpCheckResult.Invalid;
+    if (!counted) {
+      // Nothing matched: say why, from the user as loaded.
+      if (!user.get(fields.hash) || !user.get(fields.expiration)) return OtpCheckResult.NoneActive;
+      if ((user.get(fields.expiration) as Date).getTime() <= Date.now()) return OtpCheckResult.Expired;
+      return OtpCheckResult.TooManyAttempts;
     }
 
-    return OtpCheckResult.Valid;
+    const storedHash = counted.get(fields.hash) as string;
+    return authUtil.safeEqual(storedHash, authUtil.keyedHash(otp)) ? OtpCheckResult.Valid : OtpCheckResult.Invalid;
   }
 
   public otpErrorDescription(result: OtpCheckResult) {

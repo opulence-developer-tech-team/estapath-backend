@@ -8,8 +8,9 @@ import { IAccessTokenPayload, ISessionCookieNames, ISessionTokens } from "./inte
 import { SessionPrincipalType } from "../session/enum";
 
 // A bcrypt hash of a random string, compared against when no account exists,
-// so a wrong email takes as long as a wrong password.
-const DUMMY_PASSWORD_HASH = bcrypt.hashSync(crypto.randomUUID(), 4);
+// so an unknown email takes as long as a wrong password. Same cost as real
+// hashes, or the timing would reveal which emails have accounts.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync(crypto.randomUUID(), config.auth.bcryptRounds);
 
 const ACCESS_COOKIE_MAX_AGE_MS = 15 * 60 * 1000;
 
@@ -18,17 +19,22 @@ class AuthUtil {
     return bcrypt.hash(password, config.auth.bcryptRounds);
   }
 
+  // Exposed for the test that checks its cost.
+  public readonly dummyPasswordHash = DUMMY_PASSWORD_HASH;
+
   public comparePassword(password: string, hashed: string | undefined | null): Promise<boolean> {
     return bcrypt.compare(password, hashed ?? DUMMY_PASSWORD_HASH);
   }
 
-  // Refresh tokens, invitation tokens and OTPs are stored as SHA-256 hashes:
-  // looked up directly, useless if the database leaks (deviations D3, D4).
+  // Refresh and invitation tokens (32 random bytes) are stored as SHA-256
+  // hashes: looked up directly, useless if the database leaks (D3, D4).
   public sha256(value: string): string {
     return crypto.createHash("sha256").update(value).digest("hex");
   }
 
-  // Keyed hash for values we only need to compare (IP addresses).
+  // Keyed hash (HMAC with HASH_SECRET) for short or guessable values we only
+  // compare: emailed codes and IP addresses. A leaked database alone cannot
+  // reverse a 6-digit code.
   public keyedHash(value: string): string {
     return crypto.createHmac("sha256", config.auth.hashSecret).update(value).digest("hex");
   }

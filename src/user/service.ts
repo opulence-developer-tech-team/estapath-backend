@@ -4,6 +4,7 @@ import { Permission, Role, UserStatus } from "./enum";
 import { ICreateUserInput, IPublicUser, ISetOtpInput, IUser } from "./interface";
 import { authUtil } from "../utils/auth";
 import { UnscopedReason } from "../utils/enum";
+import { IOtpFields } from "../auth/interface";
 
 const OTP_FIELDS =
   "+emailVerificationOtpHash +emailVerificationOtpExpiration +emailVerificationAttempts +passwordResetOtpHash +passwordResetOtpExpiration +passwordResetAttempts";
@@ -98,6 +99,23 @@ class UserService {
     user.passwordResetAttempts = 0;
     user.lastOtpSentAt = new Date();
     return user.save({ session });
+  }
+
+  // Counts one guess at an emailed code atomically, before the code is
+  // compared: only while fewer than the maximum guesses were made and the
+  // code has not expired. Concurrent guesses each take one of the remaining
+  // tries, so the limit cannot be raced. Null when no try is left.
+  public async consumeOtpAttempt(userId: Types.ObjectId, fields: IOtpFields, maxAttempts: number) {
+    return User.findOneAndUpdate(
+      {
+        _id: userId,
+        [fields.hash]: { $exists: true },
+        [fields.attempts]: { $lt: maxAttempts },
+        [fields.expiration]: { $gt: new Date() },
+      },
+      { $inc: { [fields.attempts]: 1 } },
+      { returnDocument: "after" }
+    ).select(`+${fields.hash}`);
   }
 
   public async markEmailVerified(user: IUser, session?: ClientSession) {

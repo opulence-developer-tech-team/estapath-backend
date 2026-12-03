@@ -86,8 +86,8 @@ npm run typecheck
 ```
 
 - `tests/plugins`: tenant isolation (every Mongoose read and write path across two organisations), append-only, soft delete and the audit scope rule.
-- `tests/utils`: transactions (rollback, retry, giving up with 409) and market config.
-- `tests/api`: sign-up, login and logout, refresh rotation, password reset, team and roles, invitations, platform admin, support access, isolation over HTTP, and seed logins for each role.
+- `tests/utils`: transactions (rollback, retry, giving up with 409), market config, and the login dummy hash's cost.
+- `tests/api`: sign-up, login and logout, refresh rotation, password reset, emailed-code attempt limits under concurrent guesses, team and roles, invitations, platform admin, support access, isolation over HTTP, and seed logins for each role.
 - `tests/static`: source rules. No `Model.collection.*` driver calls, no raw DB handles, and `process.env` only in `src/config/index.ts`.
 
 Frontend end-to-end tests: see `estapath-frontend/README.md`.

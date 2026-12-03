@@ -1,3 +1,4 @@
+import { UserOtpField } from "./enum";
 import { IPublicOrganization } from "../organization/interface";
 import { IPublicUser } from "../user/interface";
 
@@ -49,4 +50,11 @@ export interface IIssuedOtp {
 export interface IAuthenticatedPayload {
   user: IPublicUser;
   organization: IPublicOrganization;
+}
+
+// The user fields holding one kind of emailed code.
+export interface IOtpFields {
+  hash: UserOtpField;
+  expiration: UserOtpField;
+  attempts: UserOtpField;
 }

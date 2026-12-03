@@ -4,6 +4,7 @@ import { Session } from "../../src/session/entity";
 import { User } from "../../src/user/entity";
 import { CookieName, MessageResponse, UnscopedReason } from "../../src/utils/enum";
 import { Role, UserStatus } from "../../src/user/enum";
+import { authUtil } from "../../src/utils/auth";
 import { cookieFrom, latestEmail, login, newAgent, PASSWORD, signUp, signUpVerified, uniqueEmail } from "../helpers/api";
 import { asOrganization } from "../helpers/context";
 
@@ -234,5 +235,74 @@ describe("password reset", () => {
     const wrong = code === "000000" ? "111111" : "000000";
     const res = await newAgent().post("/api/v1/auth/reset-password").send({ email, otp: wrong, newPassword: "N3w!Passw0rd!", confirmPassword: "N3w!Passw0rd!" });
     expect(res.status).toBe(400);
+  });
+});
+
+// Fix 2: the attempt limit holds under concurrent guesses. Fix 3: codes are
+// stored as keyed hashes.
+const INVALID = "That code is not correct.";
+const wrongCodeFor = (code: string) => (code === "000000" ? "111111" : "000000");
+
+const loadOtpState = (organizationId: string, email: string) =>
+  asOrganization(new Types.ObjectId(organizationId), () =>
+    User.findOne({ email })
+      .select("+emailVerificationOtpHash +emailVerificationAttempts +passwordResetOtpHash +passwordResetAttempts")
+      .lean(),
+  );
+
+describe("emailed code limits", () => {
+  it("20 concurrent wrong verification codes: at most 5 are evaluated, then even the right code is refused until a new one is sent", async () => {
+    const agent = newAgent();
+    const email = uniqueEmail();
+    const signUpRes = await signUp(agent, { email });
+    expect(signUpRes.status).toBe(201);
+    const { code } = (await latestEmail(email))!;
+
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () => newAgent().post("/api/v1/auth/verify-email").send({ email, otp: wrongCodeFor(code!) })),
+    );
+    expect(results.every((r) => r.status === 400)).toBe(true);
+    expect(results.filter((r) => r.body.description === INVALID).length).toBeLessThanOrEqual(5);
+
+    const stored = await User.findOne({ email }, "+emailVerificationAttempts organizationId", { unscoped: UnscopedReason.EmailVerificationLookup }).lean();
+    expect(stored?.emailVerificationAttempts).toBe(5);
+    expect((await agent.post("/api/v1/auth/verify-email").send({ email, otp: code })).status).toBe(400);
+
+    // A new code resets the tries.
+    await skipResendCooldown(String(stored!.organizationId), email);
+    expect((await agent.post("/api/v1/auth/resend-otp").send({ email })).status).toBe(200);
+    const fresh = (await latestEmail(email))!.code;
+    expect((await agent.post("/api/v1/auth/verify-email").send({ email, otp: fresh })).status).toBe(200);
+  });
+
+  it("20 concurrent wrong reset codes: at most 5 are evaluated, then the right code is refused until a new one is sent", async () => {
+    const { email, organization } = await signUpVerified();
+    await skipResendCooldown(organization.id, email);
+    await newAgent().post("/api/v1/auth/request-password-reset").send({ email });
+    const { code } = (await latestEmail(email))!;
+    const body = (otp: string) => ({ email, otp, newPassword: "N3w!Passw0rd!", confirmPassword: "N3w!Passw0rd!" });
+
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () => newAgent().post("/api/v1/auth/reset-password").send(body(wrongCodeFor(code!)))),
+    );
+    expect(results.every((r) => r.status === 400)).toBe(true);
+    expect(results.filter((r) => r.body.description === INVALID).length).toBeLessThanOrEqual(5);
+    expect((await loadOtpState(organization.id, email))?.passwordResetAttempts).toBe(5);
+    expect((await newAgent().post("/api/v1/auth/reset-password").send(body(code!))).status).toBe(400);
+
+    await skipResendCooldown(organization.id, email);
+    await newAgent().post("/api/v1/auth/request-password-reset").send({ email });
+    const fresh = (await latestEmail(email))!.code!;
+    expect((await newAgent().post("/api/v1/auth/reset-password").send(body(fresh))).status).toBe(200);
+  });
+
+  it("stores codes as HMAC keyed hashes, not plain SHA-256", async () => {
+    const { email, organization } = await signUpVerified();
+    await skipResendCooldown(organization.id, email);
+    await newAgent().post("/api/v1/auth/request-password-reset").send({ email });
+    const { code } = (await latestEmail(email))!;
+    const stored = await loadOtpState(organization.id, email);
+    expect(stored?.passwordResetOtpHash).toBe(authUtil.keyedHash(code!));
+    expect(stored?.passwordResetOtpHash).not.toBe(authUtil.sha256(code!));
   });
 });

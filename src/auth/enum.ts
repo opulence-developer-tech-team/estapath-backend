@@ -11,3 +11,13 @@ export enum OtpCheckResult {
   TooManyAttempts = "too_many_attempts",
   NoneActive = "none_active",
 }
+
+// The User fields that hold emailed codes (select: false on the schema).
+export enum UserOtpField {
+  EmailVerificationHash = "emailVerificationOtpHash",
+  EmailVerificationExpiration = "emailVerificationOtpExpiration",
+  EmailVerificationAttempts = "emailVerificationAttempts",
+  PasswordResetHash = "passwordResetOtpHash",
+  PasswordResetExpiration = "passwordResetOtpExpiration",
+  PasswordResetAttempts = "passwordResetAttempts",
+}
