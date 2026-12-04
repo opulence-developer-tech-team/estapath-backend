@@ -4,9 +4,9 @@
 
 ## Current state (4 December 2026)
 
-**Now:** P1-SEC (backend `3672543`, frontend `b5faee5`) and P1-QA2 (backend `21db9c4`, frontend `b47130c`) are done. P1-UI is done: part 1 (backend `1996462`, frontend `d8f1286`) was approved; part 2 (frontend `9e140aa`, backend: the commit that adds this line) adds the logo, the phone header's account menu and the restyle of every other screen. **Stopped for your review** of part 2 ([docs/design/p1-ui/README.md](docs/design/p1-ui/README.md#part-2)). Phase 2 has not started.
+**Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
-**Stage:** Phase 1 (foundation and accounts) was approved subject to five review fixes, which are done in slice P1-FIX. The full Phase 1 user walkthrough has then been run, and the bugs it found are fixed in slice P1-QA (below). The final walkthrough has no failures. **Stopped for your review** before Phase 2.
+**Now:** Phase 2 (estates, units, payment plans, property information).
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -165,8 +165,8 @@ Design note with screenshots of every screen: [docs/design/p1-ui/README.md](docs
 | `docker compose up` runs everything | ✅ Run on 3 and 4 December 2026. The api, worker and web containers start healthy. MongoDB and Redis are hosted, not containers: an Atlas test cluster (`estapath-test`) and Redis Cloud, from `.env`, as in onaaga. Health reports database and Redis up, index sync ran on Atlas, and the demo seed ran. The full user walkthrough passed on this stack (P1-QA). |
 
 **Test totals:**
-- Backend: `typecheck` is clean. `npm test`: 136 tests, all passing after P1-QA. This covers plugins, utilities, the static source rules and API tests for every slice.
-- Frontend: `typecheck` (from a fresh `.next/`), `lint` and `build` are clean. `npm test`: 15 unit tests passing. `npm run test:e2e`: 19/19 passing. It covers sign-up and verify, redirect to sign-in and back, wrong password, sign out, password reset, login per role, invite and accept, and the platform console. It also covers the P1-QA regressions: owner-only pages, permission boxes, clean sign-out, empty forms after sign-out, Back after signing in, signing out elsewhere, a slow session check, and organisation search and late answers. The walkthrough runs separately: `npm run walkthrough`.
+- Backend: `typecheck` is clean. `npm test`: 182 tests, all passing at the end of Phase 1. This covers plugins, utilities, the static source rules and API tests for every slice.
+- Frontend: `typecheck` (from a fresh `.next/`), `lint` and `build` are clean. `npm test`: 22 unit tests passing. `npm run test:e2e`: 29/29 passing. It covers sign-up and verify, redirect to sign-in and back, wrong password, sign out, password reset, login per role, invite and accept, and the platform console. It also covers the P1-QA regressions: owner-only pages, permission boxes, clean sign-out, empty forms after sign-out, Back after signing in, signing out elsewhere, a slow session check, and organisation search and late answers, plus the security, activity-log and support-access checks added in P1-SEC and P1-QA2. The walkthrough runs separately: `npm run walkthrough`.
 
 ## Decisions made during Phase 1
 
@@ -203,7 +203,7 @@ Design note with screenshots of every screen: [docs/design/p1-ui/README.md](docs
 
 ## Next
 
-1. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`.
+1. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`: in progress.
 
 ## Open questions
 
