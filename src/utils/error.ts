@@ -1,4 +1,4 @@
-import { MessageResponse } from "./enum";
+import { ErrorName, MessageResponse } from "./enum";
 
 // A failure the client should see as is: the global error handler turns it
 // into utils.customResponse({ status, message, description, data }).
@@ -58,3 +58,26 @@ export const duplicateAs409 =
     if ((error as { code?: number })?.code === 11000) throw new AppError(409, description);
     throw error;
   };
+
+export const SERVICE_UNAVAILABLE = "Service temporarily unavailable, please try again";
+
+const UNREACHABLE = new Set<string>([
+  ErrorName.MongoServerSelectionError,
+  ErrorName.MongooseServerSelectionError,
+  ErrorName.MongoNetworkError,
+  ErrorName.MongoNetworkTimeoutError,
+  ErrorName.MongoNotConnectedError,
+  ErrorName.MongoTopologyClosedError,
+]);
+
+// The database could not be reached: no server within the selection
+// timeout, a dropped or silent socket, or a query that waited for the
+// connection to come back and gave up. The request is answered 503 rather
+// than 500, and transactions don't retry it (P2-FIX).
+export const isDatabaseUnavailable = (error: unknown): boolean => {
+  const candidate = error as { name?: string; message?: string; cause?: unknown } | null;
+  if (!candidate) return false;
+  if (candidate.name && UNREACHABLE.has(candidate.name)) return true;
+  if (typeof candidate.message === "string" && candidate.message.includes("buffering timed out")) return true;
+  return candidate.cause ? isDatabaseUnavailable(candidate.cause) : false;
+};

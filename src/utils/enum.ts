@@ -8,6 +8,8 @@ export enum MessageResponse {
   Conflict = "conflict",
   // Too many attempts for one email: locked for a while (P1-SEC).
   Locked = "locked",
+  // The database (or another required service) can't be reached right now.
+  Unavailable = "unavailable",
 }
 
 export enum ErrorName {
@@ -16,6 +18,13 @@ export enum ErrorName {
   JsonWebTokenError = "JsonWebTokenError",
   TokenExpiredError = "TokenExpiredError",
   MongoServerError = "MongoServerError",
+  // The database can't be reached (P2-FIX: answered 503).
+  MongoServerSelectionError = "MongoServerSelectionError",
+  MongooseServerSelectionError = "MongooseServerSelectionError",
+  MongoNetworkError = "MongoNetworkError",
+  MongoNetworkTimeoutError = "MongoNetworkTimeoutError",
+  MongoNotConnectedError = "MongoNotConnectedError",
+  MongoTopologyClosedError = "MongoTopologyClosedError",
 }
 
 // Who performed an action (request context, audit events).
@@ -47,7 +56,6 @@ export enum UnscopedReason {
   TrackedLinkRedirect = "tracked_link_redirect",
   WebhookRouting = "webhook_routing",
   SchedulerSweep = "scheduler_sweep",
-  UnverifiedTakeover = "unverified_takeover",
 }
 
 export enum CookieName {

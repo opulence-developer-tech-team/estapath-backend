@@ -58,6 +58,7 @@ class RequestContextUtil {
         requestId: parent?.requestId ?? crypto.randomUUID(),
         actorType: parent?.actorType ?? ActorType.System,
         actorId: parent?.actorId,
+        db: parent?.db,
         ...overrides,
         scope: ContextScope.Organization,
         organizationId,
@@ -76,6 +77,7 @@ class RequestContextUtil {
         scope: ContextScope.Platform,
         actorType: actorId ? ActorType.PlatformAdmin : ActorType.System,
         actorId,
+        db: parent?.db,
       },
       fn,
     );

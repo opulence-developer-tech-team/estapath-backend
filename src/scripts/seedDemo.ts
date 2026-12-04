@@ -1,5 +1,6 @@
 import "./entities";
 import { Types } from "mongoose";
+import { authUtil } from "../utils/auth";
 import { marketConfig } from "../config/market";
 import { requestContext } from "../utils/requestContext";
 import { transactionUtil } from "../utils/transaction";
@@ -28,6 +29,7 @@ const seedOrganization = async ({ name, country, users }: ISeedOrganization, pas
   }
 
   const market = marketConfig.get(country)!;
+  const passwordHash = await authUtil.hashPassword(password);
   await transactionUtil.run(async (session) => {
     const organization = await organizationService.createOrganization(
       {
@@ -44,7 +46,7 @@ const seedOrganization = async ({ name, country, users }: ISeedOrganization, pas
     await requestContext.runInOrganization(organization._id, async () => {
       for (const user of users) {
         await userService.createUser(
-          { ...user, organizationId: organization._id, password, status: UserStatus.Active, emailVerified: true },
+          { ...user, organizationId: organization._id, passwordHash, status: UserStatus.Active, emailVerified: true },
           session
         );
       }

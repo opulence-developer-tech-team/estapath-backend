@@ -1,6 +1,9 @@
-import { UserOtpField } from "./enum";
+import { OtpCheckResult, UserOtpField } from "./enum";
 import { IPublicOrganization } from "../organization/interface";
-import { IPublicUser } from "../user/interface";
+import { IPublicUser, IUser } from "../user/interface";
+import { ISession } from "../session/interface";
+import { SessionPrincipalType } from "../session/enum";
+import { ISessionTokens } from "../utils/interface";
 
 export interface ISignUpInput {
   organizationName: string;
@@ -57,4 +60,17 @@ export interface IOtpFields {
   hash: UserOtpField;
   expiration: UserOtpField;
   attempts: UserOtpField;
+}
+
+// A session written but whose cookies are not set yet (authService.createSession).
+export interface IStartedSession {
+  session: ISession;
+  principalType: SessionPrincipalType;
+  tokens: ISessionTokens;
+}
+
+// The outcome of an email verification code, with the account when known.
+export interface IEmailVerificationCheck {
+  result: OtpCheckResult;
+  user: IUser | null;
 }

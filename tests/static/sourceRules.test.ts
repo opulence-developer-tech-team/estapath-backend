@@ -31,8 +31,10 @@ describe("source rules", () => {
     expect(offenders(/\.collection\.(?!collectionName\b)\w+\s*\(/)).toEqual([]);
   });
 
+  // config/db.ts may take the client only to listen to command events (the
+  // per-request query count in development); it sends nothing through it.
   it("no raw database handles (connection.db.collection, getClient)", () => {
-    expect(offenders(/connection\.db\??\.collection\s*\(|connection\.getClient\s*\(/)).toEqual([]);
+    expect(offenders(/connection\.db\??\.collection\s*\(|connection\.getClient\s*\(/, [path.join("config", "db.ts")])).toEqual([]);
   });
 
   // Every setting comes through src/config (user convention).

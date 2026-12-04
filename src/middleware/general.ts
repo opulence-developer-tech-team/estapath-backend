@@ -1,10 +1,12 @@
 import crypto from "crypto";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
+import mongoose from "mongoose";
 import { NextFunction, Request, Response } from "express";
 import config from "../config";
 import { ContextScope, MessageResponse } from "../utils/enum";
 import { utils } from "../utils";
+import { SERVICE_UNAVAILABLE } from "../utils/error";
 import { requestContext } from "../utils/requestContext";
 
 const tooManyRequests = (_req: Request, res: Response) =>
@@ -55,7 +57,8 @@ export default class GeneralMiddleware {
   static RequestContext = (req: Request, res: Response, next: NextFunction) => {
     const requestId = crypto.randomUUID();
     res.setHeader("X-Request-Id", requestId);
-    requestContext.run({ requestId, scope: ContextScope.Organization }, () => next());
+    const db = config.db.monitorCommands ? { queries: 0, timeMs: 0, commands: [] } : undefined;
+    requestContext.run({ requestId, scope: ContextScope.Organization, db }, () => next());
   };
 
   // Cookies are SameSite=Lax; writes must also come from the web app's own
@@ -78,6 +81,25 @@ export default class GeneralMiddleware {
       });
     }
     next();
+  };
+
+  // While the connection to the database is down, answer at once instead of
+  // letting each request wait for it (P2-FIX). The web app shows the message
+  // with a Try again button.
+  static DatabaseReady = (_req: Request, res: Response, next: NextFunction) => {
+    if (mongoose.connection.readyState === mongoose.ConnectionStates.connected) return next();
+    return GeneralMiddleware.unavailable(res);
+  };
+
+  static unavailable = (res: Response) => {
+    res.setHeader("Retry-After", "5");
+    return utils.customResponse({
+      status: 503,
+      res,
+      message: MessageResponse.Unavailable,
+      description: SERVICE_UNAVAILABLE,
+      data: null,
+    });
   };
 
   /**

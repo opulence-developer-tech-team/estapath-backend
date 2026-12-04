@@ -6,9 +6,10 @@ import cookieParser from "cookie-parser";
 import config, { AppEnvironment } from "./config";
 import Logging from "./utils/loggin";
 import { MessageResponse } from "./utils/enum";
-import { AppError, AppendOnlyViolationError, TenantViolationError } from "./utils/error";
+import { AppError, AppendOnlyViolationError, TenantViolationError, isDatabaseUnavailable } from "./utils/error";
 import { utils } from "./utils";
 import GeneralMiddleware from "./middleware/general";
+import { requestContext } from "./utils/requestContext";
 import { AuthRouter } from "./auth/router";
 import { MarketRouter } from "./market/router";
 import { HealthRouter } from "./health/router";
@@ -80,17 +81,22 @@ app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 // Request Logging (no bodies: they can hold personal data)
 app.use((req: Request, res: Response, next: NextFunction) => {
   const startTime = Date.now();
+  const db = requestContext.get()?.db;
 
   res.on("finish", () => {
     const duration = Date.now() - startTime;
-    Logging.info(`[${req.method}] ${req.originalUrl.split("?")[0]} - status: [${res.statusCode}] - duration: [${duration}ms]`);
+    const dbPart = db ? ` - db: [${db.queries} queries, ${Math.round(db.timeMs)}ms]` : "";
+    Logging.info(`[${req.method}] ${req.originalUrl.split("?")[0]} - status: [${res.statusCode}] - duration: [${duration}ms]${dbPart}`);
+    if (db) Logging.debug(`db commands: ${db.commands.join(", ")}`);
   });
 
   next();
 });
 
 // Routes
+// The health check reports the database itself; every other route needs it.
 app.use("/api/v1/health", HealthRouter);
+app.use(GeneralMiddleware.DatabaseReady);
 app.use("/api/v1/markets", MarketRouter);
 app.use("/api/v1/auth", AuthRouter);
 app.use("/api/v1/organizations", OrganizationRouter);
@@ -136,6 +142,12 @@ app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
       description: err.description,
       data: err.data,
     });
+  }
+
+  // The database dropped mid-request or can't be reached: 503, quickly.
+  if (isDatabaseUnavailable(err)) {
+    Logging.warn(`Database unavailable: ${err.name} [${req.method} ${req.originalUrl.split("?")[0]}]`);
+    return GeneralMiddleware.unavailable(res);
   }
 
   // Our own bugs: logged loudly, generic to the client.

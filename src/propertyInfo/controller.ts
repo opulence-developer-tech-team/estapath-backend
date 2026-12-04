@@ -75,8 +75,11 @@ class PropertyInfoController {
   // Owner/Admins see every version; sales reps only approved ones.
   public async list(req: CustomRequest, res: Response) {
     const { estateId } = utils.input<IListVersionsQuery>(res, RequestSource.Query);
-    await loadEstate(estateId, undefined, false);
-    const versions = await propertyInfoService.list(estateId, req.user!.role !== Role.OwnerAdmin);
+    // The estate check and the list are read together (P2-FIX).
+    const [, versions] = await Promise.all([
+      loadEstate(estateId, undefined, false),
+      propertyInfoService.list(estateId, req.user!.role !== Role.OwnerAdmin),
+    ]);
     const numbers = new Map(versions.map((version) => [String(version._id), version.version]));
 
     return utils.customResponse({

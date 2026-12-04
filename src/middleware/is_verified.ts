@@ -41,7 +41,8 @@ export const isVerified = async (req: CustomRequest, res: Response, next: NextFu
     });
   }
 
-  const organization = await organizationService.findById(user.organizationId);
+  // isAuth has loaded it already; other callers read it here.
+  const organization = req.organization ?? (await organizationService.findById(user.organizationId));
   if (!organization || organization.status === OrganizationStatus.Suspended) {
     return utils.customResponse({
       status: 403,

@@ -1,5 +1,5 @@
 import mongoose, { ClientSession } from "mongoose";
-import { AppError, LockConflictError } from "./error";
+import { AppError, LockConflictError, isDatabaseUnavailable } from "./error";
 import { MessageResponse } from "./enum";
 import Logging from "./loggin";
 import { IErrorWithLabels } from "./interface";
@@ -34,6 +34,10 @@ class TransactionUtil {
         } catch (error) {
           if (session.inTransaction()) await session.abortTransaction();
 
+          // A database that can't be reached won't be back within this
+          // request: fail now (503) instead of waiting out every retry.
+          if (isDatabaseUnavailable(error)) throw error;
+
           if (hasLabel(error, "TransientTransactionError") && attempt < MAX_ATTEMPTS) {
             Logging.warn(`Transaction retry ${attempt}/${MAX_ATTEMPTS - 1}: ${(error as Error).message}`);
             continue;
@@ -61,7 +65,7 @@ class TransactionUtil {
         await session.commitTransaction();
         return;
       } catch (error) {
-        if (hasLabel(error, "UnknownTransactionCommitResult") && attempt < MAX_ATTEMPTS) continue;
+        if (hasLabel(error, "UnknownTransactionCommitResult") && attempt < MAX_ATTEMPTS && !isDatabaseUnavailable(error)) continue;
         throw error;
       }
     }

@@ -72,6 +72,16 @@ const config = {
     // migration user is configured: the app user may not create them
     // (RUNBOOK.md §8).
     autoIndex: !isProduction && !getOptionalEnv("MIGRATION_MONGODB_URI"),
+    // A database that can't be reached fails a request within about 5
+    // seconds (answered 503) instead of hanging (P2-FIX).
+    serverSelectionTimeoutMs: Number(getEnv("DB_SERVER_SELECTION_TIMEOUT_MS", "5000")),
+    // A query whose socket goes quiet this long is abandoned. Longer than
+    // any real query, short enough that a dead connection doesn't hold a
+    // request for minutes.
+    socketTimeoutMs: Number(getEnv("DB_SOCKET_TIMEOUT_MS", "20000")),
+    // Per-request query count and database time in the request log
+    // (development only: it adds a listener to every command).
+    monitorCommands: getBoolEnv("DB_MONITOR_COMMANDS", env === AppEnvironment.DEVELOPMENT),
   },
   redis: {
     // Optional in Phase 1 (no queues yet); the health check reports it.

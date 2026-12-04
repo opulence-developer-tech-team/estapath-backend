@@ -10,6 +10,7 @@ export enum OtpCheckResult {
   Expired = "expired",
   TooManyAttempts = "too_many_attempts",
   NoneActive = "none_active",
+  AlreadyVerified = "already_verified",
 }
 
 // The User fields that hold emailed codes (select: false on the schema).

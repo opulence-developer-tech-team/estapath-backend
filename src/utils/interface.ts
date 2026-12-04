@@ -66,6 +66,15 @@ export interface IRequestContext {
   actorId?: Types.ObjectId;
   // Support access: platform staff may read but never write.
   readOnly?: boolean;
+  // Database round trips of this request (development; config.db.monitorCommands).
+  db?: IDbStats;
+}
+
+// One request's database round trips and the time spent waiting on them.
+export interface IDbStats {
+  queries: number;
+  timeMs: number;
+  commands: string[];
 }
 
 // Mongoose query/aggregate options that the plugins read.

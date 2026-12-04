@@ -3,6 +3,7 @@ import { CustomRequest, IQueryId } from "../utils/interface";
 import { ActorType, MessageResponse, RequestSource } from "../utils/enum";
 import { AppError } from "../utils/error";
 import { utils } from "../utils";
+import { authUtil } from "../utils/auth";
 import { requestContext } from "../utils/requestContext";
 import { transactionUtil } from "../utils/transaction";
 import { sendInvitationMail } from "../utils/email";
@@ -173,6 +174,9 @@ class InvitationController {
       throw new AppError(403, "This organisation's account is suspended.", MessageResponse.Suspended);
     }
 
+    // Hashed before the transaction, so a retry doesn't hash again.
+    const passwordHash = await authUtil.hashPassword(body.password);
+
     return requestContext.runInOrganization(invitation.organizationId, async () => {
       const user = await transactionUtil.run(async (session) => {
         await organizationService.bumpTeamVersion(invitation.organizationId, session);
@@ -188,7 +192,7 @@ class InvitationController {
             firstName: body.firstName,
             lastName: body.lastName,
             email: invitation.email,
-            password: body.password,
+            passwordHash,
             role: invitation.role,
             permissions: invitation.permissions,
             // The link was emailed, so the address is proven.

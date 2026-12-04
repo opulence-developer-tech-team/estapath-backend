@@ -1,6 +1,7 @@
 import { Response } from "express";
 import { AuthThrottle } from "./entity";
 import { AuthThrottleAction } from "./enum";
+import { IAuthThrottleState } from "./interface";
 import { authUtil } from "../utils/auth";
 import { utils } from "../utils";
 import { MessageResponse } from "../utils/enum";
@@ -22,8 +23,12 @@ const LOCKED_MESSAGES: Record<AuthThrottleAction, string> = {
 class AuthThrottleService {
   // Seconds left on this email's lockout for the action (0 when free).
   public async lockedFor(action: AuthThrottleAction, email: string): Promise<number> {
+    return (await this.state(action, email)).lockedSeconds;
+  }
+
+  public async state(action: AuthThrottleAction, email: string): Promise<IAuthThrottleState> {
     const record = await AuthThrottle.findOne({ action, emailHash: this.key(email) }).lean();
-    return this.secondsLeft(record?.lockedUntil);
+    return { lockedSeconds: this.secondsLeft(record?.lockedUntil), hasRecord: Boolean(record) };
   }
 
   /**
@@ -59,7 +64,7 @@ class AuthThrottleService {
           },
         },
       ],
-      { upsert: true, new: true, updatePipeline: true }
+      { upsert: true, returnDocument: "after", updatePipeline: true }
     ).lean();
 
     return this.secondsLeft(record?.lockedUntil);

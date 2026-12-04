@@ -17,6 +17,7 @@ import { OrganizationCreatedVia, OrganizationStatus } from "../organization/enum
 import { userService } from "../user/service";
 import { Role, UserStatus } from "../user/enum";
 import { IUser } from "../user/interface";
+import { IOrganization } from "../organization/interface";
 import { sessionService } from "../session/service";
 import { RefreshOutcome, SessionPrincipalType, SessionRevokedReason } from "../session/enum";
 import { auditEventService } from "../auditEvent/service";
@@ -33,13 +34,22 @@ class AuthController {
     const body: ISignUpInput = req.body;
     const market = marketConfig.get(body.country)!;
 
-    const locked = await authThrottleService.consume(AuthThrottleAction.CodeRequest, body.email);
-    if (locked) return authThrottleService.lockedResponse(res, AuthThrottleAction.CodeRequest, locked);
+    // Independent work side by side (P2-FIX): the per-email limit, the
+    // existing account (one read answers both "taken" and "may be taken
+    // over") and the slow password hash.
+    const [throttle, existing, passwordHash] = await Promise.all([
+      authThrottleService.state(AuthThrottleAction.CodeRequest, body.email),
+      userService.findForSignUp(body.email),
+      authUtil.hashPassword(body.password),
+    ]);
+    if (throttle.lockedSeconds) return authThrottleService.lockedResponse(res, AuthThrottleAction.CodeRequest, throttle.lockedSeconds);
+    const counted = authThrottleService.record(AuthThrottleAction.CodeRequest, body.email);
 
     // An account left unverified for over 24 hours may be taken over (QA2
     // answer 7); any other existing account blocks the sign-up.
-    const replaceable = await unverifiedAccountService.findReplaceable(body.email);
-    if (!replaceable && (await userService.emailExists(body.email))) {
+    const replaceable = existing && unverifiedAccountService.isReplaceable(existing) ? existing : null;
+    if (existing && !replaceable) {
+      await counted;
       return utils.customResponse({
         status: 409,
         res,
@@ -52,64 +62,66 @@ class AuthController {
     const { otp, otpHash, expiration } = authService.issueOtp();
 
     // The organisation and its first Owner/Admin are created together.
-    const user = await transactionUtil.run(async (session) => {
-      if (replaceable) await unverifiedAccountService.remove(replaceable, UnverifiedRemovalReason.TakenOver, session);
+    const [, user] = await Promise.all([
+      counted,
+      transactionUtil.run(async (session) => {
+        if (replaceable) await unverifiedAccountService.remove(replaceable, UnverifiedRemovalReason.TakenOver, session);
 
-      const organization = await organizationService.createOrganization(
-        {
-          name: body.organizationName,
-          country: market.country,
-          currency: body.currency,
-          timezone: body.timezone,
-          locale: market.locale,
-          createdVia: OrganizationCreatedVia.SelfSignup,
-        },
-        session
-      );
-
-      return requestContext.runInOrganization(organization._id, async () => {
-        const created = await userService.createUser(
+        const organization = await organizationService.createOrganization(
           {
-            organizationId: organization._id,
-            firstName: body.firstName,
-            lastName: body.lastName,
-            email: body.email,
-            password: body.password,
-            role: Role.OwnerAdmin,
-            status: UserStatus.PendingVerification,
-            emailVerified: false,
-            emailVerificationOtpHash: otpHash,
-            emailVerificationOtpExpiration: expiration,
-            lastOtpSentAt: new Date(),
+            name: body.organizationName,
+            country: market.country,
+            currency: body.currency,
+            timezone: body.timezone,
+            locale: market.locale,
+            createdVia: OrganizationCreatedVia.SelfSignup,
           },
           session
         );
 
-        await auditEventService.record(
-          {
-            action: AuditAction.OrganizationCreated,
-            entity: AuditEntity.Organization,
-            entityId: organization._id,
-            actorType: ActorType.User,
-            actorId: created._id,
-            details: { country: organization.country, currency: organization.currency, timezone: organization.timezone },
-          },
-          session
-        );
-        await auditEventService.record(
-          {
-            action: AuditAction.UserSignedUp,
-            entity: AuditEntity.User,
-            entityId: created._id,
-            actorType: ActorType.User,
-            actorId: created._id,
-          },
-          session
-        );
+        return requestContext.runInOrganization(organization._id, async () => {
+          const created = await userService.createUser(
+            {
+              organizationId: organization._id,
+              firstName: body.firstName,
+              lastName: body.lastName,
+              email: body.email,
+              passwordHash,
+              role: Role.OwnerAdmin,
+              status: UserStatus.PendingVerification,
+              emailVerified: false,
+              emailVerificationOtpHash: otpHash,
+              emailVerificationOtpExpiration: expiration,
+              lastOtpSentAt: new Date(),
+            },
+            session
+          );
 
-        return created;
-      });
-    });
+          await auditEventService.recordMany(
+            [
+              {
+                action: AuditAction.OrganizationCreated,
+                entity: AuditEntity.Organization,
+                entityId: organization._id,
+                actorType: ActorType.User,
+                actorId: created._id,
+                details: { country: organization.country, currency: organization.currency, timezone: organization.timezone },
+              },
+              {
+                action: AuditAction.UserSignedUp,
+                entity: AuditEntity.User,
+                entityId: created._id,
+                actorType: ActorType.User,
+                actorId: created._id,
+              },
+            ],
+            session
+          );
+
+          return created;
+        });
+      }),
+    ]);
 
     sendEmailVerificationMail({ email: user.email, firstName: user.firstName, otp });
 
@@ -129,24 +141,15 @@ class AuthController {
 
   public async verifyEmail(req: Request, res: Response) {
     const { email, otp }: IEmailVerifyInput = req.body;
-    const user = await userService.findForEmailVerification(email);
 
-    if (!user || user.status === UserStatus.Deactivated) {
+    // Counts the guess and loads the account in one round trip.
+    const { result, user } = await authService.checkEmailVerificationOtp(email, otp);
+    if (result !== OtpCheckResult.Valid || !user) {
       return utils.customResponse({
         status: 400,
         res,
         message: MessageResponse.Error,
-        description: authService.otpErrorDescription(OtpCheckResult.NoneActive),
-        data: null,
-      });
-    }
-
-    if (user.emailVerified) {
-      return utils.customResponse({
-        status: 400,
-        res,
-        message: MessageResponse.Error,
-        description: "This email is already verified. Please sign in.",
+        description: authService.otpErrorDescription(result),
         data: null,
       });
     }
@@ -154,26 +157,27 @@ class AuthController {
     return requestContext.runInOrganization(
       user.organizationId,
       async () => {
-        const result = await authService.checkOtp(user, otp, OtpPurpose.EmailVerification);
-        if (result !== OtpCheckResult.Valid) {
-          return utils.customResponse({
-            status: 400,
-            res,
-            message: MessageResponse.Error,
-            description: authService.otpErrorDescription(result),
-            data: null,
-          });
-        }
+        // Verified and signed in together: the account, the new session and
+        // both audit events commit as one; the organisation is read
+        // alongside.
+        const [organization, started] = await Promise.all([
+          organizationService.findById(user.organizationId),
+          transactionUtil.run(async (session) => {
+            await userService.markEmailVerified(user, session, true);
+            const issued = await authService.createSession(req, SessionPrincipalType.User, user._id, user.organizationId, session);
+            await auditEventService.recordMany(
+              [
+                { action: AuditAction.UserEmailVerified, entity: AuditEntity.User, entityId: user._id },
+                { action: AuditAction.UserLoggedIn, entity: AuditEntity.User, entityId: user._id },
+              ],
+              session
+            );
+            return issued;
+          }),
+        ]);
 
-        await transactionUtil.run(async (session) => {
-          await userService.markEmailVerified(user, session);
-          await auditEventService.record(
-            { action: AuditAction.UserEmailVerified, entity: AuditEntity.User, entityId: user._id },
-            session
-          );
-        });
-
-        return this.completeLogin(req, res, user, "Email verified. Welcome to Estapath!");
+        authService.setSessionCookies(res, started);
+        return this.signedIn(res, user, organization!, "Email verified. Welcome to Estapath!");
       },
       { actorType: ActorType.User, actorId: user._id }
     );
@@ -223,12 +227,17 @@ class AuthController {
   public async login(req: Request, res: Response) {
     const { email, password }: ILoginInput = req.body;
 
+    // The lockout and the account (with its organisation) are read together.
+    const [throttle, found] = await Promise.all([
+      authThrottleService.state(AuthThrottleAction.SignIn, email),
+      userService.findForLogin(email),
+    ]);
+
     // Locked emails are refused before the password is checked, so guessing
     // stops even when the guess would be right.
-    const locked = await authThrottleService.lockedFor(AuthThrottleAction.SignIn, email);
-    if (locked) return authThrottleService.lockedResponse(res, AuthThrottleAction.SignIn, locked);
+    if (throttle.lockedSeconds) return authThrottleService.lockedResponse(res, AuthThrottleAction.SignIn, throttle.lockedSeconds);
 
-    const user = await userService.findForLogin(email);
+    const user = found?.user;
     const passwordMatches = await authUtil.comparePassword(password, user?.passwordHash);
 
     if (!user || !passwordMatches) {
@@ -243,9 +252,11 @@ class AuthController {
       });
     }
 
-    await authThrottleService.clear(AuthThrottleAction.SignIn, email);
+    // A successful sign-in starts the count again (only when there is one).
+    const cleared = throttle.hasRecord ? authThrottleService.clear(AuthThrottleAction.SignIn, email) : Promise.resolve();
 
     if (user.status === UserStatus.Deactivated) {
+      await cleared;
       return utils.customResponse({
         status: 403,
         res,
@@ -255,8 +266,9 @@ class AuthController {
       });
     }
 
-    const organization = await organizationService.findById(user.organizationId);
+    const organization = found.organization;
     if (!organization || organization.status === OrganizationStatus.Suspended) {
+      await cleared;
       return utils.customResponse({
         status: 403,
         res,
@@ -272,13 +284,11 @@ class AuthController {
         // Right password, unverified email: send a code (unless one was sent
         // in the last 30 seconds) and ask for it.
         if (!user.emailVerified) {
-          const verificationUser = (await userService.findForEmailVerification(email))!;
-          if (authService.resendAvailableInSeconds(verificationUser) === 0) {
-            await this.sendVerificationCode(verificationUser);
-          }
+          const sending = authService.resendAvailableInSeconds(user) === 0 ? this.sendVerificationCode(user) : Promise.resolve();
+          await Promise.all([cleared, sending]);
           const data: IPendingVerification = {
             email,
-            resendAvailableInSeconds: authService.resendAvailableInSeconds(verificationUser),
+            resendAvailableInSeconds: authService.resendAvailableInSeconds(user),
           };
           return utils.customResponse({
             status: 200,
@@ -289,7 +299,8 @@ class AuthController {
           });
         }
 
-        return this.completeLogin(req, res, user, "Login successful.");
+        await cleared;
+        return this.completeLogin(req, res, user, organization, "Login successful.");
       },
       { actorType: ActorType.User, actorId: user._id }
     );
@@ -326,7 +337,7 @@ class AuthController {
     }
 
     const issued = result.issued;
-    const user = issued ? await userService.findSessionPrincipal(issued.session.principalId) : null;
+    const user = issued ? (await userService.loadSessionPrincipal(issued.session.principalId))?.user : null;
 
     if (!issued || !user || user.status === UserStatus.Deactivated) {
       authUtil.clearSessionCookies(res, SessionPrincipalType.User);
@@ -362,23 +373,26 @@ class AuthController {
     const accessToken = req.cookies?.[CookieName.AccessToken];
     const payload = accessToken ? authUtil.verifyAccessToken(accessToken, SessionPrincipalType.User) : null;
 
-    if (presented) await sessionService.revokeByRefreshToken(presented, SessionRevokedReason.Logout);
-    if (payload) {
-      const session = await sessionService.findActiveById(payload.sid, SessionPrincipalType.User);
-      if (session) await sessionService.revoke(session._id, SessionRevokedReason.Logout);
-      if (payload.org) {
-        const userId = new Types.ObjectId(payload.sub);
-        await requestContext.runInOrganization(new Types.ObjectId(payload.org), () =>
-          auditEventService.record({
-            action: AuditAction.UserLoggedOut,
-            entity: AuditEntity.User,
-            entityId: userId,
-            actorType: ActorType.User,
-            actorId: userId,
-          })
-        );
-      }
-    }
+    // Independent writes, sent together (P2-FIX). Revoking by id is
+    // conditional, so no read is needed first.
+    const userId = payload ? new Types.ObjectId(payload.sub) : undefined;
+    await Promise.all([
+      presented ? sessionService.revokeByRefreshToken(presented, SessionRevokedReason.Logout) : undefined,
+      payload && Types.ObjectId.isValid(payload.sid)
+        ? sessionService.revoke(new Types.ObjectId(payload.sid), SessionRevokedReason.Logout)
+        : undefined,
+      payload?.org && userId
+        ? requestContext.runInOrganization(new Types.ObjectId(payload.org), () =>
+            auditEventService.record({
+              action: AuditAction.UserLoggedOut,
+              entity: AuditEntity.User,
+              entityId: userId,
+              actorType: ActorType.User,
+              actorId: userId,
+            })
+          )
+        : undefined,
+    ]);
 
     authUtil.clearSessionCookies(res, SessionPrincipalType.User);
     return utils.customResponse({
@@ -512,12 +526,18 @@ class AuthController {
   }
 
   // Inside runInOrganization: session, cookies, last login, audit, response.
-  private async completeLogin(req: Request, res: Response, user: IUser, description: string) {
-    const organization = (await organizationService.findById(user.organizationId))!;
-    await authService.startSession(req, res, SessionPrincipalType.User, user._id, user.organizationId);
-    await userService.recordLogin(user);
-    await auditEventService.record({ action: AuditAction.UserLoggedIn, entity: AuditEntity.User, entityId: user._id });
+  // The three writes don't depend on each other, so they go together.
+  private async completeLogin(req: Request, res: Response, user: IUser, organization: IOrganization, description: string) {
+    const [started] = await Promise.all([
+      authService.createSession(req, SessionPrincipalType.User, user._id, user.organizationId),
+      userService.recordLogin(user),
+      auditEventService.record({ action: AuditAction.UserLoggedIn, entity: AuditEntity.User, entityId: user._id }),
+    ]);
+    authService.setSessionCookies(res, started);
+    return this.signedIn(res, user, organization, description);
+  }
 
+  private signedIn(res: Response, user: IUser, organization: IOrganization, description: string) {
     return utils.customResponse({
       status: 200,
       res,

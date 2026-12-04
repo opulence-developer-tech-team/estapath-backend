@@ -55,8 +55,9 @@ const assertEditable = (unit: IUnit) => {
 class UnitController {
   public async list(_req: CustomRequest, res: Response) {
     const query = utils.input<IListUnitsQuery>(res, RequestSource.Query);
-    await loadEstate(query.estateId, undefined, false);
-    const units = await unitService.list(query);
+    // The estate check and the list are read together (P2-FIX); the list is
+    // scoped to the organisation, so it is empty for anyone else's estate.
+    const [, units] = await Promise.all([loadEstate(query.estateId, undefined, false), unitService.list(query)]);
 
     return utils.customResponse({
       status: 200,

@@ -1,20 +1,58 @@
-import mongoose from "mongoose";
+import mongoose, { ConnectOptions } from "mongoose";
 import config, { AppEnvironment } from "./index";
 import Logging from "../utils/loggin";
+import { requestContext } from "../utils/requestContext";
+import { IDbStats } from "../utils/interface";
 
 mongoose.set("autoIndex", config.db.autoIndex);
 mongoose.set("autoCreate", config.db.autoIndex);
 // Queries with fields not in the schema are rejected, not silently dropped.
 mongoose.set("strictQuery", true);
+// While the connection is down, a query waits this long for it to come back
+// before failing (Mongoose's default is 10 s).
+mongoose.set("bufferTimeoutMS", config.db.serverSelectionTimeoutMs);
+
+// The API, scripts and tests connect with the same timeouts (P2-FIX).
+export const dbConnectOptions = (): ConnectOptions => ({
+  serverSelectionTimeoutMS: config.db.serverSelectionTimeoutMs,
+  socketTimeoutMS: config.db.socketTimeoutMs,
+  monitorCommands: config.db.monitorCommands,
+});
+
+// Development: counts each request's round trips and the time spent on
+// them (logged with the request). A command is credited to the request
+// whose context started it; replies are matched by the driver's id.
+export const watchCommands = () => {
+  const client = mongoose.connection.getClient();
+  const pending = new Map<number, IDbStats>();
+
+  client.on("commandStarted", (event) => {
+    const stats = requestContext.get()?.db;
+    if (!stats) return;
+    pending.set(event.requestId, stats);
+    stats.commands.push(event.commandName);
+  });
+
+  const finish = (event: { requestId: number; duration: number }) => {
+    const stats = pending.get(event.requestId);
+    if (!stats) return;
+    pending.delete(event.requestId);
+    stats.queries += 1;
+    stats.timeMs += event.duration;
+  };
+  client.on("commandSucceeded", finish);
+  client.on("commandFailed", finish);
+};
 
 export const connectDB = async (uri: string = config.db.uri) => {
   try {
-    const conn = await mongoose.connect(uri);
+    const conn = await mongoose.connect(uri, dbConnectOptions());
     const logMessage =
       config.app.env === AppEnvironment.PRODUCTION
         ? "Database connection established"
         : `MongoDB Connected: ${conn.connection.host} 🎂`;
     Logging.info(logMessage);
+    if (config.db.monitorCommands) watchCommands();
 
     // Handle unexpected disconnection
     mongoose.connection.on("error", (err) => {
@@ -23,6 +61,10 @@ export const connectDB = async (uri: string = config.db.uri) => {
 
     mongoose.connection.on("disconnected", () => {
       Logging.warn("MongoDB Disconnected. Attempting to reconnect...");
+    });
+
+    mongoose.connection.on("reconnected", () => {
+      Logging.info("MongoDB reconnected.");
     });
   } catch (error: any) {
     Logging.error(`Database connection failed: ${error.message}`);

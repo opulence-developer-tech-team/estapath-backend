@@ -10,9 +10,13 @@ import { propertyInfoService } from "../propertyInfo/service";
 class EstateSummaryService {
   public async forEstates(estateIds: Types.ObjectId[]): Promise<Map<string, IEstateSummary>> {
     const summaries = new Map<string, IEstateSummary>();
-    const units = await unitService.countsByEstate(estateIds);
-    const plans = await paymentPlanService.activeCountsByEstate(estateIds);
-    const info = await propertyInfoService.stateByEstate(estateIds);
+    if (estateIds.length === 0) return summaries;
+    // Independent reads, sent together (P2-FIX).
+    const [units, plans, info] = await Promise.all([
+      unitService.countsByEstate(estateIds),
+      paymentPlanService.activeCountsByEstate(estateIds),
+      propertyInfoService.stateByEstate(estateIds),
+    ]);
     for (const id of estateIds) {
       summaries.set(String(id), {
         units: units.get(String(id)) ?? unitService.emptyCounts(),

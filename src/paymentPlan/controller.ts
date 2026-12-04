@@ -53,8 +53,8 @@ const loadPlan = async (id: string, session: ClientSession) => {
 class PaymentPlanController {
   public async list(_req: CustomRequest, res: Response) {
     const query = utils.input<{ estateId: string }>(res, RequestSource.Query);
-    await loadEstate(query.estateId, undefined, false);
-    const plans = await paymentPlanService.list(query);
+    // The estate check and the list are read together (P2-FIX).
+    const [, plans] = await Promise.all([loadEstate(query.estateId, undefined, false), paymentPlanService.list(query)]);
 
     return utils.customResponse({
       status: 200,

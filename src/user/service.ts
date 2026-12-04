@@ -1,19 +1,56 @@
-import { ClientSession, Types } from "mongoose";
+import { ClientSession, PipelineStage, Types } from "mongoose";
 import { User } from "./entity";
 import { Permission, Role, UserStatus } from "./enum";
-import { ICreateUserInput, IPublicUser, ISetOtpInput, IUser } from "./interface";
-import { authUtil } from "../utils/auth";
+import { ICreateUserInput, IPublicUser, ISessionPrincipal, ISetOtpInput, IUser, IUserWithOrganization } from "./interface";
 import { UnscopedReason } from "../utils/enum";
+import { authUtil } from "../utils/auth";
 import { IOtpFields } from "../auth/interface";
+import { Organization } from "../organization/entity";
+import { IOrganization } from "../organization/interface";
+import { Session } from "../session/entity";
+import { SessionPrincipalType } from "../session/enum";
 
 const OTP_FIELDS =
   "+emailVerificationOtpHash +emailVerificationOtpExpiration +emailVerificationAttempts +passwordResetOtpHash +passwordResetOtpExpiration +passwordResetAttempts";
 
+// Aggregations don't apply select: false, so they leave these out by hand.
+const HIDDEN_FIELDS = [
+  "passwordHash",
+  "emailVerificationOtpHash",
+  "emailVerificationOtpExpiration",
+  "emailVerificationAttempts",
+  "passwordResetOtpHash",
+  "passwordResetOtpExpiration",
+  "passwordResetAttempts",
+];
+
+const hidden = (keep: string[] = []): PipelineStage.Project => ({
+  $project: Object.fromEntries(HIDDEN_FIELDS.filter((field) => !keep.includes(field)).map((field) => [field, 0])),
+});
+
+// The user's organisation, joined in the same round trip (organisations are
+// not a tenant collection).
+const withOrganization: PipelineStage.Lookup = {
+  $lookup: { from: Organization.collection.collectionName, localField: "organizationId", foreignField: "_id", as: "organizationRows" },
+};
+
+interface IJoinedUserRow extends Record<string, unknown> {
+  organizationRows: Record<string, unknown>[];
+  sessionRows?: Record<string, unknown>[];
+}
+
+// Turns an aggregation row back into real documents, so later saves work.
+const hydrateJoined = (row: IJoinedUserRow): IUserWithOrganization => {
+  const { organizationRows, sessionRows: _sessionRows, ...userFields } = row;
+  return {
+    user: User.hydrate(userFields) as IUser,
+    organization: organizationRows[0] ? (Organization.hydrate(organizationRows[0]) as IOrganization) : null,
+  };
+};
+
 class UserService {
   public async createUser(input: ICreateUserInput, session?: ClientSession) {
-    const { password, ...rest } = input;
-    const passwordHash = await authUtil.hashPassword(password);
-    const [user] = await User.create([{ ...rest, passwordHash }], { session });
+    const [user] = await User.create([input], { session });
     return user;
   }
 
@@ -26,8 +63,20 @@ class UserService {
     return Boolean(found);
   }
 
-  public async findForLogin(email: string) {
-    return User.findOne({ email }).select("+passwordHash").setOptions({ unscoped: UnscopedReason.LoginByEmail });
+  // The account by email with its organisation, in one round trip (sign-up's
+  // uniqueness and takeover check).
+  public async findForSignUp(email: string) {
+    return User.findOne({ email })
+      .select("organizationId status emailVerified createdAt")
+      .setOptions({ unscoped: UnscopedReason.EmailUniquenessCheck });
+  }
+
+  // The account with its password hash and organisation, in one round trip.
+  public async findForLogin(email: string): Promise<IUserWithOrganization | null> {
+    const [row] = await User.aggregate<IJoinedUserRow>([{ $match: { email } }, { $limit: 1 }, hidden(["passwordHash"]), withOrganization]).option({
+      unscoped: UnscopedReason.LoginByEmail,
+    });
+    return row ? hydrateJoined(row) : null;
   }
 
   public async findForEmailVerification(email: string) {
@@ -38,14 +87,6 @@ class UserService {
     return User.findOne({ email }).select(OTP_FIELDS).setOptions({ unscoped: UnscopedReason.PasswordResetLookup });
   }
 
-  // An unverified sign-up older than the cut-off: a new sign-up with the
-  // same email may replace it.
-  public async findReplaceableUnverified(email: string, olderThan: Date, session?: ClientSession) {
-    return User.findOne({ email, status: UserStatus.PendingVerification, emailVerified: false, createdAt: { $lte: olderThan } })
-      .setOptions({ unscoped: UnscopedReason.UnverifiedTakeover })
-      .session(session ?? null);
-  }
-
   // Unverified sign-ups older than the cut-off, across organisations (daily job).
   public async findExpiredUnverified(olderThan: Date, limit: number) {
     return User.find({ status: UserStatus.PendingVerification, emailVerified: false, createdAt: { $lte: olderThan } })
@@ -54,8 +95,41 @@ class UserService {
       .setOptions({ unscoped: UnscopedReason.SchedulerSweep });
   }
 
-  public async findSessionPrincipal(id: Types.ObjectId | string) {
-    return User.findById(id).setOptions({ unscoped: UnscopedReason.SessionPrincipalLoad });
+  /**
+   * Every signed-in request (isAuth) and refresh: the user, their
+   * organisation and, when a session id is given, whether that session is
+   * still live. One round trip instead of three (P2-FIX).
+   */
+  public async loadSessionPrincipal(userId: Types.ObjectId | string, sessionId?: Types.ObjectId | string): Promise<ISessionPrincipal | null> {
+    if (!Types.ObjectId.isValid(userId) || (sessionId !== undefined && !Types.ObjectId.isValid(sessionId))) return null;
+    const principalId = new Types.ObjectId(userId);
+
+    const pipeline: PipelineStage[] = [{ $match: { _id: principalId } }, hidden(), withOrganization];
+    if (sessionId !== undefined) {
+      pipeline.push({
+        $lookup: {
+          from: Session.collection.collectionName,
+          pipeline: [
+            {
+              $match: {
+                _id: new Types.ObjectId(sessionId),
+                principalId,
+                principalType: SessionPrincipalType.User,
+                revokedAt: { $exists: false },
+                expiresAt: { $gt: new Date() },
+              },
+            },
+            { $project: { _id: 1 } },
+          ],
+          as: "sessionRows",
+        },
+      });
+    }
+
+    const [row] = await User.aggregate<IJoinedUserRow>(pipeline).option({ unscoped: UnscopedReason.SessionPrincipalLoad });
+    if (!row) return null;
+    const sessionLive = sessionId === undefined || (row.sessionRows?.length ?? 0) > 0;
+    return { ...hydrateJoined(row), sessionLive };
   }
 
   public async countUsersByOrganization(organizationIds: Types.ObjectId[]) {
@@ -150,8 +224,30 @@ class UserService {
     ).select(`+${fields.hash}`);
   }
 
-  public async markEmailVerified(user: IUser, session?: ClientSession) {
+  // Email verification in one round trip: counts the guess on an unverified,
+  // not deactivated account by email and returns it. Null when nothing
+  // matched; the caller then reads the account to say why.
+  public async consumeEmailVerificationAttempt(email: string, fields: IOtpFields, maxAttempts: number) {
+    return User.findOneAndUpdate(
+      {
+        email,
+        emailVerified: false,
+        status: { $ne: UserStatus.Deactivated },
+        [fields.hash]: { $exists: true },
+        [fields.attempts]: { $lt: maxAttempts },
+        [fields.expiration]: { $gt: new Date() },
+      },
+      { $inc: { [fields.attempts]: 1 } },
+      { returnDocument: "after" }
+    )
+      .select(`+${fields.hash}`)
+      .setOptions({ unscoped: UnscopedReason.EmailVerificationLookup });
+  }
+
+  // signedIn: verifying also signs the person in, so the same write records it.
+  public async markEmailVerified(user: IUser, session?: ClientSession, signedIn = false) {
     user.emailVerified = true;
+    if (signedIn) user.lastLoginAt = new Date();
     if (user.status === UserStatus.PendingVerification) user.status = UserStatus.Active;
     user.emailVerificationOtpHash = undefined;
     user.emailVerificationOtpExpiration = undefined;

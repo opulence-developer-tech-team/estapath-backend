@@ -1,5 +1,6 @@
 import { Document, Types } from "mongoose";
 import { Permission, Role, UserStatus } from "./enum";
+import { IOrganization } from "../organization/interface";
 
 export interface IUser extends Document {
   _id: Types.ObjectId;
@@ -33,7 +34,9 @@ export interface ICreateUserInput {
   firstName: string;
   lastName: string;
   email: string;
-  password: string;
+  // Hashed by the caller (authUtil.hashPassword), so the slow hash can run
+  // alongside the request's reads and outside its transaction.
+  passwordHash: string;
   role: Role;
   permissions?: Permission[];
   status: UserStatus;
@@ -69,4 +72,17 @@ export interface IChangeRoleInput {
 
 export interface IChangePermissionsInput {
   permissions: Permission[];
+}
+
+// A signed-in request's user with their organisation, read together
+// (isAuth, refresh, login).
+export interface IUserWithOrganization {
+  user: IUser;
+  organization: IOrganization | null;
+}
+
+// isAuth's single read: the user, whether the access token's session is
+// still live, and the organisation.
+export interface ISessionPrincipal extends IUserWithOrganization {
+  sessionLive: boolean;
 }

@@ -19,29 +19,32 @@ class AuditEventService {
   // Pass the transaction's session so the audit record commits or rolls back
   // with the change it describes.
   public async record(input: IRecordAuditEventInput, session?: ClientSession) {
+    const [event] = await AuditEvent.create([this.build(input)], { session });
+    return event;
+  }
+
+  // Several events of one change in a single insert (one round trip).
+  public async recordMany(inputs: IRecordAuditEventInput[], session?: ClientSession) {
+    return AuditEvent.insertMany(inputs.map((input) => this.build(input)), { session });
+  }
+
+  private build(input: IRecordAuditEventInput) {
     const context = requestContext.get();
     const scope =
       input.scope ??
       (input.organizationId || context?.scope === ContextScope.Organization ? AuditScope.Organization : AuditScope.Platform);
 
-    const [event] = await AuditEvent.create(
-      [
-        {
-          scope,
-          organizationId: scope === AuditScope.Organization ? input.organizationId ?? context?.organizationId : undefined,
-          actorType: input.actorType ?? context?.actorType ?? ActorType.System,
-          actorId: input.actorId ?? context?.actorId,
-          entity: input.entity,
-          entityId: input.entityId,
-          action: input.action,
-          details: input.details,
-          requestId: context?.requestId,
-        },
-      ],
-      { session }
-    );
-
-    return event;
+    return {
+      scope,
+      organizationId: scope === AuditScope.Organization ? input.organizationId ?? context?.organizationId : undefined,
+      actorType: input.actorType ?? context?.actorType ?? ActorType.System,
+      actorId: input.actorId ?? context?.actorId,
+      entity: input.entity,
+      entityId: input.entityId,
+      action: input.action,
+      details: input.details,
+      requestId: context?.requestId,
+    };
   }
 
   // Organisation requests only: the scope plugin adds the organisation.
@@ -64,11 +67,13 @@ class AuditEventService {
   // platform events (no organisation) get staff names only.
   public async withNames(events: IAuditEvent[], inOrganization: boolean): Promise<IPublicAuditEvent[]> {
     const userIds = [...this.actorIds(events, ActorType.User), ...this.entityIds(events, AuditEntity.User)];
-    const names: IAuditActorNames = {
-      users: inOrganization ? await userService.namesByIds(userIds) : new Map(),
-      platformAdmins: await platformAdminService.namesByIds([...this.actorIds(events, ActorType.PlatformAdmin), ...this.namedStaff(events)]),
-      invitations: inOrganization ? await invitationService.emailsByIds(this.entityIds(events, AuditEntity.Invitation)) : new Map(),
-    };
+    // Read side by side: one round trip of waiting, not three.
+    const [users, platformAdmins, invitations] = await Promise.all([
+      inOrganization ? userService.namesByIds(userIds) : new Map<string, string>(),
+      platformAdminService.namesByIds([...this.actorIds(events, ActorType.PlatformAdmin), ...this.namedStaff(events)]),
+      inOrganization ? invitationService.emailsByIds(this.entityIds(events, AuditEntity.Invitation)) : new Map<string, string>(),
+    ]);
+    const names: IAuditActorNames = { users, platformAdmins, invitations };
     return events.map((event) => this.toPublic(event, names));
   }
 
