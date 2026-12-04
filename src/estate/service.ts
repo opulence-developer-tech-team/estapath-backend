@@ -2,7 +2,7 @@ import { ClientSession, Types } from "mongoose";
 import { Estate } from "./entity";
 import { EstateStatus } from "./enum";
 import { IEstate, IEstateInput, IEstateSummary, IListEstatesQuery, IPublicEstate } from "./interface";
-import { utils } from "../utils";
+import { CASE_INSENSITIVE } from "../utils/collation";
 
 // Every query here runs in the request's organisation (tenant plugin).
 class EstateService {
@@ -19,11 +19,12 @@ class EstateService {
     return Estate.findById(id).session(session ?? null);
   }
 
-  // Same name, any letter case, on another estate that isn't deleted.
-  public async nameTaken(name: string, exceptId?: Types.ObjectId) {
-    const filter: Record<string, unknown> = { name: new RegExp(`^${utils.escapeRegex(name.trim())}$`, "i") };
+  // Same name, any letter case, on another estate that isn't deleted. Uses
+  // the unique index's collation, so it agrees with what the index refuses.
+  public async nameTaken(name: string, exceptId?: Types.ObjectId, session?: ClientSession) {
+    const filter: Record<string, unknown> = { name: name.trim() };
     if (exceptId) filter._id = { $ne: exceptId };
-    return Boolean(await Estate.exists(filter));
+    return Boolean(await Estate.exists(filter).collation(CASE_INSENSITIVE).session(session ?? null));
   }
 
   public async update(estate: IEstate, input: IEstateInput, session?: ClientSession) {

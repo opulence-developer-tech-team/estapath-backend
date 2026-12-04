@@ -160,7 +160,19 @@ Design note with screenshots of every screen: [docs/design/p1-ui/README.md](docs
 
 | Slice | What | Backend commit | Frontend commit |
 | --- | --- | --- | --- |
-| P2-S1 estates | `Estate` (tenant, soft delete, unique name per organisation); list with counts, add, edit, archive, restore (Owner/Admin; reps read); `GET /organizations/current/market` for regions and size units; estates list, form and estate page | this commit | `8b0c23e` |
+| P2-S1 estates | `Estate` (tenant, soft delete, unique name per organisation); list with counts, add, edit, archive, restore (Owner/Admin; reps read); `GET /organizations/current/market` for regions and size units; estates list, form and estate page | `b707ae1` | `8b0c23e` |
+| P2-S1 review fixes | Estate names unique ignoring letter case **in the database** (index collation `en`/strength 2, same collation on the check, simultaneous requests: one 201, one 409); the pattern recorded in 07 for unit labels, plan names and campaign codes | this commit | — |
+
+**`GET /api/v1/organizations/current/market`** (approved 4 December 2026): the signed-in organisation's market settings (regions, size units, title documents, payment methods) for the estate and property information screens. Recorded in `docs/architecture/06-folder-structure.md`.
+
+## Approved deviations from PROJECT_SPEC.md
+
+| Date | Deviation | Reason |
+| --- | --- | --- |
+| 3 Dec 2026 | **Two separate git repositories** (`estapath-backend`, `estapath-frontend`, npm in each) instead of the pnpm monorepo of §9; shared enums mirrored in the frontend; adapters in backend modules instead of `packages/shared` | Q1: follows your existing onaaga and conversion-tool projects |
+| 3 Dec 2026 | **Joi for request validation** (bodies, queries, params, webhooks); **Zod only for LLM outputs** (§9 says Zod for every external input) | Q2: Joi is your backend convention |
+| 3 Dec 2026 | **Hosted MongoDB Atlas (`estapath-test`) and Redis Cloud** from `.env`, instead of database containers in `docker-compose.yml` (§9 "Local dev") | Your instruction: no local MongoDB or Redis containers; as in onaaga. Transactions still run (Atlas is a replica set); tests use an in-memory replica set |
+| 4 Dec 2026 | **Extra Phase 1 features**: Activity log and Platform log screens, support-access screens (owner grant page, platform support view), unverified-account takeover after 24 hours and daily clean-up after 7 days | Your answers to the walkthrough questions (P1-QA2) |
 
 ## Acceptance (spec §13)
 

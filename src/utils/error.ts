@@ -48,3 +48,13 @@ export class LockConflictError extends Error {
     return this.errorLabels.includes(label);
   }
 }
+
+// For a write guarded by a unique index: a duplicate-key error (two
+// requests at the same moment, both past the service's check) becomes the
+// same 409 the check gives. Use as .catch(duplicateAs409("…")).
+export const duplicateAs409 =
+  (description: string) =>
+  (error: unknown): never => {
+    if ((error as { code?: number })?.code === 11000) throw new AppError(409, description);
+    throw error;
+  };

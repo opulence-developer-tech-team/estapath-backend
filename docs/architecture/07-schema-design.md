@@ -65,6 +65,8 @@ The whole design is fixed now; each phase creates only its own models, and later
 
 Platform-level collections (`Organization`, `Session`, `PlatformAdmin`, `AuditEvent`, `WebhookEvent`, `MessageRate`) do not use the tenant plugin; their access rules are in each model's section.
 
+**Unique names ignore letter case (review of P2-S1, 4 December 2026).** Every "unique name per scope" rule is enforced by a unique index built with the collation `{ locale: "en", strength: 2 }` (`CASE_INSENSITIVE` in `src/utils/collation.ts`), and the service's duplicate check queries with the same collation, so it agrees with the index. Two simultaneous requests ("Palm Estate" and "palm estate") cannot both succeed: the database refuses the second, and `duplicateAs409` turns that into the same 409 the check gives. Applies to estate names, unit labels per estate, payment plan names per estate and campaign reference codes.
+
 **Field types**
 
 - Money: `<name>Minor: Number`, validator `Number.isSafeInteger(v) && v >= 0`, always next to `currency: String` (ISO 4217, `/^[A-Z]{3}$/`, must equal the organisation's currency).
@@ -206,7 +208,7 @@ Indexes: `{ organizationId: 1, createdAt: -1 }`; `{ organizationId: 1, entity: 1
 
 ### Estate — soft delete
 
-`organizationId`; `name` (required, 2–120); `location` `{ region, city, area, address, mapUrl }` (`region` validated against the market's region list when the market file has one); `description` (max 4000); `status` (`active`, `archived`); (P10) `modeB { enabled, enabledBy, enabledAt }`. Indexes: `{ organizationId: 1, name: 1 }` unique partial `{ isDeleted: false }`; `{ organizationId: 1, status: 1 }`.
+`organizationId`; `name` (required, 2–120); `location` `{ region, city, area, address, mapUrl }` (`region` validated against the market's region list when the market file has one); `description` (max 4000); `status` (`active`, `archived`); (P10) `modeB { enabled, enabledBy, enabledAt }`. Indexes: `{ organizationId: 1, name: 1 }` unique partial `{ isDeleted: false }`, case-insensitive collation (named `estate_name_unique_ci`); `{ organizationId: 1, status: 1 }`.
 
 ### Unit — soft delete
 
@@ -221,11 +223,11 @@ Indexes: `{ organizationId: 1, createdAt: -1 }`; `{ organizationId: 1, entity: 1
 | statusChangedAt | Date | |
 | currentSaleId | ObjectId → Sale | (P4) |
 
-Indexes: `{ organizationId: 1, estateId: 1, label: 1 }` unique partial `{ isDeleted: false }`; `{ organizationId: 1, estateId: 1, status: 1 }`. Status change to `sold` is a conditional update inside the sale transaction.
+Indexes: `{ organizationId: 1, estateId: 1, label: 1 }` unique partial `{ isDeleted: false }`, case-insensitive collation; `{ organizationId: 1, estateId: 1, status: 1 }`. Status change to `sold` is a conditional update inside the sale transaction.
 
 ### PaymentPlan — soft delete
 
-`organizationId`, `estateId`, `name`, `depositType` (`fixed`, `percent`), `depositMinor` (if fixed), `depositBasisPoints` (if percent; 0–10000), `instalmentCount` (integer 0–240), `instalmentAmountRule` (`fixed_amount`, `equal_split`), `instalmentAmountMinor` (if fixed), `frequency` (`monthly`; others via config later), `currency`, `isActive`. Index `{ organizationId: 1, estateId: 1, isActive: 1 }`. Changing a plan never changes existing sales (they keep a snapshot).
+`organizationId`, `estateId`, `name`, `depositType` (`fixed`, `percent`), `depositMinor` (if fixed), `depositBasisPoints` (if percent; 0–10000), `instalmentCount` (integer 0–240), `instalmentAmountRule` (`fixed_amount`, `equal_split`), `instalmentAmountMinor` (if fixed), `frequency` (`monthly`; others via config later), `currency`, `isActive`. Indexes `{ organizationId: 1, estateId: 1, isActive: 1 }`; `{ organizationId: 1, estateId: 1, name: 1 }` unique partial `{ isDeleted: false }`, case-insensitive collation. Changing a plan never changes existing sales (they keep a snapshot).
 
 ### PropertyInfoVersion
 
@@ -318,7 +320,7 @@ Indexes: `{ organizationId: 1, phoneE164: 1 }` unique partial `{ phoneE164: { $e
 | status | enum | `active`, `paused`, `ended` |
 | modeB | { enabled, enabledBy, enabledAt } | (P10) |
 
-Indexes: `{ organizationId: 1, refCode: 1 }` unique; `{ organizationId: 1, platform: 1, status: 1 }`.
+Indexes: `{ organizationId: 1, refCode: 1 }` unique, case-insensitive collation; `{ organizationId: 1, platform: 1, status: 1 }`.
 
 ### TrackedLink
 

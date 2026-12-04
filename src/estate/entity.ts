@@ -3,6 +3,7 @@ import { IEstate } from "./interface";
 import { EstateStatus } from "./enum";
 import { tenantPlugin } from "../plugins/tenant";
 import { softDeletePlugin } from "../plugins/softDelete";
+import { CASE_INSENSITIVE } from "../utils/collation";
 
 // An estate the developer sells from (07 §3). Its units, payment plans and
 // property information versions reference it.
@@ -26,8 +27,13 @@ const estateSchema = new Schema<IEstate>(
 estateSchema.plugin(tenantPlugin);
 estateSchema.plugin(softDeletePlugin);
 
-// One name per organisation among estates that are not deleted.
-estateSchema.index({ organizationId: 1, name: 1 }, { unique: true, partialFilterExpression: { isDeleted: false } });
+// One name per organisation among estates that are not deleted, ignoring
+// letter case: enforced by the database, so two simultaneous requests can't
+// both succeed.
+estateSchema.index(
+  { organizationId: 1, name: 1 },
+  { name: "estate_name_unique_ci", unique: true, partialFilterExpression: { isDeleted: false }, collation: CASE_INSENSITIVE }
+);
 estateSchema.index({ organizationId: 1, status: 1 });
 
 export const Estate = mongoose.model<IEstate>("Estate", estateSchema);

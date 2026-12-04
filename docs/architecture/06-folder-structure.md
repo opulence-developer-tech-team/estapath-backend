@@ -83,6 +83,8 @@ estapath-backend/
     ├── auditEvent/           (P1) write helper + Owner/Admin audit view
     ├── health/               (P1) /api/v1/health (DB, Redis, queue)
     ├── market/               (P1) public list of available markets for sign-up
+    │                         (P2) GET /organizations/current/market (in organization/): the organisation's
+    │                              regions, size units, title documents and payment methods for the estate screens
     ├── estate/  unit/  paymentPlan/  propertyInfo/                          (P2)
     ├── buyer/  buyerContact/  attribution/  campaign/  trackedLink/  timeline/  inspection/  counter/  export/   (P3)
     ├── sale/  schedule/  payment/  ledger/  storedFile/  idempotency/  collections/                        (P4)

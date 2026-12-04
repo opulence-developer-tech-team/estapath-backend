@@ -1,7 +1,7 @@
 import { Response } from "express";
 import { CustomRequest, IQueryId } from "../utils/interface";
 import { MessageResponse, RequestSource } from "../utils/enum";
-import { AppError } from "../utils/error";
+import { AppError, duplicateAs409 } from "../utils/error";
 import { utils } from "../utils";
 import { transactionUtil } from "../utils/transaction";
 import { marketConfig } from "../config/market";
@@ -19,6 +19,8 @@ const clean = (input: IEstateInput): IEstateInput => ({
   description: input.description || undefined,
   location: Object.fromEntries(Object.entries(input.location ?? {}).filter(([, value]) => value)),
 });
+
+const NAME_TAKEN = "You already have an estate with this name.";
 
 const checkRegion = (organization: IOrganization, input: IEstateInput) => {
   const regions = marketConfig.get(organization.country)?.regions ?? [];
@@ -38,7 +40,9 @@ class EstateController {
       res,
       message: MessageResponse.Success,
       description: "Estates fetched successfully.",
-      data: { estates: estates.map((estate) => estateService.toPublic(estate, summaries.get(String(estate._id)))) },
+      data: {
+        estates: estates.map((estate) => estateService.toPublic(estate, summaries.get(String(estate._id)))),
+      },
     });
   }
 
@@ -53,23 +57,32 @@ class EstateController {
       res,
       message: MessageResponse.Success,
       description: "Estate fetched successfully.",
-      data: { estate: estateService.toPublic(estate, summaries.get(String(estate._id))) },
+      data: {
+        estate: estateService.toPublic(estate, summaries.get(String(estate._id))),
+      },
     });
   }
 
   public async create(req: CustomRequest, res: Response) {
     const input = clean(req.body);
     checkRegion(req.organization!, input);
-    if (await estateService.nameTaken(input.name)) throw new AppError(409, "You already have an estate with this name.");
+    if (await estateService.nameTaken(input.name)) throw new AppError(409, NAME_TAKEN);
 
-    const estate = await transactionUtil.run(async (session) => {
-      const created = await estateService.createEstate({ ...input, createdBy: req.userId! }, session);
-      await auditEventService.record(
-        { action: AuditAction.EstateCreated, entity: AuditEntity.Estate, entityId: created._id, details: { name: created.name } },
-        session
-      );
-      return created;
-    });
+    const estate = await transactionUtil
+      .run(async (session) => {
+        const created = await estateService.createEstate({ ...input, createdBy: req.userId! }, session);
+        await auditEventService.record(
+          {
+            action: AuditAction.EstateCreated,
+            entity: AuditEntity.Estate,
+            entityId: created._id,
+            details: { name: created.name },
+          },
+          session
+        );
+        return created;
+      })
+      .catch(duplicateAs409(NAME_TAKEN));
 
     return utils.customResponse({
       status: 201,
@@ -85,23 +98,28 @@ class EstateController {
     const input = clean(req.body);
     checkRegion(req.organization!, input);
 
-    const estate = await transactionUtil.run(async (session) => {
-      const existing = await estateService.findById(id, session);
-      if (!existing) throw new AppError(404, "Estate not found.");
-      if (await estateService.nameTaken(input.name, existing._id)) throw new AppError(409, "You already have an estate with this name.");
-      const before = existing.name;
-      await estateService.update(existing, input, session);
-      await auditEventService.record(
-        {
-          action: AuditAction.EstateUpdated,
-          entity: AuditEntity.Estate,
-          entityId: existing._id,
-          details: { name: existing.name, ...(before !== existing.name && { previousName: before }) },
-        },
-        session
-      );
-      return existing;
-    });
+    const estate = await transactionUtil
+      .run(async (session) => {
+        const existing = await estateService.findById(id, session);
+        if (!existing) throw new AppError(404, "Estate not found.");
+        if (await estateService.nameTaken(input.name, existing._id, session)) throw new AppError(409, NAME_TAKEN);
+        const before = existing.name;
+        await estateService.update(existing, input, session);
+        await auditEventService.record(
+          {
+            action: AuditAction.EstateUpdated,
+            entity: AuditEntity.Estate,
+            entityId: existing._id,
+            details: {
+              name: existing.name,
+              ...(before !== existing.name && { previousName: before }),
+            },
+          },
+          session
+        );
+        return existing;
+      })
+      .catch(duplicateAs409(NAME_TAKEN));
 
     return utils.customResponse({
       status: 200,
@@ -128,7 +146,15 @@ class EstateController {
       if (!existing) throw new AppError(404, "Estate not found.");
       if (existing.status === status) return existing;
       await estateService.setStatus(existing, status, session);
-      await auditEventService.record({ action, entity: AuditEntity.Estate, entityId: existing._id, details: { name: existing.name } }, session);
+      await auditEventService.record(
+        {
+          action,
+          entity: AuditEntity.Estate,
+          entityId: existing._id,
+          details: { name: existing.name },
+        },
+        session
+      );
       return existing;
     });
 

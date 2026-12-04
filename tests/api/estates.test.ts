@@ -39,6 +39,25 @@ describe("estates", () => {
     expect(res.body.description).toBe("You already have an estate with this name.");
   });
 
+  it("the database refuses the same name in another letter case sent at the same moment", async () => {
+    for (let round = 0; round < 5; round++) {
+      const name = `Race Estate ${round}`;
+      const results = await Promise.all([
+        owner.post("/api/v1/estates").send({ name }),
+        owner.post("/api/v1/estates").send({ name: name.toLowerCase() }),
+      ]);
+      expect(results.map((res) => res.status).sort()).toEqual([201, 409]);
+      expect(results.find((res) => res.status === 409)!.body.description).toBe("You already have an estate with this name.");
+    }
+  });
+
+  it("renaming to another estate's name in another letter case is refused", async () => {
+    const id = (await owner.post("/api/v1/estates").send({ name: "Rename Source" })).body.data.estate.id;
+    const res = await owner.patch(`/api/v1/estates/${id}`).send({ name: ESTATE.name.toLowerCase() });
+    expect(res.status).toBe(409);
+    expect((await owner.patch(`/api/v1/estates/${id}`).send({ name: "RENAME SOURCE" })).status).toBe(200);
+  });
+
   it("checks the region against the organisation's market", async () => {
     const res = await owner.post("/api/v1/estates").send({ name: "Bad Region", location: { region: "Atlantis" } });
     expect(res.status).toBe(400);
