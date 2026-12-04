@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { IEstateSummary } from "./interface";
 import { unitService } from "../unit/service";
+import { paymentPlanService } from "../paymentPlan/service";
 
 // Counts for the estates list and the estate page: units by status, active
 // payment plans, and the property information state. Each slice adds its
@@ -9,10 +10,11 @@ class EstateSummaryService {
   public async forEstates(estateIds: Types.ObjectId[]): Promise<Map<string, IEstateSummary>> {
     const summaries = new Map<string, IEstateSummary>();
     const units = await unitService.countsByEstate(estateIds);
+    const plans = await paymentPlanService.activeCountsByEstate(estateIds);
     for (const id of estateIds) {
       summaries.set(String(id), {
         units: units.get(String(id)) ?? unitService.emptyCounts(),
-        paymentPlans: 0,
+        paymentPlans: plans.get(String(id)) ?? 0,
         propertyInfo: { approvedVersion: null, hasDraft: false },
       });
     }

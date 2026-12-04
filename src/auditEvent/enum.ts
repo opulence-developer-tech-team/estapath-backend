@@ -55,4 +55,9 @@ export enum AuditAction {
   UnitUpdated = "unit.updated",
   UnitStatusChanged = "unit.status_changed",
   UnitDeleted = "unit.deleted",
+  PaymentPlanCreated = "payment_plan.created",
+  PaymentPlanUpdated = "payment_plan.updated",
+  PaymentPlanActivated = "payment_plan.activated",
+  PaymentPlanDeactivated = "payment_plan.deactivated",
+  PaymentPlanDeleted = "payment_plan.deleted",
 }
