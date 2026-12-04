@@ -2,11 +2,13 @@
 
 # PROGRESS
 
-## Current state (4 December 2026)
+## Current state (5 December 2026)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
-**Now:** Phase 2 (estates, units, payment plans, property information) is built and walked through, waiting for your review. Phase 3 has not been started.
+**Phase 2 (estates, units, payment plans, property information) was approved on 4 December 2026**, with four fixes to make first (P2-FIX).
+
+**Now:** P2-FIX is done and walked through, waiting for your review. Phase 3 has not been started.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -174,6 +176,52 @@ Design note with screenshots of every screen: [docs/design/p1-ui/README.md](docs
 
 **Tests at the end of Phase 2:** backend 240 (was 182): estates, units, payment plans, property information (API), `tests/propertyInfo` (the AI read and the immutability hooks), the seeded estates, and operator cases for every new route. Frontend 37 end-to-end (was 29) and 33 unit (was 22): money and percentage helpers, property information editor and diff helpers.
 
+## P2-FIX review fixes (4–5 December 2026)
+
+| Fix | What | Backend commit | Frontend commit |
+| --- | --- | --- | --- |
+| 1. Speed | Each request's database round trips are counted in development (`DB_MONITOR_COMMANDS`, on by default there): the request log line ends with `db: [N queries, X ms]`. Round trips cut: one read loads a signed-in user with their organisation and session (`$lookup`), login reads the user with the organisation in one go, sign-up and verify-email don't read the same user twice, the password is hashed outside the transaction, audit entries are written with one insert inside the same transaction, and independent reads go together (`Promise.all`; never inside one transaction session). `tests/api/roundTrips.test.ts` holds each request to its count | `3537245` | — |
+| 2. Database blips | `serverSelectionTimeoutMS` 5000, `socketTimeoutMS` 20000, Mongoose buffering 5 s. While the connection is down the API answers at once with 503 "Service temporarily unavailable, please try again." and `Retry-After: 5`; a request that can't reach the database ends the same way within about 5 s, and transactions don't retry it. The web app shows the message with a Try again button; a GET is sent once more on its own after 1 s. Tests: `tests/api/dbUnavailable.test.ts` (a stopped database: login, estates and sign-up answer 503 in under 6.5 s), `e2e/unavailable.spec.ts` (503 on a page and on sign-in, the automatic retry, a 16 s timeout) | `3537245` | `4099ec2` |
+| 3. Phone units list | A compact row per unit (label, type and size, price, status badge); tapping it opens Edit, Reserve or Make available, and Remove (still confirmed), one row at a time. "Search by plot number" above the filters, ignoring case and punctuation; the filter counts follow it. Desktop keeps a table. `e2e/unitsMany.spec.ts`: 300 plots shown in about 0.2 s locally, and the search finds C-147 | — | `4099ec2` |
+| 3a. Button colour | The design shots showed Remove without its red: `cn` took the text size `text-c14` for a colour. `cn` now knows the sizes c12–c30 (unit test) | — | `9fdfa9b` |
+| 4. Walkthrough and design shots | Rerun of Phase 1 and Phase 2, phone (slow 3G) and desktop, development and production; Phase 2 scenario 18 (service unavailable) and units search and row actions added; design shots 27 (units search and actions) and 28 (service unavailable); Phase 1 step 6.20 waits for the activity log to load; RUNBOOK §10 (database region) | this commit | `9fdfa9b`, `c055073` |
+
+**Request timings before and after.** Client time, the median of three, from this machine to the dev API, with the database queries each request makes (from the new log line).
+
+Against `estapath-test` on Atlas, which is in AWS `us-east-1` (about 300 ms per round trip from here):
+
+| Request | Before | After | Queries before → after |
+| --- | --- | --- | --- |
+| Sign-up | 4806 ms | 1810 ms | 9 → 7 |
+| Verify email (signs in) | 5954 ms | 1677 ms | 9 → 6 |
+| Login | 3448–3611 ms | 1070 ms | 8 → 5 |
+| Logout | 1772 ms | 444 ms | 3 → 3 (sent together) |
+| `/auth/me` | 1335 ms | 303 ms | 3 → 1 |
+| Estates list | 2502 ms | 956 ms | 7 → 5 |
+| Estate page | — | 910 ms | 5 |
+| Units list | — | 641 ms | 3 |
+| Team | 1459 ms | 613 ms | 4 → 2 |
+| Activity log | 2653 ms | 877 ms | 7 → 5 |
+| Refresh | 643 ms | 597 ms | 2 → 2 |
+
+With the database next to the API (an in-memory replica set on this machine, standing in for the same region):
+
+| Request | Before | After |
+| --- | --- | --- |
+| Sign-up | 343 ms | 317 ms |
+| Verify email | 65 ms | 36 ms |
+| Login | 303–323 ms | 280 ms (almost all the password check, bcrypt cost 12) |
+| Logout | 17 ms | 9 ms |
+| `/auth/me`, estates, units, team, activity | 3–7 ms | 2–5 ms |
+
+**Target met when the server and database share a region:** login 0.28 s and signed-in pages under 10 ms of database time. Against `us-east-1` from Nigeria each round trip costs about 300 ms, so login still takes about 1 s; the region matters more than any code change. RUNBOOK §10: the production API and the Atlas cluster must be in the same region, as close to Nigeria as possible (AWS `af-south-1`, Cape Town), with the steps to check a cluster's region. **The current `estapath-test` cluster is in `us-east-1`; I have not changed Atlas.**
+
+**Walkthrough after P2-FIX** (4–5 December 2026), phone (slow 3G) and desktop, development and production mode, on the final build. Phase 1: 127 steps per pass, 127 passed. Phase 2: 76 steps per pass (was 70: scenario 18 and two units steps), 76 passed. 0 failed, 0 with no screen. Two runs were not kept: the first development run met an Atlas outage (one request took 23 s, the connection pool was cleared once; the API answered 503 in 2 ms as designed), and the colour bug above needed a rebuild. Phase 1 step 6.20 then failed in production mode because it read the activity log before the new filter had loaded (a test bug; fixed and Phase 1 rerun in production mode). Details in `docs/qa/phase-2-walkthrough.md` (bugs 5–9).
+
+**Design shots 1–28:** 0 contrast violations at both sizes (axe `color-contrast` on every shot).
+
+**Tests after P2-FIX:** backend 243 (was 240): round-trip counts, the unreachable database and its error mapping. Frontend 42 end-to-end (was 37): the service-unavailable messages and retry, 300 plots, and the phone units rows; 35 unit (was 33).
+
 ## Decisions made during Phase 2
 
 - **Unique names ignore letter case in the database** (your P2-S1 review): estate names, unit labels per estate, payment plan names per estate, each with a collation index and a test that two simultaneous requests give one 201 and one 409.
@@ -243,7 +291,8 @@ Design note with screenshots of every screen: [docs/design/p1-ui/README.md](docs
 
 ## Next
 
-1. Your review of Phase 2. Phase 3 (buyers, campaigns, timeline, inspections) starts only after your approval.
+1. Your review of P2-FIX. Phase 3 (buyers, campaigns, timeline, inspections) starts only after your approval.
+2. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
 
 ## Open questions
 

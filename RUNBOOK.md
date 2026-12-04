@@ -217,7 +217,7 @@ The demo seed (`SEED_PASSWORD`) runs as `estapath_app`, and only inserts and upd
 **4. Restrict Network Access to your IP.** Security → **Network Access**:
 - Delete any `0.0.0.0/0` (Allow access from anywhere) entry.
 - **Add IP Address** → **Add Current IP Address**. Docker containers reach Atlas through your machine's address, so this one entry covers them too.
-- Your home or mobile IP can change. If the API can't reach Atlas (a timeout, see §10), add the new address and delete the old one.
+- Your home or mobile IP can change. If the API can't reach Atlas (a timeout, see §11), add the new address and delete the old one.
 
 **5. Check, then retire the old user.**
 - Run `docker compose up --build -d --wait`, open http://localhost:4000/api/v1/health and check that the database shows `up`, then sign in as a demo account.
@@ -240,12 +240,72 @@ The worker (`npm run dev:worker`, or the `worker` service in Docker) runs one da
 - The worker logs `Unverified clean-up: N removed, M failed` after each run. To run it again at once, delete the Redis key and restart the worker.
 - The job only removes from `users`, `organizations`, `invitations` and `sessions`, which `estapath_app` can already do (§8). It needs no extra database rights.
 
-## 10. Troubleshooting
+## 10. Database region and speed (P2-FIX)
+
+**Rule for production: the API server and the Atlas cluster run in the same cloud region, the one closest to Nigeria that has both, for example AWS `af-south-1` (Cape Town; Atlas calls it `AF_SOUTH_1`).** The worker runs there too.
+
+Why: each request waits for its database round trips one after another. Between regions a round trip costs 100–300 ms; inside one region it costs 1–2 ms. The distance from a buyer's phone to the API adds only once per request.
+
+| Measured 4–5 Dec 2026 (details in PROGRESS.md, P2-FIX) | Login | `GET /auth/me` |
+| --- | --- | --- |
+| API in Nigeria, `estapath-test` in AWS `us-east-1` (about 300 ms per round trip), before P2-FIX | 3.4–3.6 s | 1.3 s |
+| Same, after P2-FIX (fewer round trips) | 0.9–1.1 s | 0.3 s |
+| Database next to the API (the in-memory database, standing in for the same region), after P2-FIX | 0.28 s, almost all of it the bcrypt password check | 2 ms |
+
+The development cluster `estapath-test` is in **AWS `us-east-1` (N. Virginia)**. That is fine for development; don't use that region for production unless the API runs there too.
+
+### Check a cluster's region
+
+1. **In Atlas:** open the project → **Database** (Clusters). The cluster card shows the provider and region, for example "AWS / N. Virginia (us-east-1)". **Edit Configuration → Cloud Provider & Region** shows the same.
+2. **From the API's machine**, without printing the connection string (it reads `MONGODB_URI` from the container's environment):
+
+   ```bash
+   docker compose exec api node -e '
+   const { MongoClient } = require("mongodb");
+   (async () => {
+     const client = await new MongoClient(process.env.MONGODB_URI).connect();
+     const db = client.db();
+     const { tags } = await db.admin().command({ hello: 1 });
+     console.log("provider", tags.provider, "region", tags.region);
+     const times = [];
+     for (let i = 0; i < 5; i++) { const t = performance.now(); await db.command({ ping: 1 }); times.push(Math.round(performance.now() - t)); }
+     console.log("round trip ms", times.join(", "));
+     await client.close();
+   })();'
+   ```
+
+   It prints, for example, `provider AWS region US_EAST_1` and `round trip ms 313, 343, 296, 306, 367`. In the same region the round trips are 1–3 ms.
+3. **Atlas CLI** (if installed): `atlas clusters describe <cluster-name> --output json` and read `providerName` and `regionName` under `replicationSpecs[].regionConfigs[]`.
+
+### Choosing the production region
+
+- Pick a region that both the server host and Atlas offer, then create the production cluster there. The cluster tier you choose must be offered in that region (shared tiers are offered in fewer regions than dedicated ones).
+- AWS `af-south-1` is an opt-in region: enable it in the AWS account before creating servers there.
+- If no region close to Nigeria has both, choose the nearest one that does (for example a European region). Keeping the server and database **together** matters more than being close to the buyer.
+- After deploying, run step 2 above on the production server: the round trips should be a few milliseconds, and the API log should show sign-in well under 1 s.
+
+### Measuring a request's round trips
+
+In development (`NODE_ENV=development`, or `DB_MONITOR_COMMANDS=true`) every request log line ends with the database work it did:
+
+```
+[POST] /api/v1/auth/login - status: [200] - duration: [910ms] - db: [5 queries, 1557ms]
+```
+
+The database time is the sum of the round trips; requests that send reads side by side show more database time than duration. With `LOG_LEVEL=debug` the next line lists the commands (`find, aggregate, insert…`). `tests/api/roundTrips.test.ts` keeps sign-up, verify, sign-in, a signed-in read and sign-out within their budgets.
+
+### When the database can't be reached
+
+The API waits at most 5 s for a database server (`DB_SERVER_SELECTION_TIMEOUT_MS`), and abandons a silent socket after 20 s (`DB_SOCKET_TIMEOUT_MS`). While the connection is down, every route except `/health` answers **503 "Service temporarily unavailable, please try again."** at once, with `Retry-After: 5`. The web app shows that message with a **Try again** button, and sends a failed page load (GET) once more by itself first. The log shows `MongoDB Disconnected…` and later `MongoDB reconnected.`
+
+## 11. Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
 | `MongoDB must run as a replica set` | Point `MONGODB_URI` at Atlas (always a replica set), use `npm run dev:memory`, or start `mongod --replSet rs0` and run `rs.initiate()` |
 | API can't reach Atlas (timeout) | Add your IP in Atlas → Network Access |
+| Pages answer "Service temporarily unavailable, please try again." | The API can't reach the database: check Atlas (cluster paused, network access, status page) and the API log; requests work again by themselves once it reconnects (§10) |
+| Sign-in takes seconds | Check the database region and round-trip time (§10) |
 | `Environment variable X is missing!` | Copy `.env.example` to `.env` and fill it in |
 | Docker: `failed to connect to the docker API` | Start Docker Desktop |
 | Login works but every request returns 401 | The web app and API must be on the same site (both `localhost`, or `app.` and `api.` under `COOKIE_DOMAIN`) |

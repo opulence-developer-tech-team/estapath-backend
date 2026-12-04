@@ -59,7 +59,7 @@ export const duplicateAs409 =
     throw error;
   };
 
-export const SERVICE_UNAVAILABLE = "Service temporarily unavailable, please try again";
+export const SERVICE_UNAVAILABLE = "Service temporarily unavailable, please try again.";
 
 const UNREACHABLE = new Set<string>([
   ErrorName.MongoServerSelectionError,

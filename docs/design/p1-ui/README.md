@@ -5,7 +5,7 @@
 Screenshots at phone (390×844) and desktop (1280×800) size:
 
 - `before/phone/`, `before/desktop/`: the Phase 1 design of the first five screens (sign-in, sign-up, dashboard, team, platform organisations).
-- `after/phone/`, `after/desktop/`: the new design of every Phase 1 screen (part 1: screens 1–5; part 2: screens 3b and 6–17, listed below), and the Phase 2 screens 18–26 (estates, units, payment plans, property information).
+- `after/phone/`, `after/desktop/`: the new design of every Phase 1 screen (part 1: screens 1–5; part 2: screens 3b and 6–17, listed below), and the Phase 2 screens 18–28 (estates, units, payment plans, property information; 27 and 28 from P2-FIX).
 
 They are taken by `DESIGN_SHOTS=before|after npm run design:shots` in estapath-frontend (`e2e/design/`). The same run checks WCAG AA text contrast on every screen with axe-core. All the after screens have 0 violations. The run revokes the invitation and the support grant it creates.
 
@@ -132,7 +132,7 @@ Built with the same tokens and shared components, phone first. Taken from the se
 | Screen | Shot | Notes |
 | --- | --- | --- |
 | Estates | `18-estates` | One card per estate: place line, units and available (tabular figures), active plans, property information badge (approved version, draft waiting, or none) |
-| Estate: units | `19-estate-units` | Estate header with Edit and Archive; section tabs (Units, Payment plans, Property information, About) scroll like the main tabs; status filter chips with counts; unit cards with type, size, price and a status badge (available green, reserved blue, sold and allocated grey); Edit, Reserve and Remove as 44 px buttons |
+| Estate: units | `19-estate-units` | Estate header with Edit and Archive; section tabs (Units, Payment plans, Property information, About) scroll like the main tabs; a search box by plot number above the status filter chips with counts. Phone (P2-FIX): one compact row per unit (number, type and size, price, status badge: available green, reserved blue, sold and allocated grey) in one bordered list, so 300 plots stay easy to scroll. Desktop: the same list as a table with a heading row and Edit, Reserve and Remove on each line |
 | Add unit | `20-unit-form` | Inline form in a green-bordered card; size and size unit side by side even on phones; price typed in naira (commas allowed), stored in kobo |
 | Payment plans | `21-payment-plans` | Plan cards with Deposit and Then lines; Offered or Not offered badge |
 | Add plan | `22-plan-form` | Only the amount for the chosen deposit type and monthly rule is shown |
@@ -140,4 +140,6 @@ Built with the same tokens and shared components, phone first. Taken from the se
 | Information editor | `24-information-editor` | One fieldset per section; each row a labelled group with Remove; Add buttons until the section's limit; Save and Cancel stay at the bottom of the screen on phones |
 | Approve view | `25-information-review` | "Changed since version N" (or first version) in a status box, changed sections marked, the never-changes warning, then Approve |
 | Add estate | `26-estate-form` | Region from the market's list, map link checked as a web link |
+| Units: search and a row's actions | `27-units-search-and-actions` | P2-FIX. The search narrows the list and the filter counts; on a phone a tapped row turns light grey and shows Edit, Reserve and Remove (44 px) underneath, one row open at a time |
+| Service unavailable | `28-service-unavailable` | P2-FIX. The red error message with a Try again button beside it (wraps under it on a phone); shown for a 503 or a request that timed out |
 
