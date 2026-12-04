@@ -5,7 +5,7 @@
 Screenshots at phone (390×844) and desktop (1280×800) size:
 
 - `before/phone/`, `before/desktop/`: the Phase 1 design of the first five screens (sign-in, sign-up, dashboard, team, platform organisations).
-- `after/phone/`, `after/desktop/`: the new design of every Phase 1 screen (part 1: screens 1–5; part 2: screens 3b and 6–17, listed below).
+- `after/phone/`, `after/desktop/`: the new design of every Phase 1 screen (part 1: screens 1–5; part 2: screens 3b and 6–17, listed below), and the Phase 2 screens 18–26 (estates, units, payment plans, property information).
 
 They are taken by `DESIGN_SHOTS=before|after npm run design:shots` in estapath-frontend (`e2e/design/`). The same run checks WCAG AA text contrast on every screen with axe-core. All the after screens have 0 violations. The run revokes the invitation and the support grant it creates.
 
@@ -124,3 +124,20 @@ The unused Next.js template images in `public/` were removed.
 | Platform log | `17-platform-log` | As the Activity log |
 
 Every label and test selector is unchanged, except Sign out on phones, which is now inside the account menu (the tests open the menu first).
+
+## Phase 2 screens
+
+Built with the same tokens and shared components, phone first. Taken from the seeded estates (RUNBOOK §5); forms are opened, never saved, so the run changes no data. 0 contrast violations at both sizes.
+
+| Screen | Shot | Notes |
+| --- | --- | --- |
+| Estates | `18-estates` | One card per estate: place line, units and available (tabular figures), active plans, property information badge (approved version, draft waiting, or none) |
+| Estate: units | `19-estate-units` | Estate header with Edit and Archive; section tabs (Units, Payment plans, Property information, About) scroll like the main tabs; status filter chips with counts; unit cards with type, size, price and a status badge (available green, reserved blue, sold and allocated grey); Edit, Reserve and Remove as 44 px buttons |
+| Add unit | `20-unit-form` | Inline form in a green-bordered card; size and size unit side by side even on phones; price typed in naira (commas allowed), stored in kobo |
+| Payment plans | `21-payment-plans` | Plan cards with Deposit and Then lines; Offered or Not offered badge |
+| Add plan | `22-plan-form` | Only the amount for the chosen deposit type and monthly rule is shown |
+| Property information | `23-property-information` | The approved version, section by section; title and infrastructure states as badges; version history for Owner/Admins |
+| Information editor | `24-information-editor` | One fieldset per section; each row a labelled group with Remove; Add buttons until the section's limit; Save and Cancel stay at the bottom of the screen on phones |
+| Approve view | `25-information-review` | "Changed since version N" (or first version) in a status box, changed sections marked, the never-changes warning, then Approve |
+| Add estate | `26-estate-form` | Region from the market's list, map link checked as a web link |
+

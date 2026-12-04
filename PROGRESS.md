@@ -6,7 +6,7 @@
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
-**Now:** Phase 2 (estates, units, payment plans, property information).
+**Now:** Phase 2 (estates, units, payment plans, property information) is built and walked through, waiting for your review. Phase 3 has not been started.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -165,9 +165,26 @@ Design note with screenshots of every screen: [docs/design/p1-ui/README.md](docs
 | P2-S2 units | `Unit` (tenant, soft delete, label unique per estate ignoring case, in the database); `/api/v1/units`: list by estate (natural order), add, edit, available ⇄ reserved, remove (Owner/Admin; reps read). Sold and allocated are set only by sales (Phase 4) and lock the unit; an archived estate's units are read-only; size unit from the market; price an integer of minor units ≥ 1 in the organisation's currency, which then can't change; unit counts on the estate summary; units tab on the estate page | `6779c53` | `717e31c` |
 | P2-S3 payment plans | `PaymentPlan` (tenant, soft delete, name unique per estate ignoring case, in the database); `/api/v1/payment-plans`: list by estate (offered first), add, edit, stop or start offering, remove (Owner/Admin; reps read). Fixed or percentage deposit (basis points), 0–240 monthly instalments of a fixed amount or an equal split; only the amount for the chosen type is accepted; no instalments means a 100% deposit. Active plan count on the estate summary; payment plans tab on the estate page | `0b58f65` | `403f7c8` |
 | P2-S4 property information | `PropertyInfoVersion` (tenant; never deleted; one open draft per estate and unique version numbers, in the database); `/api/v1/property-info`: versions by estate, one version, start a draft (copies the latest approved), save a draft, approve (any Owner/Admin, Q42), discard. Approved versions can never change (save, query updates and deletes refused by hooks; tested at the model level). Content checked against the estate's own plans and the market's title documents; prices stamped with the organisation's currency; canonical SHA-256 content hash. Sales reps see approved versions only. **`propertyInfoService.getApprovedForAi`**: the one read for AI functions; tests show drafts, discarded versions, archived and deleted estates and other organisations' data are never returned (§13). Estate summary shows the approved version and open draft; property information tab with editor, approve view and "changed since" | `6e5c5d3` | `cd956c6` |
-| P2 seed | Demo Estates Ltd gets Palm Grove Estate and Cedar Court (units, payment plans, approved property information) and Riverside Gardens (units, draft only), per estate idempotent so an existing database is filled in (RUNBOOK §5); Second Homes Ltd has none | this commit | — |
+| P2 seed | Demo Estates Ltd gets Palm Grove Estate and Cedar Court (units, payment plans, approved property information) and Riverside Gardens (units, draft only), per estate idempotent so an existing database is filled in (RUNBOOK §5); Second Homes Ltd has none | `e6c2840` | `b6166d1` (e2e use the seeded estates) |
+| P2 walkthrough | `e2e/walkthrough/phase-2.spec.ts` (scenarios 9–17, 70 steps); results kept per pass and phase, one report per phase; design shots 18–26 with the contrast check; `docs/qa/phase-2-walkthrough.md` | this commit | `46f3049` |
 
 **`GET /api/v1/organizations/current/market`** (approved 4 December 2026): the signed-in organisation's market settings (regions, size units, title documents, payment methods) for the estate and property information screens. Recorded in `docs/architecture/06-folder-structure.md`.
+
+**Walkthrough at the end of Phase 2** (4 December 2026): Phase 1 and Phase 2 on phone (slow 3G) and desktop, in development mode and production mode. Phase 1: 127 steps per pass, 127 passed. Phase 2: 70 steps per pass, 70 passed. 0 failed, 0 with no screen. Phase 1 step 3.5 now expects Estates in a rep's menu. One Atlas disconnect during the first run hung a sign-in and failed four Phase 1 desktop steps; Phase 1 was rerun on that pass and in production mode (details and a question in `docs/qa/phase-2-walkthrough.md`). Design shots 18–26: 0 contrast violations at both sizes.
+
+**Tests at the end of Phase 2:** backend 240 (was 182): estates, units, payment plans, property information (API), `tests/propertyInfo` (the AI read and the immutability hooks), the seeded estates, and operator cases for every new route. Frontend 37 end-to-end (was 29) and 33 unit (was 22): money and percentage helpers, property information editor and diff helpers.
+
+## Decisions made during Phase 2
+
+- **Unique names ignore letter case in the database** (your P2-S1 review): estate names, unit labels per estate, payment plan names per estate, each with a collation index and a test that two simultaneous requests give one 201 and one 409.
+- **APIs are flat, by estate:** `/units`, `/payment-plans` and `/property-info` take `estateId` in the query (lists) or body (create). The estate must be in the caller's organisation (404 otherwise). Changes to an archived estate's units, plans and information are refused (409); a draft can still be discarded.
+- **Unit status by hand is available ⇄ reserved only.** Sold and allocated are set by sales (Phase 4); such units can't be edited, changed or removed.
+- **Money:** prices are strict JSON integers of minor units; the currency is stamped from the organisation. The organisation's currency can't change once any unit has a price.
+- **Payment plans:** a fixed or percentage deposit (basis points), then 0–240 monthly instalments of a fixed amount or an equal split. Only the amount for the chosen type is accepted. No instalments means a 100% percentage deposit. Plans can stop being offered without being removed; the estate summary counts offered plans.
+- **Property information:** one open draft per estate (partial unique index); a new draft copies the latest approved version; any Owner/Admin may approve (Q42); an empty draft can't be approved; plans named in a draft are checked again at approval. Approved versions are locked by hooks on `save`, query updates and deletes. Sales reps see approved versions only. The content hash is over a canonical form.
+- **The AI read:** `propertyInfoService.getApprovedForAi(estateId)` is the only way AI functions get property information (Phase 5 builds on it).
+- **Estate page tabs:** Units (first), Payment plans, Property information, About, each its own address.
+- **Demo seed** adds three estates to Demo Estates Ltd, per estate idempotent; seeded data writes no activity entries (question in the walkthrough report).
 
 ## Approved deviations from PROJECT_SPEC.md
 
@@ -184,6 +201,7 @@ Design note with screenshots of every screen: [docs/design/p1-ui/README.md](docs
 | --- | --- |
 | Tenant isolation tests pass | ✅ 49 plugin tests cover every Mongoose read and write path across two organisations: populate, insertMany, bulkWrite, findOneAndReplace, aggregate `$lookup`/`$unionWith`/`$graphLookup`/`$facet`, read-only support access, and every unscoped reason. Two more API tests check that one organisation can't read or change another's users or invitations. |
 | Login works for each role | ✅ API tests sign in as every seeded Owner/Admin, sales rep and platform admin. The Playwright tests sign in through the browser. |
+| Phase 2: unapproved info is never returned to AI functions (tested) | ✅ `tests/propertyInfo/approvedForAi.test.ts`: `getApprovedForAi` returns nothing for a draft-only estate, the approved version and not a newer draft, the latest of several approved versions, never a discarded draft, nothing for an archived (and again after restore) or deleted estate, nothing for another organisation, nothing for a bad id, and refuses to run outside an organisation. The same file shows an approved version can't be changed or deleted even by code. The walkthrough checks it through the screens (reps see approved only) and the API (409 on changing an approved version). |
 | `docker compose up` runs everything | ✅ Run on 3 and 4 December 2026. The api, worker and web containers start healthy. MongoDB and Redis are hosted, not containers: an Atlas test cluster (`estapath-test`) and Redis Cloud, from `.env`, as in onaaga. Health reports database and Redis up, index sync ran on Atlas, and the demo seed ran. The full user walkthrough passed on this stack (P1-QA). |
 
 **Test totals:**
@@ -225,7 +243,7 @@ Design note with screenshots of every screen: [docs/design/p1-ui/README.md](docs
 
 ## Next
 
-1. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`: in progress.
+1. Your review of Phase 2. Phase 3 (buyers, campaigns, timeline, inspections) starts only after your approval.
 
 ## Open questions
 
