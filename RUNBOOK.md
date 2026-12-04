@@ -99,6 +99,16 @@ MongoDB must be a replica set, because the code uses transactions. The API refus
 | admin@example.com | Platform super admin | (sign in at /platform-admin/login) |
 | support@example.com | Platform support | (sign in at /platform-admin/login) |
 
+**Demo estates (Phase 2).** Demo Estates Ltd also gets three estates, created by owner@example.com. Each is skipped if an estate with its name already exists, so seeding an existing database adds only what's missing.
+
+| Estate | Units | Payment plans | Property information |
+| --- | --- | --- | --- |
+| Palm Grove Estate (Eleko, Ibeju-Lekki, Lagos) | 12 plots (A-1 to A-8, 500 sqm; B-1 to B-4, 648 sqm) | Outright, 12 months, 24 months | Version 1 approved |
+| Cedar Court (Lugbe, Abuja) | 6 terraced houses (T-1 to T-6) | 18 months | Version 1 approved |
+| Riverside Gardens (Ofada, Mowe, Ogun) | 3 plots (R-1 to R-3) | none | Draft only: the AI sees nothing for it |
+
+Second Homes Ltd has no estates, so isolation can be seen.
+
 Startup refuses `SEED_PASSWORD` and `ENABLE_TEST_OUTBOX` in production.
 
 ## 6. Tests
@@ -110,7 +120,7 @@ npm run typecheck
 
 - `tests/plugins`: tenant isolation (every Mongoose read and write path across two organisations), append-only, soft delete and the audit scope rule.
 - `tests/utils`: transactions (rollback, retry, giving up with 409), market config, and the login dummy hash's cost.
-- `tests/api`: sign-up, login and logout, refresh rotation, password reset, emailed-code attempt limits under concurrent guesses, team and roles, invitations, platform admin, support access, isolation over HTTP, and seed logins for each role.
+- `tests/api`: sign-up, login and logout, refresh rotation, password reset, emailed-code attempt limits under concurrent guesses, team and roles, invitations, platform admin, support access, isolation over HTTP, seed logins for each role and the seeded estates; estates, units, payment plans and property information (Phase 2), with `tests/propertyInfo` for the AI read and the immutability hooks.
 - `tests/static`: source rules. No `Model.collection.*` driver calls, no raw DB handles, and `process.env` only in `src/config/index.ts`.
 - Security (P1-SEC): `tests/api/input.test.ts` (every route validates body, query and params; unknown keys and MongoDB operators are refused), `tests/api/throttle.test.ts` (per-email and per-IP limits), `tests/api/browserSecurity.test.ts` (CORS, cross-site writes, security headers, production cookies), `tests/utils/config.test.ts` (what production start-up refuses) and `tests/utils/email.test.ts` (emails escape what people type).
 

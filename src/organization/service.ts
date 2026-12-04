@@ -14,6 +14,11 @@ class OrganizationService {
     return Organization.findById(id).session(session ?? null);
   }
 
+  // For the demo seed, which knows its organisations by name.
+  public async findByName(name: string) {
+    return Organization.findOne({ name });
+  }
+
   public async namesByIds(ids: Types.ObjectId[]) {
     if (ids.length === 0) return new Map<string, string>();
     const organizations = await Organization.find({ _id: { $in: ids } }).select("name").lean();

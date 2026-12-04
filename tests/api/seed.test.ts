@@ -34,4 +34,27 @@ describe("demo seed", () => {
     expect(res.body.data.admin.role).toBe(role);
     expect((await agent.get("/api/v1/platform-admin/organizations")).status).toBe(200);
   });
+
+  // Phase 2 (spec §11): two estates with units, payment plans and approved
+  // information, and one with a draft only; the AI read sees only the two.
+  it("adds the demo estates once, with approved information on two of them", async () => {
+    await seedDemoData(SEED_PASSWORD);
+    await seedDemoData(SEED_PASSWORD);
+    const owner = newAgent();
+    await login(owner, SEED_ORGANIZATIONS[0].users[0].email, SEED_PASSWORD);
+    const estates = (await owner.get("/api/v1/estates")).body.data.estates as {
+      name: string;
+      summary: { units: { total: number }; paymentPlans: number; propertyInfo: { approvedVersion: number | null; hasDraft: boolean } };
+    }[];
+    expect(estates.map((estate) => estate.name).sort()).toEqual(["Cedar Court", "Palm Grove Estate", "Riverside Gardens"]);
+    const byName = Object.fromEntries(estates.map((estate) => [estate.name, estate.summary]));
+    expect(byName["Palm Grove Estate"]).toMatchObject({ units: { total: 12 }, paymentPlans: 3, propertyInfo: { approvedVersion: 1, hasDraft: false } });
+    expect(byName["Cedar Court"]).toMatchObject({ units: { total: 6 }, paymentPlans: 1, propertyInfo: { approvedVersion: 1, hasDraft: false } });
+    expect(byName["Riverside Gardens"]).toMatchObject({ units: { total: 3 }, propertyInfo: { approvedVersion: null, hasDraft: true } });
+
+    // The second organisation has none.
+    const second = newAgent();
+    await login(second, SEED_ORGANIZATIONS[1].users[0].email, SEED_PASSWORD);
+    expect((await second.get("/api/v1/estates")).body.data.estates).toEqual([]);
+  });
 });
