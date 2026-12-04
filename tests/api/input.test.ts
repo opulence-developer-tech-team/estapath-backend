@@ -45,11 +45,14 @@ const withValueAt = (body: Record<string, unknown>, [key, ...rest]: string[], va
   [key]: rest.length ? withValueAt(body[key] as Record<string, unknown>, rest, value) : value,
 });
 
+const UNIT = { label: "Op 1", type: "plot", size: { value: 500, unit: "sqm" }, priceMinor: 500_000_000 };
+
 let owner: TestAgent;
 let admin: TestAgent;
 let repId: string;
 let orgId: string;
 let estateId: string;
+let unitId: string;
 
 beforeAll(async () => {
   const account = await signUpVerified();
@@ -58,6 +61,7 @@ beforeAll(async () => {
   repId = (await inviteSalesRep(owner)).user.id;
   admin = (await signedInPlatformAdmin()).agent;
   estateId = (await owner.post("/api/v1/estates").send({ name: "Operator Test Estate" })).body.data.estate.id;
+  unitId = (await owner.post("/api/v1/units").send({ estateId, ...UNIT })).body.data.unit.id;
 });
 
 // Platform routes run as a platform admin, all others as a signed-in owner,
@@ -146,6 +150,9 @@ describe("MongoDB operators in any field are refused, never matched", () => {
     // Phase 2
     { route: "POST /api/v1/estates", body: { name: "Op Estate", location: { region: "Lagos", city: "Lekki" }, description: "Op" } },
     { route: `PATCH /api/v1/estates/${estateId}`, body: { name: "Op Estate 2", location: { city: "Lekki" }, description: "Op" } },
+    { route: "POST /api/v1/units", body: { estateId, ...UNIT, label: "Op 2" } },
+    { route: `PATCH /api/v1/units/${unitId}`, body: { ...UNIT, label: "Op 3" } },
+    { route: `PATCH /api/v1/units/${unitId}/status`, body: { status: "reserved" } },
   ];
 
   it("answers 400 for an operator in every field", async () => {

@@ -151,7 +151,7 @@ const appendOnly = ["auditevents" /* Phase 4 adds: "ledgerentries", "paymenteven
 const writable = [
   "organizations", "users", "sessions", "invitations", "platformadmins", "supportaccessgrants", "auththrottles",
   // Phase 2 (soft delete; never removed by the app, but the role may update them)
-  "estates",
+  "estates", "units",
 ];
 db.createRole({
   role: "estapathApp",
@@ -177,6 +177,7 @@ Atlas manages users and roles in its web console (mongosh `createUser` is refuse
 | Collections | Actions |
 | --- | --- |
 | `organizations`, `users`, `sessions`, `invitations`, `platformadmins`, `supportaccessgrants`, `auththrottles` (one row each) | `find`, `insert`, `update`, `remove` |
+| Phase 2: `estates`, `units` (one row each; soft delete, so the app never removes, but the role may update) | `find`, `insert`, `update`, `remove` |
 | `auditevents` | `find`, `insert` only (append-only: no update, no remove) |
 
 Add nothing else: no `createIndex`, `dropCollection` or any database-wide action.

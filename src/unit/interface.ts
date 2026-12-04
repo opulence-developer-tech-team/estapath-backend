@@ -1,0 +1,70 @@
+import { ClientSession, Document, Types } from "mongoose";
+import { UnitStatus, UnitType } from "./enum";
+
+export interface IUnitSize {
+  value: number;
+  // From the market's size units (sqm, plot, acre, hectare …).
+  unit: string;
+}
+
+export interface IUnit extends Document {
+  _id: Types.ObjectId;
+  organizationId: Types.ObjectId;
+  estateId: Types.ObjectId;
+  label: string;
+  type: UnitType;
+  size: IUnitSize;
+  priceMinor: number;
+  currency: string;
+  status: UnitStatus;
+  statusChangedAt?: Date;
+  createdBy: Types.ObjectId;
+  isDeleted: boolean;
+  deletedAt?: Date;
+  deletedBy?: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+  softDelete(deletedBy: Types.ObjectId, session?: ClientSession): Promise<IUnit>;
+}
+
+export interface IUnitInput {
+  label: string;
+  type: UnitType;
+  size: IUnitSize;
+  priceMinor: number;
+}
+
+export interface ICreateUnitInput extends IUnitInput {
+  estateId: string;
+}
+
+export interface IListUnitsQuery {
+  estateId: string;
+  status?: UnitStatus;
+}
+
+export interface IUnitStatusInput {
+  status: UnitStatus.Available | UnitStatus.Reserved;
+}
+
+export interface IUnitCounts {
+  total: number;
+  available: number;
+  reserved: number;
+  sold: number;
+  allocated: number;
+}
+
+export interface IPublicUnit {
+  id: string;
+  estateId: string;
+  label: string;
+  type: UnitType;
+  size: IUnitSize;
+  priceMinor: number;
+  currency: string;
+  status: UnitStatus;
+  statusChangedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}

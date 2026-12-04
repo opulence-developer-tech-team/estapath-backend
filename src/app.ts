@@ -19,6 +19,7 @@ import { SupportAccessRouter } from "./supportAccess/router";
 import { AuditEventRouter } from "./auditEvent/router";
 import { PlatformAdminRouter } from "./platformAdmin/router";
 import { EstateRouter } from "./estate/router";
+import { UnitRouter } from "./unit/router";
 import { TestSupportRouter } from "./testSupport/router";
 
 const app: Express = express();
@@ -97,6 +98,7 @@ app.use("/api/v1/support-access", SupportAccessRouter);
 app.use("/api/v1/audit-events", AuditEventRouter);
 app.use("/api/v1/platform-admin", PlatformAdminRouter);
 app.use("/api/v1/estates", EstateRouter);
+app.use("/api/v1/units", UnitRouter);
 
 // End-to-end tests read emailed codes from here; never in production (config).
 if (config.testSupport.outboxEnabled) {

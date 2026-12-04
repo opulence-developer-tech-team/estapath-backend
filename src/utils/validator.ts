@@ -107,6 +107,22 @@ class CommonValidator {
   // For routes that take no input at all (cookies only).
   public none = (req: Request, res: Response, next: NextFunction) => this.validate({}, req, res, next);
 
+  // An amount in minor units (kobo, cents): a whole JSON number, zero or
+  // more. Strict, so "15000" as a string is refused, not converted.
+  public minorUnits = (label: string) =>
+    Joi.number()
+      .strict()
+      .integer()
+      .min(0)
+      .max(Number.MAX_SAFE_INTEGER)
+      .messages({
+        "any.required": `${label} is required.`,
+        "number.base": `${label} must be a number.`,
+        "number.integer": `${label} must be a whole number of minor units.`,
+        "number.min": `${label} can't be negative.`,
+        "number.max": `${label} is too large.`,
+      });
+
   public idParams = (label: string) => Joi.object<IQueryId>({ id: this.id(label).required() });
 }
 

@@ -1,0 +1,39 @@
+import mongoose, { Schema } from "mongoose";
+import { IUnit } from "./interface";
+import { UnitStatus, UnitType } from "./enum";
+import { tenantPlugin } from "../plugins/tenant";
+import { softDeletePlugin } from "../plugins/softDelete";
+import { CASE_INSENSITIVE } from "../utils/collation";
+import { moneyUtil } from "../utils/money";
+
+// A plot, house or apartment in an estate (07 §3).
+const unitSchema = new Schema<IUnit>(
+  {
+    estateId: { type: Schema.Types.ObjectId, ref: "Estate", required: true, immutable: true },
+    label: { type: String, required: true, trim: true, minlength: 1, maxlength: 40 },
+    type: { type: String, enum: Object.values(UnitType), required: true },
+    size: {
+      value: { type: Number, required: true, min: 0.01, max: 1_000_000_000 },
+      unit: { type: String, required: true, trim: true, maxlength: 20 },
+    },
+    priceMinor: { type: Number, required: true, validate: moneyUtil.minorValidator },
+    currency: { type: String, required: true, match: /^[A-Z]{3}$/ },
+    status: { type: String, enum: Object.values(UnitStatus), default: UnitStatus.Available, required: true },
+    statusChangedAt: { type: Date },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  },
+  { timestamps: true }
+);
+
+unitSchema.plugin(tenantPlugin);
+unitSchema.plugin(softDeletePlugin);
+
+// One label per estate among units that are not deleted, ignoring letter
+// case ("A-12" and "a-12" are the same plot).
+unitSchema.index(
+  { organizationId: 1, estateId: 1, label: 1 },
+  { name: "unit_label_unique_ci", unique: true, partialFilterExpression: { isDeleted: false }, collation: CASE_INSENSITIVE }
+);
+unitSchema.index({ organizationId: 1, estateId: 1, status: 1 });
+
+export const Unit = mongoose.model<IUnit>("Unit", unitSchema);

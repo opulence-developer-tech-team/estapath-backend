@@ -51,4 +51,8 @@ export enum AuditAction {
   EstateUpdated = "estate.updated",
   EstateArchived = "estate.archived",
   EstateRestored = "estate.restored",
+  UnitCreated = "unit.created",
+  UnitUpdated = "unit.updated",
+  UnitStatusChanged = "unit.status_changed",
+  UnitDeleted = "unit.deleted",
 }

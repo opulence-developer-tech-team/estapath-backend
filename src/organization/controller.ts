@@ -1,4 +1,5 @@
 import { Response } from "express";
+import { unitService } from "../unit/service";
 import { CustomRequest } from "../utils/interface";
 import { MessageResponse } from "../utils/enum";
 import { utils } from "../utils";
@@ -56,6 +57,17 @@ class OrganizationController {
         res,
         message: MessageResponse.Error,
         description: "The currency cannot change after the first sale.",
+        data: null,
+      });
+    }
+
+    // Unit prices are stored in the organisation's currency.
+    if (body.currency && body.currency !== organization.currency && (await unitService.anyPriced())) {
+      return utils.customResponse({
+        status: 409,
+        res,
+        message: MessageResponse.Error,
+        description: "The currency cannot change once units have prices.",
         data: null,
       });
     }
