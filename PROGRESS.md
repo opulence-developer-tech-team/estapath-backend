@@ -4,7 +4,7 @@
 
 ## Current state (4 December 2026)
 
-**Now:** P1-SEC (backend `3672543`, frontend `b5faee5`) and P1-QA2 (answers to the walkthrough questions) are done and committed. P1-UI is next, up to its STOP for your approval of the new design.
+**Now:** P1-SEC (backend `3672543`, frontend `b5faee5`) and P1-QA2 (backend `21db9c4`, frontend `b47130c`) are done. P1-UI part 1 is done: theme tokens, the Inter font, and the new design on sign-in, sign-up, dashboard, team and platform organisations. **Stopped for your approval of the design** ([docs/design/p1-ui/README.md](docs/design/p1-ui/README.md), before/after screenshots) before restyling the other screens.
 
 **Stage:** Phase 1 (foundation and accounts) was approved subject to five review fixes, which are done in slice P1-FIX. The full Phase 1 user walkthrough has then been run, and the bugs it found are fixed in slice P1-QA (below). The final walkthrough has no failures. **Stopped for your review** before Phase 2.
 
@@ -179,7 +179,7 @@ Your seven answers (4 December 2026), as built. The questions and answers are al
 
 ## Next
 
-1. P1-UI: new design; STOP for your approval after the before/after screenshots.
+1. P1-UI part 2 (after your approval): restyle every other screen, rerun the full walkthrough (phone slow 3G, desktop, production mode).
 2. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`.
 
 ## Open questions
