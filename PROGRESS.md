@@ -2,9 +2,9 @@
 
 # PROGRESS
 
-## Current state (3 December 2026)
+## Current state (4 December 2026)
 
-**Stage:** Phase 1 (foundation and accounts) was approved subject to five review fixes. The fixes are done in slice P1-FIX (below). **Stopped for your review** before Phase 2.
+**Stage:** Phase 1 (foundation and accounts) was approved subject to five review fixes, which are done in slice P1-FIX. The full Phase 1 user walkthrough has then been run, and the bugs it found are fixed in slice P1-QA (below). The final walkthrough has no failures. **Stopped for your review** before Phase 2.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -48,6 +48,45 @@ The architecture was approved on 3 December 2026 with corrections 1–9. All ope
 
    The frontend now has Vitest unit tests (`npm test`, `tests/unit/`). They cover `/\evil.com`, `//evil.com`, `/%5Cevil.com`, `https://evil.com`, encoded and raw tabs and newlines, and `javascript:`. `/settings/team` passes through.
 
+## P1-QA walkthrough
+
+A real-user walkthrough of everything in Phase 1, in Chromium, using the screens only. It ran on the Docker stack against `estapath-test`, at phone size (390×844, slow 3G) and desktop size (1280×800). The full report, with a screenshot for each scenario, is [docs/qa/phase-1-walkthrough.md](docs/qa/phase-1-walkthrough.md). The script is `estapath-frontend/e2e/walkthrough/phase-1.spec.ts` (`npm run walkthrough`).
+
+**Final run (4 December 2026):**
+
+| Pass | Steps | Passed | Failed | No screen |
+| --- | --- | --- | --- | --- |
+| Phone | 118 | 116 | 0 | 2 |
+| Desktop | 118 | 116 | 0 | 2 |
+
+The two "no screen" steps are support-access reading and the audit log. Neither has a screen yet, so they were checked through the API; see Questions 1 and 2 in the report.
+
+**Bugs found and fixed.** Each has a test in the normal suite that fails without the fix.
+
+| # | Severity | Bug | Commits |
+| --- | --- | --- | --- |
+| 1 | Major (security) | The sign-in form kept the previous user's password after signing out | fe `70eca08` |
+| 2 | Major | The platform console only reached the newest 25 organisations; search and pages added | be `7d14056`, fe `78960e9` |
+| 3 | Major (local) | Invitation links were missing from logged emails | be `8b8e407` |
+| 4 | Minor | Sales reps could open the owner-only settings pages | fe `676b013` |
+| 5 | Minor | A permission box didn't tick until the server answered | fe `676b013` |
+| 6 | Minor | Signing out was treated as an expired session | fe `4abc718` |
+| 7 | Minor | Back after signing in showed a bare sign-in form. The first fix (`1d41d3f`) caused two regressions, which the walkthrough caught; `1365f18` replaced it | fe `1d41d3f`, `1365f18` |
+| 8 | Minor | On slow 3G, an older organisation list replaced the search results | fe `ad727e1` |
+
+**Other changes:**
+- `docker-compose.yml` uses hosted MongoDB and Redis (be `2b6bca3`), and the rate limits can be raised by shell variable for walkthrough runs.
+- RUNBOOK §3 no longer mentions a database volume.
+
+**Questions for you.** These are the seven questions in the report, and nothing about them was changed:
+1. A support-access screen for platform admins.
+2. Audit-log screens.
+3. Whether platform actions should also be written to the platform log.
+4. Whether the auth rate limit should change, given office and mobile networks that share one IP address.
+5. Whether the phone header should show the company and role.
+6. Whether pending invitations should refresh by themselves.
+7. Whether unverified sign-ups should expire.
+
 **Commit rule from Phase 2 on:** each slice is committed in both repos as soon as it builds and its tests pass, with no author trailer.
 
 ## Acceptance (spec §13)
@@ -56,11 +95,11 @@ The architecture was approved on 3 December 2026 with corrections 1–9. All ope
 | --- | --- |
 | Tenant isolation tests pass | ✅ 49 plugin tests cover every Mongoose read and write path across two organisations: populate, insertMany, bulkWrite, findOneAndReplace, aggregate `$lookup`/`$unionWith`/`$graphLookup`/`$facet`, read-only support access, and every unscoped reason. Two more API tests check that one organisation can't read or change another's users or invitations. |
 | Login works for each role | ✅ API tests sign in as every seeded Owner/Admin, sales rep and platform admin. The Playwright tests sign in through the browser. |
-| `docker compose up` runs everything | ✅ Run on 3 December 2026. The api, worker and web containers start healthy. MongoDB and Redis are hosted, not containers: an Atlas test cluster (`estapath-test`) and Redis Cloud, from `.env`, as in onaaga. Health reports database and Redis up. Index sync ran on Atlas. The web app serves `/sign-in`, and a sign-in for an unknown email returns 401. The seed was skipped because `SEED_PASSWORD` isn't set in `.env`. |
+| `docker compose up` runs everything | ✅ Run on 3 and 4 December 2026. The api, worker and web containers start healthy. MongoDB and Redis are hosted, not containers: an Atlas test cluster (`estapath-test`) and Redis Cloud, from `.env`, as in onaaga. Health reports database and Redis up, index sync ran on Atlas, and the demo seed ran. The full user walkthrough passed on this stack (P1-QA). |
 
 **Test totals:**
-- Backend: `typecheck` is clean. `npm test`: 132 tests (14 files), all passing after P1-FIX. This covers plugins, utilities, the static source rules and API tests for every slice.
-- Frontend: `typecheck` (from a fresh `.next/`), `lint` and `build` are clean. `npm test`: 15 unit tests passing. `npm run test:e2e`: 10/10 passing (sign-up and verify, redirect to sign-in and back, wrong password, sign out, password reset, login per role, invite and accept, rep blocked from team settings, platform console, organisation session refused by the console).
+- Backend: `typecheck` is clean. `npm test`: 136 tests, all passing after P1-QA. This covers plugins, utilities, the static source rules and API tests for every slice.
+- Frontend: `typecheck` (from a fresh `.next/`), `lint` and `build` are clean. `npm test`: 15 unit tests passing. `npm run test:e2e`: 19/19 passing. It covers sign-up and verify, redirect to sign-in and back, wrong password, sign out, password reset, login per role, invite and accept, and the platform console. It also covers the P1-QA regressions: owner-only pages, permission boxes, clean sign-out, empty forms after sign-out, Back after signing in, signing out elsewhere, a slow session check, and organisation search and late answers. The walkthrough runs separately: `npm run walkthrough`.
 
 ## Decisions made during Phase 1
 
@@ -97,7 +136,7 @@ The architecture was approved on 3 December 2026 with corrections 1–9. All ope
 
 ## Next
 
-1. You review P1-FIX.
+1. You review P1-FIX, P1-QA and the walkthrough report, and answer its Questions.
 2. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`.
 
 ## Open questions
