@@ -7,6 +7,9 @@ import { organizationService } from "./service";
 import { IUpdateOrganizationInput } from "./interface";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
+import { marketConfig } from "../config/market";
+import { AppError } from "../utils/error";
+import { IOrganizationMarket } from "../market/interface";
 
 class OrganizationController {
   public async getCurrent(req: CustomRequest, res: Response) {
@@ -16,6 +19,29 @@ class OrganizationController {
       message: MessageResponse.Success,
       description: "Organisation fetched successfully.",
       data: { organization: organizationService.toPublic(req.organization!) },
+    });
+  }
+
+  // What the estate and property information screens offer as choices.
+  public async getMarket(req: CustomRequest, res: Response) {
+    const market = marketConfig.get(req.organization!.country);
+    if (!market) throw new AppError(404, "This organisation's market is not configured.");
+    const data: IOrganizationMarket = {
+      country: market.country,
+      name: market.name,
+      currency: market.currency,
+      locale: market.locale,
+      regions: market.regions,
+      sizeUnits: market.sizeUnits,
+      titleDocuments: market.titleDocuments,
+      paymentMethods: market.paymentMethods,
+    };
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Market fetched successfully.",
+      data: { market: data },
     });
   }
 

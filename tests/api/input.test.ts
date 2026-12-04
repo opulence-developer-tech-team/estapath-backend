@@ -30,10 +30,26 @@ const fillParams = (path: string) =>
 
 const OPERATORS = [{ $gt: "" }, { $ne: null }];
 
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+// Every field of a body, nested ones too: ["name"], ["location", "city"] …
+const fieldPaths = (body: Record<string, unknown>, prefix: string[] = []): string[][] =>
+  Object.entries(body).flatMap(([key, value]) =>
+    isPlainObject(value) ? [[...prefix, key], ...fieldPaths(value, [...prefix, key])] : [[...prefix, key]]
+  );
+
+// A copy of the body with one field (at any depth) replaced.
+const withValueAt = (body: Record<string, unknown>, [key, ...rest]: string[], value: unknown): Record<string, unknown> => ({
+  ...body,
+  [key]: rest.length ? withValueAt(body[key] as Record<string, unknown>, rest, value) : value,
+});
+
 let owner: TestAgent;
 let admin: TestAgent;
 let repId: string;
 let orgId: string;
+let estateId: string;
 
 beforeAll(async () => {
   const account = await signUpVerified();
@@ -41,6 +57,7 @@ beforeAll(async () => {
   orgId = account.organization.id;
   repId = (await inviteSalesRep(owner)).user.id;
   admin = (await signedInPlatformAdmin()).agent;
+  estateId = (await owner.post("/api/v1/estates").send({ name: "Operator Test Estate" })).body.data.estate.id;
 });
 
 // Platform routes run as a platform admin, all others as a signed-in owner,
@@ -126,16 +143,19 @@ describe("MongoDB operators in any field are refused, never matched", () => {
       body: { name: "Op Co", country: "NG", currency: "NGN", timezone: "Africa/Lagos", ownerEmail: "op@example.com", ownerFirstName: "Op" },
     },
     { route: `PATCH /api/v1/platform-admin/organizations/${orgId}/suspend`, body: { reason: "Op test" } },
+    // Phase 2
+    { route: "POST /api/v1/estates", body: { name: "Op Estate", location: { region: "Lagos", city: "Lekki" }, description: "Op" } },
+    { route: `PATCH /api/v1/estates/${estateId}`, body: { name: "Op Estate 2", location: { city: "Lekki" }, description: "Op" } },
   ];
 
   it("answers 400 for an operator in every field", async () => {
     const failures: string[] = [];
     for (const { route, body } of cases()) {
       const [method, path] = route.split(" ");
-      for (const field of Object.keys(body)) {
+      for (const field of fieldPaths(body)) {
         for (const operator of OPERATORS) {
-          const res = await send(agentFor(path), method.toLowerCase(), path).send({ ...body, [field]: operator });
-          if (res.status !== 400) failures.push(`${route} ${field}=${JSON.stringify(operator)}: ${res.status}`);
+          const res = await send(agentFor(path), method.toLowerCase(), path).send(withValueAt(body, field, operator));
+          if (res.status !== 400) failures.push(`${route} ${field.join(".")}=${JSON.stringify(operator)}: ${res.status}`);
         }
       }
     }

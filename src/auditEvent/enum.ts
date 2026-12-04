@@ -10,6 +10,11 @@ export enum AuditEntity {
   Session = "session",
   PlatformAdmin = "platform_admin",
   SupportAccess = "support_access",
+  // Phase 2
+  Estate = "estate",
+  Unit = "unit",
+  PaymentPlan = "payment_plan",
+  PropertyInfo = "property_info",
 }
 
 // entity.verb, one value per action recorded (Phase 1; later phases add theirs).
@@ -40,4 +45,10 @@ export enum AuditAction {
   SupportAccessGranted = "support_access.granted",
   SupportAccessRevoked = "support_access.revoked",
   SupportAccessRequest = "support_access.request",
+  // Phase 2: estates and property information. Details carry the names
+  // (estate, unit label, plan name, version) so the log reads on its own.
+  EstateCreated = "estate.created",
+  EstateUpdated = "estate.updated",
+  EstateArchived = "estate.archived",
+  EstateRestored = "estate.restored",
 }

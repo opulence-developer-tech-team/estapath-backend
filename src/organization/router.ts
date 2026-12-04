@@ -20,6 +20,17 @@ OrganizationRouter.use(isAuth, isVerified);
 OrganizationRouter.get("/current", [commonValidator.none], utils.wrapAsync(organizationController.getCurrent.bind(organizationController)));
 
 /**
+ * @route GET /api/v1/organizations/current/market
+ * @desc The organisation's market settings: regions, size units, title documents, payment methods
+ * @access Private
+ */
+OrganizationRouter.get(
+  "/current/market",
+  [commonValidator.none],
+  utils.wrapAsync(organizationController.getMarket.bind(organizationController))
+);
+
+/**
  * @route PATCH /api/v1/organizations/current
  * @desc Change name, time zone, or currency (until the first sale)
  * @access Owner/Admin

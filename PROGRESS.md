@@ -156,6 +156,12 @@ Design note with screenshots of every screen: [docs/design/p1-ui/README.md](docs
 
 **Walkthrough after P1-UI:** phone (slow 3G) and desktop, in development mode and production mode, 127 steps each: 127 passed, 0 failed, 0 with no screen.
 
+## Phase 2 slices (estates and property information)
+
+| Slice | What | Backend commit | Frontend commit |
+| --- | --- | --- | --- |
+| P2-S1 estates | `Estate` (tenant, soft delete, unique name per organisation); list with counts, add, edit, archive, restore (Owner/Admin; reps read); `GET /organizations/current/market` for regions and size units; estates list, form and estate page | this commit | `8b0c23e` |
+
 ## Acceptance (spec §13)
 
 | Check | Result |

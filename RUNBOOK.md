@@ -148,7 +148,11 @@ db.createUser({ user: "estapath_migrate", pwd: passwordPrompt(), roles: [{ role:
 ```js
 use estapath
 const appendOnly = ["auditevents" /* Phase 4 adds: "ledgerentries", "paymentevents", … */];
-const writable = ["organizations", "users", "sessions", "invitations", "platformadmins", "supportaccessgrants", "auththrottles"];
+const writable = [
+  "organizations", "users", "sessions", "invitations", "platformadmins", "supportaccessgrants", "auththrottles",
+  // Phase 2 (soft delete; never removed by the app, but the role may update them)
+  "estates",
+];
 db.createRole({
   role: "estapathApp",
   privileges: [

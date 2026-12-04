@@ -17,20 +17,30 @@ export const PlatformAdminRouter = Router();
 PlatformAdminRouter.post(
   "/auth/login",
   [GeneralMiddleware.AuthRateLimiting, platformAdminValidator.login],
-  utils.wrapAsync(platformAdminController.login.bind(platformAdminController))
+  utils.wrapAsync(platformAdminController.login.bind(platformAdminController)),
 );
 
 /**
  * @route POST /api/v1/platform-admin/auth/refresh
  * @access Public (platform refresh cookie)
  */
-PlatformAdminRouter.post("/auth/refresh", [commonValidator.none], utils.wrapAsync(platformAdminController.refresh.bind(platformAdminController)));
+PlatformAdminRouter.post(
+  "/auth/refresh",
+  [commonValidator.none],
+  utils.wrapAsync(
+    platformAdminController.refresh.bind(platformAdminController),
+  ),
+);
 
 /**
  * @route POST /api/v1/platform-admin/auth/logout
  * @access Public (cookies)
  */
-PlatformAdminRouter.post("/auth/logout", [commonValidator.none], utils.wrapAsync(platformAdminController.logout.bind(platformAdminController)));
+PlatformAdminRouter.post(
+  "/auth/logout",
+  [commonValidator.none],
+  utils.wrapAsync(platformAdminController.logout.bind(platformAdminController)),
+);
 
 PlatformAdminRouter.use(isPlatformAdminAuth);
 
@@ -38,7 +48,11 @@ PlatformAdminRouter.use(isPlatformAdminAuth);
  * @route GET /api/v1/platform-admin/auth/me
  * @access Platform admin
  */
-PlatformAdminRouter.get("/auth/me", [commonValidator.none], utils.wrapAsync(platformAdminController.me.bind(platformAdminController)));
+PlatformAdminRouter.get(
+  "/auth/me",
+  [commonValidator.none],
+  utils.wrapAsync(platformAdminController.me.bind(platformAdminController)),
+);
 
 /**
  * @route GET /api/v1/platform-admin/organizations?page=
@@ -48,7 +62,9 @@ PlatformAdminRouter.get("/auth/me", [commonValidator.none], utils.wrapAsync(plat
 PlatformAdminRouter.get(
   "/organizations",
   [platformAdminValidator.listOrganizations],
-  utils.wrapAsync(platformAdminController.listOrganizations.bind(platformAdminController))
+  utils.wrapAsync(
+    platformAdminController.listOrganizations.bind(platformAdminController),
+  ),
 );
 
 /**
@@ -59,7 +75,9 @@ PlatformAdminRouter.get(
 PlatformAdminRouter.post(
   "/organizations",
   [platformAdminValidator.createOrganization],
-  utils.wrapAsync(platformAdminController.createOrganization.bind(platformAdminController))
+  utils.wrapAsync(
+    platformAdminController.createOrganization.bind(platformAdminController),
+  ),
 );
 
 /**
@@ -69,7 +87,9 @@ PlatformAdminRouter.post(
 PlatformAdminRouter.patch(
   "/organizations/:id/suspend",
   [platformAdminValidator.suspend],
-  utils.wrapAsync(platformAdminController.suspendOrganization.bind(platformAdminController))
+  utils.wrapAsync(
+    platformAdminController.suspendOrganization.bind(platformAdminController),
+  ),
 );
 
 /**
@@ -79,7 +99,11 @@ PlatformAdminRouter.patch(
 PlatformAdminRouter.patch(
   "/organizations/:id/reactivate",
   [platformAdminValidator.organizationId],
-  utils.wrapAsync(platformAdminController.reactivateOrganization.bind(platformAdminController))
+  utils.wrapAsync(
+    platformAdminController.reactivateOrganization.bind(
+      platformAdminController,
+    ),
+  ),
 );
 
 /**
@@ -87,21 +111,39 @@ PlatformAdminRouter.patch(
  * @desc Database, Redis and uptime
  * @access Platform admin
  */
-PlatformAdminRouter.get("/health", [commonValidator.none], utils.wrapAsync(platformAdminController.systemHealth.bind(platformAdminController)));
+PlatformAdminRouter.get(
+  "/health",
+  [commonValidator.none],
+  utils.wrapAsync(
+    platformAdminController.systemHealth.bind(platformAdminController),
+  ),
+);
 
 /**
  * @route GET /api/v1/platform-admin/audit-events
  * @desc Platform-level audit events
  * @access Platform admin
  */
-PlatformAdminRouter.get("/audit-events", [auditEventValidator.listQuery], utils.wrapAsync(platformAdminController.platformAuditEvents.bind(platformAdminController)));
+PlatformAdminRouter.get(
+  "/audit-events",
+  [auditEventValidator.listQuery],
+  utils.wrapAsync(
+    platformAdminController.platformAuditEvents.bind(platformAdminController),
+  ),
+);
 
 /**
  * @route GET /api/v1/platform-admin/support/grants
  * @desc Active support grants naming the signed-in admin
  * @access Platform admin
  */
-PlatformAdminRouter.get("/support/grants", [commonValidator.none], utils.wrapAsync(platformAdminController.listMyGrants.bind(platformAdminController)));
+PlatformAdminRouter.get(
+  "/support/grants",
+  [commonValidator.none],
+  utils.wrapAsync(
+    platformAdminController.listMyGrants.bind(platformAdminController),
+  ),
+);
 
 /**
  * @route GET /api/v1/platform-admin/support/organizations/:id/team
@@ -111,5 +153,7 @@ PlatformAdminRouter.get("/support/grants", [commonValidator.none], utils.wrapAsy
 PlatformAdminRouter.get(
   "/support/organizations/:id/team",
   [platformAdminValidator.organizationId],
-  utils.wrapAsync(platformAdminController.supportViewTeam.bind(platformAdminController))
+  utils.wrapAsync(
+    platformAdminController.supportViewTeam.bind(platformAdminController),
+  ),
 );

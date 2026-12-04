@@ -42,3 +42,16 @@ export interface IPublicMarket {
   locale: string;
   phoneCountryCode: string;
 }
+
+// GET /organizations/current/market: the choices estates and property
+// information offer (regions, size units, title documents).
+export interface IOrganizationMarket {
+  country: string;
+  name: string;
+  currency: string;
+  locale: string;
+  regions: string[];
+  sizeUnits: string[];
+  titleDocuments: IMarketTitleDocument[];
+  paymentMethods: string[];
+}
