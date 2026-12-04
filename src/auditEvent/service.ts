@@ -1,9 +1,19 @@
-import { ClientSession } from "mongoose";
+import { ClientSession, Types } from "mongoose";
 import { AuditEvent } from "./entity";
-import { AuditScope } from "./enum";
-import { IListAuditEventsQuery, IRecordAuditEventInput } from "./interface";
+import { AuditEntity, AuditScope } from "./enum";
+import {
+  IAuditActorNames,
+  IAuditCursor,
+  IAuditEvent,
+  IListAuditEventsQuery,
+  IPublicAuditEvent,
+  IRecordAuditEventInput,
+} from "./interface";
 import { ActorType, ContextScope } from "../utils/enum";
 import { requestContext } from "../utils/requestContext";
+import { userService } from "../user/service";
+import { platformAdminService } from "../platformAdmin/service";
+import { invitationService } from "../invitation/service";
 
 class AuditEventService {
   // Pass the transaction's session so the audit record commits or rolls back
@@ -35,18 +45,101 @@ class AuditEventService {
   }
 
   // Organisation requests only: the scope plugin adds the organisation.
-  public async listForOrganization({ entity, limit, before }: IListAuditEventsQuery) {
-    return AuditEvent.find({
-      ...(entity && { entity }),
-      ...(before && { createdAt: { $lt: before } }),
-    })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
+  public async listForOrganization(query: IListAuditEventsQuery) {
+    return this.page({}, query);
   }
 
-  public async listPlatformEvents(limit: number) {
-    return AuditEvent.find({ scope: AuditScope.Platform }).sort({ createdAt: -1 }).limit(limit).lean();
+  public async listPlatformEvents(query: IListAuditEventsQuery) {
+    return this.page({ scope: AuditScope.Platform }, query);
+  }
+
+  // Who acted, so the caller can look their names up.
+  private actorIds(events: Pick<IAuditEvent, "actorType" | "actorId">[], actorType: ActorType) {
+    const ids = events.filter((event) => event.actorType === actorType && event.actorId).map((event) => String(event.actorId));
+    return [...new Set(ids)].map((id) => new Types.ObjectId(id));
+  }
+
+  // A page of events with names: who acted, and who it was about. People and
+  // invitations are looked up in the organisation in the context, so
+  // platform events (no organisation) get staff names only.
+  public async withNames(events: IAuditEvent[], inOrganization: boolean): Promise<IPublicAuditEvent[]> {
+    const userIds = [...this.actorIds(events, ActorType.User), ...this.entityIds(events, AuditEntity.User)];
+    const names: IAuditActorNames = {
+      users: inOrganization ? await userService.namesByIds(userIds) : new Map(),
+      platformAdmins: await platformAdminService.namesByIds([...this.actorIds(events, ActorType.PlatformAdmin), ...this.namedStaff(events)]),
+      invitations: inOrganization ? await invitationService.emailsByIds(this.entityIds(events, AuditEntity.Invitation)) : new Map(),
+    };
+    return events.map((event) => this.toPublic(event, names));
+  }
+
+  public toPublic(event: IAuditEvent, names: IAuditActorNames): IPublicAuditEvent {
+    const actorId = event.actorId ? String(event.actorId) : undefined;
+    const actorName =
+      actorId && event.actorType === ActorType.User
+        ? names.users.get(actorId)
+        : actorId && event.actorType === ActorType.PlatformAdmin
+          ? names.platformAdmins.get(actorId)
+          : undefined;
+    return {
+      id: String(event._id),
+      scope: event.scope,
+      organizationId: event.organizationId ? String(event.organizationId) : undefined,
+      action: event.action,
+      entity: event.entity,
+      entityId: String(event.entityId),
+      actorType: event.actorType,
+      actorId,
+      actorName,
+      subjectName:
+        event.entity === AuditEntity.User
+          ? names.users.get(String(event.entityId))
+          : event.entity === AuditEntity.Invitation
+            ? names.invitations.get(String(event.entityId))
+            : event.entity === AuditEntity.SupportAccess && typeof event.details?.platformAdminId === "string"
+              ? names.platformAdmins.get(event.details.platformAdminId)
+              : undefined,
+      details: event.details,
+      createdAt: event.createdAt,
+    };
+  }
+
+  // The staff member a support grant names.
+  private namedStaff(events: Pick<IAuditEvent, "entity" | "details">[]) {
+    const ids = events
+      .filter((event) => event.entity === AuditEntity.SupportAccess && typeof event.details?.platformAdminId === "string")
+      .map((event) => String(event.details!.platformAdminId));
+    return [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
+  }
+
+  private entityIds(events: Pick<IAuditEvent, "entity" | "entityId">[], entity: AuditEntity) {
+    const ids = events.filter((event) => event.entity === entity).map((event) => String(event.entityId));
+    return [...new Set(ids)].map((id) => new Types.ObjectId(id));
+  }
+
+  // Newest first. The cursor holds the time and id of the last event shown,
+  // so events written in the same millisecond are never skipped.
+  private async page(filter: Record<string, unknown>, { entity, limit, cursor }: IListAuditEventsQuery) {
+    const after = cursor ? this.parseCursor(cursor) : undefined;
+    const rows = await AuditEvent.find({
+      ...filter,
+      ...(entity && { entity }),
+      ...(after && {
+        $or: [{ createdAt: { $lt: after.createdAt } }, { createdAt: after.createdAt, _id: { $lt: after.id } }],
+      }),
+    })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit + 1)
+      .lean<IAuditEvent[]>();
+
+    const events = rows.slice(0, limit);
+    const last = events[events.length - 1];
+    const nextCursor = rows.length > limit && last ? `${last.createdAt.getTime()}_${String(last._id)}` : null;
+    return { events, nextCursor };
+  }
+
+  private parseCursor(cursor: string): IAuditCursor {
+    const [time, id] = cursor.split("_");
+    return { createdAt: new Date(Number(time)), id: new Types.ObjectId(id) };
   }
 }
 

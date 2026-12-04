@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { utils } from "../utils";
+import { auditEventValidator } from "../auditEvent/validator";
 import { commonValidator } from "../utils/validator";
 import GeneralMiddleware from "../middleware/general";
 import { isPlatformAdminAuth } from "../middleware/is_platform_admin_auth";
@@ -93,7 +94,7 @@ PlatformAdminRouter.get("/health", [commonValidator.none], utils.wrapAsync(platf
  * @desc Platform-level audit events
  * @access Platform admin
  */
-PlatformAdminRouter.get("/audit-events", [commonValidator.none], utils.wrapAsync(platformAdminController.platformAuditEvents.bind(platformAdminController)));
+PlatformAdminRouter.get("/audit-events", [auditEventValidator.listQuery], utils.wrapAsync(platformAdminController.platformAuditEvents.bind(platformAdminController)));
 
 /**
  * @route GET /api/v1/platform-admin/support/grants

@@ -47,6 +47,7 @@ export enum UnscopedReason {
   TrackedLinkRedirect = "tracked_link_redirect",
   WebhookRouting = "webhook_routing",
   SchedulerSweep = "scheduler_sweep",
+  UnverifiedTakeover = "unverified_takeover",
 }
 
 export enum CookieName {

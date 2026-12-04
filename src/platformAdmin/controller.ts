@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { Types } from "mongoose";
+import { ClientSession, Types } from "mongoose";
 import { CustomRequest, IQueryId } from "../utils/interface";
 import { ActorType, CookieName, MessageResponse, RequestSource } from "../utils/enum";
 import { AppError } from "../utils/error";
@@ -34,6 +34,8 @@ import { auditEventService } from "../auditEvent/service";
 import { authThrottleService } from "../authThrottle/service";
 import { AuthThrottleAction } from "../authThrottle/enum";
 import { AuditAction, AuditEntity, AuditScope } from "../auditEvent/enum";
+import { IAuditEventPage, IListAuditEventsQuery } from "../auditEvent/interface";
+import { IOrganization } from "../organization/interface";
 
 const PAGE_SIZE = 25;
 
@@ -170,7 +172,7 @@ class PlatformAdminController {
         session
       );
 
-      return requestContext.runInOrganization(
+      const result = await requestContext.runInOrganization(
         created._id,
         async () => {
           const issued = await invitationService.createInvitation(
@@ -196,6 +198,13 @@ class PlatformAdminController {
         },
         { actorType: ActorType.PlatformAdmin, actorId: admin._id }
       );
+
+      // Also in the platform log (QA2 answer 3).
+      await this.recordPlatformEvent(admin._id, AuditAction.OrganizationCreated, created, session, {
+        createdVia: OrganizationCreatedVia.PlatformAdmin,
+        ownerEmail: body.ownerEmail,
+      });
+      return result;
     });
 
     sendInvitationMail({
@@ -253,13 +262,18 @@ class PlatformAdminController {
     });
   }
 
+  // The platform log, newest first, a page at a time.
   public async platformAuditEvents(_req: CustomRequest, res: Response) {
+    const query = utils.input<IListAuditEventsQuery>(res, RequestSource.Query);
+    const { events, nextCursor } = await auditEventService.listPlatformEvents(query);
+    const data: IAuditEventPage = { events: await auditEventService.withNames(events, false), nextCursor };
+
     return utils.customResponse({
       status: 200,
       res,
       message: MessageResponse.Success,
       description: "Platform audit log fetched successfully.",
-      data: { events: await auditEventService.listPlatformEvents(100) },
+      data,
     });
   }
 
@@ -267,12 +281,18 @@ class PlatformAdminController {
 
   public async listMyGrants(req: CustomRequest, res: Response) {
     const grants = await supportAccessService.listActiveForAdmin(req.platformAdminId!);
+    const names = await organizationService.namesByIds(grants.map((grant) => grant.organizationId));
     return utils.customResponse({
       status: 200,
       res,
       message: MessageResponse.Success,
       description: "Your support grants.",
-      data: { grants: grants.map((grant) => supportAccessService.toPublic(grant)) },
+      data: {
+        grants: grants.map((grant) => ({
+          ...supportAccessService.toPublic(grant),
+          organizationName: names.get(String(grant.organizationId)),
+        })),
+      },
     });
   }
 
@@ -302,6 +322,12 @@ class PlatformAdminController {
       { actorType: ActorType.PlatformAdmin, actorId: admin._id, readOnly: true }
     );
 
+    // Staff see every support view in the platform log too.
+    const organization = await organizationService.findById(organizationId);
+    if (organization) {
+      await this.recordPlatformEvent(admin._id, AuditAction.SupportAccessRequest, organization, undefined, { view: "team" });
+    }
+
     return utils.customResponse({
       status: 200,
       res,
@@ -330,8 +356,39 @@ class PlatformAdminController {
         },
         session
       );
+      // Also in the platform log (QA2 answer 3).
+      await this.recordPlatformEvent(
+        req.platformAdminId!,
+        status === OrganizationStatus.Suspended ? AuditAction.OrganizationSuspended : AuditAction.OrganizationReactivated,
+        existing,
+        session,
+        reason ? { reason } : {}
+      );
       return updated!;
     });
+  }
+
+  // A platform event about one organisation: it names the organisation in its
+  // details, since platform events have no organisationId.
+  private async recordPlatformEvent(
+    platformAdminId: Types.ObjectId,
+    action: AuditAction,
+    organization: Pick<IOrganization, "_id" | "name">,
+    session?: ClientSession,
+    details: Record<string, unknown> = {}
+  ) {
+    await auditEventService.record(
+      {
+        scope: AuditScope.Platform,
+        actorType: ActorType.PlatformAdmin,
+        actorId: platformAdminId,
+        action,
+        entity: AuditEntity.Organization,
+        entityId: organization._id,
+        details: { organizationId: String(organization._id), organizationName: organization.name, ...details },
+      },
+      session
+    );
   }
 }
 

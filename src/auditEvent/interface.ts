@@ -29,8 +29,43 @@ export interface IRecordAuditEventInput {
   actorId?: Types.ObjectId;
 }
 
+// cursor: "<createdAt ms>_<id>" of the last event on the previous page.
 export interface IListAuditEventsQuery {
   entity?: AuditEntity;
   limit: number;
-  before?: Date;
+  cursor?: string;
+}
+
+export interface IAuditCursor {
+  createdAt: Date;
+  id: Types.ObjectId;
+}
+
+// Names for a page of events: people who acted, and who or what it was about.
+export interface IAuditActorNames {
+  users: Map<string, string>;
+  platformAdmins: Map<string, string>;
+  invitations: Map<string, string>;
+}
+
+export interface IPublicAuditEvent {
+  id: string;
+  scope: AuditScope;
+  organizationId?: string;
+  action: AuditAction;
+  entity: AuditEntity;
+  entityId: string;
+  actorType: ActorType;
+  actorId?: string;
+  actorName?: string;
+  // Who the event is about: a team member, an invitation's email, or the
+  // staff member a support grant names (organisation log only).
+  subjectName?: string;
+  details?: Record<string, unknown>;
+  createdAt: Date;
+}
+
+export interface IAuditEventPage {
+  events: IPublicAuditEvent[];
+  nextCursor: string | null;
 }

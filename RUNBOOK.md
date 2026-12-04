@@ -213,6 +213,16 @@ The demo seed (`SEED_PASSWORD`) runs as `estapath_app`, and only inserts and upd
 - `GET /api/v1/health` returns database and Redis status (public, and used by the Docker health check).
 - `GET /api/v1/platform-admin/health` returns the same, for signed-in platform admins.
 
+### Background jobs (worker)
+
+The worker (`npm run dev:worker`, or the `worker` service in Docker) runs one daily job in Phase 1: **removing unverified sign-ups**.
+
+- It checks every hour. A Redis lock (`estapath:job:unverified-cleanup`, about 24 hours) lets one run through per day, however many workers run. Without Redis it runs once a day in that process.
+- Each run removes accounts left unverified for 7 days. It also removes each one's organisation if nobody else is in it and it came from self sign-up. Audit events are kept, and each removal is written to the platform log ("Removed an unverified sign-up…").
+- Separately, a new sign-up may take over an email whose account has stayed unverified for more than 24 hours (`src/unverifiedAccount/`).
+- The worker logs `Unverified clean-up: N removed, M failed` after each run. To run it again at once, delete the Redis key and restart the worker.
+- The job only removes from `users`, `organizations`, `invitations` and `sessions`, which `estapath_app` can already do (§8). It needs no extra database rights.
+
 ## 10. Troubleshooting
 
 | Symptom | Fix |

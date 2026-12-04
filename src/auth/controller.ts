@@ -21,6 +21,8 @@ import { sessionService } from "../session/service";
 import { RefreshOutcome, SessionPrincipalType, SessionRevokedReason } from "../session/enum";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
+import { unverifiedAccountService } from "../unverifiedAccount/service";
+import { UnverifiedRemovalReason } from "../unverifiedAccount/enum";
 import { authThrottleService } from "../authThrottle/service";
 import { AuthThrottleAction } from "../authThrottle/enum";
 
@@ -34,7 +36,10 @@ class AuthController {
     const locked = await authThrottleService.consume(AuthThrottleAction.CodeRequest, body.email);
     if (locked) return authThrottleService.lockedResponse(res, AuthThrottleAction.CodeRequest, locked);
 
-    if (await userService.emailExists(body.email)) {
+    // An account left unverified for over 24 hours may be taken over (QA2
+    // answer 7); any other existing account blocks the sign-up.
+    const replaceable = await unverifiedAccountService.findReplaceable(body.email);
+    if (!replaceable && (await userService.emailExists(body.email))) {
       return utils.customResponse({
         status: 409,
         res,
@@ -48,6 +53,8 @@ class AuthController {
 
     // The organisation and its first Owner/Admin are created together.
     const user = await transactionUtil.run(async (session) => {
+      if (replaceable) await unverifiedAccountService.remove(replaceable, UnverifiedRemovalReason.TakenOver, session);
+
       const organization = await organizationService.createOrganization(
         {
           name: body.organizationName,

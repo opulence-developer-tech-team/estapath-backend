@@ -28,6 +28,9 @@ export enum AuditAction {
   UserPermissionsChanged = "user.permissions_changed",
   UserDeactivated = "user.deactivated",
   UserReactivated = "user.reactivated",
+  // An unverified sign-up removed: taken over by a new sign-up after 24
+  // hours, or by the daily clean-up after 7 days (platform log).
+  UnverifiedAccountRemoved = "user.unverified_removed",
   SessionReuseDetected = "session.reuse_detected",
   InvitationCreated = "invitation.created",
   InvitationResent = "invitation.resent",

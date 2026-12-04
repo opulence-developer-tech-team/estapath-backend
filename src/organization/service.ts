@@ -14,6 +14,16 @@ class OrganizationService {
     return Organization.findById(id).session(session ?? null);
   }
 
+  public async namesByIds(ids: Types.ObjectId[]) {
+    if (ids.length === 0) return new Map<string, string>();
+    const organizations = await Organization.find({ _id: { $in: ids } }).select("name").lean();
+    return new Map(organizations.map((organization) => [String(organization._id), organization.name]));
+  }
+
+  public async deleteOrganization(id: Types.ObjectId, session: ClientSession) {
+    await Organization.deleteOne({ _id: id }, { session });
+  }
+
   public async updateOrganization(id: Types.ObjectId, update: IUpdateOrganizationInput, session?: ClientSession) {
     return Organization.findByIdAndUpdate(id, { $set: update }, { returnDocument: "after", runValidators: true, session });
   }

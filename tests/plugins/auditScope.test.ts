@@ -31,7 +31,7 @@ describe("auditScopePlugin", () => {
   });
 
   it("organisation requests read only their own organisation's events", async () => {
-    const events = await asOrganization(orgA, () => auditEventService.listForOrganization({ limit: 50 }));
+    const { events } = await asOrganization(orgA, () => auditEventService.listForOrganization({ limit: 50 }));
     expect(events).toHaveLength(1);
     expect(events[0].organizationId).toEqual(orgA);
   });
@@ -42,7 +42,7 @@ describe("auditScopePlugin", () => {
   });
 
   it("platform requests read platform events only", async () => {
-    const events = await asPlatform(() => auditEventService.listPlatformEvents(50));
+    const { events } = await asPlatform(() => auditEventService.listPlatformEvents({ limit: 50 }));
     expect(events.map((e) => e.scope)).toEqual([AuditScope.Platform]);
     await expect(asPlatform(() => AuditEvent.find())).rejects.toBeInstanceOf(TenantViolationError);
   });

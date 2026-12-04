@@ -24,6 +24,12 @@ class PlatformAdminService {
     return admins.map((admin) => ({ id: String(admin._id), name: `${admin.firstName} ${admin.lastName}` }));
   }
 
+  public async namesByIds(ids: Types.ObjectId[]) {
+    if (ids.length === 0) return new Map<string, string>();
+    const admins = await PlatformAdmin.find({ _id: { $in: ids } }).select("firstName lastName").lean();
+    return new Map(admins.map((admin) => [String(admin._id), `${admin.firstName} ${admin.lastName}`.trim()]));
+  }
+
   public async isActive(id: Types.ObjectId | string) {
     return Boolean(await PlatformAdmin.exists({ _id: id, status: PlatformAdminStatus.Active }));
   }

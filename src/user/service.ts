@@ -38,6 +38,22 @@ class UserService {
     return User.findOne({ email }).select(OTP_FIELDS).setOptions({ unscoped: UnscopedReason.PasswordResetLookup });
   }
 
+  // An unverified sign-up older than the cut-off: a new sign-up with the
+  // same email may replace it.
+  public async findReplaceableUnverified(email: string, olderThan: Date, session?: ClientSession) {
+    return User.findOne({ email, status: UserStatus.PendingVerification, emailVerified: false, createdAt: { $lte: olderThan } })
+      .setOptions({ unscoped: UnscopedReason.UnverifiedTakeover })
+      .session(session ?? null);
+  }
+
+  // Unverified sign-ups older than the cut-off, across organisations (daily job).
+  public async findExpiredUnverified(olderThan: Date, limit: number) {
+    return User.find({ status: UserStatus.PendingVerification, emailVerified: false, createdAt: { $lte: olderThan } })
+      .sort({ createdAt: 1 })
+      .limit(limit)
+      .setOptions({ unscoped: UnscopedReason.SchedulerSweep });
+  }
+
   public async findSessionPrincipal(id: Types.ObjectId | string) {
     return User.findById(id).setOptions({ unscoped: UnscopedReason.SessionPrincipalLoad });
   }
@@ -53,6 +69,22 @@ class UserService {
 
   public async findById(id: Types.ObjectId | string, session?: ClientSession) {
     return User.findById(id).session(session ?? null);
+  }
+
+  // Names for the activity log (this organisation's people only).
+  public async namesByIds(ids: Types.ObjectId[]) {
+    if (ids.length === 0) return new Map<string, string>();
+    const users = await User.find({ _id: { $in: ids } }).select("firstName lastName").lean();
+    return new Map(users.map((user) => [String(user._id), `${user.firstName} ${user.lastName}`.trim()]));
+  }
+
+  // Scoped: removes one person from the organisation in the context.
+  public async deleteUser(id: Types.ObjectId, session: ClientSession) {
+    await User.deleteOne({ _id: id }, { session });
+  }
+
+  public async countUsers(session?: ClientSession) {
+    return User.countDocuments().session(session ?? null);
   }
 
   public async listTeam() {

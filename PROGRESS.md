@@ -4,7 +4,7 @@
 
 ## Current state (4 December 2026)
 
-**Now:** slice P1-SEC (security audit and hardening) is done and committed; P1-QA2 (answers to the walkthrough questions) is next, then P1-UI up to its STOP for your approval of the new design.
+**Now:** P1-SEC (backend `3672543`, frontend `b5faee5`) and P1-QA2 (answers to the walkthrough questions) are done and committed. P1-UI is next, up to its STOP for your approval of the new design.
 
 **Stage:** Phase 1 (foundation and accounts) was approved subject to five review fixes, which are done in slice P1-FIX. The full Phase 1 user walkthrough has then been run, and the bugs it found are fixed in slice P1-QA (below). The final walkthrough has no failures. **Stopped for your review** before Phase 2.
 
@@ -114,6 +114,24 @@ The full report, with the OWASP Top 10 checklist, scan results and what is left 
 
 **Commit rule from Phase 2 on:** each slice is committed in both repos as soon as it builds and its tests pass, with no author trailer.
 
+## P1-QA2 answers to the walkthrough questions
+
+Your seven answers (4 December 2026), as built. The questions and answers are also in [docs/qa/phase-1-walkthrough.md](docs/qa/phase-1-walkthrough.md#questions).
+
+| Answer | What changed |
+| --- | --- |
+| 1. Support access screen | Platform console "Support access" page: the admin's active grants (company, reason, until), each opening a read-only team view with a notice. Every view is recorded in the company's log and the platform log. After a revoke, the view says there is no access |
+| 2. Audit log screens | Owner/Admin "Activity log": filter by type, Newer/Older pages (cursor paging, so nothing is skipped or repeated), each entry in words with who and when (people, invitation emails and staff named). Platform "Platform log": the same for staff actions. The Support access page's own Activity list uses the same wording |
+| 3. Platform actions in both logs | Create, suspend and reactivate an organisation are written to the organisation's log and the platform log, in the same transaction. Platform entries name the organisation and keep the reason |
+| 4. Rate limits | As in P1-SEC step 4 |
+| 5. Phone header | Company name and role shown at every width |
+| 6. Pending invitations | Reload when the Team page regains focus or becomes visible again; no polling |
+| 7. Unverified sign-ups | A new sign-up may replace an account unverified for over 24 hours. A daily worker job removes accounts unverified for 7 days, and their organisations if empty and self-signed-up. Audit events are kept; each removal goes in the platform log. RUNBOOK.md §9 "Background jobs" |
+
+**Walkthrough after P1-QA2:** phone (slow 3G) and desktop, in development mode and production mode, 127 steps each: 127 passed, 0 failed, 0 with no screen. The two P1-SEC gaps are now screen steps. New steps cover the header, the focus refresh, and a sign-up with an email still waiting for its code.
+
+**Tests now:** backend 182 (was 170): audit log paging, filters, names, both logs, support views, takeover and clean-up. Frontend 29 end-to-end (was 25) and 22 unit.
+
 ## Acceptance (spec §13)
 
 | Check | Result |
@@ -161,9 +179,8 @@ The full report, with the OWASP Top 10 checklist, scan results and what is left 
 
 ## Next
 
-1. P1-QA2: the answers to the walkthrough questions (support-access screen, activity and platform logs, phone header, invitation refresh, unverified sign-ups).
-2. P1-UI: new design; STOP for your approval after the before/after screenshots.
-3. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`.
+1. P1-UI: new design; STOP for your approval after the before/after screenshots.
+2. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`.
 
 ## Open questions
 

@@ -47,6 +47,18 @@ class InvitationService {
     return Invitation.findOne({ email, status: InvitationStatus.Pending }).session(session ?? null);
   }
 
+  // Scoped: every invitation of the organisation in the context.
+  public async deleteAll(session: ClientSession) {
+    await Invitation.deleteMany({}, { session });
+  }
+
+  // Emails for the activity log (this organisation's invitations only).
+  public async emailsByIds(ids: Types.ObjectId[]) {
+    if (ids.length === 0) return new Map<string, string>();
+    const invitations = await Invitation.find({ _id: { $in: ids } }).select("email").lean();
+    return new Map(invitations.map((invitation) => [String(invitation._id), invitation.email]));
+  }
+
   public async listPending() {
     return Invitation.find({ status: InvitationStatus.Pending }).sort({ createdAt: -1 }).lean();
   }

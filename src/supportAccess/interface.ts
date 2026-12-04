@@ -33,6 +33,8 @@ export interface IPublicSupportGrant {
   organizationId: string;
   platformAdminId: string;
   platformAdminName?: string;
+  // On the staff member's own list (platform console).
+  organizationName?: string;
   scope: SupportAccessScope;
   reason: string;
   status: SupportGrantStatus;

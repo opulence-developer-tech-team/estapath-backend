@@ -74,6 +74,8 @@ userSchema.plugin(tenantPlugin);
 
 // Login, sign-up and invitation checks (one email, one account everywhere).
 userSchema.index({ email: 1 }, { unique: true });
+// Daily clean-up of unverified sign-ups (status + age).
+userSchema.index({ status: 1, createdAt: 1 });
 // Team list, round-robin assignment, last-owner check.
 userSchema.index({ organizationId: 1, status: 1, role: 1 });
 

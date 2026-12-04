@@ -101,6 +101,10 @@ class SessionService {
     );
   }
 
+  public async deleteAllForPrincipal(principalId: Types.ObjectId, session?: ClientSession) {
+    await Session.deleteMany({ principalId }, { session });
+  }
+
   public async revokeAllForPrincipal(principalId: Types.ObjectId, reason: SessionRevokedReason, session?: ClientSession) {
     const result = await Session.updateMany(
       { principalId, revokedAt: { $exists: false } },

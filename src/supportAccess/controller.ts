@@ -100,13 +100,13 @@ class SupportAccessController {
 
   // Every grant, revocation and support request, for the organisation to see.
   public async listActivity(_req: CustomRequest, res: Response) {
-    const events = await auditEventService.listForOrganization({ entity: AuditEntity.SupportAccess, limit: 100 });
+    const { events } = await auditEventService.listForOrganization({ entity: AuditEntity.SupportAccess, limit: 100 });
     return utils.customResponse({
       status: 200,
       res,
       message: MessageResponse.Success,
       description: "Support activity fetched successfully.",
-      data: { events },
+      data: { events: await auditEventService.withNames(events, true) },
     });
   }
 }

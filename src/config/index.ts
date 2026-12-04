@@ -93,6 +93,10 @@ const config = {
     otpMaxAttempts: 5,
     otpResendCooldownSeconds: 30,
     invitationTtlDays: 7,
+    // QA2 answer 7: a new sign-up may replace an account left unverified
+    // this long; the daily job removes ones left unverified for retention.
+    unverifiedTakeoverHours: 24,
+    unverifiedRetentionDays: 7,
     supportGrantDefaultHours: 72,
     supportGrantMaxHours: 30 * 24,
     // Hashes IP addresses in sessions so they are useful for matching but
