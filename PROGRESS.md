@@ -4,7 +4,7 @@
 
 ## Current state (4 December 2026)
 
-**Now:** P1-SEC (backend `3672543`, frontend `b5faee5`) and P1-QA2 (backend `21db9c4`, frontend `b47130c`) are done. P1-UI part 1 is done: theme tokens, the Inter font, and the new design on sign-in, sign-up, dashboard, team and platform organisations. **Stopped for your approval of the design** ([docs/design/p1-ui/README.md](docs/design/p1-ui/README.md), before/after screenshots) before restyling the other screens.
+**Now:** P1-SEC (backend `3672543`, frontend `b5faee5`) and P1-QA2 (backend `21db9c4`, frontend `b47130c`) are done. P1-UI is done: part 1 (backend `1996462`, frontend `d8f1286`) was approved; part 2 (frontend `9e140aa`, backend: the commit that adds this line) adds the logo, the phone header's account menu and the restyle of every other screen. **Stopped for your review** of part 2 ([docs/design/p1-ui/README.md](docs/design/p1-ui/README.md#part-2)). Phase 2 has not started.
 
 **Stage:** Phase 1 (foundation and accounts) was approved subject to five review fixes, which are done in slice P1-FIX. The full Phase 1 user walkthrough has then been run, and the bugs it found are fixed in slice P1-QA (below). The final walkthrough has no failures. **Stopped for your review** before Phase 2.
 
@@ -132,6 +132,30 @@ Your seven answers (4 December 2026), as built. The questions and answers are al
 
 **Tests now:** backend 182 (was 170): audit log paging, filters, names, both logs, support views, takeover and clean-up. Frontend 29 end-to-end (was 25) and 22 unit.
 
+## P1-UI new design
+
+Design note with screenshots of every screen: [docs/design/p1-ui/README.md](docs/design/p1-ui/README.md).
+
+**Part 1** (approved): Inter, the green and amber theme tokens, achurr's layout patterns, and the new design on sign-in, sign-up, dashboard, team and platform organisations. Backend `1996462`, frontend `d8f1286`.
+
+**Part 2** (frontend `9e140aa`), with your changes:
+
+| Change | Result |
+| --- | --- |
+| 1. Logo | Original mark: a house with an amber path leading to its door. Used in the app header, the platform header, the sign-in panel, and as favicon, app icon and home-screen icon (web manifest). Shown at 24, 32 and 64 px in the design note |
+| 2. Phone header | Under 400 px: the mark only, no wordmark. Company and role kept. Under 640 px, Sign out is in an "Account menu" (initials button; name, email, Sign out; closes on Escape or a tap outside). Tab bar: a fade on the edge that has more tabs, and the current tab is scrolled into view |
+| 3. Stray folder | `docs/design/p1-ui/after/mobile-chromium` deleted |
+| 4. Remaining screens | Company, Security, Support access, Activity log, accept invitation, verify email, forgot and reset password, platform Health, Support access, support team view and Platform log. After-shots of all 18 screens at phone and desktop size; axe colour contrast: 0 violations |
+
+**Found and fixed while doing it:**
+- **Support access page grew without limit.** It listed every grant and support event ever made (on a phone, about 17,000 px tall on the test database). It now shows live grants plus the latest 5 ended ones, and the latest 10 events with a link to the Activity log, which holds the full record.
+- **Support team view cut off the role on phones.** Email and role now have a line each.
+- **Walkthrough step 6.4 (Health)** found the Organisations page's hidden phone cards (also `dl` lists) before the Health list. This was the first walkthrough since part 1. Now it checks only visible lists. Its 10 follow-on failures went with it.
+
+**Tests:** sign-out in the e2e tests and the walkthrough goes through one helper that opens the account menu when it is shown. Frontend 29/29 end-to-end and 22 unit; backend unchanged (182).
+
+**Walkthrough after P1-UI:** phone (slow 3G) and desktop, in development mode and production mode, 127 steps each: 127 passed, 0 failed, 0 with no screen.
+
 ## Acceptance (spec §13)
 
 | Check | Result |
@@ -179,8 +203,7 @@ Your seven answers (4 December 2026), as built. The questions and answers are al
 
 ## Next
 
-1. P1-UI part 2 (after your approval): restyle every other screen, rerun the full walkthrough (phone slow 3G, desktop, production mode).
-2. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`.
+1. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`.
 
 ## Open questions
 

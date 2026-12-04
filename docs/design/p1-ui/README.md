@@ -1,13 +1,13 @@
 **File: `docs/design/p1-ui/README.md`**
 
-# P1-UI: new design (first five screens)
+# P1-UI: new design
 
-Before and after screenshots of sign-in, sign-up, dashboard, team and the platform organisations page, at phone (390×844) and desktop (1280×800) size:
+Screenshots at phone (390×844) and desktop (1280×800) size:
 
-- `before/phone/`, `before/desktop/`: the Phase 1 design.
-- `after/phone/`, `after/desktop/`: the new design.
+- `before/phone/`, `before/desktop/`: the Phase 1 design of the first five screens (sign-in, sign-up, dashboard, team, platform organisations).
+- `after/phone/`, `after/desktop/`: the new design of every Phase 1 screen (part 1: screens 1–5; part 2: screens 3b and 6–17, listed below).
 
-They are taken by `DESIGN_SHOTS=before|after npm run design:shots` in estapath-frontend (`e2e/design/`). The same run checks WCAG AA text contrast on every screen with axe-core. The after screens have 0 violations.
+They are taken by `DESIGN_SHOTS=before|after npm run design:shots` in estapath-frontend (`e2e/design/`). The same run checks WCAG AA text contrast on every screen with axe-core. All the after screens have 0 violations. The run revokes the invitation and the support grant it creates.
 
 ## Patterns taken from achurr
 
@@ -81,3 +81,46 @@ Calm and trustworthy: a deep green primary, one warm accent (amber, used sparing
 | Warning `#7a4a04` on `#fff6df` | 6.9 | AA |
 
 The four money states are four different hues (green, blue, orange, red), so they can be told apart at a glance. Each badge also says its state in words.
+
+## Part 2
+
+### Logo
+
+An original mark: a house outline (roof and walls, door left open) with a path, in the amber accent, curving in from the bottom-left to the door. "Estate + path." Strokes are 3 px on a 32 px grid with round ends, so it stays clear at 24 px.
+
+![Logo at 24, 32 and 64 px](logo.png)
+
+| Where | Version |
+| --- | --- |
+| App header, sign-in panel on phones | Green house `#1a5c48`, amber path `#a24b0b`, with "Estapath" |
+| Platform header, desktop sign-in panel (dark) | White house, light amber path `#f3a64b` |
+| Under 400 px wide (both headers) | The mark only; the name stays for screen readers |
+| Favicon, app icon, home-screen icon | White house and light amber path on a green rounded tile (`src/app/icon.svg`, `favicon.ico`, `apple-icon.png`, `public/assets/icons/icon-192.png` and `icon-512.png`, web manifest). `node scripts/build-icons.mjs` rebuilds the PNG and ICO files from `icon.svg` |
+
+The unused Next.js template images in `public/` were removed.
+
+### Phone header
+
+- Under 640 px: the logo (only the mark under 400 px), then the company and role (kept), then a round button with the person's initials, labelled "Account menu".
+- The menu shows the person's name and email, and Sign out. It closes on Escape (focus returns to the button), on a tap outside, and after choosing. Screens 640 px and wider keep the visible Sign out button. The platform console keeps its Sign out button: its header has room.
+- Tab bar: a fade on the right edge while there are more tabs that way, and on the left once scrolled. The current tab is scrolled into view on every page change, so "Security" or "Health" is never hidden off the edge (`3-dashboard`, `14-platform-health`).
+
+### Screens restyled in part 2
+
+| Screen | After shot | What changed |
+| --- | --- | --- |
+| Account menu (phone) | `3b-account-menu` | New |
+| Verify email | `6-verify-email` | Large centred code field with tabular figures; resend line under a divider; 44 px touch targets |
+| Forgot password | `7-forgot-password` | Auth card |
+| Reset password | `8-reset-password` | Same code field; "Back to sign in" footer added |
+| Accept invitation | `9-accept-invite` | Spinner while the link is checked |
+| Company | `10-company` | Titled card; country and currency side by side from 640 px |
+| Security | `11-security` | Titled card |
+| Support access | `12-support-access` | Titled form card; grants with badges; loading and empty states. It now shows live grants plus the latest 5 ended ones, and the latest 10 activity entries with "See all in the Activity log" (it listed everything, so the page grew without limit) |
+| Activity log | `13-activity-log` | Loading and empty states, roomier rows, tabular page number |
+| Platform health | `14-platform-health` | One row per service with a badge; uptime in a footer |
+| Platform support access | `15-platform-support` | Grant rows with a full-size "Open team (read-only)" button |
+| Support team view | `16-platform-support-team` | Initials avatars; email and role on separate lines (the role was cut off on phones); warning-coloured read-only notice |
+| Platform log | `17-platform-log` | As the Activity log |
+
+Every label and test selector is unchanged, except Sign out on phones, which is now inside the account menu (the tests open the menu first).
