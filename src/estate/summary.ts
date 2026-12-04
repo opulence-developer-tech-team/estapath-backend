@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { IEstateSummary } from "./interface";
 import { unitService } from "../unit/service";
 import { paymentPlanService } from "../paymentPlan/service";
+import { propertyInfoService } from "../propertyInfo/service";
 
 // Counts for the estates list and the estate page: units by status, active
 // payment plans, and the property information state. Each slice adds its
@@ -11,11 +12,12 @@ class EstateSummaryService {
     const summaries = new Map<string, IEstateSummary>();
     const units = await unitService.countsByEstate(estateIds);
     const plans = await paymentPlanService.activeCountsByEstate(estateIds);
+    const info = await propertyInfoService.stateByEstate(estateIds);
     for (const id of estateIds) {
       summaries.set(String(id), {
         units: units.get(String(id)) ?? unitService.emptyCounts(),
         paymentPlans: plans.get(String(id)) ?? 0,
-        propertyInfo: { approvedVersion: null, hasDraft: false },
+        propertyInfo: info.get(String(id)) ?? { approvedVersion: null, hasDraft: false },
       });
     }
     return summaries;

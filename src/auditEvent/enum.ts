@@ -60,4 +60,8 @@ export enum AuditAction {
   PaymentPlanActivated = "payment_plan.activated",
   PaymentPlanDeactivated = "payment_plan.deactivated",
   PaymentPlanDeleted = "payment_plan.deleted",
+  PropertyInfoDraftCreated = "property_info.draft_created",
+  PropertyInfoDraftUpdated = "property_info.draft_updated",
+  PropertyInfoApproved = "property_info.approved",
+  PropertyInfoDiscarded = "property_info.discarded",
 }

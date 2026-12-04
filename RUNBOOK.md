@@ -152,6 +152,8 @@ const writable = [
   "organizations", "users", "sessions", "invitations", "platformadmins", "supportaccessgrants", "auththrottles",
   // Phase 2 (soft delete; never removed by the app, but the role may update them)
   "estates", "units", "paymentplans",
+  // Never deleted by the app (drafts are discarded; approved versions are locked by a hook), but drafts are updated
+  "propertyinfoversions",
 ];
 db.createRole({
   role: "estapathApp",
@@ -177,7 +179,7 @@ Atlas manages users and roles in its web console (mongosh `createUser` is refuse
 | Collections | Actions |
 | --- | --- |
 | `organizations`, `users`, `sessions`, `invitations`, `platformadmins`, `supportaccessgrants`, `auththrottles` (one row each) | `find`, `insert`, `update`, `remove` |
-| Phase 2: `estates`, `units`, `paymentplans` (one row each; soft delete, so the app never removes, but the role may update) | `find`, `insert`, `update`, `remove` |
+| Phase 2: `estates`, `units`, `paymentplans`, `propertyinfoversions` (one row each; never removed by the app, but the role may update) | `find`, `insert`, `update`, `remove` |
 | `auditevents` | `find`, `insert` only (append-only: no update, no remove) |
 
 Add nothing else: no `createIndex`, `dropCollection` or any database-wide action.

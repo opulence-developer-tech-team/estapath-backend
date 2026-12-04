@@ -55,6 +55,7 @@ let orgId: string;
 let estateId: string;
 let unitId: string;
 let planId: string;
+let versionId: string;
 
 beforeAll(async () => {
   const account = await signUpVerified();
@@ -65,6 +66,7 @@ beforeAll(async () => {
   estateId = (await owner.post("/api/v1/estates").send({ name: "Operator Test Estate" })).body.data.estate.id;
   unitId = (await owner.post("/api/v1/units").send({ estateId, ...UNIT })).body.data.unit.id;
   planId = (await owner.post("/api/v1/payment-plans").send({ estateId, ...PLAN })).body.data.paymentPlan.id;
+  versionId = (await owner.post("/api/v1/property-info").send({ estateId })).body.data.version.id;
 });
 
 // Platform routes run as a platform admin, all others as a signed-in owner,
@@ -159,6 +161,18 @@ describe("MongoDB operators in any field are refused, never matched", () => {
     { route: "POST /api/v1/payment-plans", body: { estateId, ...PLAN, name: "Op plan 2" } },
     { route: `PATCH /api/v1/payment-plans/${planId}`, body: { ...PLAN, name: "Op plan 3" } },
     { route: `PATCH /api/v1/payment-plans/${planId}/active`, body: { isActive: false } },
+    { route: "POST /api/v1/property-info", body: { estateId } },
+    {
+      route: `PATCH /api/v1/property-info/${versionId}`,
+      body: {
+        content: {
+          prices: [],
+          inspection: { days: [], times: "10am", meetingPoint: "Gate", videoAvailable: false },
+          faqs: [{ question: "Q", answer: "A" }],
+          locationDescription: "Near the road",
+        },
+      },
+    },
   ];
 
   it("answers 400 for an operator in every field", async () => {

@@ -21,6 +21,7 @@ import { PlatformAdminRouter } from "./platformAdmin/router";
 import { EstateRouter } from "./estate/router";
 import { UnitRouter } from "./unit/router";
 import { PaymentPlanRouter } from "./paymentPlan/router";
+import { PropertyInfoRouter } from "./propertyInfo/router";
 import { TestSupportRouter } from "./testSupport/router";
 
 const app: Express = express();
@@ -101,6 +102,7 @@ app.use("/api/v1/platform-admin", PlatformAdminRouter);
 app.use("/api/v1/estates", EstateRouter);
 app.use("/api/v1/units", UnitRouter);
 app.use("/api/v1/payment-plans", PaymentPlanRouter);
+app.use("/api/v1/property-info", PropertyInfoRouter);
 
 // End-to-end tests read emailed codes from here; never in production (config).
 if (config.testSupport.outboxEnabled) {

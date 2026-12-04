@@ -249,7 +249,9 @@ Indexes: `{ organizationId: 1, estateId: 1, label: 1 }` unique partial `{ isDele
 | createdBy | ObjectId → User | |
 | approvedBy, approvedAt | | only `owner_admin` |
 
-Indexes: `{ organizationId: 1, estateId: 1, version: 1 }` unique; `{ organizationId: 1, estateId: 1, status: 1, version: -1 }` (AI reads the latest `approved`). An approved version can never change (hook); editing makes a new draft. Deletion: *Never* (drafts → `discarded`).
+Indexes: `{ organizationId: 1, estateId: 1, version: 1 }` unique; `{ organizationId: 1, estateId: 1, status: 1, version: -1 }` (AI reads the latest `approved`); `{ organizationId: 1, estateId: 1 }` unique partial `{ status: "draft" }` (named `property_info_one_draft`: at most one open draft per estate, so two simultaneous "start a draft" requests give one 201 and one 409). An approved version can never change (hook); editing makes a new draft. Deletion: *Never* (drafts → `discarded`).
+
+Implemented in P2-S4 (4 December 2026): infrastructure `status` is `done`, `in_progress` or `planned`; inspection `days` are lower-case weekday names (`Weekday`); a new draft copies the latest approved content and sets `basedOnVersionId`. `contentHash` is SHA-256 of the content in a canonical form (keys sorted, dates as ISO strings, ids as hex, empty values left out), so a copy has the same hash as its source. Immutability: `save()` on a version loaded as `approved` throws; `updateOne`, `updateMany`, `findOneAndUpdate`, `replaceOne` and `findOneAndReplace` get `status ≠ approved` added to their filter; deletes throw. AI functions read only through `propertyInfoService.getApprovedForAi(estateId)`: the latest approved version of an active, not deleted estate in the current organisation, or `null`.
 
 ---
 

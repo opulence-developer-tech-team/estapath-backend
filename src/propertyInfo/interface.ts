@@ -1,0 +1,117 @@
+import { Document, Types } from "mongoose";
+import { InfrastructureStatus, PropertyInfoStatus, TitleDocumentStatus, Weekday } from "./enum";
+import { UnitType } from "../unit/enum";
+import { IEstateLocation } from "../estate/interface";
+
+export interface IPriceLine {
+  unitType: UnitType;
+  sizeLabel?: string;
+  priceMinor: number;
+  currency: string;
+  note?: string;
+}
+
+export interface IPlanLine {
+  paymentPlanId: Types.ObjectId | string;
+  summary: string;
+}
+
+export interface ITitleDocumentLine {
+  // A title document code from the organisation's market (c_of_o …).
+  type: string;
+  status: TitleDocumentStatus;
+  note?: string;
+}
+
+export interface IInfrastructureLine {
+  item: string;
+  status: InfrastructureStatus;
+  note?: string;
+}
+
+export interface IInspection {
+  days: Weekday[];
+  times?: string;
+  meetingPoint?: string;
+  videoAvailable: boolean;
+}
+
+export interface IOfferLine {
+  code?: string;
+  description: string;
+  validUntil?: Date | null;
+}
+
+export interface IFaqLine {
+  question: string;
+  answer: string;
+}
+
+// What buyers and the AI may be told about an estate (07 §3).
+export interface IPropertyInfoContent {
+  prices: IPriceLine[];
+  paymentPlans: IPlanLine[];
+  titleDocuments: ITitleDocumentLine[];
+  infrastructure: IInfrastructureLine[];
+  inspection: IInspection;
+  approvedOffers: IOfferLine[];
+  faqs: IFaqLine[];
+  locationDescription?: string;
+}
+
+export interface IPropertyInfoVersion extends Document {
+  _id: Types.ObjectId;
+  organizationId: Types.ObjectId;
+  estateId: Types.ObjectId;
+  version: number;
+  status: PropertyInfoStatus;
+  basedOnVersionId?: Types.ObjectId;
+  content: IPropertyInfoContent;
+  contentHash: string;
+  createdBy: Types.ObjectId;
+  approvedBy?: Types.ObjectId;
+  approvedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// The content as sent by the editor: prices without a currency (the
+// organisation's is stamped on).
+export type IPropertyInfoContentInput = Omit<IPropertyInfoContent, "prices"> & { prices: Omit<IPriceLine, "currency">[] };
+
+export interface ICreateDraftInput {
+  estateId: string;
+}
+
+export interface IUpdateDraftInput {
+  content: IPropertyInfoContentInput;
+}
+
+export interface IListVersionsQuery {
+  estateId: string;
+}
+
+export interface IPublicVersionSummary {
+  id: string;
+  estateId: string;
+  version: number;
+  status: PropertyInfoStatus;
+  basedOnVersion?: number;
+  createdAt: Date;
+  updatedAt: Date;
+  approvedAt?: Date;
+}
+
+export interface IPublicVersion extends IPublicVersionSummary {
+  content: IPropertyInfoContent;
+  contentHash: string;
+}
+
+// What AI functions get: the estate and its latest approved information.
+export interface IApprovedForAi {
+  estate: { id: string; name: string; location: IEstateLocation };
+  version: number;
+  approvedAt: Date;
+  contentHash: string;
+  content: IPropertyInfoContent;
+}
