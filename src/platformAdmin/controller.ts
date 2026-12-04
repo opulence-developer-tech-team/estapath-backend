@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { Types } from "mongoose";
 import { CustomRequest, IQueryId } from "../utils/interface";
-import { ActorType, CookieName, MessageResponse } from "../utils/enum";
+import { ActorType, CookieName, MessageResponse, RequestSource } from "../utils/enum";
 import { AppError } from "../utils/error";
 import { utils } from "../utils";
 import { authUtil } from "../utils/auth";
@@ -31,6 +31,8 @@ import { invitationService } from "../invitation/service";
 import { supportAccessService } from "../supportAccess/service";
 import { healthService } from "../health/service";
 import { auditEventService } from "../auditEvent/service";
+import { authThrottleService } from "../authThrottle/service";
+import { AuthThrottleAction } from "../authThrottle/enum";
 import { AuditAction, AuditEntity, AuditScope } from "../auditEvent/enum";
 
 const PAGE_SIZE = 25;
@@ -40,12 +42,20 @@ class PlatformAdminController {
 
   public async login(req: Request, res: Response) {
     const { email, password }: IPlatformLoginInput = req.body;
+
+    const locked = await authThrottleService.lockedFor(AuthThrottleAction.PlatformSignIn, email);
+    if (locked) return authThrottleService.lockedResponse(res, AuthThrottleAction.PlatformSignIn, locked);
+
     const admin = await platformAdminService.findByEmail(email, true);
     const passwordMatches = await authUtil.comparePassword(password, admin?.passwordHash);
 
     if (!admin || !passwordMatches || admin.status !== PlatformAdminStatus.Active) {
+      const nowLocked = await authThrottleService.record(AuthThrottleAction.PlatformSignIn, email);
+      if (nowLocked) return authThrottleService.lockedResponse(res, AuthThrottleAction.PlatformSignIn, nowLocked);
       throw new AppError(401, "Email or password is incorrect.");
     }
+
+    await authThrottleService.clear(AuthThrottleAction.PlatformSignIn, email);
 
     await authService.startSession(req, res, SessionPrincipalType.PlatformAdmin, admin._id);
     await platformAdminService.recordLogin(admin);
@@ -115,7 +125,7 @@ class PlatformAdminController {
   // ── Organisations ──
 
   public async listOrganizations(req: CustomRequest, res: Response) {
-    const query = req.query as unknown as IListOrganizationsQuery;
+    const query = utils.input<IListOrganizationsQuery>(res, RequestSource.Query);
     const page = Math.max(1, Number(query.page) || 1);
     const search = String(query.search ?? "").trim();
     const { organizations, total } = await organizationService.listOrganizations(PAGE_SIZE, (page - 1) * PAGE_SIZE, search);
@@ -207,7 +217,7 @@ class PlatformAdminController {
   }
 
   public async suspendOrganization(req: CustomRequest, res: Response) {
-    const { id } = req.params as unknown as IQueryId;
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     const { reason }: ISuspendOrganizationInput = req.body;
     const organization = await this.setOrganizationStatus(req, id, OrganizationStatus.Suspended, reason);
 
@@ -221,7 +231,7 @@ class PlatformAdminController {
   }
 
   public async reactivateOrganization(req: CustomRequest, res: Response) {
-    const { id } = req.params as unknown as IQueryId;
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     const organization = await this.setOrganizationStatus(req, id, OrganizationStatus.Active);
 
     return utils.customResponse({
@@ -269,7 +279,7 @@ class PlatformAdminController {
   // Read-only: the request runs as the organisation with writes blocked, and
   // is recorded in the organisation's audit log.
   public async supportViewTeam(req: CustomRequest, res: Response) {
-    const { id } = req.params as unknown as IQueryId;
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     const admin = req.platformAdmin!;
     const organizationId = new Types.ObjectId(id);
 

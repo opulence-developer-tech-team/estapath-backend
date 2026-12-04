@@ -34,10 +34,13 @@ app.use(GeneralMiddleware.Helmet);
 app.use(GeneralMiddleware.RequestContext);
 app.use(GeneralMiddleware.RateLimiting);
 
+// Only the web app's own origins get CORS headers; any other origin gets
+// none at all (not even Allow-Credentials).
 app.use(
-  cors({
-    origin: config.app.corsOrigins,
-    credentials: true,
+  cors((req, callback) => {
+    const origin = req.headers.origin;
+    const allowed = Boolean(origin && config.app.corsOrigins.includes(origin));
+    callback(null, { origin: allowed ? origin : false, credentials: allowed });
   })
 );
 

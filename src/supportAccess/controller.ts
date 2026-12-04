@@ -1,7 +1,7 @@
 import { Response } from "express";
 import { Types } from "mongoose";
 import { CustomRequest, IQueryId } from "../utils/interface";
-import { MessageResponse } from "../utils/enum";
+import { MessageResponse, RequestSource } from "../utils/enum";
 import { AppError } from "../utils/error";
 import { utils } from "../utils";
 import { transactionUtil } from "../utils/transaction";
@@ -75,7 +75,7 @@ class SupportAccessController {
   }
 
   public async revokeGrant(req: CustomRequest, res: Response) {
-    const { id } = req.params as unknown as IQueryId;
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
 
     const grant = await transactionUtil.run(async (session) => {
       const existing = await supportAccessService.findById(id, session);

@@ -28,7 +28,7 @@ x-backend-env: &backend-env
   ENABLE_TEST_OUTBOX: ${ENABLE_TEST_OUTBOX:-false}
   LOG_LEVEL: ${LOG_LEVEL:-info}
   RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-500}
-  AUTH_RATE_LIMIT_PER_15_MINUTES: ${AUTH_RATE_LIMIT_PER_15_MINUTES:-30}
+  AUTH_RATE_LIMIT_PER_15_MINUTES: ${AUTH_RATE_LIMIT_PER_15_MINUTES:-100}
 
 services:
   api:
@@ -66,4 +66,76 @@ services:
       - "3000:3000"
     depends_on:
       api:
+        condition: service_healthy
+
+  # ── Production mode (profile "production", RUNBOOK.md §3) ──
+  # The same stack with NODE_ENV=production: production build, Secure
+  # cookies, production startup checks, autoIndex off (indexes synced first),
+  # JSON logs, and SEED_PASSWORD / ENABLE_TEST_OUTBOX refused. Stop the
+  # development stack first (same ports), then:
+  #   docker compose --profile production up --build -d --wait api-production worker-production web-production
+  #
+  # Demo accounts for the walkthrough come from seed-test-accounts: a
+  # one-off development-mode container that seeds the test database and
+  # exits before the production API starts. The production API itself never
+  # sees SEED_PASSWORD and would refuse to start with it.
+
+  seed-test-accounts:
+    profiles: [production]
+    build: .
+    environment:
+      <<: *backend-env
+      NODE_ENV: development
+    command: ["sh", "-c", "node dist/scripts/sync_indexes.js && node dist/scripts/seed.js"]
+    restart: "no"
+
+  api-production:
+    profiles: [production]
+    build: .
+    environment:
+      <<: *backend-env
+      NODE_ENV: production
+      SEED_PASSWORD: ""
+      ENABLE_TEST_OUTBOX: "false"
+    # Emails are logged (MAIL_TRANSPORT=log) so the walkthrough can read
+    # codes; config refuses the log transport in production unless APP_URL
+    # is on localhost.
+    command: ["sh", "-c", "node dist/scripts/sync_indexes.js && node dist/server.js"]
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/v1/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    depends_on:
+      seed-test-accounts:
+        condition: service_completed_successfully
+
+  worker-production:
+    profiles: [production]
+    build: .
+    environment:
+      <<: *backend-env
+      NODE_ENV: production
+      SEED_PASSWORD: ""
+      ENABLE_TEST_OUTBOX: "false"
+    command: ["node", "dist/worker.js"]
+    depends_on:
+      api-production:
+        condition: service_healthy
+
+  web-production:
+    profiles: [production]
+    build:
+      context: ${FRONTEND_PATH:-../estapath-frontend}
+      args:
+        NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:4000}
+    environment:
+      NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:4000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      api-production:
         condition: service_healthy

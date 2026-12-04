@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { NextFunction, Request, Response } from "express";
 import { utils } from ".";
 import { MessageResponse, RequestSource } from "./enum";
+import { IQueryId, IRequestSchemas, IValidatedInput } from "./interface";
 
 // Shared by every module's validator class.
 export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/;
@@ -72,25 +73,44 @@ class CommonValidator {
       });
 
   // Every validator method ends the same way (onaaga pattern): 400 with the
-  // first message, or next(). The validated value replaces the body so
-  // trimming and lowercasing reach the controller; Express 5's req.query is
-  // read-only, so query and params are checked but left as they are.
-  public validate(schema: Joi.ObjectSchema, source: RequestSource, req: Request, res: Response, next: NextFunction) {
-    const { error, value } = schema.validate(req[source] ?? {});
+  // first message, or next(). The body, query and params are all checked at
+  // once; a part the route doesn't declare must be empty, and unknown keys
+  // are refused everywhere (Joi's default). An object where a string is
+  // expected ({"$gt": ""}) fails here, so no operator reaches MongoDB.
+  //
+  // The validated values go to res.locals.input; the body also replaces
+  // req.body. Express 5's req.query is read-only, so controllers read query
+  // and params with utils.input(), never req.query or req.params.
+  public validate(schemas: IRequestSchemas, req: Request, res: Response, next: NextFunction) {
+    const input: Partial<IValidatedInput> = {};
 
-    if (error) {
-      return utils.customResponse({
-        status: 400,
-        res,
-        message: MessageResponse.Error,
-        description: error.details[0].message,
-        data: null,
-      });
+    for (const source of Object.values(RequestSource)) {
+      const schema = schemas[source] ?? EMPTY;
+      const { error, value } = schema.validate(req[source] ?? {});
+      if (error) {
+        return utils.customResponse({
+          status: 400,
+          res,
+          message: MessageResponse.Error,
+          description: error.details[0].message,
+          data: null,
+        });
+      }
+      input[source] = value;
     }
 
-    if (source === RequestSource.Body) req.body = value;
+    res.locals.input = input as IValidatedInput;
+    req.body = input.body;
     return next();
   }
+
+  // For routes that take no input at all (cookies only).
+  public none = (req: Request, res: Response, next: NextFunction) => this.validate({}, req, res, next);
+
+  public idParams = (label: string) => Joi.object<IQueryId>({ id: this.id(label).required() });
 }
+
+// Nothing allowed: any key is "not allowed".
+const EMPTY = Joi.object({});
 
 export const commonValidator = new CommonValidator();

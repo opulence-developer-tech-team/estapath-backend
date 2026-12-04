@@ -1,15 +1,12 @@
 import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
-import { RequestSource } from "../utils/enum";
-import { IQueryId } from "../utils/interface";
 import { Permission, Role } from "./enum";
 import { IChangePermissionsInput, IChangeRoleInput } from "./interface";
 
 class UserValidator {
   public userId(req: Request, res: Response, next: NextFunction) {
-    const schema = Joi.object<IQueryId>({ id: commonValidator.id("User").required() });
-    return commonValidator.validate(schema, RequestSource.Params, req, res, next);
+    return commonValidator.validate({ params: commonValidator.idParams("User") }, req, res, next);
   }
 
   public changeRole(req: Request, res: Response, next: NextFunction) {
@@ -19,7 +16,7 @@ class UserValidator {
         .required()
         .messages({ "any.required": "Role is required.", "any.only": "Invalid role." }),
     });
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ params: commonValidator.idParams("User"), body: schema }, req, res, next);
   }
 
   public changePermissions(req: Request, res: Response, next: NextFunction) {
@@ -31,7 +28,7 @@ class UserValidator {
         .required()
         .messages({ "any.required": "Permissions are required.", "any.only": "Invalid permission." }),
     });
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ params: commonValidator.idParams("User"), body: schema }, req, res, next);
   }
 }
 

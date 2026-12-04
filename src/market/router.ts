@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { utils } from "../utils";
+import { commonValidator } from "../utils/validator";
 import { marketController } from "./controller";
 
 export const MarketRouter = Router();
@@ -9,4 +10,4 @@ export const MarketRouter = Router();
  * @desc Countries available at sign-up, with their default currency, time zone and locale
  * @access Public
  */
-MarketRouter.get("/", utils.wrapAsync(marketController.listMarkets.bind(marketController)));
+MarketRouter.get("/", [commonValidator.none], utils.wrapAsync(marketController.listMarkets.bind(marketController)));

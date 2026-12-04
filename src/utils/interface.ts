@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import Joi from "joi";
 import { Types } from "mongoose";
 import { ActorType, ContextScope, CookieName, MessageResponse, UnscopedReason } from "./enum";
 import { SessionPrincipalType } from "../session/enum";
@@ -38,6 +39,22 @@ export interface IOutboxEmail extends ISendEmail {
 
 export interface IQueryId {
   id: string;
+}
+
+// The schemas a route accepts. A part left out must be empty: unknown keys
+// anywhere are refused.
+export interface IRequestSchemas {
+  body?: Joi.ObjectSchema;
+  query?: Joi.ObjectSchema;
+  params?: Joi.ObjectSchema;
+}
+
+// The validated request, kept in res.locals.input. Controllers read query
+// and params from here, never from req.query or req.params.
+export interface IValidatedInput {
+  body: Record<string, unknown>;
+  query: Record<string, unknown>;
+  params: Record<string, unknown>;
 }
 
 // The request context every query reads its organisation from (07 §1a).

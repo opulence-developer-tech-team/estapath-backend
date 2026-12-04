@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { utils } from "../utils";
+import { commonValidator } from "../utils/validator";
 import { isAuth } from "../middleware/is_auth";
 import { isVerified } from "../middleware/is_verified";
 import { requireRole } from "../middleware/require_role";
@@ -16,7 +17,7 @@ OrganizationRouter.use(isAuth, isVerified);
  * @desc The signed-in user's organisation
  * @access Private
  */
-OrganizationRouter.get("/current", utils.wrapAsync(organizationController.getCurrent.bind(organizationController)));
+OrganizationRouter.get("/current", [commonValidator.none], utils.wrapAsync(organizationController.getCurrent.bind(organizationController)));
 
 /**
  * @route PATCH /api/v1/organizations/current

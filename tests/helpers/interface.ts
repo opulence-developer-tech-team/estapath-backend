@@ -54,3 +54,9 @@ export interface ISignedUpAccount {
   user: { id: string; role: string; email: string };
   organization: { id: string; name: string; currency: string };
 }
+
+// A route found in Express's router stack (tests/api/input.test.ts).
+export interface IListedRoute {
+  method: string;
+  path: string;
+}

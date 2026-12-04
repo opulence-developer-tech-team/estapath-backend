@@ -48,6 +48,8 @@ const config = {
     // domain in production (app., api., go.); localhost ports in development.
     appUrl,
     apiUrl: getEnv("API_URL", "http://localhost:4000"),
+    // Strict-Transport-Security: production over HTTPS only.
+    hsts: isProduction && getEnv("API_URL", "http://localhost:4000").startsWith("https://"),
     shortLinkUrl: getEnv("SHORT_LINK_URL", "http://localhost:4000/l"),
     corsOrigins: getEnv("CORS_ORIGIN", appUrl)
       .split(",")
@@ -65,9 +67,11 @@ const config = {
     // The migration user (RUNBOOK.md): index sync and migrations only. Falls
     // back to MONGODB_URI locally, where there is one user.
     migrationUri: getOptionalEnv("MIGRATION_MONGODB_URI") || getEnv("MONGODB_URI"),
-    // Indexes are built by `npm run db:sync-indexes` at deploy in production,
-    // not by every app start.
-    autoIndex: !isProduction,
+    // Indexes and collections are built by `npm run db:sync-indexes` (as the
+    // migration user) at deploy in production, and whenever a separate
+    // migration user is configured: the app user may not create them
+    // (RUNBOOK.md §8).
+    autoIndex: !isProduction && !getOptionalEnv("MIGRATION_MONGODB_URI"),
   },
   redis: {
     // Optional in Phase 1 (no queues yet); the health check reports it.
@@ -111,7 +115,16 @@ const config = {
   },
   rateLimit: {
     globalPerMinute: Number(getEnv("RATE_LIMIT_PER_MINUTE", "500")),
-    authPer15Minutes: Number(getEnv("AUTH_RATE_LIMIT_PER_15_MINUTES", "30")),
+    // Per IP address. Offices and mobile networks put many people behind one
+    // address, so this is loose; the per-email limit below is the strict one.
+    authPer15Minutes: Number(getEnv("AUTH_RATE_LIMIT_PER_15_MINUTES", "100")),
+  },
+  authThrottle: {
+    // Per email: 10 failed sign-ins (or code / reset requests) in 15 minutes
+    // locks that email for 15 minutes.
+    maxAttempts: 10,
+    windowMinutes: 15,
+    lockMinutes: 15,
   },
   seed: {
     // Demo data (npm run seed) is created only when this is set, and never
@@ -135,6 +148,12 @@ if (isProduction && config.seed.password) {
 
 if (isProduction && config.mail.transport === MailTransport.Memory) {
   throw new Error("MAIL_TRANSPORT=memory is for tests only.");
+}
+
+// Logged emails contain sign-in codes. Production mode may log them only on
+// a local machine (the production-mode walkthrough), never on a real domain.
+if (isProduction && config.mail.transport === MailTransport.Log && !/^http:\/\/localhost(:\d+)?$/.test(appUrl)) {
+  throw new Error("MAIL_TRANSPORT=log is refused in production except on http://localhost.");
 }
 
 export default config;

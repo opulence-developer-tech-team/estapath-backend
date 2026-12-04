@@ -21,6 +21,8 @@ import { sessionService } from "../session/service";
 import { RefreshOutcome, SessionPrincipalType, SessionRevokedReason } from "../session/enum";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
+import { authThrottleService } from "../authThrottle/service";
+import { AuthThrottleAction } from "../authThrottle/enum";
 
 const PASSWORD_RESET_SENT = "If an account exists for this email, we have sent a code to reset the password.";
 
@@ -28,6 +30,9 @@ class AuthController {
   public async signUp(req: Request, res: Response) {
     const body: ISignUpInput = req.body;
     const market = marketConfig.get(body.country)!;
+
+    const locked = await authThrottleService.consume(AuthThrottleAction.CodeRequest, body.email);
+    if (locked) return authThrottleService.lockedResponse(res, AuthThrottleAction.CodeRequest, locked);
 
     if (await userService.emailExists(body.email)) {
       return utils.customResponse({
@@ -172,6 +177,9 @@ class AuthController {
     const user = await userService.findForEmailVerification(email);
     const description = "If this email needs verifying, we have sent a new code.";
 
+    const locked = await authThrottleService.consume(AuthThrottleAction.CodeRequest, email);
+    if (locked) return authThrottleService.lockedResponse(res, AuthThrottleAction.CodeRequest, locked);
+
     // Same answer whether or not the account exists.
     if (!user || user.emailVerified || user.status === UserStatus.Deactivated) {
       return utils.customResponse({
@@ -207,10 +215,18 @@ class AuthController {
 
   public async login(req: Request, res: Response) {
     const { email, password }: ILoginInput = req.body;
+
+    // Locked emails are refused before the password is checked, so guessing
+    // stops even when the guess would be right.
+    const locked = await authThrottleService.lockedFor(AuthThrottleAction.SignIn, email);
+    if (locked) return authThrottleService.lockedResponse(res, AuthThrottleAction.SignIn, locked);
+
     const user = await userService.findForLogin(email);
     const passwordMatches = await authUtil.comparePassword(password, user?.passwordHash);
 
     if (!user || !passwordMatches) {
+      const nowLocked = await authThrottleService.record(AuthThrottleAction.SignIn, email);
+      if (nowLocked) return authThrottleService.lockedResponse(res, AuthThrottleAction.SignIn, nowLocked);
       return utils.customResponse({
         status: 401,
         res,
@@ -219,6 +235,8 @@ class AuthController {
         data: null,
       });
     }
+
+    await authThrottleService.clear(AuthThrottleAction.SignIn, email);
 
     if (user.status === UserStatus.Deactivated) {
       return utils.customResponse({
@@ -402,6 +420,10 @@ class AuthController {
 
   public async requestPasswordReset(req: Request, res: Response) {
     const { email }: IEmailInput = req.body;
+
+    const locked = await authThrottleService.consume(AuthThrottleAction.PasswordReset, email);
+    if (locked) return authThrottleService.lockedResponse(res, AuthThrottleAction.PasswordReset, locked);
+
     const user = await userService.findForPasswordReset(email);
 
     // The same answer whether or not the account exists (no enumeration).

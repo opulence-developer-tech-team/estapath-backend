@@ -19,8 +19,18 @@ const tooManyRequests = (_req: Request, res: Response) =>
 const SAFE_METHODS = ["GET", "HEAD", "OPTIONS"];
 
 export default class GeneralMiddleware {
+  // The API serves JSON only, so its pages may load nothing and be framed
+  // by no one. HSTS is sent in production over HTTPS (one year, with
+  // subdomains); a production-mode run on http://localhost sends none, so
+  // it can't pin a developer's browser to HTTPS for localhost.
   static Helmet = helmet({
-    crossOriginResourcePolicy: false,
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] },
+    },
+    crossOriginResourcePolicy: { policy: "same-site" },
+    xFrameOptions: { action: "deny" },
+    strictTransportSecurity: config.app.hsts ? { maxAge: 31_536_000, includeSubDomains: true } : false,
   });
 
   static RateLimiting = rateLimit({

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { utils } from "../utils";
+import { commonValidator } from "../utils/validator";
 import { isAuth } from "../middleware/is_auth";
 import { isVerified } from "../middleware/is_verified";
 import { requireRole } from "../middleware/require_role";
@@ -16,7 +17,7 @@ UserRouter.use(isAuth, isVerified, requireRole(Role.OwnerAdmin));
  * @desc The organisation's team
  * @access Owner/Admin
  */
-UserRouter.get("/", utils.wrapAsync(userController.listTeam.bind(userController)));
+UserRouter.get("/", [commonValidator.none], utils.wrapAsync(userController.listTeam.bind(userController)));
 
 /**
  * @route PATCH /api/v1/users/:id/role
@@ -25,7 +26,7 @@ UserRouter.get("/", utils.wrapAsync(userController.listTeam.bind(userController)
  */
 UserRouter.patch(
   "/:id/role",
-  [userValidator.userId, userValidator.changeRole],
+  [userValidator.changeRole],
   utils.wrapAsync(userController.changeRole.bind(userController))
 );
 
@@ -36,7 +37,7 @@ UserRouter.patch(
  */
 UserRouter.patch(
   "/:id/permissions",
-  [userValidator.userId, userValidator.changePermissions],
+  [userValidator.changePermissions],
   utils.wrapAsync(userController.changePermissions.bind(userController))
 );
 

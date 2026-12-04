@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { CustomRequest, IQueryId } from "../utils/interface";
-import { ActorType, MessageResponse } from "../utils/enum";
+import { ActorType, MessageResponse, RequestSource } from "../utils/enum";
 import { AppError } from "../utils/error";
 import { utils } from "../utils";
 import { requestContext } from "../utils/requestContext";
@@ -83,7 +83,7 @@ class InvitationController {
   }
 
   public async resendInvitation(req: CustomRequest, res: Response) {
-    const { id } = req.params as unknown as IQueryId;
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     const inviter = req.user!;
 
     const { invitation, token } = await transactionUtil.run(async (session) => {
@@ -110,7 +110,7 @@ class InvitationController {
   }
 
   public async revokeInvitation(req: CustomRequest, res: Response) {
-    const { id } = req.params as unknown as IQueryId;
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
 
     const invitation = await transactionUtil.run(async (session) => {
       const existing = await invitationService.findById(id, session);
@@ -135,7 +135,7 @@ class InvitationController {
 
   // Public: what the accept screen shows.
   public async previewInvitation(req: Request, res: Response) {
-    const { token } = req.params as unknown as ITokenParams;
+    const { token } = utils.input<ITokenParams>(res, RequestSource.Params);
     const invitation = await invitationService.findByToken(token);
 
     if (!invitation || !invitationService.isUsable(invitation)) {

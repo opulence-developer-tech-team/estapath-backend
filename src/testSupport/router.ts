@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { utils } from "../utils";
 import { testSupportController } from "./controller";
+import { testSupportValidator } from "./validator";
 
 export const TestSupportRouter = Router();
 
@@ -9,4 +10,4 @@ export const TestSupportRouter = Router();
  * @desc The latest email sent to an address, with its code or link
  * @access Test environments only (ENABLE_TEST_OUTBOX)
  */
-TestSupportRouter.get("/outbox", utils.wrapAsync(testSupportController.latestEmail.bind(testSupportController)));
+TestSupportRouter.get("/outbox", [testSupportValidator.outbox], utils.wrapAsync(testSupportController.latestEmail.bind(testSupportController)));

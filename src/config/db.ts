@@ -3,6 +3,7 @@ import config, { AppEnvironment } from "./index";
 import Logging from "../utils/loggin";
 
 mongoose.set("autoIndex", config.db.autoIndex);
+mongoose.set("autoCreate", config.db.autoIndex);
 // Queries with fields not in the schema are rejected, not silently dropped.
 mongoose.set("strictQuery", true);
 

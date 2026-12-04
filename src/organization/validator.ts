@@ -1,7 +1,6 @@
 import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
-import { RequestSource } from "../utils/enum";
 import { marketConfig } from "../config/market";
 import { IUpdateOrganizationInput } from "./interface";
 
@@ -25,7 +24,7 @@ class OrganizationValidator {
       .min(1)
       .messages({ "object.min": "Nothing to update." });
 
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ body: schema }, req, res, next);
   }
 }
 

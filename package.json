@@ -19,7 +19,8 @@
     "dev:memory": "tsx tests/e2e/memoryServer.ts",
     "dev:worker": "nodemon src/worker.ts",
     "start:worker": "node dist/worker.js",
-    "db:migrate:status": "migrate-mongo status -f migrate-mongo-config.js"
+    "db:migrate:status": "migrate-mongo status -f migrate-mongo-config.js",
+    "scan:secrets": "gitleaks git . --redact --no-banner"
   },
   "author": "opulencedeveloper.com",
   "license": "UNLICENSED",

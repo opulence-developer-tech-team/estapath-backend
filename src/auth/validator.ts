@@ -1,7 +1,6 @@
 import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
-import { RequestSource } from "../utils/enum";
 import { marketConfig } from "../config/market";
 import { IEmailInput, IEmailVerifyInput, ILoginInput, IResetPasswordInput, ISignUpInput } from "./interface";
 
@@ -48,7 +47,7 @@ class AuthValidator {
       confirmPassword: commonValidator.confirmPassword("password").required(),
     });
 
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ body: schema }, req, res, next);
   }
 
   public verifyEmail(req: Request, res: Response, next: NextFunction) {
@@ -57,7 +56,7 @@ class AuthValidator {
       otp: commonValidator.otp().required(),
     });
 
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ body: schema }, req, res, next);
   }
 
   public email(req: Request, res: Response, next: NextFunction) {
@@ -65,7 +64,7 @@ class AuthValidator {
       email: commonValidator.email().required(),
     });
 
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ body: schema }, req, res, next);
   }
 
   public login(req: Request, res: Response, next: NextFunction) {
@@ -77,7 +76,7 @@ class AuthValidator {
       }),
     });
 
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ body: schema }, req, res, next);
   }
 
   public resetPassword(req: Request, res: Response, next: NextFunction) {
@@ -88,7 +87,7 @@ class AuthValidator {
       confirmPassword: commonValidator.confirmPassword("newPassword").required(),
     });
 
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ body: schema }, req, res, next);
   }
 }
 

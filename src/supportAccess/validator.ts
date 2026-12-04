@@ -1,8 +1,6 @@
 import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
-import { RequestSource } from "../utils/enum";
-import { IQueryId } from "../utils/interface";
 import config from "../config";
 import { ICreateSupportGrantInput } from "./interface";
 
@@ -21,12 +19,11 @@ class SupportAccessValidator {
         .default(config.auth.supportGrantDefaultHours)
         .messages({ "number.max": "Support access can last at most 30 days." }),
     });
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ body: schema }, req, res, next);
   }
 
   public grantId(req: Request, res: Response, next: NextFunction) {
-    const schema = Joi.object<IQueryId>({ id: commonValidator.id("Grant").required() });
-    return commonValidator.validate(schema, RequestSource.Params, req, res, next);
+    return commonValidator.validate({ params: commonValidator.idParams("Grant") }, req, res, next);
   }
 }
 

@@ -40,6 +40,29 @@ MongoDB and Redis are hosted, not containers. The API and worker use `MONGODB_UR
 
 Stop with `docker compose down`.
 
+### Production mode
+
+The same stack with `NODE_ENV=production`: the production build, Secure cookies, the production start-up checks, `autoIndex` off (indexes are synced before the API starts), JSON logs, and `SEED_PASSWORD` and `ENABLE_TEST_OUTBOX` refused. It uses the same ports, so stop the development stack first:
+
+```bash
+docker compose down
+docker compose --profile production up --build -d --wait api-production worker-production web-production
+```
+
+Demo accounts come from `seed-test-accounts`, a one-off development-mode container that seeds the test database and exits before the production API starts; the production API itself never gets `SEED_PASSWORD`. Emails are logged (`MAIL_TRANSPORT=log`) so the walkthrough can read codes; production start-up refuses that transport unless `APP_URL` is `http://localhost…`. HSTS is sent only over HTTPS, so this mode can't pin your browser to HTTPS for localhost.
+
+Stop it with `docker compose --profile production down`.
+
+### Walkthrough runs
+
+Each phase's walkthrough (`npm run walkthrough` in estapath-frontend) runs on this stack. Every scenario comes from one machine, so raise the per-IP limits for the run with shell variables (`.env` is not changed):
+
+```bash
+AUTH_RATE_LIMIT_PER_15_MINUTES=5000 RATE_LIMIT_PER_MINUTE=5000 docker compose up --build -d --wait
+# production mode: the same variables, then the production command above, then
+# WALKTHROUGH_MODE=production npm run walkthrough
+```
+
 ## 4. Run without Docker
 
 **API on an in-memory database with demo data.** This is also what the frontend's Playwright tests use.
@@ -89,6 +112,14 @@ npm run typecheck
 - `tests/utils`: transactions (rollback, retry, giving up with 409), market config, and the login dummy hash's cost.
 - `tests/api`: sign-up, login and logout, refresh rotation, password reset, emailed-code attempt limits under concurrent guesses, team and roles, invitations, platform admin, support access, isolation over HTTP, and seed logins for each role.
 - `tests/static`: source rules. No `Model.collection.*` driver calls, no raw DB handles, and `process.env` only in `src/config/index.ts`.
+- Security (P1-SEC): `tests/api/input.test.ts` (every route validates body, query and params; unknown keys and MongoDB operators are refused), `tests/api/throttle.test.ts` (per-email and per-IP limits), `tests/api/browserSecurity.test.ts` (CORS, cross-site writes, security headers, production cookies), `tests/utils/config.test.ts` (what production start-up refuses) and `tests/utils/email.test.ts` (emails escape what people type).
+
+**Security checks** (results in `docs/qa/phase-1-security.md`):
+
+```bash
+npm audit                # in each repo; fix high and critical findings
+npm run scan:secrets     # gitleaks over the repo's whole git history (brew install gitleaks)
+```
 
 Frontend end-to-end tests: see `estapath-frontend/README.md`.
 
@@ -117,7 +148,7 @@ db.createUser({ user: "estapath_migrate", pwd: passwordPrompt(), roles: [{ role:
 ```js
 use estapath
 const appendOnly = ["auditevents" /* Phase 4 adds: "ledgerentries", "paymentevents", … */];
-const writable = ["organizations", "users", "sessions", "invitations", "platformadmins", "supportaccessgrants"];
+const writable = ["organizations", "users", "sessions", "invitations", "platformadmins", "supportaccessgrants", "auththrottles"];
 db.createRole({
   role: "estapathApp",
   privileges: [
@@ -132,6 +163,50 @@ db.createUser({ user: "estapath_app", pwd: passwordPrompt(), roles: ["estapathAp
 Each phase that adds a collection also adds it to the right list above, then runs `db.updateRole("estapathApp", …)`.
 
 **3. Anonymisation** (Phase 9) runs as `estapath_app`. It only updates collections the app user can already update (`users`, buyers, payment parties). It never needs rights on append-only collections, so it has no user of its own.
+
+### 8a. The test database on Atlas (`estapath-test`): steps for you
+
+Atlas manages users and roles in its web console (mongosh `createUser` is refused on Atlas), so the same three-way split is set up there. Nothing here is done by the code or by Claude; do it once, by hand.
+
+**1. A custom role for the app user.** Atlas → your project → Security → **Database Access** → **Custom Roles** → **Add New Custom Role**. Name it `estapathTestApp` and add these **Collection Actions**, each on database `estapath-test`:
+
+| Collections | Actions |
+| --- | --- |
+| `organizations`, `users`, `sessions`, `invitations`, `platformadmins`, `supportaccessgrants`, `auththrottles` (one row each) | `find`, `insert`, `update`, `remove` |
+| `auditevents` | `find`, `insert` only (append-only: no update, no remove) |
+
+Add nothing else: no `createIndex`, `dropCollection` or any database-wide action.
+
+**2. Two database users.** Database Access → **Database Users** → **Add New Database User**, password authentication, and under *Restrict Access to Specific Clusters* pick only the test cluster:
+
+| User | Privileges | Goes in `.env` as |
+| --- | --- | --- |
+| `estapath_app` | Custom role `estapathTestApp` | `MONGODB_URI` |
+| `estapath_migrate` | Built-in roles `readWrite@estapath-test` and `dbAdmin@estapath-test` | `MIGRATION_MONGODB_URI` |
+
+Use generated passwords (Atlas's *Autogenerate Secure Password*). Keep them only in `.env`.
+
+**3. Update `.env`.** Both connection strings use the same cluster address as now, with the database name in the path (`…mongodb.net/estapath-test?retryWrites=true&w=majority`):
+
+```
+MONGODB_URI=mongodb+srv://estapath_app:<password>@<cluster-host>/estapath-test?retryWrites=true&w=majority
+MIGRATION_MONGODB_URI=mongodb+srv://estapath_migrate:<password>@<cluster-host>/estapath-test?retryWrites=true&w=majority
+```
+
+With `MIGRATION_MONGODB_URI` set, the API no longer builds indexes or collections itself (`autoIndex` and `autoCreate` are off); `docker compose up` runs the index sync as `estapath_migrate` before the API starts. Without Docker, run `npm run db:sync-indexes` once before `npm run dev`.
+
+The demo seed (`SEED_PASSWORD`) runs as `estapath_app`, and only inserts and updates.
+
+**4. Restrict Network Access to your IP.** Security → **Network Access**:
+- Delete any `0.0.0.0/0` (Allow access from anywhere) entry.
+- **Add IP Address** → **Add Current IP Address**. Docker containers reach Atlas through your machine's address, so this one entry covers them too.
+- Your home or mobile IP can change. If the API can't reach Atlas (a timeout, see §10), add the new address and delete the old one.
+
+**5. Check, then retire the old user.**
+- Run `docker compose up --build -d --wait`, open http://localhost:4000/api/v1/health and check that the database shows `up`, then sign in as a demo account.
+- To confirm the app user really can't change history: `mongosh "<MONGODB_URI>" --eval 'db.auditevents.deleteOne({})'` must fail with *not authorized*.
+- Then delete the full-rights user that `.env` used before (Database Users → Delete), so no connection string with full rights is left anywhere.
+- Rotate the Redis Cloud password too, as noted earlier: the old MongoDB and Redis connection strings were pasted into a chat.
 
 ## 9. Health
 

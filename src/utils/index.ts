@@ -1,13 +1,24 @@
 import { NextFunction, Request, Response } from "express";
 import Crypto from "crypto";
-import { CustomHttpResponse } from "./interface";
+import { CustomHttpResponse, IValidatedInput } from "./interface";
+import { RequestSource } from "./enum";
 
 class Utils {
-  // Middleware function to wrap controllers with try-catch
+  // Middleware function to wrap controllers with try-catch. A controller
+  // only runs after its route's validator (commonValidator.validate): a
+  // route without one is a bug, refused here and by tests/api/input.test.ts.
   public wrapAsync(fn: Function) {
     return (req: Request, res: Response, next: NextFunction) => {
+      if (!res.locals.input) {
+        return next(new Error(`${req.method} ${req.baseUrl}${req.route?.path ?? ""} has no validator.`));
+      }
       Promise.resolve(fn(req, res, next)).catch(next);
     };
+  }
+
+  // The validated query or params (or body) of this request.
+  public input<T>(res: Response, source: RequestSource): T {
+    return (res.locals.input as IValidatedInput)[source] as T;
   }
 
   public customResponse({ res, status, message, description, data }: CustomHttpResponse) {

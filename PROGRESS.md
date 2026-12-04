@@ -4,6 +4,8 @@
 
 ## Current state (4 December 2026)
 
+**Now:** slice P1-SEC (security audit and hardening) is done and committed; P1-QA2 (answers to the walkthrough questions) is next, then P1-UI up to its STOP for your approval of the new design.
+
 **Stage:** Phase 1 (foundation and accounts) was approved subject to five review fixes, which are done in slice P1-FIX. The full Phase 1 user walkthrough has then been run, and the bugs it found are fixed in slice P1-QA (below). The final walkthrough has no failures. **Stopped for your review** before Phase 2.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
@@ -87,6 +89,29 @@ The two "no screen" steps are support-access reading and the audit log. Neither 
 6. Whether pending invitations should refresh by themselves.
 7. Whether unverified sign-ups should expire.
 
+## P1-SEC security audit and hardening
+
+The full report, with the OWASP Top 10 checklist, scan results and what is left for you, is [docs/qa/phase-1-security.md](docs/qa/phase-1-security.md).
+
+| Step | What changed |
+| --- | --- |
+| 1. Headers | Web app: strict CSP with a per-request nonce (no inline scripts; `connect-src` only this site and the API; `frame-ancestors 'none'`), Permissions-Policy, COOP `same-origin`, HSTS in production over HTTPS. Every page now renders per request so it carries the nonce (root layout). API: Helmet with a deny-all CSP, `X-Frame-Options: DENY`, HSTS in production over HTTPS |
+| 2. XSS | No `dangerouslySetInnerHTML`; every email escapes typed text and the link. Tests type `<script>`, `onerror=` and `javascript:` values into every text field and check they come back as text, on screen and in emails |
+| 3. Input | One validator per route checks body, query and params together; unknown keys refused everywhere; controllers read validated values (`utils.input()`); a route without a validator can't run. Tests: unknown key on every route (from Express's router), MongoDB operators in every field of the auth, team, support and platform routes |
+| 4. Brute force | Per IP: 100 auth requests per 15 minutes (was 30). Per email: 10 failed sign-ins, code requests or reset requests in 15 minutes lock that email for 15 minutes, with a clear message. Staff sign-in too |
+| 5. CORS and cookies | Other origins get no CORS headers at all and no write succeeds; production cookies are Secure, HttpOnly (except the hint), SameSite=Lax, on `COOKIE_DOMAIN` |
+| 6. Dependencies and secrets | Frontend critical (`cross-spawn`, dev-only) fixed; backend has 2 moderate dev-only (`nodemon`). gitleaks over both full histories: 0. `npm run scan:secrets` in both repos |
+| 7. ZAP baseline | Final scan: 0 high, 0 medium, 0 low. Fixed on the way: nosniff on static files and the favicon; forms that could be submitted before the page's JavaScript loaded (password in the URL) |
+| 8. Production mode | `docker compose --profile production` (RUNBOOK.md §3). Demo accounts come from a one-off development-mode seed container; the production API still refuses `SEED_PASSWORD`. Logged email allowed in production only on `http://localhost` |
+| 9. Database | RUNBOOK.md §8a: your steps for `estapath_app`, `estapath_migrate` and Network Access on Atlas. With `MIGRATION_MONGODB_URI` set, the API no longer builds indexes or collections itself. Atlas not changed |
+| 10. Report | `docs/qa/phase-1-security.md` |
+
+**Walkthrough after P1-SEC:** phone (slow 3G) and desktop, in development mode and production mode, 118 steps each: 116 passed, 0 failed, 2 with no screen (support-access and audit screens, coming in P1-QA2). It found one regression from step 1, fixed with a test: `/` redirected inside the page once pages rendered per request, and signing in from there went back to sign-in. The normal end-to-end suite now runs against a production build.
+
+**Tests now:** backend 170 (was 136); frontend 25 end-to-end (was 19) and 22 unit (was 15).
+
+**Left for you** (details in the report): apply the Atlas steps; rotate the MongoDB and Redis passwords; replace the placeholder JWT and hash secrets in your `.env`; decide on staff two-factor sign-in, breached-password checks, lockout emails, alerting and HSTS preload.
+
 **Commit rule from Phase 2 on:** each slice is committed in both repos as soon as it builds and its tests pass, with no author trailer.
 
 ## Acceptance (spec §13)
@@ -136,8 +161,9 @@ The two "no screen" steps are support-access reading and the audit log. Neither 
 
 ## Next
 
-1. You review P1-FIX, P1-QA and the walkthrough report, and answer its Questions.
-2. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`.
+1. P1-QA2: the answers to the walkthrough questions (support-access screen, activity and platform logs, phone header, invitation refresh, unverified sign-ups).
+2. P1-UI: new design; STOP for your approval after the before/after screenshots.
+3. Phase 2 (estates, units, payment plans, property information) as planned in `docs/architecture/README.md`.
 
 ## Open questions
 

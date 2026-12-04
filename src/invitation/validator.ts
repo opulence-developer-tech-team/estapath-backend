@@ -1,8 +1,6 @@
 import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
-import { RequestSource } from "../utils/enum";
-import { IQueryId } from "../utils/interface";
 import { Permission, Role } from "../user/enum";
 import { IAcceptInvitationInput, ICreateInvitationInput, ITokenParams } from "./interface";
 
@@ -28,17 +26,16 @@ class InvitationValidator {
         .default([])
         .messages({ "any.only": "Invalid permission." }),
     });
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ body: schema }, req, res, next);
   }
 
   public invitationId(req: Request, res: Response, next: NextFunction) {
-    const schema = Joi.object<IQueryId>({ id: commonValidator.id("Invitation").required() });
-    return commonValidator.validate(schema, RequestSource.Params, req, res, next);
+    return commonValidator.validate({ params: commonValidator.idParams("Invitation") }, req, res, next);
   }
 
   public tokenParam(req: Request, res: Response, next: NextFunction) {
     const schema = Joi.object<ITokenParams>({ token: token().required() });
-    return commonValidator.validate(schema, RequestSource.Params, req, res, next);
+    return commonValidator.validate({ params: schema }, req, res, next);
   }
 
   public acceptInvitation(req: Request, res: Response, next: NextFunction) {
@@ -49,7 +46,7 @@ class InvitationValidator {
       password: commonValidator.password().required(),
       confirmPassword: commonValidator.confirmPassword("password").required(),
     });
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ body: schema }, req, res, next);
   }
 }
 

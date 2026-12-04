@@ -1,5 +1,5 @@
 import nodemailer, { Transporter } from "nodemailer";
-import config, { AppEnvironment } from "../config";
+import config from "../config";
 import Logging from "./loggin";
 import { MailTransport } from "./enum";
 import { IInvitationEmailInput, IOtpEmailInput, IOutboxEmail, ISendEmail } from "./interface";
@@ -107,11 +107,11 @@ export const sendEmail = async (input: ISendEmail) => {
       return;
     case MailTransport.Log:
       emailOutbox.push(input);
-      // Development only: the whole email, codes and links included, is
-      // printed so you can sign up and accept invitations without SMTP.
-      if (config.app.env !== AppEnvironment.PRODUCTION) {
-        Logging.info(`[email:log] To ${input.receiverEmail} — ${input.subject}\n${emailToText(input.emailTemplate)}`);
-      }
+      // The whole email, codes and links included, is printed so you can
+      // sign up and accept invitations without SMTP. Config refuses this
+      // transport in production except on http://localhost (the
+      // production-mode walkthrough).
+      Logging.info(`[email:log] To ${input.receiverEmail} — ${input.subject}\n${emailToText(input.emailTemplate)}`);
       return;
     case MailTransport.Gmail:
       return sendViaGmail(input);

@@ -1,8 +1,6 @@
 import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
-import { RequestSource } from "../utils/enum";
-import { IQueryId } from "../utils/interface";
 import { marketConfig } from "../config/market";
 import { IListOrganizationsQuery, IPlatformCreateOrganizationInput, IPlatformLoginInput, ISuspendOrganizationInput } from "./interface";
 
@@ -12,7 +10,7 @@ class PlatformAdminValidator {
       email: commonValidator.email().required(),
       password: Joi.string().max(128).required().messages({ "any.required": "Password is required." }),
     });
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ body: schema }, req, res, next);
   }
 
   public createOrganization(req: Request, res: Response, next: NextFunction) {
@@ -34,7 +32,7 @@ class PlatformAdminValidator {
       ownerEmail: commonValidator.email().required(),
       ownerFirstName: commonValidator.personName("Owner's first name").allow(""),
     });
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ body: schema }, req, res, next);
   }
 
   public listOrganizations(req: Request, res: Response, next: NextFunction) {
@@ -42,19 +40,18 @@ class PlatformAdminValidator {
       page: Joi.number().integer().min(1).max(10_000),
       search: Joi.string().trim().max(120).allow(""),
     });
-    return commonValidator.validate(schema, RequestSource.Query, req, res, next);
+    return commonValidator.validate({ query: schema }, req, res, next);
   }
 
   public organizationId(req: Request, res: Response, next: NextFunction) {
-    const schema = Joi.object<IQueryId>({ id: commonValidator.id("Organisation").required() });
-    return commonValidator.validate(schema, RequestSource.Params, req, res, next);
+    return commonValidator.validate({ params: commonValidator.idParams("Organisation") }, req, res, next);
   }
 
   public suspend(req: Request, res: Response, next: NextFunction) {
     const schema = Joi.object<ISuspendOrganizationInput>({
       reason: Joi.string().trim().min(3).max(500).required().messages({ "any.required": "A reason is required." }),
     });
-    return commonValidator.validate(schema, RequestSource.Body, req, res, next);
+    return commonValidator.validate({ params: commonValidator.idParams("Organisation"), body: schema }, req, res, next);
   }
 }
 

@@ -1,7 +1,6 @@
 import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
-import { RequestSource } from "../utils/enum";
 import { AuditEntity } from "./enum";
 import { IListAuditEventsQuery } from "./interface";
 
@@ -12,7 +11,7 @@ class AuditEventValidator {
       limit: Joi.number().integer().min(1).max(200).default(50),
       before: Joi.date().iso(),
     });
-    return commonValidator.validate(schema, RequestSource.Query, req, res, next);
+    return commonValidator.validate({ query: schema }, req, res, next);
   }
 }
 

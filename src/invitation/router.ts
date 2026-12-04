@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { utils } from "../utils";
+import { commonValidator } from "../utils/validator";
 import { isAuth } from "../middleware/is_auth";
 import { isVerified } from "../middleware/is_verified";
 import { requireRole } from "../middleware/require_role";
@@ -54,7 +55,7 @@ InvitationRouter.post(
  * @desc Pending invitations
  * @access Owner/Admin
  */
-InvitationRouter.get("/", utils.wrapAsync(invitationController.listPending.bind(invitationController)));
+InvitationRouter.get("/", [commonValidator.none], utils.wrapAsync(invitationController.listPending.bind(invitationController)));
 
 /**
  * @route POST /api/v1/invitations/:id/resend

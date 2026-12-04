@@ -6,6 +6,8 @@ export enum MessageResponse {
   Deactivated = "deactivated",
   MethodNotAllowed = "method_not_allowed",
   Conflict = "conflict",
+  // Too many attempts for one email: locked for a while (P1-SEC).
+  Locked = "locked",
 }
 
 export enum ErrorName {

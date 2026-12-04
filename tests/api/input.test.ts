@@ -1,0 +1,154 @@
+import { Types } from "mongoose";
+import { beforeAll, describe, expect, it } from "vitest";
+import TestAgent from "supertest/lib/agent";
+import app from "../../src/app";
+import { Permission, Role } from "../../src/user/enum";
+import { PASSWORD, inviteSalesRep, newAgent, signUpVerified, signedInPlatformAdmin } from "../helpers/api";
+import { IListedRoute } from "../helpers/interface";
+
+// P1-SEC: every route validates its body, query and params, refuses unknown
+// keys, and never lets a MongoDB operator through.
+
+// Every route the app serves, read from Express's own router stack, so a new
+// route is covered without editing this file.
+const listRoutes = (): IListedRoute[] => {
+  const routes: IListedRoute[] = [];
+  for (const mount of (app as any).router.stack) {
+    if (!mount.handle?.stack) continue;
+    for (const layer of mount.handle.stack) {
+      if (!layer.route) continue;
+      for (const method of Object.keys(layer.route.methods)) {
+        routes.push({ method, path: `${mount.rawPath}${layer.route.path === "/" ? "" : layer.route.path}` });
+      }
+    }
+  }
+  return routes;
+};
+
+const fillParams = (path: string) =>
+  path.replace(":id", String(new Types.ObjectId())).replace(":token", "t".repeat(40));
+
+const OPERATORS = [{ $gt: "" }, { $ne: null }];
+
+let owner: TestAgent;
+let admin: TestAgent;
+let repId: string;
+let orgId: string;
+
+beforeAll(async () => {
+  const account = await signUpVerified();
+  owner = account.agent;
+  orgId = account.organization.id;
+  repId = (await inviteSalesRep(owner)).user.id;
+  admin = (await signedInPlatformAdmin()).agent;
+});
+
+// Platform routes run as a platform admin, all others as a signed-in owner,
+// so each request gets past sign-in checks to its validator.
+const agentFor = (path: string) => (path.startsWith("/api/v1/platform-admin") ? admin : owner);
+
+const send = (agent: TestAgent, method: string, path: string) =>
+  (agent as unknown as Record<string, (url: string) => ReturnType<TestAgent["get"]>>)[method](path);
+
+describe("every route validates its input", () => {
+  it("finds the routes (sanity check)", () => {
+    expect(listRoutes().length).toBeGreaterThan(30);
+  });
+
+  it("refuses an unknown query key on every route", async () => {
+    const failures: string[] = [];
+    for (const { method, path } of listRoutes()) {
+      const res = await send(agentFor(path), method, `${fillParams(path)}?unexpected=1`);
+      if (res.status !== 400) failures.push(`${method.toUpperCase()} ${path}: ${res.status}`);
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("refuses an unknown body key on every route that writes", async () => {
+    const failures: string[] = [];
+    for (const { method, path } of listRoutes().filter((r) => r.method !== "get")) {
+      const res = await send(agentFor(path), method, fillParams(path)).send({ unexpected: 1 });
+      if (res.status !== 400) failures.push(`${method.toUpperCase()} ${path}: ${res.status}`);
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("refuses a bracketed query operator", async () => {
+    const res = await admin.get("/api/v1/platform-admin/organizations?search[$ne]=x");
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("MongoDB operators in any field are refused, never matched", () => {
+  // A valid body for each auth, team and platform route; each field in turn
+  // is replaced by an operator object.
+  const cases = () => [
+    {
+      route: "POST /api/v1/auth/sign-up",
+      body: {
+        organizationName: "Op Test",
+        country: "NG",
+        currency: "NGN",
+        timezone: "Africa/Lagos",
+        firstName: "Ada",
+        lastName: "Obi",
+        email: "op@example.com",
+        password: PASSWORD,
+        confirmPassword: PASSWORD,
+      },
+    },
+    { route: "POST /api/v1/auth/verify-email", body: { email: "op@example.com", otp: "123456" } },
+    { route: "POST /api/v1/auth/resend-otp", body: { email: "op@example.com" } },
+    { route: "POST /api/v1/auth/login", body: { email: "op@example.com", password: PASSWORD } },
+    { route: "POST /api/v1/auth/request-password-reset", body: { email: "op@example.com" } },
+    {
+      route: "POST /api/v1/auth/reset-password",
+      body: { email: "op@example.com", otp: "123456", newPassword: PASSWORD, confirmPassword: PASSWORD },
+    },
+    { route: `PATCH /api/v1/users/${repId}/role`, body: { role: Role.SalesRep } },
+    { route: `PATCH /api/v1/users/${repId}/permissions`, body: { permissions: [Permission.RecordPayments] } },
+    {
+      route: "POST /api/v1/invitations",
+      body: { email: "op-invite@example.com", firstName: "Op", role: Role.SalesRep, permissions: [] },
+    },
+    {
+      route: "POST /api/v1/invitations/accept",
+      body: { token: "t".repeat(40), firstName: "Op", lastName: "Test", password: PASSWORD, confirmPassword: PASSWORD },
+    },
+    { route: "PATCH /api/v1/organizations/current", body: { name: "Op Co", currency: "NGN", timezone: "Africa/Lagos" } },
+    {
+      route: "POST /api/v1/support-access/grants",
+      body: { platformAdminId: String(new Types.ObjectId()), reason: "Checking", durationHours: 1 },
+    },
+    { route: "POST /api/v1/platform-admin/auth/login", body: { email: "op@example.com", password: PASSWORD } },
+    {
+      route: "POST /api/v1/platform-admin/organizations",
+      body: { name: "Op Co", country: "NG", currency: "NGN", timezone: "Africa/Lagos", ownerEmail: "op@example.com", ownerFirstName: "Op" },
+    },
+    { route: `PATCH /api/v1/platform-admin/organizations/${orgId}/suspend`, body: { reason: "Op test" } },
+  ];
+
+  it("answers 400 for an operator in every field", async () => {
+    const failures: string[] = [];
+    for (const { route, body } of cases()) {
+      const [method, path] = route.split(" ");
+      for (const field of Object.keys(body)) {
+        for (const operator of OPERATORS) {
+          const res = await send(agentFor(path), method.toLowerCase(), path).send({ ...body, [field]: operator });
+          if (res.status !== 400) failures.push(`${route} ${field}=${JSON.stringify(operator)}: ${res.status}`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("an operator as the email and password never signs anyone in", async () => {
+    const res = await newAgent().post("/api/v1/auth/login").send({ email: { $ne: null }, password: { $ne: null } });
+    expect(res.status).toBe(400);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+  });
+
+  it("the organisation is still active after the suspend attempts", async () => {
+    expect((await owner.get("/api/v1/auth/me")).status).toBe(200);
+  });
+});

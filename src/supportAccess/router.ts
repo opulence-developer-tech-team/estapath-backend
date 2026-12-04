@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { utils } from "../utils";
+import { commonValidator } from "../utils/validator";
 import { isAuth } from "../middleware/is_auth";
 import { isVerified } from "../middleware/is_verified";
 import { requireRole } from "../middleware/require_role";
@@ -16,14 +17,14 @@ SupportAccessRouter.use(isAuth, isVerified, requireRole(Role.OwnerAdmin));
  * @desc Platform staff who can be granted access
  * @access Owner/Admin
  */
-SupportAccessRouter.get("/staff", utils.wrapAsync(supportAccessController.listStaff.bind(supportAccessController)));
+SupportAccessRouter.get("/staff", [commonValidator.none], utils.wrapAsync(supportAccessController.listStaff.bind(supportAccessController)));
 
 /**
  * @route GET /api/v1/support-access/grants
  * @desc This organisation's support grants
  * @access Owner/Admin
  */
-SupportAccessRouter.get("/grants", utils.wrapAsync(supportAccessController.listGrants.bind(supportAccessController)));
+SupportAccessRouter.get("/grants", [commonValidator.none], utils.wrapAsync(supportAccessController.listGrants.bind(supportAccessController)));
 
 /**
  * @route POST /api/v1/support-access/grants
@@ -52,4 +53,4 @@ SupportAccessRouter.patch(
  * @desc Audit trail of grants and every support request
  * @access Owner/Admin
  */
-SupportAccessRouter.get("/activity", utils.wrapAsync(supportAccessController.listActivity.bind(supportAccessController)));
+SupportAccessRouter.get("/activity", [commonValidator.none], utils.wrapAsync(supportAccessController.listActivity.bind(supportAccessController)));

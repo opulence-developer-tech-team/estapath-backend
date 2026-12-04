@@ -1,7 +1,7 @@
 import { Response } from "express";
 import { ClientSession } from "mongoose";
 import { CustomRequest, IQueryId } from "../utils/interface";
-import { MessageResponse } from "../utils/enum";
+import { MessageResponse, RequestSource } from "../utils/enum";
 import { AppError } from "../utils/error";
 import { utils } from "../utils";
 import { transactionUtil } from "../utils/transaction";
@@ -30,7 +30,7 @@ class UserController {
   }
 
   public async changeRole(req: CustomRequest, res: Response) {
-    const { id } = req.params as unknown as IQueryId;
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     const { role }: IChangeRoleInput = req.body;
 
     const user = await transactionUtil.run(async (session) => {
@@ -57,7 +57,7 @@ class UserController {
   }
 
   public async changePermissions(req: CustomRequest, res: Response) {
-    const { id } = req.params as unknown as IQueryId;
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     const { permissions }: IChangePermissionsInput = req.body;
 
     const user = await transactionUtil.run(async (session) => {
@@ -90,7 +90,7 @@ class UserController {
 
   // Deactivating signs the person out everywhere at once (Q18).
   public async deactivate(req: CustomRequest, res: Response) {
-    const { id } = req.params as unknown as IQueryId;
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
 
     if (String(req.userId) === id) {
       throw new AppError(400, "You can't deactivate your own account.");
@@ -120,7 +120,7 @@ class UserController {
   }
 
   public async reactivate(req: CustomRequest, res: Response) {
-    const { id } = req.params as unknown as IQueryId;
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
 
     const user = await transactionUtil.run(async (session) => {
       const member = await this.lockTeamAndLoad(req, id, session);

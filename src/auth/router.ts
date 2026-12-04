@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import { authController } from "./controller";
 import { utils } from "../utils";
+import { commonValidator } from "../utils/validator";
 import { authValidator } from "./validator";
 import { isAuth } from "../middleware/is_auth";
 import { isVerified } from "../middleware/is_verified";
@@ -58,14 +59,14 @@ AuthRouter.post(
  * @desc Rotate the refresh cookie and issue a new access cookie
  * @access Public (refresh cookie)
  */
-AuthRouter.post("/refresh", utils.wrapAsync(authController.refresh.bind(authController)));
+AuthRouter.post("/refresh", [commonValidator.none], utils.wrapAsync(authController.refresh.bind(authController)));
 
 /**
  * @route POST /api/v1/auth/logout
  * @desc End this device's session
  * @access Public (cookies)
  */
-AuthRouter.post("/logout", utils.wrapAsync(authController.logout.bind(authController)));
+AuthRouter.post("/logout", [commonValidator.none], utils.wrapAsync(authController.logout.bind(authController)));
 
 /**
  * @route POST /api/v1/auth/request-password-reset
@@ -94,7 +95,7 @@ AuthRouter.post(
  * @desc The signed-in user and their organisation
  * @access Private
  */
-AuthRouter.get("/me", [isAuth, isVerified], utils.wrapAsync(authController.me.bind(authController)));
+AuthRouter.get("/me", [isAuth, isVerified, commonValidator.none], utils.wrapAsync(authController.me.bind(authController)));
 
 /**
  * @route POST /api/v1/auth/logout-everywhere
@@ -103,6 +104,6 @@ AuthRouter.get("/me", [isAuth, isVerified], utils.wrapAsync(authController.me.bi
  */
 AuthRouter.post(
   "/logout-everywhere",
-  [isAuth, isVerified],
+  [isAuth, isVerified, commonValidator.none],
   utils.wrapAsync(authController.logoutEverywhere.bind(authController))
 );
