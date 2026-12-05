@@ -42,3 +42,17 @@ describe("source rules", () => {
     expect(offenders(/process\.env/, [path.join("config", "index.ts")])).toEqual([]);
   });
 });
+
+// Production builds indexes only through the index sync script, which loads
+// the models from src/scripts/entities.ts. A model missing there would run
+// without its indexes, unique ones included (found in P3-S7).
+describe("every model is registered for the index sync", () => {
+  it("src/scripts/entities.ts imports every entity.ts", () => {
+    const registered = fs.readFileSync(path.join(SRC, "scripts", "entities.ts"), "utf8");
+    const missing = sourceFiles(SRC)
+      .filter((file) => file.endsWith("/entity.ts"))
+      .map((file) => `../${path.relative(SRC, file).replace(/\.ts$/, "")}`)
+      .filter((path) => !registered.includes(`"${path}"`));
+    expect(missing).toEqual([]);
+  });
+});

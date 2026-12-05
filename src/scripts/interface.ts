@@ -4,6 +4,10 @@ import { IEstateInput } from "../estate/interface";
 import { IUnitInput } from "../unit/interface";
 import { IPaymentPlanInput } from "../paymentPlan/interface";
 import { IPropertyInfoContentInput } from "../propertyInfo/interface";
+import { CampaignPlatform, LeadCaptureMethod } from "../campaign/enum";
+import { InspectionStatus, InspectionType, InterestLevel } from "../inspection/enum";
+import { BuyerSource, BuyerStage, LostReason } from "../buyer/enum";
+import { SeedAssignee } from "./enum";
 
 export interface ISeedUser {
   email: string;
@@ -34,4 +38,49 @@ export interface ISeedEstate {
   plans: IPaymentPlanInput[];
   info: Omit<IPropertyInfoContentInput, "paymentPlans"> & { paymentPlans: { planName: string; summary: string }[] };
   approve: boolean;
+}
+
+// Phase 3: campaigns and buyers for the first organisation (spec §11).
+export interface ISeedCampaign {
+  name: string;
+  platform: CampaignPlatform;
+  refCode: string;
+  prefilledMessage?: string;
+  estateName?: string;
+  leadCaptureMethod: LeadCaptureMethod;
+  linkLabel: string;
+}
+
+export interface ISeedInspection {
+  estateName: string;
+  unitLabel?: string;
+  type: InspectionType;
+  // Days from now (negative: in the past), at 10:00 or 14:00 Lagos.
+  inDays: number;
+  status: InspectionStatus;
+  interestLevel?: InterestLevel;
+  objections?: string[];
+  outcomeNotes?: string;
+}
+
+export interface ISeedBuyer {
+  name: string;
+  phone: string;
+  source: BuyerSource;
+  stage: BuyerStage;
+  assignee?: SeedAssignee;
+  refCode?: string;
+  enquiredDaysAgo: number;
+  nextAction?: string;
+  // Days from now; negative is overdue.
+  nextActionInDays?: number;
+  lostReason?: LostReason;
+  city?: string;
+  // ISO country code for a buyer who lives abroad.
+  abroadIn?: string;
+  budgetNaira?: [number, number];
+  interestNotes?: string;
+  note?: string;
+  answeredCallDaysAgo?: number;
+  inspection?: ISeedInspection;
 }

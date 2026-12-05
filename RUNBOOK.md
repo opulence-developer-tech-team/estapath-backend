@@ -109,6 +109,26 @@ MongoDB must be a replica set, because the code uses transactions. The API refus
 
 Second Homes Ltd has no estates, so isolation can be seen.
 
+**Demo campaigns and buyers (Phase 3, spec §11).** Demo Estates Ltd also gets three campaigns, each with one tracked link, and 20 buyers with their history (created, stage moves, notes, an answered call, inspections and their outcomes, campaign touches). A campaign whose code exists and a buyer whose number exists are skipped. Dates are counted from the day the seed runs, so "tomorrow" in the seed drifts on an old database.
+
+| Campaign | Code | Sends to | Link |
+| --- | --- | --- | --- |
+| TikTok December (Palm Grove) | TK-01 | WhatsApp, with a message | TikTok bio link |
+| Instagram Lekki reels (Palm Grove) | IG-01 | WhatsApp | Reel caption link |
+| Cedar Court flyers | FB-01 | WhatsApp, with a message | Flyer QR code |
+
+| Stage | Buyers | Who |
+| --- | --- | --- |
+| Enquiry | 4 | Amaka Nwosu, Ibrahim Sani (unassigned), Chukwuemeka Obi (rep1), Folake Adeyemi (rep2) |
+| Contacted | 3 | Kemi Oladipo (rep1), Bisi Akande (rep2), Tolu Ogunleye (unassigned) |
+| Qualified | 3 | Zainab Bello, Ngozi Umeh (rep1), Oluwaseun Ajayi (rep2) |
+| Inspection scheduled | 3 | Yusuf Abdullahi (rep1, tomorrow), Funmi Coker (rep2, in 3 days), Chinedu Okeke (rep2, video tour today; lives in the UK) |
+| Inspection completed | 2 | Halima Musa (rep1), Segun Afolabi (rep2), each with an outcome |
+| Negotiation | 3 | Ifeoma Nnaji, Uche Madu (rep1), Damilola Fashola (rep2) |
+| Lost | 2 | Tunji Bakare (rep1, no-show then bought elsewhere), Aisha Lawal (rep2, price) |
+
+Numbers are 0806 410 0001 to 0806 410 0020. Several next actions are overdue on purpose. Purchased, Paying instalments and Fully paid buyers and the five sales with payments arrive with sales in Phase 4.
+
 Startup refuses `SEED_PASSWORD` and `ENABLE_TEST_OUTBOX` in production.
 
 ## 6. Tests
@@ -139,7 +159,7 @@ With `MAIL_TRANSPORT=log` (the default locally), emails are written to the API l
 
 ## 7. Indexes and migrations
 
-- **Indexes** are declared on the schemas. `npm run db:sync-indexes` builds them and drops ones no schema declares. Run it at every deploy; `autoIndex` is off in production. Docker Compose runs it on start.
+- **Indexes** are declared on the schemas. `npm run db:sync-indexes` builds them and drops ones no schema declares. Run it at every deploy; `autoIndex` is off in production. Docker Compose runs it on start. The script loads the models from `src/scripts/entities.ts`: **every new `entity.ts` must be imported there**, or production runs without its indexes (unique ones included). A source-rules test fails when one is missing (added in P3-S7, when the seven Phase 3 models were found missing).
 - **Data migrations** use migrate-mongo: `npm run db:migrate`, `npm run db:migrate:status`. Files live in `migrations/`. Migrations are the only code allowed to use driver calls (`Model.collection.*`).
 
 ## 8. Database users (production; correction 8)
