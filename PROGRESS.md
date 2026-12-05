@@ -10,7 +10,10 @@
 
 **P2-FIX was approved on 5 December 2026; Phase 2 is complete.**
 
-**Phase 3 (buyers and pipeline, with inspections, Q37) is built: STOPPED for your review.** Slices P3-S1 to P3-S7 below. The full walkthrough of phases 1–3 passes with zero failures on a phone (slow 3G) and a desktop, in development and production mode: Phase 1 127/127, Phase 2 76/76, Phase 3 77/77 in each of the four passes ([docs/qa/phase-3-walkthrough.md](docs/qa/phase-3-walkthrough.md), with the request times of the new screens and the five bugs found). Design shots 29–37 of the new screens pass the contrast check. Phase 4 does not start until you approve.
+**Phase 3 (buyers and pipeline, with inspections, Q37) was approved on 5 December 2026**, with two parts to do first. Both are done: **P3-FIX and P3-UI, STOPPED for your review.**
+- After `npm run walkthrough:reset`, the full walkthrough of phases 1–3 passes with zero failures on a phone (slow 3G) and a desktop, in development and production mode: Phase 1 127/127, Phase 2 76/76, Phase 3 113/113 in each of the four passes. Phase 3 now has scenarios 19–33. Details are in [docs/qa/phase-3-walkthrough.md](docs/qa/phase-3-walkthrough.md).
+- Design shots of every screen, before and after P3-UI, are in [docs/design/p3-ui/](docs/design/p3-ui/README.md). The after shots have 0 contrast violations.
+- Phase 4 does not start until you approve.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -279,6 +282,24 @@ This pass changes colours and layout only. The one new feature is the home dashb
 - Walkthrough: new Phase 3 scenario 33 (home dashboard).
 - Design shots: new shots 38 (rep dashboard) and 39 (empty dashboard).
 
+**Verification (after Parts A and B):**
+- Backend: 364 tests pass.
+- Frontend: lint (no errors; 10 old warnings), type check, 40 unit and 62 end-to-end tests pass.
+- `npm run walkthrough:reset`, then the four walkthrough passes:
+
+| Pass | Phase 1 | Phase 2 | Phase 3 |
+| --- | --- | --- | --- |
+| Development, phone (slow 3G) | 127/127 | 76/76 | 113/113 |
+| Development, desktop | 127/127 | 76/76 | 113/113 |
+| Production, phone (slow 3G) | 127/127 | 76/76 | 113/113 |
+| Production, desktop | 127/127 | 76/76 | 113/113 |
+
+Notes on the runs:
+- The first full run had failures. Three came from timing races in the walkthrough tests, now fixed (see the QA report). Two were "Service temporarily unavailable" while adding a buyer, when the test database in us-east-1 stalled for about 37 s and then briefly could not be reached.
+- The production desktop pass was run again, from the reset, once the database answered.
+- Each reset before a run removed what the previous run left. For example, the one before the second production run removed 22 buyers, 6 campaigns, 2 estates, 74 timeline events, 66 contacts, 8 campaign touches, 6 inspections, 6 links with 10 clicks, 8 units, 4 payment plans, 8 property information versions, 2 invitations, 2 support grants and 114 audit entries. It removed no seeded records and nothing from other companies.
+- Dashboard request: GET /dashboard 0.8 s (desktop) and 1.4 s (phone, slow 3G) in production mode; 1.4 s and 3.0 s in development mode. The database is about 300 ms a round trip away.
+
 ## Decisions made during Phase 3
 
 - **The late stages follow Q32 strictly (your decision, 5 December 2026).** A person can move a buyer only between Enquiry and Negotiation, or to Lost (with a reason). Purchased, Paying instalments and Fully paid are money facts: they are set only by a sale and its payments (Phase 4), are never offered in the Move to list, and the API refuses them (400) and refuses any move away from them (409). Building manual moves into them now would be throwaway work, and buyers marked Purchased with no sale would break the dashboard numbers and the payment-reminder rules.
@@ -306,6 +327,9 @@ This pass changes colours and layout only. The one new feature is the home dashb
 - **The campaign's rep for buyers added by hand (Q33, P3-FIX A1):** used only when an Owner/Admin leaves the assignee empty and the rep is still active; round-robin and the owner fallback come with automatic lead capture.
 - **An ended campaign is ended for good (P3-FIX A4):** its links answer 410 and it can't be paused or started again; pause it instead if it may come back.
 - **Walkthrough data is marked "QA …" / qa+ (P3-FIX A3)**, so the reset can clear it without touching seeded records.
+- **Dashboard periods (P3-UI B5):** "this month" counts buyers by first enquiry (`enquiredAt`), not by when the record was made. "This week" runs Monday to Sunday, and "today" is the calendar day, both in the organisation's time zone. Inspections this week leave out cancelled ones. Overdue next actions leave out Lost buyers.
+- **Secondary text is `#5b6b80`, not `#64748b` (P3-UI B1):** `#64748b` is 4.34:1 on the hover fill, below 4.5.
+- **Badges raise only the first letter (P3-UI):** CSS had capitalised every word ("Inspection Completed"), unlike the rest of the app.
 
 ## Decisions made during Phase 2
 
@@ -376,7 +400,7 @@ This pass changes colours and layout only. The one new feature is the home dashb
 
 ## Next
 
-1. The rest of Phase 3: notes and call logs, campaigns with tracked links and QR codes, ref-code detection, inspections (Q37), CSV export, the seed (§11) and the phases 1–3 walkthrough. Then stop for your review.
+1. Your review of P3-FIX and P3-UI. Phase 4 (sales and payments, Purchased to Fully paid) starts only after you approve.
 2. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
 
 ## Open questions
