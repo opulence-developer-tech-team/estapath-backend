@@ -72,6 +72,14 @@ const config = {
     // migration user is configured: the app user may not create them
     // (RUNBOOK.md §8).
     autoIndex: !isProduction && !getOptionalEnv("MIGRATION_MONGODB_URI"),
+    // The walkthrough reset's own user (estapath, readWrite on
+    // estapath-test only; RUNBOOK.md §8a.3). The reset connects with this
+    // and nothing else: no fallback to MONGODB_URI.
+    walkthroughResetUri: getOptionalEnv("WALKTHROUGH_RESET_MONGODB_URI"),
+    // At start-up, warn when the app's database user may remove documents
+    // from an append-only collection (RUNBOOK.md §8). On in development;
+    // the production-mode walkthrough turns it on too.
+    privilegeCheck: getBoolEnv("DB_PRIVILEGE_CHECK", !isProduction),
     // A database that can't be reached fails a request within about 5
     // seconds (answered 503) instead of hanging (P2-FIX).
     serverSelectionTimeoutMs: Number(getEnv("DB_SERVER_SELECTION_TIMEOUT_MS", "5000")),
@@ -158,6 +166,12 @@ if (isProduction && config.testSupport.outboxEnabled) {
 
 if (isProduction && config.seed.password) {
   throw new Error("SEED_PASSWORD must never be set in production.");
+}
+
+// The walkthrough reset's user can delete history on the test database;
+// production connects only as estapath_app and estapath_migrate.
+if (isProduction && config.db.walkthroughResetUri) {
+  throw new Error("WALKTHROUGH_RESET_MONGODB_URI must never be set in production.");
 }
 
 if (isProduction && config.mail.transport === MailTransport.Memory) {

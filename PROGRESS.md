@@ -14,10 +14,16 @@
 - After `npm run walkthrough:reset`, the full walkthrough of phases 1–3 passes with zero failures on a phone (slow 3G) and a desktop, in development and production mode: Phase 1 127/127, Phase 2 76/76, Phase 3 113/113 in each of the four passes. Details are in [docs/qa/phase-3-walkthrough.md](docs/qa/phase-3-walkthrough.md).
 - Design shots of every screen, before and after P3-UI, are in [docs/design/p3-ui/](docs/design/p3-ui/README.md).
 
-**Phase 4 (sales, instalments and payments) started on 5 December 2026.** **P4-S1, the ledger engine (backend only), is done: STOPPED for your review** before P4-S2.
+**Phase 4 (sales, instalments and payments) started on 5 December 2026.** **P4-S1, the ledger engine (backend only), was approved on 5 December 2026**, with its 13 interpretations. P4-S2 to P4-S5 are in progress.
 - The nine collections of 07 §5, the schedule generator, `ledgerService` (every money operation) and the "as of a date" reconstruction.
 - Each worked example 1–9 of 04 is its own test. The hand-calculated dataset matches exactly, today and as of four past dates in both views. Rebuilding the caches from the ledger gives identical figures.
-- The concurrency tests, a failure-halfway test for every operation, and the no-hard-delete tests all pass. Backend tests: 457.
+- The concurrency tests, a failure-halfway test for every operation, and the no-hard-delete tests all pass. Backend tests after P4-S1: 457 (93 new), confirmed by rerunning the suite.
+- After the approval:
+  - the walkthrough reset has its own database user;
+  - RUNBOOK §8a covers the nine Phase 4 collections;
+  - the API warns at start-up when its database user can delete history.
+  
+  Backend tests: 465.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -309,6 +315,7 @@ Notes on the runs:
 | Slice | What | Backend commit | Frontend commit |
 | --- | --- | --- | --- |
 | P4-S1 ledger engine | **Nine collections** (07 §5), each with the tenant plugin, its 07 indexes and registration for the index sync: `Sale` (soft delete; one active sale per unit, enforced by a unique index), `ScheduleVersion`, `Instalment`, `Payment`, `PaymentEvent` and `LedgerEntry` (append-only), `SaleAccount` and `PaymentState` (caches and locks, never deleted), `PaymentParty` (never deleted; anonymised later, Q48). `Unit.currentSaleId` added. **Schedule generator** (Q29): calendar dates, month-end clamping, the rounding remainder on the last instalment, the deposit as instalment 0; fixed amounts are balanced on the last instalment. **`ledgerService`**: create a sale (with Q23 unapplied money), record, confirm, reject, correct a verification, match and re-match, partial and full reversal, partial refunds, refund from instalments (Q24), credit applied automatically (Q20), plan change (Q26), manual re-allocation (Q28), cancel (Q25), and rebuilding the caches. Each operation is one transaction, writing exactly what 07 §10 lists plus the buyer stage (Q32), timeline and audit. `SaleAccount` and `PaymentState` are written only with `version` / `lastSequence` in the filter, and `matchedCount !== 1` throws `LockConflictError`. **`ledgerHistory`**: a sale's position and a buyer's statement as of a date, as recorded or as corrected. **Fixed an earlier gap:** `bulkWrite` deletes and `document.deleteOne()` got past the soft-delete plugin and hard-deleted records; both are refused now (plugin test). Backend only: the routes come with S2 and S3 | this commit | — |
+| P4-S1 follow-up (your answers to the approval) | **The walkthrough reset's own user.** `npm run walkthrough:reset` connects only with `WALKTHROUGH_RESET_MONGODB_URI` (Atlas user `estapath`, readWrite on `estapath-test`). If it is unset, or equal to `MONGODB_URI`, it refuses and the walkthrough stops; there is no fallback. The estapath-test and not-production guards are kept. Production start-up refuses to run if the variable is set (like `SEED_PASSWORD`). **It now also removes QA sales and payments** with their ledger lines, events, schedules and caches. A unit they sold is available again. A seeded sale that had a QA payment has its cache rebuilt to its earlier figures. The seed's payments (`SEED-…`) are never removed. **Start-up privilege check** (`DB_PRIVILEGE_CHECK`, on in development and in the production-mode walkthrough): a warning, naming collections only, when the app's user can delete from an append-only collection. **RUNBOOK §8:** production uses only `MONGODB_URI` and `MIGRATION_MONGODB_URI`. **RUNBOOK §8a:** the nine Phase 4 collections (and Phase 3's), the `estapath` reset user, and a checklist for Atlas. **Tests:** `tests/api/walkthroughReset.test.ts` ("connects only as its own database user…", "removes a QA payment recorded on a seeded buyer's sale…; the seeded sale's figures equal its figures before"); `tests/api/dbPrivileges.test.ts` (a database with access control on: an over-privileged user is warned about; a user with exactly the §8a role is not, and really can't delete); `tests/utils/config.test.ts` ("refuses the walkthrough reset's database user"). Backend 465 | this commit | — |
 
 **Tests after P4-S1:** backend 457 (was 364), 93 new in `tests/ledger/`, and the soft-delete plugin test extended:
 
@@ -396,6 +403,15 @@ How I read 04 and 07 where they leave room (please check):
 11. **The unmatched queue's partial index** uses a derived `isMatched` flag on `PaymentState`. MongoDB doesn't accept "field missing" in a partial index, so 07's `{ currentBuyerId: { $exists: false } }` can't be built.
 12. **`SaleAccount` has an `isActive` field; `ScheduleVersion` has `priceMinor`, `depositMinor` and `changeReason`.** These are the price history you asked for. `PaymentState` has `lastOperationId`, so a cache write is always a real write and two operations always conflict.
 13. **Idempotency keys** (04 §6.5) belong to the money routes, so they arrive with the routes in S2/S3, together with `IdempotencyRecord`. `StoredFile` (receipts) arrives with S3.
+14. **(Your answer of 5 December 2026) The walkthrough reset has its own user,** `estapath` (`WALKTHROUGH_RESET_MONGODB_URI`), with no fallback to `MONGODB_URI`.
+    - A value equal to `MONGODB_URI` is refused too, since it would not then be its own user.
+    - Production refuses to start with the variable set.
+    - The start-up privilege check treats a database without access control (local and in-memory databases) as "anyone connected can delete", and warns about that too.
+15. **(Your rule of 5 December 2026) Walkthroughs, end-to-end tests and design shots change only QA money records.**
+    - They may read seeded sales and payments.
+    - They never record on, confirm, reject, reverse, refund, re-match or re-allocate a seeded sale or payment, and never change or cancel a seeded sale.
+    - Every money scenario creates its own QA buyer, sale and payments.
+    - The reset recognises a QA payment by its buyer or sale, by the person who recorded it, or by a `QA …` sender name or reference.
 
 ## Decisions made during Phase 3
 
@@ -499,11 +515,11 @@ How I read 04 and 07 where they leave room (please check):
 
 ## Next
 
-1. Your review of P4-S1 (the ledger engine): the tests listed under "Phase 4 slices", the hand-calculated dataset, and the readings under "Decisions made during Phase 4". After your approval: P4-S2 (sales on the buyer's page), P4-S3 (recording payments and verification, receipts), P4-S4 (the owner's collections view), and P4-S5 (seed, walkthrough, design shots and timings). Then the full verification of phases 1–4.
+1. P4-S2 (sales on the buyer's page), P4-S3 (recording payments and verification, receipts), P4-S4 (the owner's collections view), P4-S5 (seed, walkthrough, design shots and timings), then the full verification of phases 1–4.
 2. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
 
 ## Open questions
 
-1. **The test database's app role (RUNBOOK §8a).** `npm run walkthrough:reset` connects as the app user and removes QA records from `auditevents` and `timelineevents`. The RUNBOOK's Atlas role allows only find and insert there, so either your Atlas role is broader than documented, or the reset needs its own user. This matters before Phase 4's append-only collections are added to that table; I haven't changed Atlas.
+None. The test database's app role was answered on 5 December 2026: the reset has its own user (RUNBOOK §8a).
 
 Earlier decisions are in `docs/architecture/05-open-questions.md`.

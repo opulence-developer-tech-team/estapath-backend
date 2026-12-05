@@ -24,7 +24,12 @@ const refuse = (modelName: string | undefined, operation: string): never => {
  * refused here; corrections are new documents. In production the database
  * user also has only find + insert on these collections (RUNBOOK.md).
  */
+// The schemas this plugin guards: the start-up privilege check asks the
+// database about exactly these collections.
+export const appendOnlySchemas = new WeakSet<object>();
+
 export function appendOnlyPlugin(schema: Schema) {
+  appendOnlySchemas.add(schema);
   schema.pre(BLOCKED_QUERY_OPERATIONS, function (this: Query<unknown, unknown>) {
     refuse(this.model.modelName, (this as unknown as IQueryWithOperation).op ?? "write");
   });

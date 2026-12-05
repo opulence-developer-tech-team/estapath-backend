@@ -9,4 +9,7 @@ export const WALKTHROUGH_RESET = {
   // People: qa+<scenario>-<project>-<run>@example.com (before P3-FIX the
   // design shots used design+<stamp>@example.com).
   emailPrefix: "^(qa|design)\\+",
+  // Phase 4: the seed's payments carry references "SEED-…" and are never
+  // removed, whatever buyer or sale they end up matched to.
+  seedPaymentReference: "^SEED-",
 } as const;

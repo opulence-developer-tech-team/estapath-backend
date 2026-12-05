@@ -11,6 +11,7 @@ x-backend-env: &backend-env
   PORT: 4000
   MONGODB_URI: ${MONGODB_URI:?set MONGODB_URI in .env}
   MIGRATION_MONGODB_URI: ${MIGRATION_MONGODB_URI:-}
+  DB_PRIVILEGE_CHECK: ${DB_PRIVILEGE_CHECK:-}
   REDIS_URL: ${REDIS_URL:-}
   APP_URL: ${APP_URL:-http://localhost:3000}
   API_URL: ${API_URL:-http://localhost:4000}
@@ -97,6 +98,8 @@ services:
       NODE_ENV: production
       SEED_PASSWORD: ""
       ENABLE_TEST_OUTBOX: "false"
+      # The walkthrough's production mode also checks the app user's rights.
+      DB_PRIVILEGE_CHECK: "true"
     # Emails are logged (MAIL_TRANSPORT=log) so the walkthrough can read
     # codes; config refuses the log transport in production unless APP_URL
     # is on localhost.

@@ -104,4 +104,15 @@ export interface IResetCounts {
   supportGrants: number;
   sessions: number;
   auditEvents: number;
+  // Phase 4: QA sales and payments with their ledger, schedule and caches.
+  sales: number;
+  payments: number;
+  paymentEvents: number;
+  ledgerEntries: number;
+  paymentStates: number;
+  paymentParties: number;
+  saleAccounts: number;
+  scheduleVersions: number;
+  instalments: number;
+  unitsReleased: number;
 }

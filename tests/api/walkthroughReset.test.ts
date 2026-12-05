@@ -5,7 +5,7 @@ import { login, newAgent, signUpVerified } from "../helpers/api";
 import { seedDemoData } from "../../src/scripts/seedDemo";
 import { SEED_BUYERS, SEED_CAMPAIGNS } from "../../src/scripts/seedPipeline.data";
 import { SEED_ORGANIZATIONS } from "../../src/scripts/seedData";
-import { demoOrganizationIds, removeWalkthroughRecords, resetRefusal } from "../../src/scripts/walkthroughReset";
+import { demoOrganizationIds, removeWalkthroughRecords, resetConnectionRefusal, resetRefusal } from "../../src/scripts/walkthroughReset";
 import { AppEnvironment } from "../../src/config";
 import { BuyerLocationType } from "../../src/buyer/enum";
 import { requestContext } from "../../src/utils/requestContext";
@@ -13,6 +13,25 @@ import { Buyer } from "../../src/buyer/entity";
 import { TimelineEvent } from "../../src/timeline/entity";
 import { TrackedLink } from "../../src/trackedLink/entity";
 import { AuditEvent } from "../../src/auditEvent/entity";
+import { User } from "../../src/user/entity";
+import { Unit } from "../../src/unit/entity";
+import { UnitStatus } from "../../src/unit/enum";
+import { Sale } from "../../src/sale/entity";
+import { SaleAccount } from "../../src/saleAccount/entity";
+import { Payment } from "../../src/payment/entity";
+import { PaymentEvent } from "../../src/paymentEvent/entity";
+import { PaymentState } from "../../src/paymentState/entity";
+import { PaymentParty } from "../../src/paymentParty/entity";
+import { LedgerEntry } from "../../src/ledgerEntry/entity";
+import { Instalment } from "../../src/instalment/entity";
+import { ScheduleVersion } from "../../src/scheduleVersion/entity";
+import { PaymentMethod } from "../../src/payment/enum";
+import { HistoryView } from "../../src/ledger/enum";
+import { ILedgerActor } from "../../src/ledger/interface";
+import { ledgerService } from "../../src/ledger/service";
+import { ledgerHistory } from "../../src/ledger/history";
+import { Role } from "../../src/user/enum";
+import { equalTerms, naira } from "../helpers/ledger";
 
 // P3-FIX A3: npm run walkthrough:reset clears only walkthrough records
 // ("QA …", qa+ emails) in the seeded demo organisations, never seeded ones
@@ -49,6 +68,16 @@ describe("the walkthrough reset", () => {
     expect(resetRefusal("estapath-test-2", AppEnvironment.DEVELOPMENT)).toMatch(/^Refused/);
     expect(resetRefusal("Estapath-Test", AppEnvironment.DEVELOPMENT)).toMatch(/^Refused/);
     expect(resetRefusal("estapath-test", AppEnvironment.PRODUCTION)).toBe("Refused: NODE_ENV is production (database estapath-test).");
+  });
+
+  it("connects only as its own database user: refused without WALKTHROUGH_RESET_MONGODB_URI, never with MONGODB_URI", () => {
+    const app = "mongodb://app@db.example/estapath-test";
+    const own = "mongodb://reset@db.example/estapath-test";
+    expect(resetConnectionRefusal(own, app)).toBeNull();
+    expect(resetConnectionRefusal("", app)).toMatch(/^Refused: WALKTHROUGH_RESET_MONGODB_URI is not set\..*never with MONGODB_URI/);
+    expect(resetConnectionRefusal(app, app)).toMatch(/^Refused: WALKTHROUGH_RESET_MONGODB_URI is the same as MONGODB_URI/);
+    // The message names no connection string.
+    expect(resetConnectionRefusal(app, app)).not.toContain("db.example");
   });
 
   it("removes walkthrough records and what hangs off them, and nothing else", async () => {
@@ -89,5 +118,84 @@ describe("the walkthrough reset", () => {
     // The seed runs again cleanly afterwards, and a second reset finds nothing.
     await seedDemoData(SEED_PASSWORD);
     expect(await removeWalkthroughRecords(await demoOrganizationIds())).toMatchObject({ buyers: 0, campaigns: 0, estates: 0, auditEvents: 0 });
+  });
+});
+
+// Phase 4: walkthroughs only change QA money records; the reset removes them
+// and leaves the seeded sale exactly as it was.
+describe("the walkthrough reset: sales and payments", () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const lastWeek = new Date(Date.now() - 7 * 86_400_000);
+  const org = () => demoOrgId;
+  const run = <T>(fn: () => PromiseLike<T>) => inOrg(org(), fn);
+
+  // A sale's figures without the cache's bookkeeping fields.
+  const figures = async (saleId: Types.ObjectId) => {
+    const account = await run(() => SaleAccount.findOne({ saleId }).lean());
+    const { _id, version, rebuiltAt, lastOperationId, createdAt, updatedAt, __v, ...rest } = account as unknown as Record<string, unknown>;
+    void [_id, version, rebuiltAt, lastOperationId, createdAt, updatedAt, __v];
+    const position = await run(() => ledgerHistory.salePosition(saleId, today, HistoryView.AsCorrected));
+    return { account: rest, position };
+  };
+
+  it("removes a QA payment recorded on a seeded buyer's sale, QA sales and their payments; the seeded sale's figures equal its figures before", async () => {
+    const ownerUser = await run(() => User.findOne({ email: SEED_ORGANIZATIONS[0].users[0].email }).lean());
+    const owner: ILedgerActor = { _id: ownerUser!._id, role: Role.OwnerAdmin, permissions: [] };
+    const units = await run(() => Unit.find({ status: UnitStatus.Available }).sort({ label: 1 }).limit(2).lean());
+    const seededBuyer = await run(() => Buyer.findOne({ name: SEED_BUYERS[1].name }).lean());
+
+    // The seeded sale and its seeded payment (reference SEED-…; its sender
+    // is named "QA …" here only to prove the reference protects it).
+    const { sale: seededSale } = await run(() =>
+      ledgerService.createSale(owner, { buyerId: String(seededBuyer!._id), unitId: String(units[0]._id), terms: equalTerms(naira(100_000), 4), saleDate: today, firstDueDate: today })
+    );
+    const seededPayment = await run(() =>
+      ledgerService.recordPayment(owner, { amountMinor: naira(150_000), paidAt: lastWeek, method: PaymentMethod.BankTransfer, reference: "SEED-T1", buyerId: String(seededBuyer!._id), saleId: String(seededSale._id), senderName: "QA Sender" })
+    );
+    await run(() => ledgerService.confirm(owner, { paymentId: String(seededPayment._id) }));
+    const before = await figures(seededSale._id);
+
+    // What a walkthrough leaves: a QA payment on the seeded sale, confirmed
+    // (it pays instalments and changes the cache), and a QA buyer's sale
+    // with its own payment.
+    const qaOnSeeded = await run(() =>
+      ledgerService.recordPayment(owner, { amountMinor: naira(300_000), paidAt: lastWeek, method: PaymentMethod.Cash, buyerId: String(seededBuyer!._id), saleId: String(seededSale._id), senderName: "QA Walkthrough phone" })
+    );
+    await run(() => ledgerService.confirm(owner, { paymentId: String(qaOnSeeded._id) }));
+    expect(await figures(seededSale._id)).not.toEqual(before);
+
+    const qaBuyer = (await addBuyer(demo, "QA Money desktop abc")).body.data.buyer;
+    const { sale: qaSale } = await run(() =>
+      ledgerService.createSale(owner, { buyerId: qaBuyer.id, unitId: String(units[1]._id), terms: equalTerms(naira(50_000), 2), saleDate: today, firstDueDate: today })
+    );
+    const qaPayment = await run(() =>
+      ledgerService.recordPayment(owner, { amountMinor: naira(80_000), paidAt: lastWeek, method: PaymentMethod.Cash, buyerId: qaBuyer.id, saleId: String(qaSale._id), senderName: "Bola" })
+    );
+    await run(() => ledgerService.confirm(owner, { paymentId: String(qaPayment._id) }));
+
+    const counts = await removeWalkthroughRecords(await demoOrganizationIds());
+    expect(counts).toMatchObject({ buyers: 1, sales: 1, payments: 2, paymentStates: 2, paymentParties: 2, saleAccounts: 1, scheduleVersions: 1, unitsReleased: 1 });
+
+    // The QA records are gone, everything about them included.
+    const gone = [qaOnSeeded._id, qaPayment._id];
+    expect(await run(() => Payment.countDocuments({ _id: { $in: gone } }))).toBe(0);
+    for (const model of [PaymentEvent, PaymentState, PaymentParty, LedgerEntry] as const) {
+      expect(await run(() => (model as typeof PaymentEvent).countDocuments({ paymentId: { $in: gone } }))).toBe(0);
+    }
+    expect(await run(() => Sale.countDocuments({ _id: qaSale._id }).setOptions({ withDeleted: true }))).toBe(0);
+    expect(await run(() => Instalment.countDocuments({ saleId: qaSale._id }))).toBe(0);
+    expect(await run(() => ScheduleVersion.countDocuments({ saleId: qaSale._id }))).toBe(0);
+    const released = await run(() => Unit.findById(units[1]._id).lean());
+    expect(released).toMatchObject({ status: UnitStatus.Available });
+    expect(released?.currentSaleId).toBeUndefined();
+
+    // The seeded sale and payment are kept, and the sale's figures are
+    // exactly what they were before the walkthrough.
+    expect(await run(() => Payment.countDocuments({ _id: seededPayment._id }))).toBe(1);
+    expect(await run(() => Unit.findById(units[0]._id).lean())).toMatchObject({ status: UnitStatus.Sold, currentSaleId: seededSale._id });
+    expect(await figures(seededSale._id)).toEqual(before);
+
+    // A second reset finds nothing more.
+    expect(await removeWalkthroughRecords(await demoOrganizationIds())).toMatchObject({ sales: 0, payments: 0, ledgerEntries: 0 });
   });
 });

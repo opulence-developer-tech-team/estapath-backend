@@ -20,6 +20,18 @@ import { Campaign } from "../campaign/entity";
 import { LinkClick, TrackedLink } from "../trackedLink/entity";
 import { BuyerAttribution } from "../buyerAttribution/entity";
 import { Inspection } from "../inspection/entity";
+import { Sale } from "../sale/entity";
+import { SaleAccount } from "../saleAccount/entity";
+import { ScheduleVersion } from "../scheduleVersion/entity";
+import { Instalment } from "../instalment/entity";
+import { Payment } from "../payment/entity";
+import { PaymentEvent } from "../paymentEvent/entity";
+import { PaymentState } from "../paymentState/entity";
+import { PaymentParty } from "../paymentParty/entity";
+import { LedgerEntry } from "../ledgerEntry/entity";
+import { UnitStatus } from "../unit/enum";
+import { ledgerService } from "../ledger/service";
+import { requestContext } from "../utils/requestContext";
 import { SEED_ORGANIZATIONS } from "./seedData";
 import { SEED_ESTATES } from "./seedEstates";
 import { SEED_BUYERS, SEED_CAMPAIGNS } from "./seedPipeline.data";
@@ -37,6 +49,14 @@ import { IResetCounts } from "./interface";
  * deletes through Mongoose (soft delete), and that rule is for the app,
  * not for clearing a test database.
  */
+
+// Why the reset may not connect, or null when it may: only as its own user
+// (WALKTHROUGH_RESET_MONGODB_URI), never as the app user, no fallback.
+export const resetConnectionRefusal = (resetUri: string, appUri: string) => {
+  if (!resetUri) return "Refused: WALKTHROUGH_RESET_MONGODB_URI is not set. The reset connects only as its own database user (estapath, RUNBOOK.md §8a), never with MONGODB_URI. Add it to .env and run again.";
+  if (resetUri === appUri) return "Refused: WALKTHROUGH_RESET_MONGODB_URI is the same as MONGODB_URI. The reset needs its own database user (estapath, RUNBOOK.md §8a).";
+  return null;
+};
 
 // Why the reset must not run here, or null when it may.
 export const resetRefusal = (databaseName: string, env: AppEnvironment) => {
@@ -70,6 +90,71 @@ const find = async (model: { collection: Collection }, filter: Record<string, un
 
 const remove = async (model: { collection: Collection }, filter: Record<string, unknown>) => (await native(model).deleteMany(filter)).deletedCount;
 
+const distinctIds = async (model: { collection: Collection }, key: string, filter: Record<string, unknown>) =>
+  (await native(model).distinct(key, filter)) as Types.ObjectId[];
+
+/**
+ * Phase 4: the walkthrough's sales and payments. A QA sale is one for a QA
+ * buyer or on a QA estate's unit. A QA payment was ever matched to a QA
+ * buyer or sale, was recorded by a QA person, or names a "QA …" sender or
+ * reference; the seed's payments (references "SEED-…") never are. With them
+ * go their ledger lines, events, schedules and caches; a unit they sold is
+ * available again, and any other sale or payment whose ledger lost a line
+ * has its cache rebuilt from what is left.
+ */
+const removeWalkthroughMoney = async (
+  inOrgs: Record<string, unknown>,
+  buyers: Types.ObjectId[],
+  estates: Types.ObjectId[],
+  users: Types.ObjectId[]
+) => {
+  const sales = await find(Sale, { ...inOrgs, $or: [{ buyerId: { $in: buyers } }, { estateId: { $in: estates } }] });
+  const touched = await distinctIds(PaymentEvent, "paymentId", { ...inOrgs, $or: [{ buyerId: { $in: buyers } }, { saleId: { $in: sales } }] });
+  const qaSenders = await distinctIds(PaymentParty, "paymentId", { ...inOrgs, senderName: startsWithQa });
+  const payments = await find(Payment, {
+    ...inOrgs,
+    reference: { $not: new RegExp(WALKTHROUGH_RESET.seedPaymentReference) },
+    $or: [
+      { _id: { $in: [...touched, ...qaSenders] } },
+      { initialBuyerId: { $in: buyers } },
+      { initialSaleId: { $in: sales } },
+      { createdBy: { $in: users } },
+      { reference: startsWithQa },
+    ],
+  });
+
+  // Caches outside the removed set that lose ledger lines: rebuilt after.
+  const lost = { $or: [{ paymentId: { $in: payments } }, { saleId: { $in: sales } }] };
+  const survivingSales = await distinctIds(LedgerEntry, "saleId", { ...inOrgs, ...lost, saleId: { $nin: sales, $ne: null } });
+  const survivingPayments = await distinctIds(LedgerEntry, "paymentId", { ...inOrgs, ...lost, paymentId: { $nin: payments } });
+  const soldUnits = { ...inOrgs, currentSaleId: { $in: sales } };
+
+  const counts = {
+    sales: sales.length,
+    payments: payments.length,
+    ledgerEntries: await remove(LedgerEntry, { ...inOrgs, ...lost }),
+    paymentEvents: await remove(PaymentEvent, { ...inOrgs, paymentId: { $in: payments } }),
+    paymentStates: await remove(PaymentState, { ...inOrgs, paymentId: { $in: payments } }),
+    paymentParties: await remove(PaymentParty, { ...inOrgs, paymentId: { $in: payments } }),
+    saleAccounts: await remove(SaleAccount, { ...inOrgs, saleId: { $in: sales } }),
+    scheduleVersions: await remove(ScheduleVersion, { ...inOrgs, saleId: { $in: sales } }),
+    instalments: await remove(Instalment, { ...inOrgs, saleId: { $in: sales } }),
+    unitsReleased: (await native(Unit).updateMany(soldUnits, { $set: { status: UnitStatus.Available, statusChangedAt: new Date() }, $unset: { currentSaleId: "" } })).modifiedCount,
+  };
+  await remove(Payment, { _id: { $in: payments } });
+  await remove(Sale, { _id: { $in: sales } });
+
+  for (const saleId of survivingSales) {
+    const sale = (await native(Sale).findOne({ _id: saleId }, { projection: { organizationId: 1 } })) as { organizationId: Types.ObjectId } | null;
+    if (sale) await requestContext.runInOrganization(sale.organizationId, () => ledgerService.rebuildSaleAccount(saleId));
+  }
+  for (const paymentId of survivingPayments) {
+    const payment = (await native(Payment).findOne({ _id: paymentId }, { projection: { organizationId: 1 } })) as { organizationId: Types.ObjectId } | null;
+    if (payment) await requestContext.runInOrganization(payment.organizationId, () => ledgerService.rebuildPaymentState(paymentId));
+  }
+  return { counts, removedIds: [...sales, ...payments] };
+};
+
 // Removes the walkthrough records of these organisations; returns what went.
 export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]): Promise<IResetCounts> => {
   const inOrgs = { organizationId: { $in: organizationIds } };
@@ -81,7 +166,8 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
   const users = await find(User, { ...inOrgs, email: { $regex: WALKTHROUGH_RESET.emailPrefix, $nin: keys.emails } });
   const links = await find(TrackedLink, { ...inOrgs, campaignId: { $in: campaigns } });
   const inspections = await find(Inspection, { ...inOrgs, $or: [{ buyerId: { $in: buyers } }, { estateId: { $in: estates } }] });
-  const removedIds = [...buyers, ...campaigns, ...estates, ...users, ...links, ...inspections];
+  const money = await removeWalkthroughMoney(inOrgs, buyers, estates, users);
+  const removedIds = [...buyers, ...campaigns, ...estates, ...users, ...links, ...inspections, ...money.removedIds];
 
   const counts: IResetCounts = {
     buyers: buyers.length,
@@ -101,6 +187,7 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
     supportGrants: await remove(SupportAccessGrant, { ...inOrgs, reason: startsWithQa }),
     sessions: await remove(Session, { principalId: { $in: users } }),
     auditEvents: await remove(AuditEvent, { ...inOrgs, entityId: { $in: removedIds } }),
+    ...money.counts,
   };
   await remove(Buyer, { _id: { $in: buyers } });
   await remove(Campaign, { _id: { $in: campaigns } });

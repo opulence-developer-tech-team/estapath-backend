@@ -75,15 +75,22 @@ npm run walkthrough:reset
 
 What it does:
 
-1. **Refuses** unless the database is exactly `estapath-test` and `NODE_ENV` is not `production`; it prints the database name and stops. It never runs anywhere else.
+1. **Refuses** unless `WALKTHROUGH_RESET_MONGODB_URI` is set (its own database user `estapath`, §8a step 6; never `MONGODB_URI`), the database is exactly `estapath-test` and `NODE_ENV` is not `production`. It prints why and stops, and `npm run walkthrough` stops with it. It never runs anywhere else.
 2. **Removes walkthrough and end-to-end records** from the two seeded demo companies (Demo Estates Ltd and Second Homes Ltd, created by the seed), and nothing from any other company. Walkthroughs, design shots and e2e runs name everything they create so it can be found:
    - buyers, campaigns and estates named `QA …`;
    - people and invitations with `qa+…@example.com` emails;
    - support-access grants whose reason starts `QA …`;
    - two markers used before P3-FIX, still cleared: buyers named `<img src=x onerror=alert(1)> …` (the Phase 3 script-name check) and the design shots' `design+…@example.com` invitations with `Design review …` grants.
 
-   With them goes everything that hangs off them: a buyer's timeline, contacts, campaign touches and inspections; a campaign's tracked links and clicks; an estate's units, payment plans and property information; the people's sessions; and the audit entries about any of these records. **Seeded records are never removed**: anything whose key is in the seed data (the seed's emails, estate names, campaign codes and buyer phone numbers) is kept even if it was renamed `QA …`. Everything else stays as it is, including the Activity log's sign-in and export entries.
+   - Phase 4: sales for a QA buyer or on a QA estate's unit, and payments ever matched to a QA buyer or sale, recorded by a QA person, or with a `QA …` sender name or reference. The seed's payments (references `SEED-…`) are never removed.
+
+   With them goes everything that hangs off them: a buyer's timeline, contacts, campaign touches and inspections; a campaign's tracked links and clicks; an estate's units, payment plans and property information; the people's sessions; a sale's schedule, instalments and cached figures; a payment's events, ledger lines, cached state and sender details; and the audit entries about any of these records. A unit a QA sale sold is available again. If a QA payment was recorded on a seeded sale, the seeded sale's cached figures are rebuilt from its remaining ledger lines, so they are exactly what they were before. **Seeded records are never removed**: anything whose key is in the seed data (the seed's emails, estate names, campaign codes and buyer phone numbers) is kept even if it was renamed `QA …`. Everything else stays as it is, including the Activity log's sign-in and export entries.
 3. **Reruns the idempotent seed** (§5), which adds back anything seeded that is missing.
+
+**The rule for every walkthrough, end-to-end test and design shot (Phase 4).** The reset can only undo QA records, so:
+- **They may read** seeded sales and payments.
+- **They never change one:** never record a payment on, confirm, reject, reverse, refund, re-match or re-allocate a seeded sale or payment, and never change or cancel a seeded sale.
+- **Every money scenario creates its own** QA buyer, sale and payments.
 
 It prints what it removed, by kind. Phase 1's sign-ups create their own `QA …` companies; those are other companies, so they stay.
 
@@ -191,6 +198,8 @@ With `MAIL_TRANSPORT=log` (the default locally), emails are written to the API l
 
 Production uses three MongoDB users. Create them as an administrator in mongosh, with the database name `estapath`.
 
+Production connects with exactly two connection strings: `MONGODB_URI` (`estapath_app`) and `MIGRATION_MONGODB_URI` (`estapath_migrate`). The walkthrough reset's user and `WALKTHROUGH_RESET_MONGODB_URI` exist only for the test database (§8a step 6). Production start-up refuses to run if that variable is set, just as it refuses `SEED_PASSWORD`.
+
 **1. `estapath_migrate`**: index sync and migrations only. Its connection string goes in `MIGRATION_MONGODB_URI`.
 
 ```js
@@ -240,37 +249,47 @@ Each phase that adds a collection also adds it to the right list above, then run
 
 Atlas manages users and roles in its web console (mongosh `createUser` is refused on Atlas), so the same three-way split is set up there. Nothing here is done by the code or by Claude; do it once, by hand.
 
-**1. A custom role for the app user.** Atlas → your project → Security → **Database Access** → **Custom Roles** → **Add New Custom Role**. Name it `estapathTestApp` and add these **Collection Actions**, each on database `estapath-test`:
+**1. A custom role for the app user.** Atlas → your project → Security → **Database Access** → **Custom Roles** → **Add New Custom Role**. Name it `estapathTestApp` and add these **Collection Actions**, one row per collection, each on database `estapath-test`:
 
 | Collections | Actions |
 | --- | --- |
-| `organizations`, `users`, `sessions`, `invitations`, `platformadmins`, `supportaccessgrants`, `auththrottles` (one row each) | `find`, `insert`, `update`, `remove` |
-| Phase 2: `estates`, `units`, `paymentplans`, `propertyinfoversions` (one row each; never removed by the app, but the role may update) | `find`, `insert`, `update`, `remove` |
-| `auditevents` | `find`, `insert` only (append-only: no update, no remove) |
+| `organizations`, `users`, `sessions`, `invitations`, `platformadmins`, `supportaccessgrants`, `auththrottles` | `find`, `insert`, `update`, `remove` |
+| Phase 2: `estates`, `units`, `paymentplans`, `propertyinfoversions` (never removed by the app, but the role may) | `find`, `insert`, `update`, `remove` |
+| Phase 3: `buyers`, `buyercontacts`, `campaigns`, `trackedlinks`, `inspections` (never removed by the app, but the role may) | `find`, `insert`, `update`, `remove` |
+| Phase 4, updated but never removed: `sales`, `saleaccounts`, `paymentstates`, `paymentparties` | `find`, `insert`, `update` (no `remove`) |
+| Append-only: `auditevents`; Phase 3: `timelineevents`, `buyerattributions`, `linkclicks`; Phase 4: `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions` | `find`, `insert` only (no `update`, no `remove`) |
 
-Add nothing else: no `createIndex`, `dropCollection` or any database-wide action.
+Add nothing else: no `createIndex`, `dropCollection` or any database-wide action. The nine Phase 4 collections match the production role in §8 exactly. Later phases add their collections to this table and to §8 together.
 
-> **Phase 3 and Phase 4 collections on the test database (open question, P4-S1).** The production lists in §8 above now include them (Phase 4: `payments`, `paymentevents`, `ledgerentries`, `instalments` and `scheduleversions` append-only; `sales`, `saleaccounts`, `paymentstates` and `paymentparties` updated but never removed). This table has not been extended, because `npm run walkthrough:reset` connects as the app user and removes QA records from `auditevents` and `timelineevents`, which this role does not allow. Before the table is extended, decide whether the reset gets its own user on `estapath-test`.
+At start-up in development (and in the production-mode walkthrough, `DB_PRIVILEGE_CHECK=true`) the API asks MongoDB what its user may do and logs a warning if it can delete from any append-only collection:
 
-**2. Two database users.** Database Access → **Database Users** → **Add New Database User**, password authentication, and under *Restrict Access to Specific Clusters* pick only the test cluster:
+```
+Database privileges: The app's database user can delete from append-only collections (…). The app user must have only find and insert there (RUNBOOK.md §8 and §8a).
+```
+
+The warning names collections only (no user, host or connection string). It never stops the API. If you see it, the app user's role is wider than this table: work through the checklist in step 7.
+
+**2. Three database users.** Database Access → **Database Users** → **Add New Database User**, password authentication, and under *Restrict Access to Specific Clusters* pick only the test cluster:
 
 | User | Privileges | Goes in `.env` as |
 | --- | --- | --- |
 | `estapath_app` | Custom role `estapathTestApp` | `MONGODB_URI` |
 | `estapath_migrate` | Built-in roles `readWrite@estapath-test` and `dbAdmin@estapath-test` | `MIGRATION_MONGODB_URI` |
+| `estapath` | Built-in role `readWrite@estapath-test` only | `WALKTHROUGH_RESET_MONGODB_URI` (step 6) |
 
 Use generated passwords (Atlas's *Autogenerate Secure Password*). Keep them only in `.env`.
 
-**3. Update `.env`.** Both connection strings use the same cluster address as now, with the database name in the path (`…mongodb.net/estapath-test?retryWrites=true&w=majority`):
+**3. Update `.env`.** All three connection strings use the same cluster address as now, with the database name in the path (`…mongodb.net/estapath-test?retryWrites=true&w=majority`):
 
 ```
 MONGODB_URI=mongodb+srv://estapath_app:<password>@<cluster-host>/estapath-test?retryWrites=true&w=majority
 MIGRATION_MONGODB_URI=mongodb+srv://estapath_migrate:<password>@<cluster-host>/estapath-test?retryWrites=true&w=majority
+WALKTHROUGH_RESET_MONGODB_URI=mongodb+srv://estapath:<password>@<cluster-host>/estapath-test?retryWrites=true&w=majority
 ```
 
 With `MIGRATION_MONGODB_URI` set, the API no longer builds indexes or collections itself (`autoIndex` and `autoCreate` are off); `docker compose up` runs the index sync as `estapath_migrate` before the API starts. Without Docker, run `npm run db:sync-indexes` once before `npm run dev`.
 
-The demo seed (`SEED_PASSWORD`) runs as `estapath_app`, and only inserts and updates.
+The demo seed (`SEED_PASSWORD`) runs as `estapath_app` when the API starts, and only inserts and updates. The walkthrough reset reruns it as `estapath` (step 6).
 
 **4. Restrict Network Access to your IP.** Security → **Network Access**:
 - Delete any `0.0.0.0/0` (Allow access from anywhere) entry.
@@ -282,6 +301,44 @@ The demo seed (`SEED_PASSWORD`) runs as `estapath_app`, and only inserts and upd
 - To confirm the app user really can't change history: `mongosh "<MONGODB_URI>" --eval 'db.auditevents.deleteOne({})'` must fail with *not authorized*.
 - Then delete the full-rights user that `.env` used before (Database Users → Delete), so no connection string with full rights is left anywhere.
 - Rotate the Redis Cloud password too, as noted earlier: the old MongoDB and Redis connection strings were pasted into a chat.
+
+**6. The walkthrough reset's own user: `estapath`.** `npm run walkthrough:reset` (§3) removes the records walkthroughs, design shots and end-to-end runs leave in the demo companies, including audit entries, timeline events and, from Phase 4, QA sales, payments and their ledger lines. Those are append-only for the app, so the reset connects as a separate user:
+
+- **User:** `estapath`, built-in role `readWrite@estapath-test` only, restricted to the test cluster. No other database and no admin roles.
+- **Connection string:** `WALKTHROUGH_RESET_MONGODB_URI` in `.env`, never `MONGODB_URI`.
+- **The reset uses only this variable.** If it is empty, the reset refuses (*Refused: WALKTHROUGH_RESET_MONGODB_URI is not set…*) and `npm run walkthrough` stops before any test runs. It also refuses when the value is the same as `MONGODB_URI`. It never falls back to the app user.
+- **Its other guards are unchanged:** the database must be exactly `estapath-test` and `NODE_ENV` must not be `production`. It touches only the two seeded demo companies, and only records marked QA (§3).
+- **It also reruns the demo seed** with the same connection.
+- **Nothing else uses this user:** not the API, the worker, the seed in Docker, or the index sync. `docker-compose.yml` never passes the variable to a container.
+- **Never in production:** production start-up refuses to run if `WALKTHROUGH_RESET_MONGODB_URI` is set (§8).
+
+**7. Checklist: make the app user exactly match this section.** In Atlas, Security → Database Access:
+
+1. **Custom Roles → `estapathTestApp` → Edit.** Compare it row by row with the table in step 1:
+   - [ ] every collection in the table has a row on database `estapath-test`;
+   - [ ] the 9 append-only collections (`auditevents`, `timelineevents`, `buyerattributions`, `linkclicks`, `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`) have `find` and `insert` only;
+   - [ ] `sales`, `saleaccounts`, `paymentstates`, `paymentparties` have `find`, `insert` and `update`, with no `remove`;
+   - [ ] the other collections have `find`, `insert`, `update` and `remove`;
+   - [ ] there is no row for the whole database (collection left empty) and no database or cluster action (`createIndex`, `dropCollection`, `dropDatabase`, …).
+2. **Database Users → `estapath_app` → Edit.**
+   - [ ] Its only role is `estapathTestApp`: no built-in role (`readWrite`, `readWriteAnyDatabase`, `atlasAdmin`, …) and no other custom role.
+   - [ ] It is restricted to the test cluster.
+3. **Database Users → `estapath` and `estapath_migrate`.**
+   - [ ] `estapath` has only `readWrite@estapath-test`.
+   - [ ] `estapath_migrate` has only `readWrite@estapath-test` and `dbAdmin@estapath-test`.
+   - [ ] Both are restricted to the test cluster.
+4. **`.env`.**
+   - [ ] `MONGODB_URI` uses `estapath_app`.
+   - [ ] `MIGRATION_MONGODB_URI` uses `estapath_migrate`.
+   - [ ] `WALKTHROUGH_RESET_MONGODB_URI` uses `estapath`.
+   - [ ] All three end in `/estapath-test`.
+5. **Prove it.**
+   - [ ] `docker compose up --build -d --wait`, then `docker compose logs api | grep "Database privileges"`. There should be no output.
+   - [ ] `mongosh "<MONGODB_URI>" --eval 'db.payments.deleteOne({})'` must fail with *not authorized*.
+   - [ ] So must `db.sales.deleteOne({})`.
+   - [ ] `db.payments.updateOne({}, {$set: {x: 1}})` must also fail with *not authorized*.
+
+Atlas may take a minute to apply a role change. Restart the API before checking the log again.
 
 ## 9. Health
 

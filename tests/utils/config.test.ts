@@ -13,6 +13,7 @@ const loadProduction = async (overrides: Record<string, string> = {}) => {
     MAIL_TRANSPORT: "zeptomail",
     ENABLE_TEST_OUTBOX: "false",
     SEED_PASSWORD: "",
+    WALKTHROUGH_RESET_MONGODB_URI: "",
     ...overrides,
   };
   for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
@@ -35,6 +36,7 @@ describe("production startup", () => {
 
   it.each([
     ["a seed password", { SEED_PASSWORD: "Demo!Passw0rd" }, "SEED_PASSWORD must never be set in production."],
+    ["the walkthrough reset's database user", { WALKTHROUGH_RESET_MONGODB_URI: "mongodb://reset@db.example/estapath-test" }, "WALKTHROUGH_RESET_MONGODB_URI must never be set in production."],
     ["the test outbox", { ENABLE_TEST_OUTBOX: "true" }, "ENABLE_TEST_OUTBOX must never be set in production."],
     ["in-memory email", { MAIL_TRANSPORT: "memory" }, "MAIL_TRANSPORT=memory is for tests only."],
     ["logged email on a real domain", { MAIL_TRANSPORT: "log" }, "MAIL_TRANSPORT=log is refused in production except on http://localhost."],

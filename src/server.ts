@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import app from "./app";
 import config from "./config";
 import { assertReplicaSet, connectDB } from "./config/db";
+import { dbPrivileges } from "./config/dbPrivileges";
 import { redisClient } from "./config/redis";
 import { marketConfig } from "./config/market";
 import Logging from "./utils/loggin";
@@ -10,6 +11,7 @@ import Logging from "./utils/loggin";
 const startServer = async () => {
   await connectDB();
   await assertReplicaSet();
+  if (config.db.privilegeCheck) await dbPrivileges.check();
   await redisClient.connect();
   Logging.info(`Markets loaded: ${marketConfig.countries().join(", ")}`);
 
