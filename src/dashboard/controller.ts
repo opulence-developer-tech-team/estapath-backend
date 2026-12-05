@@ -6,7 +6,7 @@ import { dashboardService } from "./service";
 
 class DashboardController {
   public async summary(req: CustomRequest, res: Response) {
-    const data = await dashboardService.summary(req.user!, req.organization!.timezone);
+    const data = await dashboardService.summary(req.user!, req.organization!.timezone, req.organization!.currency);
     return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Dashboard fetched successfully.", data });
   }
 }

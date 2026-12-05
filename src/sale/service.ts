@@ -92,7 +92,7 @@ class SaleService {
     return { figures, instalments, status };
   }
 
-  private async load(sales: ISale[], today: string): Promise<IPublicSale[]> {
+  public async load(sales: ISale[], today: string): Promise<IPublicSale[]> {
     const ids = sales.map((sale) => sale._id);
     const [accounts, units, estates, buyers] = await Promise.all([
       SaleAccount.find({ saleId: { $in: ids } }).lean<ISaleAccount[]>(),

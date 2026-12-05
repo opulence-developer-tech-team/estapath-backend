@@ -99,6 +99,8 @@ export enum AuditAction {
   InspectionStatusChanged = "inspection.status_changed",
   // A CSV export: what was exported and how many rows, never the rows.
   ExportBuyers = "export.buyers",
+  ExportPayments = "export.payments",
+  ExportSales = "export.sales",
   // Phase 4: sales and payments. Details hold amounts in minor units and
   // ids, never a sender's name (PaymentParty can be anonymised; this can't).
   SaleCreated = "sale.created",

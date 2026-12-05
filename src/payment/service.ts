@@ -43,7 +43,7 @@ class PaymentService {
   }
 
   // The buyers a rep acts for (null: everyone, for an Owner/Admin).
-  private async repBuyerIds(user: IUser) {
+  public async repBuyerIds(user: IUser) {
     if (user.role === Role.OwnerAdmin) return null;
     const buyers = await Buyer.find({ assignedUserId: user._id }).select("_id").lean();
     return buyers.map((buyer) => buyer._id);
@@ -56,7 +56,7 @@ class PaymentService {
   }
 
   // The payments as the screens show them, in the order given.
-  private async load(payments: IPayment[]): Promise<IPublicPayment[]> {
+  public async load(payments: IPayment[]): Promise<IPublicPayment[]> {
     if (!payments.length) return [];
     const paymentIds = payments.map((payment) => payment._id);
     const [states, parties, files, duplicates] = await Promise.all([

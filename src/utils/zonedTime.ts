@@ -77,4 +77,17 @@ export const zonedTime = {
     const next = new Date(Date.UTC(p.year, p.month - 1, p.day) + days * DAY_MS);
     return midnight(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), timeZone);
   },
+  // Calendar-date arithmetic, no zone needed: "2026-01-30" + 3 = "2026-02-02".
+  addCalendarDays(date: string, days: number) {
+    const [year, month, day] = date.split("-").map(Number);
+    return new Date(Date.UTC(year, month - 1, day) + days * DAY_MS).toISOString().slice(0, 10);
+  },
+  // Whole days from one calendar date to a later one.
+  daysBetween(from: string, to: string) {
+    const utc = (date: string) => {
+      const [year, month, day] = date.split("-").map(Number);
+      return Date.UTC(year, month - 1, day);
+    };
+    return Math.round((utc(to) - utc(from)) / DAY_MS);
+  },
 };

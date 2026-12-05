@@ -1,5 +1,6 @@
 import { IPublicBuyerSummary, IStageCounts } from "../buyer/interface";
 import { IPublicInspection } from "../inspection/interface";
+import { IOverdueSale } from "../collections/interface";
 
 // A count with the first few items behind it.
 export interface IDashboardList<T> {
@@ -19,9 +20,13 @@ export interface IDashboard {
   // Inspections this week that aren't cancelled.
   inspectionsThisWeek: number;
   stageCounts: IStageCounts;
+  // Collected this month: confirmed, and still waiting to be verified (P4-S4).
+  collections: { currency: string; collectedMinor: number; pendingMinor: number };
   attention: {
     overdueNextActions: IDashboardList<IPublicBuyerSummary>;
     inspectionsToday: IDashboardList<IPublicInspection>;
+    // Overdue sales not covered by a pending payment (Q39), most overdue first.
+    overdueInstalments: IDashboardList<IOverdueSale>;
     // Owner/Admin only.
     unassigned?: IDashboardList<IPublicBuyerSummary>;
   };

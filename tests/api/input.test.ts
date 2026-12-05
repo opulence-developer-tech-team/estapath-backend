@@ -155,6 +155,11 @@ describe("every route validates its input", () => {
     expect((await owner.get(`/api/v1/sales?buyerId[$ne]=${buyerId}`)).status).toBe(400);
     expect((await owner.get("/api/v1/payments?list[$ne]=x")).status).toBe(400);
     expect((await owner.get(`/api/v1/sales/${saleId}/position?asOf[$gt]=`)).status).toBe(400);
+    expect((await owner.get("/api/v1/collections?overdueSince[$lt]=2030-01-01")).status).toBe(400);
+    for (const query of ["from[$gt]=2026-01-01", "to[$ne]=x", "from=2026-01-01&to[$lt]=2026-02-01"]) {
+      expect((await owner.get(`/api/v1/exports/payments?${query}`)).status, query).toBe(400);
+    }
+    expect((await owner.get("/api/v1/exports/sales?buyerId[$ne]=x")).status).toBe(400);
   });
 
   it("the short link treats operators in its address as nothing: no lookup by operator, no object stored", async () => {

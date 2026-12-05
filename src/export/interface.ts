@@ -7,3 +7,9 @@ export interface IExportBuyersQuery {
   unassigned?: boolean;
   enquiredFrom?: Date;
 }
+
+// Payments by the date the buyer paid (calendar dates, both optional).
+export interface IExportPaymentsQuery {
+  from?: string;
+  to?: string;
+}

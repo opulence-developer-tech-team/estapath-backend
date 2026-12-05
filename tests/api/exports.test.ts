@@ -8,6 +8,7 @@ import { AuditAction } from "../../src/auditEvent/enum";
 import { Permission } from "../../src/user/enum";
 import { BUYER_EXPORT_COLUMNS, EXPORT_LIMITS } from "../../src/export/constants";
 import { exportService } from "../../src/export/service";
+import { csvRecords as records, downloadCsv, parseCsv } from "../helpers/csv";
 
 // P3-S6: CSV export of buyers (spec §7.13), for Owner/Admins and for reps
 // given Export data (Q15), who get only their assigned buyers. The file is
@@ -31,51 +32,7 @@ const addBuyer = async (agent: TestAgent, body: Record<string, unknown>) => {
   return res.body.data.buyer as { id: string; phoneE164: string };
 };
 
-// A small RFC 4180 reader, so the tests read the file as a spreadsheet would.
-const parseCsv = (text: string) => {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (quoted) {
-      if (char === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (char === '"') quoted = false;
-      else cell += char;
-    } else if (char === '"') quoted = true;
-    else if (char === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (char === "\r" && text[i + 1] === "\n") {
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-      i++;
-    } else cell += char;
-  }
-  if (cell || row.length) rows.push([...row, cell]);
-  return rows;
-};
-
-const exportCsv = (agent: TestAgent, query = "") =>
-  agent
-    .get(`/api/v1/exports/buyers${query}`)
-    .buffer(true)
-    .parse((res, done) => {
-      let data = "";
-      res.setEncoding("utf8");
-      res.on("data", (chunk: string) => (data += chunk));
-      res.on("end", () => done(null, data));
-    });
-
-const records = (body: string) => {
-  const [header, ...rows] = parseCsv(body.replace(/^﻿/, ""));
-  return rows.map((row) => Object.fromEntries(header.map((name, i) => [name, row[i]])));
-};
+const exportCsv = (agent: TestAgent, query = "") => downloadCsv(agent, `/api/v1/exports/buyers${query}`);
 
 const inOrg = <T>(fn: () => PromiseLike<T>) => requestContext.runInOrganization(new Types.ObjectId(orgId), async () => await fn());
 

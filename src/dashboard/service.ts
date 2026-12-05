@@ -10,6 +10,7 @@ import { IUser } from "../user/interface";
 import { Role } from "../user/enum";
 import { userService } from "../user/service";
 import { zonedTime } from "../utils/zonedTime";
+import { collectionsService } from "../collections/service";
 import { DASHBOARD_LIMITS } from "./constants";
 import { IDashboard } from "./interface";
 
@@ -21,7 +22,7 @@ const BUYER_FIELDS = "name phoneE164 stage source assignedUserId nextAction next
 class DashboardService {
   // One round of queries, side by side. A sales rep's figures cover only
   // the buyers assigned to them and those buyers' inspections.
-  public async summary(user: IUser, timeZone: string, now = new Date()): Promise<IDashboard> {
+  public async summary(user: IUser, timeZone: string, currency: string, now = new Date()): Promise<IDashboard> {
     const isOwner = user.role === Role.OwnerAdmin;
     const scope = buyerService.scopeFor(user);
     const monthStart = zonedTime.startOfMonth(now, timeZone);
@@ -38,7 +39,7 @@ class DashboardService {
     const today = { ...inspectionScope, status: InspectionStatus.Scheduled, scheduledAt: { $gte: todayStart, $lt: todayEnd } };
     const unassigned = { assignedUserId: { $exists: false }, stage: { $ne: BuyerStage.Lost } };
 
-    const [enquiredThisMonth, inspectionsThisWeek, grouped, overdueCount, overdueRows, todayCount, todayRows, unassignedCount, unassignedRows, recentRows, team] =
+    const [enquiredThisMonth, inspectionsThisWeek, grouped, overdueCount, overdueRows, todayCount, todayRows, unassignedCount, unassignedRows, recentRows, team, collections] =
       await Promise.all([
         Buyer.countDocuments({ ...scope, enquiredAt: { $gte: monthStart } }),
         Inspection.countDocuments({ ...inspectionScope, status: { $ne: InspectionStatus.Cancelled }, scheduledAt: { $gte: weekStart, $lt: weekEnd } }),
@@ -51,6 +52,7 @@ class DashboardService {
         isOwner ? Buyer.find(unassigned).sort({ enquiredAt: -1, _id: -1 }).limit(attention).select(BUYER_FIELDS).lean<BuyerRow[]>() : Promise.resolve([]),
         Buyer.find(scope).sort({ createdAt: -1, _id: -1 }).limit(recentBuyers).select(BUYER_FIELDS).lean<BuyerRow[]>(),
         userService.listTeam(),
+        collectionsService.summary(user, timeZone, currency, attention, now),
       ]);
 
     const stageCounts = { ...Object.fromEntries(Object.values(BuyerStage).map((stage) => [stage, 0])), total: 0 } as IStageCounts;
@@ -70,9 +72,11 @@ class DashboardService {
       enquiredThisMonth,
       inspectionsThisWeek,
       stageCounts,
+      collections: { currency, collectedMinor: collections.totals.collectedMinor, pendingMinor: collections.totals.pendingMinor },
       attention: {
         overdueNextActions: { count: overdueCount, items: summaries(overdueRows) },
         inspectionsToday: { count: todayCount, items: todayRows.map((row) => inspectionService.toPublic(row, inspectionNames)) },
+        overdueInstalments: collections.overdue,
         ...(isOwner && { unassigned: { count: unassignedCount, items: summaries(unassignedRows) } }),
       },
       recentBuyers: summaries(recentRows),
