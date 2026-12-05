@@ -74,13 +74,25 @@ class BuyerService {
 
   // A page of buyers, recently changed first, and the count per stage for
   // the same people and search (one round trip: both run together).
-  public async list(user: IUser, query: IListBuyersQuery, country: string) {
-    const base = {
-      ...this.scopeFor(user),
+  // The people a list or export covers: the caller's scope, the search and
+  // the assignment filters (the stage is applied separately).
+  public filterFor(user: IUser, query: Pick<IListBuyersQuery, "search" | "assignedUserId" | "unassigned">, country: string): Record<string, unknown> {
+    const filters: Record<string, unknown> = {
       ...this.searchFilter(query.search, country),
       ...(query.assignedUserId && { assignedUserId: new Types.ObjectId(query.assignedUserId) }),
       ...(query.unassigned && { assignedUserId: { $exists: false } }),
     };
+    const scope = this.scopeFor(user);
+    // A rep's own scope always applies; an assignment filter of theirs is
+    // added beside it, never in its place.
+    if (Object.keys(scope).length === 0) return filters;
+    if (filters.assignedUserId === undefined) return { ...filters, ...scope };
+    const { assignedUserId, ...rest } = filters;
+    return { ...rest, $and: [{ assignedUserId }, scope] };
+  }
+
+  public async list(user: IUser, query: IListBuyersQuery, country: string) {
+    const base = this.filterFor(user, query, country);
     const [rows, grouped] = await Promise.all([
       Buyer.find({ ...base, ...(query.stage && { stage: query.stage }), ...cursorUtil.before("updatedAt", query.cursor) })
         .sort({ updatedAt: -1, _id: -1 })

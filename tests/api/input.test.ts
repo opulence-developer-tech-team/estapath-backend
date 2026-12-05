@@ -130,6 +130,9 @@ describe("every route validates its input", () => {
     }
     expect((await owner.get("/api/v1/campaigns?status[$ne]=ended")).status).toBe(400);
     expect((await owner.get("/api/v1/inspections?buyerId[$ne]=x")).status).toBe(400);
+    for (const query of ["search[$regex]=.*", "stage[$ne]=lost", "unassigned[$ne]=false"]) {
+      expect((await owner.get(`/api/v1/exports/buyers?${query}`)).status, query).toBe(400);
+    }
   });
 
   it("the short link treats operators in its address as nothing: no lookup by operator, no object stored", async () => {

@@ -250,6 +250,20 @@ describe("who sees which buyers", () => {
     }
   });
 
+  it("a rep's filters never widen their list: another rep's id or 'unassigned' finds nothing", async () => {
+    const asOther = (await otherRep.get(`/api/v1/buyers?limit=100&assignedUserId=${repId}`)).body.data;
+    expect(asOther.buyers).toEqual([]);
+    expect(asOther.counts.total).toBe(0);
+    const unassigned = (await otherRep.get("/api/v1/buyers?limit=100&unassigned=true")).body.data;
+    expect(unassigned.buyers).toEqual([]);
+    expect(unassigned.counts.total).toBe(0);
+    // Their own id still works, and the owner's filters still do.
+    const own = (await rep.get(`/api/v1/buyers?limit=100&assignedUserId=${repId}`)).body.data.buyers as IBuyerRow[];
+    expect(own.map((b) => b.id)).toContain(repBuyer);
+    const ownerUnassigned = (await owner.get("/api/v1/buyers?limit=100&unassigned=true")).body.data.buyers as IBuyerRow[];
+    expect(ownerUnassigned.map((b) => b.id)).toContain(ownerBuyer);
+  });
+
   it("only an Owner/Admin assigns or removes buyers", async () => {
     expect((await rep.patch(`/api/v1/buyers/${repBuyer}/assignment`).send({ assignedUserId: otherRepId })).status).toBe(403);
     expect((await rep.delete(`/api/v1/buyers/${repBuyer}`)).status).toBe(403);

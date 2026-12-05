@@ -93,4 +93,6 @@ export enum AuditAction {
   InspectionScheduled = "inspection.scheduled",
   InspectionRescheduled = "inspection.rescheduled",
   InspectionStatusChanged = "inspection.status_changed",
+  // A CSV export: what was exported and how many rows, never the rows.
+  ExportBuyers = "export.buyers",
 }

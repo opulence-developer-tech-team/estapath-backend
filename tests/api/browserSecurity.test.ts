@@ -16,12 +16,15 @@ describe("CORS: other origins get nothing", () => {
     const res = await request(app).get("/api/v1/health").set("Origin", APP_ORIGIN);
     expect(res.headers["access-control-allow-origin"]).toBe(APP_ORIGIN);
     expect(res.headers["access-control-allow-credentials"]).toBe("true");
+    // The app reads a download's file name (CSV exports), nothing else extra.
+    expect(res.headers["access-control-expose-headers"]).toBe("Content-Disposition");
   });
 
   it("gives another origin no CORS headers, on a read or a preflight", async () => {
     const read = await request(app).get("/api/v1/health").set("Origin", EVIL_ORIGIN);
     expect(read.headers["access-control-allow-origin"]).toBeUndefined();
     expect(read.headers["access-control-allow-credentials"]).toBeUndefined();
+    expect(read.headers["access-control-expose-headers"]).toBeUndefined();
 
     const preflight = await request(app)
       .options("/api/v1/organizations/current")
