@@ -38,6 +38,7 @@ import { requestContext } from "../utils/requestContext";
 import { SEED_ORGANIZATIONS } from "./seedData";
 import { SEED_ESTATES } from "./seedEstates";
 import { SEED_BUYERS, SEED_CAMPAIGNS } from "./seedPipeline.data";
+import { SEED_MONEY_CASES } from "./seedSales.data";
 import { WALKTHROUGH_RESET } from "./constants";
 import { IResetCounts } from "./interface";
 
@@ -85,7 +86,7 @@ const seededKeys = () => ({
   emails: SEED_ORGANIZATIONS.flatMap((org) => org.users.map((user) => user.email)),
   estates: SEED_ESTATES.map((seed) => seed.estate.name),
   refCodes: SEED_CAMPAIGNS.map((campaign) => campaign.refCode),
-  phones: SEED_BUYERS.map((buyer) => phoneUtil.toE164(buyer.phone, "NG")).filter((phone): phone is string => Boolean(phone)),
+  phones: [...SEED_BUYERS, ...SEED_MONEY_CASES.flatMap((seed) => (seed.buyer ? [seed.buyer] : []))].map((buyer) => phoneUtil.toE164(buyer.phone, "NG")).filter((phone): phone is string => Boolean(phone)),
 });
 
 const find = async (model: { collection: Collection }, filter: Record<string, unknown>) =>

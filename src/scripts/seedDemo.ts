@@ -22,6 +22,7 @@ import { ISeedOrganization } from "./interface";
 import { SEED_ORGANIZATIONS, SEED_PLATFORM_ADMINS } from "./seedData";
 import { SEED_ESTATES } from "./seedEstates";
 import { seedPipeline } from "./seedPipeline";
+import { seedSales } from "./seedSales";
 
 // Idempotent: an organisation whose first user already exists is skipped.
 const seedOrganization = async ({ name, country, users }: ISeedOrganization, password: string) => {
@@ -107,6 +108,14 @@ const seedBuyersAndCampaigns = async ({ name, users }: ISeedOrganization) => {
   await seedPipeline(organization, team as unknown as IUser[], users[0].email);
 };
 
+// Phase 4: sales in every state and payments in every status (spec §11).
+const seedMoney = async ({ name, users }: ISeedOrganization) => {
+  const organization = await organizationService.findByName(name);
+  if (!organization) return;
+  const team = await requestContext.runInOrganization(organization._id, async () => await userService.listTeam());
+  await seedSales(organization, team as unknown as IUser[], users[0].email);
+};
+
 // Demo organisations, users and platform admins, all with one password.
 // Used by npm run seed and by the end-to-end memory server.
 export const seedDemoData = (password: string) =>
@@ -114,6 +123,7 @@ export const seedDemoData = (password: string) =>
     for (const organization of SEED_ORGANIZATIONS) await seedOrganization(organization, password);
     await seedEstates(SEED_ORGANIZATIONS[0]);
     await seedBuyersAndCampaigns(SEED_ORGANIZATIONS[0]);
+    await seedMoney(SEED_ORGANIZATIONS[0]);
 
     for (const admin of SEED_PLATFORM_ADMINS) {
       if (await platformAdminService.findByEmail(admin.email)) continue;

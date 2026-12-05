@@ -7,7 +7,8 @@ import { IPropertyInfoContentInput } from "../propertyInfo/interface";
 import { CampaignPlatform, LeadCaptureMethod } from "../campaign/enum";
 import { InspectionStatus, InspectionType, InterestLevel } from "../inspection/enum";
 import { BuyerSource, BuyerStage, LostReason } from "../buyer/enum";
-import { SeedAssignee } from "./enum";
+import { CancelBuyerStage } from "../sale/enum";
+import { SeedAssignee, SeedMatch, SeedMoneyStep } from "./enum";
 
 export interface ISeedUser {
   email: string;
@@ -116,4 +117,48 @@ export interface IResetCounts {
   instalments: number;
   unitsReleased: number;
   storedFiles: number;
+}
+
+// ---- Phase 4 seed (spec §11): sales in every state, payments in every status ----
+
+// A calendar date relative to today in the organisation's time zone.
+export interface ISeedDay {
+  months?: number;
+  days?: number;
+}
+
+export interface ISeedMoneyStep {
+  step: SeedMoneyStep;
+  // The payment's reference ("SEED-…"): the key of every step about it.
+  reference?: string;
+  amountNaira?: number;
+  paidOn?: ISeedDay;
+  // Record: matched to the case's sale (default), only to the buyer, or to nobody.
+  matchTo?: SeedMatch;
+  senderName?: string;
+  withReceipt?: boolean;
+  reason?: string;
+  // Refund
+  payoutReference?: string;
+  fromInstalments?: boolean;
+  // Cancel
+  buyerStage?: CancelBuyerStage;
+  lostReason?: LostReason;
+}
+
+export interface ISeedSale {
+  estateName: string;
+  unitLabel: string;
+  planName: string;
+  saleDate: ISeedDay;
+  firstDueDate: ISeedDay;
+}
+
+export interface ISeedMoneyCase {
+  // What the case shows, for people reading the seed.
+  title: string;
+  // No buyer: the payments are unmatched.
+  buyer?: ISeedBuyer;
+  sale?: ISeedSale;
+  steps: ISeedMoneyStep[];
 }

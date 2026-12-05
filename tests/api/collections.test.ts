@@ -279,7 +279,7 @@ describe("the payments file", () => {
     await downloadCsv(owner, url(`?from=${today()}`));
     const [event] = await inOrg(() => AuditEvent.find({ action: AuditAction.ExportPayments, createdAt: { $gte: before } }).lean());
     expect(event.details).toMatchObject({ kind: "payments", from: today() });
-    expect(event.details.rows).toBeGreaterThan(0);
+    expect(event.details?.rows).toBeGreaterThan(0);
     expect(JSON.stringify(event.details)).not.toContain("Payer");
   });
 

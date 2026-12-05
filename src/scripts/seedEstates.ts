@@ -5,7 +5,7 @@ import { ISeedEstate } from "./interface";
 
 const NAIRA = 100; // kobo per naira
 
-const plots = (prefix: string, from: number, to: number, sqm: number, naira: number) =>
+export const plots = (prefix: string, from: number, to: number, sqm: number, naira: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => ({
     label: `${prefix}-${from + index}`,
     type: UnitType.Plot,

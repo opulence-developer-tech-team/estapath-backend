@@ -50,7 +50,7 @@ const localTime = (timezone: string, days: number, hour: number) => {
 };
 
 // Run as the person who did it, so the timeline and audit log name them.
-const asUser = <T>(organizationId: Types.ObjectId, user: IUser, fn: () => Promise<T>) =>
+export const asUser = <T>(organizationId: Types.ObjectId, user: IUser, fn: () => Promise<T>) =>
   requestContext.runInOrganization(organizationId, fn, { actorType: ActorType.User, actorId: user._id });
 
 const seedCampaign = async (seed: ISeedCampaign, organization: IOrganization, owner: IUser, session: ClientSession) => {
@@ -91,7 +91,7 @@ const seedCampaign = async (seed: ISeedCampaign, organization: IOrganization, ow
 
 // One buyer with their history: created at the enquiry, moved to their
 // stage, with the note, call and inspection the seed gives them.
-const seedBuyer = async (seed: ISeedBuyer, organization: IOrganization, actor: IUser, assignee: IUser | undefined, session: ClientSession) => {
+export const seedBuyer = async (seed: ISeedBuyer, organization: IOrganization, actor: IUser, assignee: IUser | undefined, session: ClientSession) => {
   const { timezone } = organization;
   const phoneE164 = phoneUtil.toE164(seed.phone, organization.country)!;
   const enquiredAt = new Date(localTime(timezone, -seed.enquiredDaysAgo, 9).getTime() + seed.name.length * 60_000);

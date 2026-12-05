@@ -4,6 +4,8 @@ import { Types } from "mongoose";
 import { login, newAgent, signUpVerified } from "../helpers/api";
 import { seedDemoData } from "../../src/scripts/seedDemo";
 import { SEED_BUYERS, SEED_CAMPAIGNS } from "../../src/scripts/seedPipeline.data";
+import { SEED_MONEY_CASES } from "../../src/scripts/seedSales.data";
+import { SeedMoneyStep } from "../../src/scripts/enum";
 import { SEED_ORGANIZATIONS } from "../../src/scripts/seedData";
 import { demoOrganizationIds, removeWalkthroughRecords, resetConnectionRefusal, resetRefusal } from "../../src/scripts/walkthroughReset";
 import { AppEnvironment } from "../../src/config";
@@ -85,7 +87,7 @@ describe("the walkthrough reset", () => {
 
   it("removes walkthrough records and what hangs off them, and nothing else", async () => {
     const seededNames = await names(demoOrgId);
-    expect(seededNames).toHaveLength(SEED_BUYERS.length);
+    expect(seededNames).toHaveLength(SEED_BUYERS.length + SEED_MONEY_CASES.filter((seed) => seed.buyer).length);
 
     // What a walkthrough leaves: a QA buyer with a note, a QA campaign with
     // a link, a QA estate. Beside them a buyer the walkthrough didn't make,
@@ -235,5 +237,25 @@ describe("the walkthrough reset: sales and payments", () => {
 
     // A second reset finds nothing more.
     expect(await removeWalkthroughRecords(await demoOrganizationIds())).toMatchObject({ sales: 0, payments: 0, ledgerEntries: 0, storedFiles: 0 });
+  });
+
+  it("keeps the Phase 4 seed's sales and payments (SEED-…) exactly as they were", async () => {
+    const seededMoney = async () => {
+      const payments = await inOrg(demoOrgId, () => Payment.find({ reference: /^SEED-/ }).select("_id reference").sort({ reference: 1 }).lean());
+      const states = await inOrg(demoOrgId, () => PaymentState.find({ paymentId: { $in: payments.map((payment) => payment._id) } }).select("-_id -updatedAt -__v").sort({ paymentId: 1 }).lean());
+      const accounts = await inOrg(demoOrgId, () => SaleAccount.find().select("-_id -updatedAt -__v -rebuiltAt").sort({ saleId: 1 }).lean());
+      return { references: payments.map((payment) => payment.reference), states, accounts };
+    };
+    const before = await seededMoney();
+    const seededReferences = SEED_MONEY_CASES.flatMap((seed) => seed.steps).filter((step) => step.step === SeedMoneyStep.Record).map((step) => step.reference);
+    expect(before.references).toEqual(expect.arrayContaining(seededReferences));
+    await removeWalkthroughRecords(await demoOrganizationIds());
+    await seedDemoData(SEED_PASSWORD);
+    const after = await seededMoney();
+    expect(after.references).toEqual(before.references);
+    expect(after.states).toEqual(before.states);
+    expect(after.accounts.filter((account) => before.accounts.some((row) => String(row.saleId) === String(account.saleId)))).toEqual(
+      before.accounts.filter((account) => after.accounts.some((row) => String(row.saleId) === String(account.saleId)))
+    );
   });
 });
