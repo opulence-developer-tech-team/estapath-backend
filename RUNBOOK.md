@@ -135,7 +135,7 @@ MongoDB must be a replica set, because the code uses transactions. The API refus
 
 | Estate | Units | Payment plans | Property information |
 | --- | --- | --- | --- |
-| Palm Grove Estate (Eleko, Ibeju-Lekki, Lagos) | 12 plots (A-1 to A-8, 500 sqm; B-1 to B-4, 648 sqm) | Outright, 12 months, 24 months | Version 1 approved |
+| Palm Grove Estate (Eleko, Ibeju-Lekki, Lagos) | 18 plots (A-1 to A-12, 500 sqm; B-1 to B-6, 648 sqm; A-9 to A-12, B-5 and B-6 are added by the Phase 4 seed for its sales) | Outright, 12 months, 24 months | Version 1 approved |
 | Cedar Court (Lugbe, Abuja) | 6 terraced houses (T-1 to T-6) | 18 months | Version 1 approved |
 | Riverside Gardens (Ofada, Mowe, Ogun) | 3 plots (R-1 to R-3) | none | Draft only: the AI sees nothing for it |
 
@@ -159,7 +159,22 @@ Second Homes Ltd has no estates, so isolation can be seen.
 | Negotiation | 3 | Ifeoma Nnaji, Uche Madu (rep1), Damilola Fashola (rep2) |
 | Lost | 2 | Tunji Bakare (rep1, no-show then bought elsewhere), Aisha Lawal (rep2, price) |
 
-Numbers are 0806 410 0001 to 0806 410 0020. Several next actions are overdue on purpose. Purchased, Paying instalments and Fully paid buyers and the five sales with payments arrive with sales in Phase 4.
+Numbers are 0806 410 0001 to 0806 410 0020. Several next actions are overdue on purpose.
+
+**Demo sales and payments (Phase 4, spec §11).** Demo Estates Ltd also gets seven buyers with money (0806 410 0021 to 0806 410 0027) and one unmatched payment, on Palm Grove's 12-month plan (30% deposit on the sale date, then 12 equal monthly instalments) unless noted. Every payment reference starts `SEED-`, so the walkthrough reset never removes one. A case is skipped when its first reference or its buyer already exists. Dates count from the day the seed runs. The figures are hand-calculated and checked in `tests/api/seed.test.ts`.
+
+| Buyer (rep) | Plot | What happened | Result |
+| --- | --- | --- | --- |
+| Bola Adebayo (rep1) | A-9, ₦15,000,000 | Sold 20 days ago; deposit ₦4,500,000 confirmed; ₦875,000 rejected, then corrected to confirmed | Paid ₦5,375,000, balance ₦9,625,000, on track |
+| Emeka Nwachukwu (rep1) | A-10, ₦15,000,000 | ₦5,000,000 confirmed; instalment 1 due in 5 days | Paid ₦5,000,000, balance ₦10,000,000; instalment 1 part paid (₦375,000 left) |
+| Sola Martins (rep2) | A-11, ₦15,000,000 | Sold 3 months ago; deposit confirmed; ₦875,000 confirmed then reversed; ₦500,000 with a receipt waiting | Paid ₦4,500,000, balance ₦10,500,000, overdue ₦1,750,000 (not covered by the ₦500,000 waiting) |
+| Kunle Adeyemi (unassigned) | A-12, ₦15,000,000 | ₦15,500,000 confirmed | Fully paid, ₦500,000 credit |
+| Grace Okon (rep1) | B-5, ₦18,500,000 outright | Paid in full 40 days ago | Fully paid |
+| Musa Danjuma (rep2) | B-6, ₦18,500,000 | Deposit ₦5,550,000 confirmed; sale cancelled (buyer Lost); deposit refunded in full (payout SEED-PAYOUT-1) | Cancelled, refunded ₦5,550,000; B-6 available again |
+| Rita Ugo (rep1) | none | ₦1,000,000 matched to the buyer only and confirmed | ₦1,000,000 held on the buyer, Negotiation |
+| (no buyer) | none | ₦250,000 from "J. Okoro" | Unmatched, waiting |
+
+Walkthroughs and e2e tests never change these: every money scenario uses its own QA buyer, sale and payments.
 
 Startup refuses `SEED_PASSWORD` and `ENABLE_TEST_OUTBOX` in production.
 

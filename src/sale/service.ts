@@ -24,10 +24,11 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
 
 // An instalment on a date: paid in full, part paid (not yet due), overdue
 // (owed and due before today), or still to come.
-const instalmentState = (row: ISaleAccountInstalment, today: string): InstalmentState => {
+// A cancelled sale takes no more money, so nothing on it is overdue.
+const instalmentState = (row: ISaleAccountInstalment, today: string, isActive: boolean): InstalmentState => {
   const owed = row.amountDueMinor - row.paidMinor;
   if (owed <= 0) return InstalmentState.Paid;
-  if (row.dueDate < today) return InstalmentState.Overdue;
+  if (isActive && row.dueDate < today) return InstalmentState.Overdue;
   return row.paidMinor > 0 ? InstalmentState.PartPaid : InstalmentState.Upcoming;
 };
 
@@ -64,10 +65,10 @@ class SaleService {
       amountDueMinor: row.amountDueMinor,
       paidMinor: row.paidMinor,
       owedMinor: row.amountDueMinor - row.paidMinor,
-      state: instalmentState(row, today),
+      state: instalmentState(row, today, isActive),
     }));
     const overdue = instalments.filter((row) => row.state === InstalmentState.Overdue);
-    const next = instalments.find((row) => row.owedMinor > 0 && row.dueDate >= today);
+    const next = isActive ? instalments.find((row) => row.owedMinor > 0 && row.dueDate >= today) : undefined;
     const figures: IPublicSaleFigures = {
       dueMinor: sum(instalments.map((row) => row.amountDueMinor)),
       paidMinor: account.paidMinor,

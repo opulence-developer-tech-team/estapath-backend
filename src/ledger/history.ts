@@ -62,7 +62,8 @@ class LedgerHistory {
 
     const instalments = figures.instalments.map((row) => {
       const owedMinor = row.amountDueMinor - row.paidMinor;
-      return { ...row, owedMinor, isOverdue: owedMinor > 0 && row.dueDate < asOf };
+      // Nothing is overdue on a sale cancelled by then.
+      return { ...row, owedMinor, isOverdue: isActive && owedMinor > 0 && row.dueDate < asOf };
     });
     const overdue = instalments.filter((row) => row.isOverdue);
     return {
@@ -77,7 +78,7 @@ class LedgerHistory {
       creditMinor: figures.creditMinor,
       overdueMinor: sum(overdue.map((row) => row.owedMinor)),
       overdueSince: overdue[0]?.dueDate,
-      nextDueDate: figures.nextDueDate,
+      nextDueDate: isActive ? figures.nextDueDate : undefined,
       reversedMinor: figures.reversedMinor,
       refundedMinor: figures.refundedMinor,
       isFullyPaid: figures.isFullyPaid,

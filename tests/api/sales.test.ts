@@ -417,6 +417,35 @@ describe("cancelling a sale", () => {
     const list = (await owner.get(`/api/v1/sales?buyerId=${buyerId}`)).body.data.sales as { status: string }[];
     expect(list.map((row) => row.status)).toEqual(["on_track", "cancelled"]);
   });
+
+  it("nothing on a cancelled sale is overdue or due next, today or in the past view after it was cancelled (P4-S5)", async () => {
+    // Sold 3 months ago with instalments from 2 months ago and nothing paid:
+    // the deposit and the first instalments are overdue until it is cancelled.
+    const buyerId = await addBuyer(owner);
+    const sale = await newSale(saleBody(buyerId, await addUnit(owner), { saleDate: months(-3), firstDueDate: months(-2) }));
+    const before = (await owner.get(`/api/v1/sales/${sale.id}`)).body.data.sale;
+    expect(before.status).toBe("overdue");
+    expect(before.figures.overdueMinor).toBeGreaterThan(0);
+
+    const res = await postWithKey(owner, `/api/v1/sales/${sale.id}/cancel`, { reason: "Buyer withdrew", buyerStage: "negotiation" });
+    expect(res.status, res.body.description).toBe(200);
+    const after = (await owner.get(`/api/v1/sales/${sale.id}`)).body.data.sale;
+    expect(after.status).toBe("cancelled");
+    expect(after.figures).toMatchObject({ overdueMinor: 0, overdueCount: 0, balanceMinor: PRICE });
+    expect(after.figures.overdueSince).toBeUndefined();
+    expect(after.figures.nextDueDate).toBeUndefined();
+    expect(after.figures.nextDueMinor).toBeUndefined();
+    expect((after.instalments as { state: string }[]).map((row) => row.state)).not.toContain("overdue");
+
+    // As of today it was already cancelled; as of yesterday it was still active and overdue.
+    const position = async (asOf: string) => (await owner.get(`/api/v1/sales/${sale.id}/position?asOf=${asOf}`)).body.data.position;
+    const now = await position(today());
+    expect(now).toMatchObject({ overdueMinor: 0 });
+    expect(now.nextDueDate).toBeUndefined();
+    expect((now.instalments as { isOverdue: boolean }[]).some((row) => row.isOverdue)).toBe(false);
+    const yesterday = await position(zonedTime.addCalendarDays(today(), -1));
+    expect(yesterday.overdueMinor).toBe(before.figures.overdueMinor);
+  });
 });
 
 describe("unapplied money (Q23)", () => {
