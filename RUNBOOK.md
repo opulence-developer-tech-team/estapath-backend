@@ -165,6 +165,7 @@ npm run typecheck
 - `tests/plugins`: tenant isolation (every Mongoose read and write path across two organisations), append-only, soft delete and the audit scope rule.
 - `tests/utils`: transactions (rollback, retry, giving up with 409), market config, and the login dummy hash's cost.
 - `tests/api`: sign-up, login and logout, refresh rotation, password reset, emailed-code attempt limits under concurrent guesses, team and roles, invitations, platform admin, support access, isolation over HTTP, seed logins for each role and the seeded estates; estates, units, payment plans and property information (Phase 2), with `tests/propertyInfo` for the AI read and the immutability hooks.
+- `tests/ledger` (Phase 4): the nine worked examples of 04, one test each; the hand-calculated dataset (`fixtures/handCalculatedDataset.ts`, figures worked out by hand in its comments) today and as of past dates, plus rebuilding the caches; concurrency races with `Promise.all`; a failure halfway through every money operation; append-only and never-deleted models; schedule arithmetic; permissions and two-organisation isolation.
 - `tests/static`: source rules. No `Model.collection.*` driver calls, no raw DB handles, and `process.env` only in `src/config/index.ts`.
 - Security (P1-SEC): `tests/api/input.test.ts` (every route validates body, query and params; unknown keys and MongoDB operators are refused), `tests/api/throttle.test.ts` (per-email and per-IP limits), `tests/api/browserSecurity.test.ts` (CORS, cross-site writes, security headers, production cookies), `tests/utils/config.test.ts` (what production start-up refuses) and `tests/utils/email.test.ts` (emails escape what people type).
 
@@ -201,7 +202,14 @@ db.createUser({ user: "estapath_migrate", pwd: passwordPrompt(), roles: [{ role:
 
 ```js
 use estapath
-const appendOnly = ["auditevents", /* Phase 3 */ "timelineevents", "buyerattributions", "linkclicks" /* Phase 4 adds: "ledgerentries", "paymentevents", … */];
+const appendOnly = [
+  "auditevents",
+  /* Phase 3 */ "timelineevents", "buyerattributions", "linkclicks",
+  /* Phase 4: financial history */ "payments", "paymentevents", "ledgerentries", "instalments", "scheduleversions",
+];
+// Updated but never removed (Phase 4): the sale (soft delete only), the two
+// ledger caches (rebuilt, never deleted) and the sender details (anonymised).
+const neverRemoved = ["sales", "saleaccounts", "paymentstates", "paymentparties"];
 const writable = [
   "organizations", "users", "sessions", "invitations", "platformadmins", "supportaccessgrants", "auththrottles",
   // Phase 2 (soft delete; never removed by the app, but the role may update them)
@@ -216,6 +224,7 @@ db.createRole({
   role: "estapathApp",
   privileges: [
     ...writable.map((c) => ({ resource: { db: "estapath", collection: c }, actions: ["find", "insert", "update", "remove"] })),
+    ...neverRemoved.map((c) => ({ resource: { db: "estapath", collection: c }, actions: ["find", "insert", "update"] })),
     ...appendOnly.map((c) => ({ resource: { db: "estapath", collection: c }, actions: ["find", "insert"] })),
   ],
   roles: [],
@@ -240,6 +249,8 @@ Atlas manages users and roles in its web console (mongosh `createUser` is refuse
 | `auditevents` | `find`, `insert` only (append-only: no update, no remove) |
 
 Add nothing else: no `createIndex`, `dropCollection` or any database-wide action.
+
+> **Phase 3 and Phase 4 collections on the test database (open question, P4-S1).** The production lists in §8 above now include them (Phase 4: `payments`, `paymentevents`, `ledgerentries`, `instalments` and `scheduleversions` append-only; `sales`, `saleaccounts`, `paymentstates` and `paymentparties` updated but never removed). This table has not been extended, because `npm run walkthrough:reset` connects as the app user and removes QA records from `auditevents` and `timelineevents`, which this role does not allow. Before the table is extended, decide whether the reset gets its own user on `estapath-test`.
 
 **2. Two database users.** Database Access → **Database Users** → **Add New Database User**, password authentication, and under *Restrict Access to Specific Clusters* pick only the test cluster:
 

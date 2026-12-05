@@ -29,6 +29,10 @@ describe("softDeletePlugin", () => {
     await expect(TestRecord.deleteOne({ _id: record._id }).exec()).rejects.toBeInstanceOf(AppError);
     await expect(TestRecord.deleteMany({}).exec()).rejects.toBeInstanceOf(AppError);
     await expect(TestRecord.findOneAndDelete({ _id: record._id }).exec()).rejects.toBeInstanceOf(AppError);
+    // bulkWrite and document.deleteOne skip the query hooks (found in P4-S1).
+    await expect(TestRecord.bulkWrite([{ deleteOne: { filter: { _id: record._id } } }])).rejects.toBeInstanceOf(AppError);
+    await expect(TestRecord.bulkWrite([{ deleteMany: { filter: {} } }])).rejects.toBeInstanceOf(AppError);
+    await expect(record.deleteOne()).rejects.toBeInstanceOf(AppError);
     expect(await TestRecord.countDocuments()).toBe(1);
   });
 });

@@ -1,6 +1,6 @@
 import { ClientSession } from "mongoose";
 import { IBuyer } from "./interface";
-import { BuyerStage } from "./enum";
+import { BuyerStage, LostReason } from "./enum";
 import { SALE_STAGES } from "./constants";
 import { timelineService } from "../timeline/service";
 import { SystemEventType } from "../timeline/enum";
@@ -28,6 +28,21 @@ export const advanceStage = async (buyer: IBuyer, to: BuyerStage, via: string, s
 
   const from = buyer.stage;
   buyer.set({ stage: to, stageChangedAt: new Date(), lostReason: undefined, lostNote: undefined });
+  await buyer.save({ session });
+  const data = { from, to, via };
+  await timelineService.recordSystem([{ buyerId: buyer._id, eventType: SystemEventType.StageChanged, data }], session);
+  await auditEventService.record({ action: AuditAction.BuyerStageChanged, entity: AuditEntity.Buyer, entityId: buyer._id, details: data }, session);
+  return true;
+};
+
+// Sales move the buyer into and out of the sale stages (Q32): Purchased at
+// the sale, then Paying instalments and Fully paid from the ledger; back to
+// Negotiation or Lost when their only sale is cancelled. Same timeline event
+// and audit entry as a manual move, in the caller's transaction.
+export const setStageBySale = async (buyer: IBuyer, to: BuyerStage, via: string, session: ClientSession, lostReason?: LostReason) => {
+  if (buyer.stage === to) return false;
+  const from = buyer.stage;
+  buyer.set({ stage: to, stageChangedAt: new Date(), lostReason: to === BuyerStage.Lost ? lostReason : undefined, lostNote: undefined });
   await buyer.save({ session });
   const data = { from, to, via };
   await timelineService.recordSystem([{ buyerId: buyer._id, eventType: SystemEventType.StageChanged, data }], session);

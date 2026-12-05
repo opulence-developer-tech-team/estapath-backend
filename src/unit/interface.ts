@@ -18,6 +18,7 @@ export interface IUnit extends Document {
   currency: string;
   status: UnitStatus;
   statusChangedAt?: Date;
+  currentSaleId?: Types.ObjectId;
   createdBy: Types.ObjectId;
   isDeleted: boolean;
   deletedAt?: Date;

@@ -13,8 +13,8 @@ export enum TimelineActorType {
   System = "system",
 }
 
-// What a system event records (07 §4). Later phases add sale_created,
-// payment_confirmed, suggestion_accepted, opted_out, handover.
+// What a system event records (07 §4). Later phases add
+// suggestion_accepted, opted_out, handover.
 export enum SystemEventType {
   BuyerCreated = "buyer_created",
   StageChanged = "stage_changed",
@@ -24,6 +24,10 @@ export enum SystemEventType {
   InspectionScheduled = "inspection_scheduled",
   InspectionStatusChanged = "inspection_status_changed",
   CampaignDetected = "campaign_detected",
+  // Phase 4: the sale's milestones (amounts in minor units, no personal data).
+  SaleCreated = "sale_created",
+  SalePlanChanged = "sale_plan_changed",
+  SaleCancelled = "sale_cancelled",
 }
 
 export enum CallDirection {

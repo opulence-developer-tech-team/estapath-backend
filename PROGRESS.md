@@ -10,10 +10,14 @@
 
 **P2-FIX was approved on 5 December 2026; Phase 2 is complete.**
 
-**Phase 3 (buyers and pipeline, with inspections, Q37) was approved on 5 December 2026**, with two parts to do first. Both are done: **P3-FIX and P3-UI, STOPPED for your review.**
-- After `npm run walkthrough:reset`, the full walkthrough of phases 1–3 passes with zero failures on a phone (slow 3G) and a desktop, in development and production mode: Phase 1 127/127, Phase 2 76/76, Phase 3 113/113 in each of the four passes. Phase 3 now has scenarios 19–33. Details are in [docs/qa/phase-3-walkthrough.md](docs/qa/phase-3-walkthrough.md).
-- Design shots of every screen, before and after P3-UI, are in [docs/design/p3-ui/](docs/design/p3-ui/README.md). The after shots have 0 contrast violations.
-- Phase 4 does not start until you approve.
+**Phase 3 (buyers and pipeline, with inspections, Q37) was approved on 5 December 2026**, after P3-FIX and P3-UI. Phase 3 is complete.
+- After `npm run walkthrough:reset`, the full walkthrough of phases 1–3 passes with zero failures on a phone (slow 3G) and a desktop, in development and production mode: Phase 1 127/127, Phase 2 76/76, Phase 3 113/113 in each of the four passes. Details are in [docs/qa/phase-3-walkthrough.md](docs/qa/phase-3-walkthrough.md).
+- Design shots of every screen, before and after P3-UI, are in [docs/design/p3-ui/](docs/design/p3-ui/README.md).
+
+**Phase 4 (sales, instalments and payments) started on 5 December 2026.** **P4-S1, the ledger engine (backend only), is done: STOPPED for your review** before P4-S2.
+- The nine collections of 07 §5, the schedule generator, `ledgerService` (every money operation) and the "as of a date" reconstruction.
+- Each worked example 1–9 of 04 is its own test. The hand-calculated dataset matches exactly, today and as of four past dates in both views. Rebuilding the caches from the ledger gives identical figures.
+- The concurrency tests, a failure-halfway test for every operation, and the no-hard-delete tests all pass. Backend tests: 457.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -300,6 +304,99 @@ Notes on the runs:
 - Each reset before a run removed what the previous run left. For example, the one before the second production run removed 22 buyers, 6 campaigns, 2 estates, 74 timeline events, 66 contacts, 8 campaign touches, 6 inspections, 6 links with 10 clicks, 8 units, 4 payment plans, 8 property information versions, 2 invitations, 2 support grants and 114 audit entries. It removed no seeded records and nothing from other companies.
 - Dashboard request: GET /dashboard 0.8 s (desktop) and 1.4 s (phone, slow 3G) in production mode; 1.4 s and 3.0 s in development mode. The database is about 300 ms a round trip away.
 
+## Phase 4 slices (sales, instalments and payments)
+
+| Slice | What | Backend commit | Frontend commit |
+| --- | --- | --- | --- |
+| P4-S1 ledger engine | **Nine collections** (07 §5), each with the tenant plugin, its 07 indexes and registration for the index sync: `Sale` (soft delete; one active sale per unit, enforced by a unique index), `ScheduleVersion`, `Instalment`, `Payment`, `PaymentEvent` and `LedgerEntry` (append-only), `SaleAccount` and `PaymentState` (caches and locks, never deleted), `PaymentParty` (never deleted; anonymised later, Q48). `Unit.currentSaleId` added. **Schedule generator** (Q29): calendar dates, month-end clamping, the rounding remainder on the last instalment, the deposit as instalment 0; fixed amounts are balanced on the last instalment. **`ledgerService`**: create a sale (with Q23 unapplied money), record, confirm, reject, correct a verification, match and re-match, partial and full reversal, partial refunds, refund from instalments (Q24), credit applied automatically (Q20), plan change (Q26), manual re-allocation (Q28), cancel (Q25), and rebuilding the caches. Each operation is one transaction, writing exactly what 07 §10 lists plus the buyer stage (Q32), timeline and audit. `SaleAccount` and `PaymentState` are written only with `version` / `lastSequence` in the filter, and `matchedCount !== 1` throws `LockConflictError`. **`ledgerHistory`**: a sale's position and a buyer's statement as of a date, as recorded or as corrected. **Fixed an earlier gap:** `bulkWrite` deletes and `document.deleteOne()` got past the soft-delete plugin and hard-deleted records; both are refused now (plugin test). Backend only: the routes come with S2 and S3 | this commit | — |
+
+**Tests after P4-S1:** backend 457 (was 364), 93 new in `tests/ledger/`, and the soft-delete plugin test extended:
+
+- `workedExamples.test.ts`, one test per example of 04, with the exact documents, amounts, `effectiveAt` values and transaction boundaries, checked field by field:
+  - "Sale S1 has the schedule of 04 §4"
+  - "Example 1 — a partial payment: T1 record (pending, no entry), T2 confirm (L1 on I0, SaleAccount v0 → v1)"
+  - "Example 2 — one payment covering several instalments: L2 I0, L3 I1, L4 I2 (a prepayment), SaleAccount v1 → v2"
+  - "Example 3 — overpayment creates credit: L5 I3, L6 I4, L7 credit ₦300,000; balance 0"
+  - "Example 4 — two partial refunds against one payment: L8 and L9 adjust L7; the third (₦200,000) is refused with 409 and writes nothing"
+  - "Example 5 — 5a partial reversal (L10 adjusts L4, L11 credit applied from P3 to I2) and 5b full reversal (L13 adjusts L12)"
+  - "Example 6 — a rejected receipt (E15, verify:root) later corrected (E16, verify:E15, L14 dated 22 Apr)"
+  - "Example 7 — a payment matched to the wrong buyer, then corrected in one transaction touching both sales (E19, L16 on S1, L17 on S2)"
+  - "Example 8 — S1 reconstructed as of 15 Feb, 10 Apr and 24 Apr, as recorded and as corrected". It asserts both tables of 04 cell by cell, and the 16 entries L1–L16 with both dates.
+  - "Example 9 — reservation money with no sale: confirmed (unapplied), partly refunded (L18), then applied when S3 is created (E23, L19, P7 lastSequence 3 → 4)"
+- `handCalculatedDataset.test.ts` with its fixture `fixtures/handCalculatedDataset.ts`:
+  - The fixture's comments work out every figure by hand, step by step: 25 steps on one sale, plus a stray buyer's payments.
+  - It covers all 11 entry types, checked by a test.
+  - The test checks the sale's figures, each of the 9 payments' figures and its invariant, the sale on 4 past dates in both views (8 tests), and 8 buyer statements.
+  - The rebuild test deletes every `SaleAccount` and `PaymentState`, rebuilds them from the ledger, and gets identical figures.
+- `concurrency.test.ts`, each race run 5 times with `Promise.all`:
+  - two admins confirm and reject at once: exactly one outcome, the other 409;
+  - two refunds over the limit: at most one succeeds;
+  - a refund racing the "apply unapplied money at sale creation" step: never both;
+  - two sales for one unit: one succeeds, one 409;
+  - two payments confirmed at once: no instalment overpaid;
+  - a stale version: retried, never skipped;
+  - a lock that keeps failing: 409.
+- `failureHalfway.test.ts` runs 15 operations. Each one fails once right after its first write and once at its last write. Every money record, unit, buyer, sale, timeline and audit count is unchanged, and the same operation then succeeds.
+- `models.test.ts`:
+  - every update path is refused on the five append-only collections;
+  - every delete path, `bulkWrite` included, is refused on all nine;
+  - no source file calls a delete on a financial model;
+  - the entry and event validation rules hold.
+- `schedule.test.ts`: month-end, leap year, year end, remainder, percentage deposit, no deposit, fixed amounts, refusals.
+- `accessAndIsolation.test.ts`:
+  - `record_payments` and `verify_payments`, with reps limited to their own buyers;
+  - Q22 on and off;
+  - the Owner/Admin-only operations;
+  - rule 8;
+  - correction conflicts;
+  - the plan-change price guard;
+  - another organisation's ids answer 404 for all 17 operations and reads;
+  - finds, counts and aggregations of all nine collections stay in their organisation.
+
+## Decisions made during Phase 4
+
+Your answers of 5 December 2026:
+- **Fixed-amount plans:** the instalments use the fixed amount and the last one balances the price. If the fixed amounts reach the price before the last instalment, the sale is refused with "Use custom terms".
+- **Plan change: price and terms, with guards.**
+  - Owner/Admin only, with a reason.
+  - The new price is never below what the kept instalments are due.
+  - The price is on each `ScheduleVersion`. `Sale.priceMinor` changes only with a new version, in the same transaction.
+  - Kept instalments stay. The new ones cover the new price less the kept ones.
+  - The new deposit applies only if the old deposit had nothing paid.
+  - Open credit is then applied (rule 2).
+  - The timeline and audit log show the old and new price and terms.
+- **Correcting confirmed → rejected releases the money:** `allocation_released` / `credit_released` entries are written for its open lots, and sale credit is then re-applied. This is refused (409) if the payment has a refund or reversal.
+- **Cancelling a buyer's only active sale:** the person cancelling chooses Negotiation, or Lost with a reason.
+
+How I read 04 and 07 where they leave room (please check):
+1. **PaymentState is written at confirm** (07 §10), although example 1's T2 shows only the event, the entry and the SaleAccount.
+2. **SaleAccount starts at version 0**, as example 1's filter `{ version: 0 }` shows. It starts at 1 when the creating transaction also writes entries, as example 9 shows.
+3. **"As of D"** covers the whole of day D in the organisation's time zone:
+   - As recorded: `createdAt` before the next midnight.
+   - As corrected: `effectiveAt` before the next midnight.
+   - **Overdue** is what is owed on instalments due before D, so an instalment due on D is not yet overdue.
+   - The schedule in force is the latest version created (as recorded) or effective (as corrected) by then. The first schedule takes effect at the start of the sale date.
+4. **An adjustment never takes effect before the lot it adjusts.** For lots of the payment itself, this is exactly 04's rule: a reversal is dated the payment's `paidAt`, a refund the payout date, a release the `paidAt`. A lot made by `credit_applied` is dated when the credit was applied, so its adjustments are dated no earlier. Otherwise the "as corrected" view would subtract money before it was there.
+5. **A manual re-allocation (Q28) is dated when it is made.** The money really sat on the first instalment until the decision, which is unlike a wrong match. It is recorded as release + allocation pairs, newest lot first, with an `adminReallocationId`.
+6. **The order credit is used in:**
+   - Automatic application (rule 2) uses the oldest credit lot first, on the oldest owed instalment.
+   - Reversals and refunds use the payment's own credit lots newest first, as rule 3 says.
+   - "Latest instalment first" means by due date, then sequence.
+7. **A plan change that replaces an unpaid deposit** makes the new deposit due on the day of the change. The new instalments are numbered after the kept ones.
+8. **The buyer stage** (Q32) is worked out over the buyer's active sales:
+   - all of them fully paid → Fully paid;
+   - any money paid on any of them → Paying instalments;
+   - otherwise Purchased.
+   - It is written in the same transaction, with the usual timeline event and audit entry. Each money transaction therefore writes the stage-change audit entry as well as its own.
+9. **Permissions:**
+   - Recording needs `record_payments`; verifying (confirm, reject, correct) needs `verify_payments`. A rep acts only on buyers assigned to them; others answer 404. Unmatched payments can be recorded by anyone with `record_payments`, but only an Owner/Admin verifies them.
+   - The first match needs `record_payments`. Re-matching an already matched payment moves money between sales, so it is Owner/Admin only. In example 7 "the rep notices"; I read that as the rep raising it, not making the change.
+   - Creating, changing and cancelling sales, re-allocation, reversals and all refunds are Owner/Admin only. Q24 says this only for refunds from instalments; I applied it to every refund.
+10. **A payment confirmed against a cancelled sale** stays unapplied on the buyer. Matching to a cancelled sale is refused.
+11. **The unmatched queue's partial index** uses a derived `isMatched` flag on `PaymentState`. MongoDB doesn't accept "field missing" in a partial index, so 07's `{ currentBuyerId: { $exists: false } }` can't be built.
+12. **`SaleAccount` has an `isActive` field; `ScheduleVersion` has `priceMinor`, `depositMinor` and `changeReason`.** These are the price history you asked for. `PaymentState` has `lastOperationId`, so a cache write is always a real write and two operations always conflict.
+13. **Idempotency keys** (04 §6.5) belong to the money routes, so they arrive with the routes in S2/S3, together with `IdempotencyRecord`. `StoredFile` (receipts) arrives with S3.
+
 ## Decisions made during Phase 3
 
 - **The late stages follow Q32 strictly (your decision, 5 December 2026).** A person can move a buyer only between Enquiry and Negotiation, or to Lost (with a reason). Purchased, Paying instalments and Fully paid are money facts: they are set only by a sale and its payments (Phase 4), are never offered in the Move to list, and the API refuses them (400) and refuses any move away from them (409). Building manual moves into them now would be throwaway work, and buyers marked Purchased with no sale would break the dashboard numbers and the payment-reminder rules.
@@ -359,6 +456,8 @@ Notes on the runs:
 | Tenant isolation tests pass | ✅ 49 plugin tests cover every Mongoose read and write path across two organisations: populate, insertMany, bulkWrite, findOneAndReplace, aggregate `$lookup`/`$unionWith`/`$graphLookup`/`$facet`, read-only support access, and every unscoped reason. Two more API tests check that one organisation can't read or change another's users or invitations. |
 | Login works for each role | ✅ API tests sign in as every seeded Owner/Admin, sales rep and platform admin. The Playwright tests sign in through the browser. |
 | Phase 2: unapproved info is never returned to AI functions (tested) | ✅ `tests/propertyInfo/approvedForAi.test.ts`: `getApprovedForAi` returns nothing for a draft-only estate, the approved version and not a newer draft, the latest of several approved versions, never a discarded draft, nothing for an archived (and again after restore) or deleted estate, nothing for another organisation, nothing for a bad id, and refuses to run outside an organisation. The same file shows an approved version can't be changed or deleted even by code. The walkthrough checks it through the screens (reps see approved only) and the API (409 on changing an approved version). |
+| Phase 4: a hand-calculated dataset covering every allocation, refund and reversal case (including the worked examples) matches exactly, including balances as of past dates | ✅ (P4-S1, engine level) `tests/ledger/handCalculatedDataset.test.ts` with its fixture (every figure worked out by hand in the comments; all 11 entry types), and the nine worked examples in `tests/ledger/workedExamples.test.ts` (example 8's two tables cell by cell). Through the screens: P4-S5. |
+| Phase 4: no financial record is ever hard-deleted (tested) | ✅ `tests/ledger/models.test.ts`: every delete path (`deleteOne`, `deleteMany`, `findOneAndDelete`, `bulkWrite`, `document.deleteOne()`) is refused on all nine Phase 4 collections; no source file calls one. |
 | `docker compose up` runs everything | ✅ Run on 3 and 4 December 2026. The api, worker and web containers start healthy. MongoDB and Redis are hosted, not containers: an Atlas test cluster (`estapath-test`) and Redis Cloud, from `.env`, as in onaaga. Health reports database and Redis up, index sync ran on Atlas, and the demo seed ran. The full user walkthrough passed on this stack (P1-QA). |
 
 **Test totals:**
@@ -400,9 +499,11 @@ Notes on the runs:
 
 ## Next
 
-1. Your review of P3-FIX and P3-UI. Phase 4 (sales and payments, Purchased to Fully paid) starts only after you approve.
+1. Your review of P4-S1 (the ledger engine): the tests listed under "Phase 4 slices", the hand-calculated dataset, and the readings under "Decisions made during Phase 4". After your approval: P4-S2 (sales on the buyer's page), P4-S3 (recording payments and verification, receipts), P4-S4 (the owner's collections view), and P4-S5 (seed, walkthrough, design shots and timings). Then the full verification of phases 1–4.
 2. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
 
 ## Open questions
 
-None open. Decisions are in `docs/architecture/05-open-questions.md`.
+1. **The test database's app role (RUNBOOK §8a).** `npm run walkthrough:reset` connects as the app user and removes QA records from `auditevents` and `timelineevents`. The RUNBOOK's Atlas role allows only find and insert there, so either your Atlas role is broader than documented, or the reset needs its own user. This matters before Phase 4's append-only collections are added to that table; I haven't changed Atlas.
+
+Earlier decisions are in `docs/architecture/05-open-questions.md`.

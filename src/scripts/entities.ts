@@ -19,3 +19,13 @@ import "../campaign/entity";
 import "../trackedLink/entity";
 import "../buyerAttribution/entity";
 import "../inspection/entity";
+// Phase 4: sales, schedules, payments, ledger.
+import "../sale/entity";
+import "../scheduleVersion/entity";
+import "../instalment/entity";
+import "../saleAccount/entity";
+import "../payment/entity";
+import "../paymentParty/entity";
+import "../paymentEvent/entity";
+import "../paymentState/entity";
+import "../ledgerEntry/entity";

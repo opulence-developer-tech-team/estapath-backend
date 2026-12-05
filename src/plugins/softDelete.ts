@@ -2,6 +2,7 @@ import { Aggregate, ClientSession, Query, Schema, Types } from "mongoose";
 import { AppError } from "../utils/error";
 import { IScopedQueryOptions } from "../utils/interface";
 import { QueryOperation } from "./enum";
+import { refuseBulkDeletes } from "./neverDeleted";
 
 const FILTERED_OPERATIONS = [
   QueryOperation.CountDocuments,
@@ -41,6 +42,10 @@ export function softDeletePlugin(schema: Schema) {
   schema.pre(HARD_DELETE_OPERATIONS, function () {
     throw new AppError(500, "Records of this kind are never deleted; use softDelete().");
   });
+  schema.pre(QueryOperation.DeleteOne, { document: true, query: false }, function () {
+    throw new AppError(500, "Records of this kind are never deleted; use softDelete().");
+  });
+  refuseBulkDeletes(schema, "Records of this kind are never deleted; use softDelete().");
 
   schema.method("softDelete", async function (deletedBy: Types.ObjectId, session?: ClientSession) {
     this.set({ isDeleted: true, deletedAt: new Date(), deletedBy });

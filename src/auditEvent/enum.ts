@@ -21,6 +21,9 @@ export enum AuditEntity {
   TrackedLink = "tracked_link",
   Inspection = "inspection",
   Export = "export",
+  // Phase 4
+  Sale = "sale",
+  Payment = "payment",
 }
 
 // entity.verb, one value per action recorded (Phase 1; later phases add theirs).
@@ -95,4 +98,18 @@ export enum AuditAction {
   InspectionStatusChanged = "inspection.status_changed",
   // A CSV export: what was exported and how many rows, never the rows.
   ExportBuyers = "export.buyers",
+  // Phase 4: sales and payments. Details hold amounts in minor units and
+  // ids, never a sender's name (PaymentParty can be anonymised; this can't).
+  SaleCreated = "sale.created",
+  SalePlanChanged = "sale.plan_changed",
+  SaleCancelled = "sale.cancelled",
+  SaleReallocated = "sale.reallocated",
+  PaymentRecorded = "payment.recorded",
+  PaymentMatched = "payment.matched",
+  PaymentRematched = "payment.rematched",
+  PaymentConfirmed = "payment.confirmed",
+  PaymentRejected = "payment.rejected",
+  PaymentVerificationCorrected = "payment.verification_corrected",
+  PaymentReversed = "payment.reversed",
+  PaymentRefunded = "payment.refunded",
 }

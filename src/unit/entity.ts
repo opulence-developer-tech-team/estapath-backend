@@ -20,6 +20,8 @@ const unitSchema = new Schema<IUnit>(
     currency: { type: String, required: true, match: /^[A-Z]{3}$/ },
     status: { type: String, enum: Object.values(UnitStatus), default: UnitStatus.Available, required: true },
     statusChangedAt: { type: Date },
+    // The active sale of a sold unit (Phase 4); cleared when it is cancelled.
+    currentSaleId: { type: Schema.Types.ObjectId, ref: "Sale" },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },
   { timestamps: true }

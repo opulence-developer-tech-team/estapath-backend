@@ -61,6 +61,16 @@ export const zonedTime = {
     const p = parts(at, timeZone);
     return midnight(p.year, p.month, 1, timeZone);
   },
+  // The calendar date ("2026-01-15") an instant falls on in the zone.
+  calendarDate(at: Date, timeZone: string) {
+    const p = parts(at, timeZone);
+    return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+  },
+  // The instant a calendar date ("2026-01-15") starts in the zone.
+  startOfDate(date: string, timeZone: string) {
+    const [year, month, day] = date.split("-").map(Number);
+    return midnight(year, month, day, timeZone);
+  },
   // The local midnight a number of calendar days after another.
   addDays(start: Date, days: number, timeZone: string) {
     const p = parts(new Date(start.getTime() + 12 * 3_600_000), timeZone);
