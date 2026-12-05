@@ -81,6 +81,13 @@ class TimelineService {
     };
   }
 
+  // One event just written (a note or a call), named as on the timeline.
+  public async publicOne(event: IInternalNote | ICallLog): Promise<IPublicTimelineEvent> {
+    const row = event.toObject() as AnyTimelineEvent;
+    const names = await userService.namesByIds(row.actorUserId ? [row.actorUserId] : []);
+    return this.toPublic(row, names);
+  }
+
   // Ids of people in an event's data get their names next to them.
   private withNames(data: Record<string, unknown> | undefined, names: Map<string, string>) {
     if (!data) return data;

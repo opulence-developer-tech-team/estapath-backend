@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { cursorUtil } from "../utils/cursor";
 import { UnitType } from "../unit/enum";
+import { CallDirection, CallOutcome } from "../timeline/enum";
 import { BuyerLocationType, BuyerStage, LostReason, PreferredChannel } from "./enum";
 import { BUYER_LIMITS, MANUAL_SOURCES, MANUAL_STAGES } from "./constants";
 import {
@@ -11,7 +12,10 @@ import {
   IBuyerTimelineQuery,
   ICreateBuyerInput,
   IListBuyersQuery,
+  ICallLogInput,
   INextActionInput,
+  INoteInput,
+  INoteParams,
   IStageInput,
   ISwitchesInput,
 } from "./interface";
@@ -87,6 +91,12 @@ const nextActionText = Joi.string().trim().max(BUYER_LIMITS.nextAction).messages
 });
 
 const params = commonValidator.idParams("Buyer");
+const noteParams = Joi.object<INoteParams>({ id: commonValidator.id("Buyer").required(), noteId: commonValidator.id("Note").required() });
+
+// A logged call can't start in the future (a few minutes of clock drift
+// allowed) or more than a year ago.
+const CALL_CLOCK_SLACK_MS = 5 * 60 * 1000;
+const CALL_MAX_AGE_MS = 366 * 24 * 60 * 60 * 1000;
 
 class BuyerValidator {
   public list(req: Request, res: Response, next: NextFunction) {
@@ -177,6 +187,60 @@ class BuyerValidator {
       cursor: cursorUtil.schema(),
     });
     return commonValidator.validate({ query: schema, params }, req, res, next);
+  }
+
+  public note(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<INoteInput>({
+      body: Joi.string().trim().min(1).max(BUYER_LIMITS.noteBody).required().messages({
+        "any.required": "Please write the note.",
+        "string.empty": "Please write the note.",
+        "string.max": `A note must be at most ${BUYER_LIMITS.noteBody} characters.`,
+      }),
+    });
+    return commonValidator.validate({ body: schema, params }, req, res, next);
+  }
+
+  public hideNote(req: Request, res: Response, next: NextFunction) {
+    return commonValidator.validate({ params: noteParams }, req, res, next);
+  }
+
+  public call(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<ICallLogInput>({
+      direction: Joi.string()
+        .valid(...Object.values(CallDirection))
+        .required()
+        .messages({ "any.required": "Please choose who called.", "any.only": "Please choose who called." }),
+      outcome: Joi.string()
+        .valid(...Object.values(CallOutcome))
+        .required()
+        .messages({ "any.required": "Please choose how the call went.", "any.only": "Please choose how the call went." }),
+      startedAt: Joi.date()
+        .iso()
+        .required()
+        .custom((value: Date, helpers) => {
+          const now = Date.now();
+          if (value.getTime() > now + CALL_CLOCK_SLACK_MS) return helpers.error("date.future");
+          if (value.getTime() < now - CALL_MAX_AGE_MS) return helpers.error("date.old");
+          return value;
+        })
+        .messages({
+          "any.required": "Please choose when the call was.",
+          "date.base": "Please choose a valid date and time.",
+          "date.format": "Please choose a valid date and time.",
+          "date.future": "A call can't be logged in the future.",
+          "date.old": "A call more than a year ago can't be logged.",
+        }),
+      durationSeconds: Joi.number().integer().strict().min(0).max(BUYER_LIMITS.callDurationSeconds).messages({
+        "number.base": "Please enter the length in minutes.",
+        "number.integer": "Please enter the length in minutes.",
+        "number.min": "Please enter the length in minutes.",
+        "number.max": "A call can be at most 24 hours long.",
+      }),
+      notes: Joi.string().trim().max(BUYER_LIMITS.callNotes).allow("").messages({
+        "string.max": `Call notes must be at most ${BUYER_LIMITS.callNotes} characters.`,
+      }),
+    });
+    return commonValidator.validate({ body: schema, params }, req, res, next);
   }
 
   public buyerId(req: Request, res: Response, next: NextFunction) {

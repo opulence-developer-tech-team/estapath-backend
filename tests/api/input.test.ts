@@ -186,6 +186,11 @@ describe("MongoDB operators in any field are refused, never matched", () => {
     { route: `PATCH /api/v1/buyers/${buyerId}/assignment`, body: { assignedUserId: repId } },
     { route: `PATCH /api/v1/buyers/${buyerId}/next-action`, body: { nextAction: "Call", nextActionAt: "2030-01-01T09:00:00.000Z" } },
     { route: `PATCH /api/v1/buyers/${buyerId}/switches`, body: { salesAutomation: true } },
+    { route: `POST /api/v1/buyers/${buyerId}/notes`, body: { body: "Op note" } },
+    {
+      route: `POST /api/v1/buyers/${buyerId}/calls`,
+      body: { direction: "outbound", outcome: "answered", startedAt: new Date(Date.now() - 60_000).toISOString(), durationSeconds: 60, notes: "Op" },
+    },
   ];
 
   it("answers 400 for an operator in every field", async () => {

@@ -1,6 +1,7 @@
 import { ClientSession, Document, Types } from "mongoose";
 import { BuyerLocationType, BuyerSource, BuyerStage, LostReason, PreferredChannel } from "./enum";
 import { UnitType } from "../unit/enum";
+import { CallDirection, CallOutcome } from "../timeline/enum";
 
 export interface IBuyerInterests {
   estateIds: Types.ObjectId[];
@@ -150,3 +151,23 @@ export interface IPublicBuyer extends IPublicBuyerSummary {
 }
 
 export type IStageCounts = Record<BuyerStage, number> & { total: number };
+
+// POST /buyers/:id/notes
+export interface INoteInput {
+  body: string;
+}
+
+// POST /buyers/:id/notes/:noteId/hide
+export interface INoteParams {
+  id: string;
+  noteId: string;
+}
+
+// POST /buyers/:id/calls (a call made or taken outside Estapath)
+export interface ICallLogInput {
+  direction: CallDirection;
+  outcome: CallOutcome;
+  startedAt: Date;
+  durationSeconds?: number;
+  notes?: string;
+}

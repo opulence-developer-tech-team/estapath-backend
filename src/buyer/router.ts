@@ -77,6 +77,27 @@ BuyerRouter.patch("/:id/next-action", [buyerValidator.nextAction], utils.wrapAsy
 BuyerRouter.patch("/:id/switches", [buyerValidator.switches], utils.wrapAsync(buyerController.setSwitches.bind(buyerController)));
 
 /**
+ * @route POST /api/v1/buyers/:id/notes
+ * @desc Add a staff-only note to the buyer's timeline
+ * @access Owner/Admin; the assigned sales rep
+ */
+BuyerRouter.post("/:id/notes", [buyerValidator.note], utils.wrapAsync(buyerController.addNote.bind(buyerController)));
+
+/**
+ * @route POST /api/v1/buyers/:id/notes/:noteId/hide
+ * @desc Hide a note from the timeline (the note is kept; a "hidden" event is added)
+ * @access The note's author, while they can see the buyer
+ */
+BuyerRouter.post("/:id/notes/:noteId/hide", [buyerValidator.hideNote], utils.wrapAsync(buyerController.hideNote.bind(buyerController)));
+
+/**
+ * @route POST /api/v1/buyers/:id/calls
+ * @desc Log a call made or taken outside Estapath
+ * @access Owner/Admin; the assigned sales rep
+ */
+BuyerRouter.post("/:id/calls", [buyerValidator.call], utils.wrapAsync(buyerController.logCall.bind(buyerController)));
+
+/**
  * @route DELETE /api/v1/buyers/:id
  * @desc Remove a buyer (soft delete)
  * @access Owner/Admin

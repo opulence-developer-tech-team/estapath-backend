@@ -29,4 +29,7 @@ export const BUYER_LIMITS = {
   pageSize: 50,
   maxPageSize: 100,
   search: 60,
+  noteBody: 5000,
+  callNotes: 2000,
+  callDurationSeconds: 86_400,
 } as const;

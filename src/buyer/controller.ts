@@ -16,7 +16,7 @@ import { userService } from "../user/service";
 import { estateService } from "../estate/service";
 import { buyerContactService } from "../buyerContact/service";
 import { timelineService } from "../timeline/service";
-import { SystemEventType } from "../timeline/enum";
+import { CallDirection, CallOutcome, CallSource, SystemEventType, TimelineActorType } from "../timeline/enum";
 import { ISystemEventInput } from "../timeline/interface";
 import { buyerService } from "./service";
 import { BuyerLocationType, BuyerStage, BuyerSwitch, PreferredChannel } from "./enum";
@@ -26,9 +26,12 @@ import {
   IBuyer,
   IBuyerDetailsInput,
   IBuyerTimelineQuery,
+  ICallLogInput,
   ICreateBuyerInput,
   IListBuyersQuery,
   INextActionInput,
+  INoteInput,
+  INoteParams,
   IStageInput,
   ISwitchesInput,
 } from "./interface";
@@ -38,6 +41,7 @@ const PHONE_TAKEN = "A buyer with this phone number already exists.";
 const BAD_PHONE = "Please enter a valid phone number.";
 const BAD_ASSIGNEE = "Please choose an active member of your team.";
 const SALE_STAGE = "This buyer has a sale; their stage follows the sale and its payments.";
+const NOTE_NOT_FOUND = "Note not found.";
 const REMINDERS_NEED_SALE = "Payment reminders can be turned on only after the buyer's first sale.";
 
 type BuyerDetails = Pick<
@@ -400,6 +404,97 @@ class BuyerController {
       message: MessageResponse.Success,
       description: "Saved.",
       data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+    });
+  }
+
+  // A staff-only note on the timeline (never sent to the buyer).
+  public async addNote(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const { body }: INoteInput = req.body;
+
+    const note = await transactionUtil.run(async (session) => {
+      const existing = await loadBuyer(req, id, session);
+      const created = await timelineService.addNote(existing._id, body, req.userId!, session);
+      await auditEventService.record(audit(AuditAction.BuyerNoteAdded, existing, { noteId: String(created._id) }), session);
+      return created;
+    });
+
+    return utils.customResponse({
+      status: 201,
+      res,
+      message: MessageResponse.Success,
+      description: "Note added.",
+      data: { event: await timelineService.publicOne(note) },
+    });
+  }
+
+  // Only the note's author hides it (07 §4). The note itself never changes:
+  // a "note hidden" event is added and the timeline leaves the note out.
+  public async hideNote(req: CustomRequest, res: Response) {
+    const { id, noteId } = utils.input<INoteParams>(res, RequestSource.Params);
+
+    await transactionUtil.run(async (session) => {
+      const existing = await loadBuyer(req, id, session);
+      const note = await timelineService.findNote(noteId, existing._id, session);
+      if (!note) throw new AppError(404, NOTE_NOT_FOUND);
+      if (String(note.authorUserId) !== String(req.userId)) throw new AppError(403, "Only the person who wrote a note can hide it.");
+      if (await timelineService.noteHidden(note._id, session)) throw new AppError(409, "This note is already hidden.");
+      await timelineService.recordSystem(
+        [{ buyerId: existing._id, eventType: SystemEventType.NoteHidden, relatedEntity: "InternalNote", relatedEntityId: note._id }],
+        session
+      );
+      await auditEventService.record(audit(AuditAction.BuyerNoteHidden, existing, { noteId: String(note._id) }), session);
+    });
+
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Note hidden.", data: null });
+  }
+
+  // A call made or taken outside Estapath, logged by hand (Stage 1). An
+  // answered call is contact: it moves "last contact" forward.
+  public async logCall(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const input: ICallLogInput = req.body;
+
+    const { buyer, call } = await transactionUtil.run(async (session) => {
+      const existing = await loadBuyer(req, id, session);
+      const outbound = input.direction === CallDirection.Outbound;
+      const created = await timelineService.addCall(
+        {
+          buyerId: existing._id,
+          actorType: TimelineActorType.User,
+          actorUserId: req.userId!,
+          occurredAt: input.startedAt,
+          direction: input.direction,
+          ...(existing.phoneE164 && (outbound ? { toE164: existing.phoneE164 } : { fromE164: existing.phoneE164 })),
+          startedAt: input.startedAt,
+          durationSeconds: input.durationSeconds,
+          outcome: input.outcome,
+          source: CallSource.ManualLog,
+          notes: blankToUndefined(input.notes),
+        },
+        session
+      );
+      const contact = input.outcome === CallOutcome.Answered && (!existing.lastContactAt || existing.lastContactAt < input.startedAt);
+      if (contact) {
+        existing.set({ lastContactAt: input.startedAt });
+        await existing.save({ session });
+      }
+      await auditEventService.record(
+        audit(AuditAction.BuyerCallLogged, existing, { callId: String(created._id), direction: input.direction, outcome: input.outcome }),
+        session
+      );
+      return { buyer: existing, call: created };
+    });
+
+    return utils.customResponse({
+      status: 201,
+      res,
+      message: MessageResponse.Success,
+      description: "Call logged.",
+      data: {
+        event: await timelineService.publicOne(call),
+        buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)),
+      },
     });
   }
 
