@@ -84,4 +84,10 @@ export enum AuditAction {
   BuyerNoteHidden = "buyer.note_hidden",
   BuyerCallLogged = "buyer.call_logged",
   BuyerCampaignDetected = "buyer.campaign_detected",
+  CampaignCreated = "campaign.created",
+  CampaignUpdated = "campaign.updated",
+  CampaignStatusChanged = "campaign.status_changed",
+  CampaignDeleted = "campaign.deleted",
+  TrackedLinkCreated = "tracked_link.created",
+  TrackedLinkStatusChanged = "tracked_link.status_changed",
 }

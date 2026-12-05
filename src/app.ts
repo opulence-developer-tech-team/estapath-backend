@@ -24,6 +24,8 @@ import { UnitRouter } from "./unit/router";
 import { PaymentPlanRouter } from "./paymentPlan/router";
 import { PropertyInfoRouter } from "./propertyInfo/router";
 import { BuyerRouter } from "./buyer/router";
+import { CampaignRouter } from "./campaign/router";
+import { RedirectRouter } from "./trackedLink/router";
 import { TestSupportRouter } from "./testSupport/router";
 
 const app: Express = express();
@@ -111,6 +113,9 @@ app.use("/api/v1/units", UnitRouter);
 app.use("/api/v1/payment-plans", PaymentPlanRouter);
 app.use("/api/v1/property-info", PropertyInfoRouter);
 app.use("/api/v1/buyers", BuyerRouter);
+app.use("/api/v1/campaigns", CampaignRouter);
+// The short links: SHORT_LINK_URL's path ("/l" here, "/" on go.<domain>).
+app.use(new URL(config.app.shortLinkUrl).pathname.replace(/\/$/, "") || "/", RedirectRouter);
 
 // End-to-end tests read emailed codes from here; never in production (config).
 if (config.testSupport.outboxEnabled) {

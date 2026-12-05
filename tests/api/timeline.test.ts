@@ -7,6 +7,8 @@ import { Buyer } from "../../src/buyer/entity";
 import { InternalNote, TimelineEvent } from "../../src/timeline/entity";
 import { AuditEvent } from "../../src/auditEvent/entity";
 import { auditEventService } from "../../src/auditEvent/service";
+import { AuditAction } from "../../src/auditEvent/enum";
+import { TimelineKind } from "../../src/timeline/enum";
 
 // P3-S2: staff-only notes and calls logged by hand on a buyer's timeline.
 // Each kind stays separate; nothing on the timeline is ever changed or
@@ -56,7 +58,7 @@ describe("notes", () => {
 
     const events = await page(rep, buyer.id);
     expect(events[0]).toMatchObject({ kind: "internal_note", body: "Prefers calls after 5pm" });
-    const audits = await inOrg(() => AuditEvent.find({ entityId: new Types.ObjectId(buyer.id), action: "buyer.note_added" }).lean());
+    const audits = await inOrg(() => AuditEvent.find({ entityId: new Types.ObjectId(buyer.id), action: AuditAction.BuyerNoteAdded }).lean());
     expect(audits).toHaveLength(1);
     expect(JSON.stringify(audits[0].details)).not.toMatch(/5pm/);
   });
@@ -172,14 +174,14 @@ describe("calls logged by hand", () => {
     for (const body of bad) {
       expect((await rep.post(`/api/v1/buyers/${buyer.id}/calls`).send(body)).status, JSON.stringify(body).slice(0, 80)).toBe(400);
     }
-    expect(await inOrg(() => TimelineEvent.countDocuments({ buyerId: buyer.id, kind: "call" }))).toBe(0);
+    expect(await inOrg(() => TimelineEvent.countDocuments({ buyerId: buyer.id, kind: TimelineKind.Call }))).toBe(0);
   });
 
   it("a call, last contact and the audit entry are written together or not at all", async () => {
     const buyer = await addBuyer(rep);
     vi.spyOn(auditEventService, "record").mockRejectedValueOnce(new Error("audit write failed"));
     expect((await rep.post(`/api/v1/buyers/${buyer.id}/calls`).send({ ...CALL, startedAt: minutesAgo(1) })).status).toBe(500);
-    expect(await inOrg(() => TimelineEvent.countDocuments({ buyerId: buyer.id, kind: "call" }))).toBe(0);
+    expect(await inOrg(() => TimelineEvent.countDocuments({ buyerId: buyer.id, kind: TimelineKind.Call }))).toBe(0);
     expect((await inOrg(() => Buyer.findById(buyer.id).lean()))?.lastContactAt).toBeUndefined();
   });
 });
@@ -197,7 +199,7 @@ describe("who may write on a buyer's timeline", () => {
         expect(res.status).toBe(404);
       }
     }
-    expect(await inOrg(() => TimelineEvent.countDocuments({ buyerId: buyer.id, kind: { $in: ["internal_note", "call"] } }))).toBe(1);
+    expect(await inOrg(() => TimelineEvent.countDocuments({ buyerId: buyer.id, kind: { $in: [TimelineKind.InternalNote, TimelineKind.Call] } }))).toBe(1);
   });
 
   it("the Owner/Admin writes notes and logs calls on any buyer", async () => {

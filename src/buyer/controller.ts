@@ -18,6 +18,10 @@ import { buyerContactService } from "../buyerContact/service";
 import { timelineService } from "../timeline/service";
 import { CallDirection, CallOutcome, CallSource, SystemEventType, TimelineActorType } from "../timeline/enum";
 import { ISystemEventInput } from "../timeline/interface";
+import { campaignService } from "../campaign/service";
+import { buyerAttributionService } from "../buyerAttribution/service";
+import { CapturedVia } from "../buyerAttribution/enum";
+import { ATTRIBUTION_PLATFORM } from "../buyerAttribution/constants";
 import { buyerService } from "./service";
 import { BuyerLocationType, BuyerStage, BuyerSwitch, PreferredChannel } from "./enum";
 import { SALE_STAGES } from "./constants";
@@ -151,12 +155,14 @@ class BuyerController {
     if (body.nextActionAt && !body.nextAction?.trim()) throw new AppError(400, "Please write the next action.");
 
     // The checks that need no transaction, read side by side.
-    const [existing, sameName] = await Promise.all([
+    const [existing, sameName, , , campaign] = await Promise.all([
       buyerService.findByPhone(details.phoneE164!),
       body.confirmSimilar ? Promise.resolve([]) : buyerService.findSameName(details.nameLower),
       checkEstates(details.interests.estateIds),
       isOwner && assignedUserId ? checkAssignee(assignedUserId) : Promise.resolve(null),
+      body.campaignId ? campaignService.findById(body.campaignId) : Promise.resolve(null),
     ]);
+    if (body.campaignId && !campaign) throw new AppError(400, "Please choose a campaign from your list.");
     if (existing) throw await phoneTaken(user, existing);
     if (sameName.length) {
       throw new AppError(409, "A buyer with the same name already exists. Check it isn't the same person, or add anyway.", MessageResponse.SimilarNames, {
@@ -183,6 +189,7 @@ class BuyerController {
             stageChangedAt: now,
             enquiredAt: body.enquiredAt ?? now,
             assignedUserId,
+            campaignId: campaign?._id,
             nextAction: blankToUndefined(body.nextAction),
             nextActionAt: body.nextActionAt,
             createdBy: user._id,
@@ -190,8 +197,22 @@ class BuyerController {
           session
         );
         await buyerContactService.addPhone(created._id, details.phoneE164!, details.preferredChannel, session);
+        // Chosen by hand from the list: the first touch, with its code.
+        if (campaign) {
+          await buyerAttributionService.record(
+            {
+              buyerId: created._id,
+              platform: ATTRIBUTION_PLATFORM[campaign.platform],
+              capturedVia: CapturedVia.Manual,
+              campaignId: campaign._id,
+              refCode: campaign.refCode,
+              touchedAt: created.enquiredAt,
+            },
+            session
+          );
+        }
         await timelineService.recordSystem(
-          [{ buyerId: created._id, eventType: SystemEventType.BuyerCreated, data: { stage, source: created.source, ...(assignedUserId && { assignedUserId: String(assignedUserId) }) } }],
+          [{ buyerId: created._id, eventType: SystemEventType.BuyerCreated, data: { stage, source: created.source, ...(assignedUserId && { assignedUserId: String(assignedUserId) }), ...(campaign && { campaignId: String(campaign._id), refCode: campaign.refCode }) } }],
           session
         );
         await auditEventService.record(

@@ -5,6 +5,8 @@ import app from "../../src/app";
 import { Permission, Role } from "../../src/user/enum";
 import { PASSWORD, inviteSalesRep, newAgent, signUpVerified, signedInPlatformAdmin } from "../helpers/api";
 import { IListedRoute } from "../helpers/interface";
+import { requestContext } from "../../src/utils/requestContext";
+import { LinkClick } from "../../src/trackedLink/entity";
 
 // P1-SEC: every route validates its body, query and params, refuses unknown
 // keys, and never lets a MongoDB operator through.
@@ -26,7 +28,16 @@ const listRoutes = (): IListedRoute[] => {
 };
 
 const fillParams = (path: string) =>
-  path.replace(":id", String(new Types.ObjectId())).replace(":token", "t".repeat(40));
+  path
+    .replace(":id", String(new Types.ObjectId()))
+    .replace(":noteId", String(new Types.ObjectId()))
+    .replace(":linkId", String(new Types.ObjectId()))
+    .replace(":token", "t".repeat(40));
+
+// The public short link is the one route that ignores unknown query keys:
+// ad platforms add their own (fbclid, ttclid …). It reads only utm_* strings
+// and its slug; tests/api/campaigns.test.ts and the case below cover it.
+const isShortLink = (path: string) => path.endsWith("/:slug");
 
 const OPERATORS = [{ $gt: "" }, { $ne: null }];
 
@@ -47,6 +58,7 @@ const withValueAt = (body: Record<string, unknown>, [key, ...rest]: string[], va
 
 const PLAN = { name: "Op plan", depositType: "fixed", depositMinor: 100, instalmentCount: 6, instalmentAmountRule: "fixed_amount", instalmentAmountMinor: 100 };
 const BUYER = { name: "Op Buyer", source: "referral", locationType: "in_country", city: "Lekki", budgetMinMinor: 100, budgetMaxMinor: 200, interests: { unitTypes: ["plot"], notes: "Op" }, preferredChannel: "whatsapp", notes: "Op" };
+const CAMPAIGN = { name: "Op campaign", platform: "tiktok", destinationChannel: "whatsapp", destinationPhone: "0803 100 2000", prefilledMessage: "Hi", leadCaptureMethod: "qr_code" };
 const UNIT = { label: "Op 1", type: "plot", size: { value: 500, unit: "sqm" }, priceMinor: 500_000_000 };
 
 let owner: TestAgent;
@@ -58,6 +70,8 @@ let unitId: string;
 let planId: string;
 let versionId: string;
 let buyerId: string;
+let campaignId: string;
+let linkId: string;
 
 beforeAll(async () => {
   const account = await signUpVerified();
@@ -70,6 +84,8 @@ beforeAll(async () => {
   planId = (await owner.post("/api/v1/payment-plans").send({ estateId, ...PLAN })).body.data.paymentPlan.id;
   versionId = (await owner.post("/api/v1/property-info").send({ estateId })).body.data.version.id;
   buyerId = (await owner.post("/api/v1/buyers").send({ ...BUYER, phone: "0803 777 0001" })).body.data.buyer.id;
+  campaignId = (await owner.post("/api/v1/campaigns").send({ ...CAMPAIGN, refCode: "OP-01" })).body.data.campaign.id;
+  linkId = (await owner.post(`/api/v1/campaigns/${campaignId}/links`).send({ label: "Op link" })).body.data.link.id;
 });
 
 // Platform routes run as a platform admin, all others as a signed-in owner,
@@ -86,7 +102,7 @@ describe("every route validates its input", () => {
 
   it("refuses an unknown query key on every route", async () => {
     const failures: string[] = [];
-    for (const { method, path } of listRoutes()) {
+    for (const { method, path } of listRoutes().filter((route) => !isShortLink(route.path))) {
       const res = await send(agentFor(path), method, `${fillParams(path)}?unexpected=1`);
       if (res.status !== 400) failures.push(`${method.toUpperCase()} ${path}: ${res.status}`);
     }
@@ -108,6 +124,21 @@ describe("every route validates its input", () => {
     for (const query of ["search[$ne]=x", "stage[$ne]=lost", "assignedUserId[$ne]=x", "search[$regex]=.*"]) {
       expect((await owner.get(`/api/v1/buyers?${query}`)).status, query).toBe(400);
     }
+    expect((await owner.get("/api/v1/campaigns?status[$ne]=ended")).status).toBe(400);
+  });
+
+  it("the short link treats operators in its address as nothing: no lookup by operator, no object stored", async () => {
+    const campaignId = (await owner.post("/api/v1/campaigns").send(CAMPAIGN)).body.data.campaign.id;
+    const slug = (await owner.post(`/api/v1/campaigns/${campaignId}/links`).send({ label: "Op link" })).body.data.link.slug;
+    for (const path of ["/l/[$ne]=x", "/l/%7B%22%24ne%22%3Anull%7D", `/l/${slug}?slug[$ne]=x`]) {
+      const res = await newAgent().get(path);
+      expect([302, 404], path).toContain(res.status);
+    }
+    const res = await newAgent().get(`/l/${slug}?utm_source[$ne]=x&utm_medium=qr`);
+    expect(res.status).toBe(302);
+    const clicks = await requestContext.runInOrganization(new Types.ObjectId(orgId), async () => await LinkClick.find({ campaignId }).lean());
+    expect(clicks.every((click) => typeof click.utm?.source !== "object")).toBe(true);
+    expect(clicks.some((click) => click.utm?.medium === "qr")).toBe(true);
   });
 });
 
@@ -187,6 +218,11 @@ describe("MongoDB operators in any field are refused, never matched", () => {
     { route: `PATCH /api/v1/buyers/${buyerId}/next-action`, body: { nextAction: "Call", nextActionAt: "2030-01-01T09:00:00.000Z" } },
     { route: `PATCH /api/v1/buyers/${buyerId}/switches`, body: { salesAutomation: true } },
     { route: `POST /api/v1/buyers/${buyerId}/notes`, body: { body: "Op note" } },
+    { route: "POST /api/v1/campaigns", body: { ...CAMPAIGN, name: "Op campaign 2", refCode: "OP-02", estateId, assignedUserId: repId, adSpendMinor: 100, startDate: "2026-12-01", endDate: "2026-12-31" } },
+    { route: `PATCH /api/v1/campaigns/${campaignId}`, body: { ...CAMPAIGN, estateId, adSpendMinor: 100 } },
+    { route: `PATCH /api/v1/campaigns/${campaignId}/status`, body: { status: "paused" } },
+    { route: `POST /api/v1/campaigns/${campaignId}/links`, body: { label: "Op link", adId: "123", utm: { source: "op", medium: "op" } } },
+    { route: `PATCH /api/v1/campaigns/${campaignId}/links/${linkId}/status`, body: { status: "disabled" } },
     {
       route: `POST /api/v1/buyers/${buyerId}/calls`,
       body: { direction: "outbound", outcome: "answered", startedAt: new Date(Date.now() - 60_000).toISOString(), durationSeconds: 60, notes: "Op" },
