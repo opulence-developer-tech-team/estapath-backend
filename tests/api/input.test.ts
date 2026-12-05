@@ -125,14 +125,15 @@ describe("every route validates its input", () => {
   it("refuses a bracketed query operator", async () => {
     const res = await admin.get("/api/v1/platform-admin/organizations?search[$ne]=x");
     expect(res.status).toBe(400);
-    for (const query of ["search[$ne]=x", "stage[$ne]=lost", "assignedUserId[$ne]=x", "search[$regex]=.*"]) {
+    for (const query of ["search[$ne]=x", "stage[$ne]=lost", "assignedUserId[$ne]=x", "search[$regex]=.*", "enquiredFrom[$gt]=2000-01-01", "enquiredFrom=yesterday"]) {
       expect((await owner.get(`/api/v1/buyers?${query}`)).status, query).toBe(400);
     }
     expect((await owner.get("/api/v1/campaigns?status[$ne]=ended")).status).toBe(400);
     expect((await owner.get("/api/v1/inspections?buyerId[$ne]=x")).status).toBe(400);
-    for (const query of ["search[$regex]=.*", "stage[$ne]=lost", "unassigned[$ne]=false"]) {
+    for (const query of ["search[$regex]=.*", "stage[$ne]=lost", "unassigned[$ne]=false", "enquiredFrom[$lt]=2030-01-01"]) {
       expect((await owner.get(`/api/v1/exports/buyers?${query}`)).status, query).toBe(400);
     }
+    expect((await owner.get("/api/v1/dashboard?stage[$ne]=lost")).status).toBe(400);
   });
 
   it("the short link treats operators in its address as nothing: no lookup by operator, no object stored", async () => {

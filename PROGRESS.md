@@ -261,6 +261,24 @@ With the database next to the API (an in-memory replica set on this machine, sta
 
 **Tests after P3-FIX Part A:** backend 354 (Q33 campaign rep, 5; search over 5,000 buyers with the phone index plan, 2; the walkthrough reset's guard and removal rule, 2; an ended campaign stays ended). Frontend 60 end-to-end (the campaign rep in the assignee picker; editing a campaign keeps its estate and rep when the lists load late) and 40 unit.
 
+## P3-UI corporate polish (5 December 2026)
+
+This pass changes colours and layout only. The one new feature is the home dashboard. The style direction, every token (old → new, with contrast ratios) and the reserved AI pair are in [docs/design/p3-ui/README.md](docs/design/p3-ui/README.md).
+
+| Part | What |
+| --- | --- |
+| B1 neutrals | The green-tinted greys are now cool slate. Page `#f8fafc`, cards `#ffffff`, card borders `#e2e8f0`, dividers and hover fill `#f1f5f9`, headings `#0f172a`, body `#334155`, secondary `#5b6b80`, input borders `#7c8ba1` (3.46:1 on white). Each colour token was renamed and every use updated (70 files); a grep finds no old token. The contrast ratios are recorded in `globals.css`. |
+| B2 status | Paid, active and success are now emerald `#047857` on `#ecfdf5` (5.21:1), clearly unlike the primary. Overdue is now rose `#be123c` on `#fff1f2`. Every badge shows an icon and a word: buyer stages, inspection statuses, campaign statuses, platform statuses and overdue next actions. The inspections list now shows its badge on phones too. |
+| B3 AI | The violet pair `#5b21b6` on `#f5f3ff` (8.19:1) is reserved for AI-drafted content from Phase 5 and not used yet. |
+| B4 style | Mostly white and slate; primary green only for buttons, links and the active menu item; amber only in the logo. 12 px cards, 1 px borders, very light slate shadows. A desktop sidebar with an icon per item; the phone tabs are unchanged. |
+| B5 dashboard | `GET /api/v1/dashboard` counts everything in one request. It returns buyers added this month (by first enquiry), inspections this week (Monday to Sunday, not cancelled), buyers by stage, the Needs attention lists (overdue next actions, inspections today, and unassigned buyers for Owner/Admin only; up to 5 items each with a count) and the 8 newest buyers. Weeks and days are calculated in the organisation's time zone (`src/utils/zonedTime.ts`, daylight-saving safe). A rep sees only their own buyers and those buyers' inspections; another company sees nothing (API tests). The page shows the greeting ("Good morning, Ada" in the organisation's time zone), one summary line, key-number cards that open the filtered lists (`/buyers?stage=…`, `/buyers?enquiredFrom=…`, `/inspections`), Needs attention with each item opening the buyer, Recent buyers (a table on desktop, the compact list on phones) and an empty state for a new company. The buyer list and the CSV export take `enquiredFrom`. |
+
+**Tests after P3-UI:**
+- Backend: 364. New ones cover the dashboard (6: whole-organisation counts, rep scoping, another company sees nothing, sign-in required, unknown keys and operators refused, names as text), `enquiredFrom` on the buyer list, and the time-zone helpers (3).
+- Frontend: 62 end-to-end (new: the dashboard cards open the filtered lists; a rep has no unassigned list) and 40 unit.
+- Walkthrough: new Phase 3 scenario 33 (home dashboard).
+- Design shots: new shots 38 (rep dashboard) and 39 (empty dashboard).
+
 ## Decisions made during Phase 3
 
 - **The late stages follow Q32 strictly (your decision, 5 December 2026).** A person can move a buyer only between Enquiry and Negotiation, or to Lost (with a reason). Purchased, Paying instalments and Fully paid are money facts: they are set only by a sale and its payments (Phase 4), are never offered in the Move to list, and the API refuses them (400) and refuses any move away from them (409). Building manual moves into them now would be throwaway work, and buyers marked Purchased with no sale would break the dashboard numbers and the payment-reminder rules.

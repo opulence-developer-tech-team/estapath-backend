@@ -537,6 +537,20 @@ describe("the buyers list", () => {
     }
   });
 
+  it("lists the buyers whose first enquiry is on or after a date (the dashboard's 'new this month'), with the counts and export to match", async () => {
+    const own = (await signUpVerified()).agent;
+    const add = (name: string, phone: string, enquiredAt?: string) => own.post("/api/v1/buyers").send({ ...BUYER, name, phone, ...(enquiredAt && { enquiredAt }) });
+    expect((await add("Old Enquiry", "0805 000 2000", "2025-01-15T10:00:00.000Z")).status).toBe(201);
+    expect((await add("New Enquiry", "0805 000 2001")).status).toBe(201);
+    const page = (await own.get("/api/v1/buyers").query({ enquiredFrom: "2026-01-01T00:00:00.000Z" })).body.data;
+    expect(page.buyers.map((buyer: { name: string }) => buyer.name)).toEqual(["New Enquiry"]);
+    expect(page.counts.total).toBe(1);
+    expect((await own.get("/api/v1/buyers").query({ enquiredFrom: "2025-01-01T00:00:00.000Z" })).body.data.counts.total).toBe(2);
+    const csv = (await own.get("/api/v1/exports/buyers").query({ enquiredFrom: "2026-01-01T00:00:00.000Z" })).text;
+    expect(csv).not.toContain("Old Enquiry");
+    expect(csv).toContain("New Enquiry");
+  });
+
   it("searches the start of any word of the name, or the number", async () => {
     const names = async (query: string) =>
       ((await listOwner.get(`/api/v1/buyers?search=${encodeURIComponent(query)}`)).body.data.buyers as IBuyerRow[]).map((b) => b.name).sort();

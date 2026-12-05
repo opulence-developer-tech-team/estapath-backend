@@ -13,6 +13,7 @@ class ExportValidator {
       search: Joi.string().trim().max(BUYER_LIMITS.search).allow(""),
       assignedUserId: commonValidator.id("Team member"),
       unassigned: Joi.boolean(),
+      enquiredFrom: Joi.date().iso().min("2000-01-01"),
     }).oxor("assignedUserId", "unassigned");
     return commonValidator.validate({ query: schema }, req, res, next);
   }

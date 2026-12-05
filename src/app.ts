@@ -27,6 +27,7 @@ import { BuyerRouter } from "./buyer/router";
 import { CampaignRouter } from "./campaign/router";
 import { InspectionRouter } from "./inspection/router";
 import { ExportRouter } from "./export/router";
+import { DashboardRouter } from "./dashboard/router";
 import { RedirectRouter } from "./trackedLink/router";
 import { TestSupportRouter } from "./testSupport/router";
 
@@ -119,6 +120,7 @@ app.use("/api/v1/buyers", BuyerRouter);
 app.use("/api/v1/campaigns", CampaignRouter);
 app.use("/api/v1/inspections", InspectionRouter);
 app.use("/api/v1/exports", ExportRouter);
+app.use("/api/v1/dashboard", DashboardRouter);
 // The short links: SHORT_LINK_URL's path ("/l" here, "/" on go.<domain>).
 app.use(new URL(config.app.shortLinkUrl).pathname.replace(/\/$/, "") || "/", RedirectRouter);
 

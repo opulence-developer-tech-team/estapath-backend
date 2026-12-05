@@ -5,4 +5,5 @@ export interface IExportBuyersQuery {
   search?: string;
   assignedUserId?: string;
   unassigned?: boolean;
+  enquiredFrom?: Date;
 }

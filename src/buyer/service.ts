@@ -76,9 +76,10 @@ class BuyerService {
   // the same people and search (one round trip: both run together).
   // The people a list or export covers: the caller's scope, the search and
   // the assignment filters (the stage is applied separately).
-  public filterFor(user: IUser, query: Pick<IListBuyersQuery, "search" | "assignedUserId" | "unassigned">, country: string): Record<string, unknown> {
+  public filterFor(user: IUser, query: Pick<IListBuyersQuery, "search" | "assignedUserId" | "unassigned" | "enquiredFrom">, country: string): Record<string, unknown> {
     const filters: Record<string, unknown> = {
       ...this.searchFilter(query.search, country),
+      ...(query.enquiredFrom && { enquiredAt: { $gte: query.enquiredFrom } }),
       ...(query.assignedUserId && { assignedUserId: new Types.ObjectId(query.assignedUserId) }),
       ...(query.unassigned && { assignedUserId: { $exists: false } }),
     };

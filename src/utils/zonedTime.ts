@@ -1,0 +1,70 @@
+// Calendar boundaries in an organisation's time zone, as UTC instants: the
+// start of today, of this week (Monday) and of this month.
+
+const parts = (at: Date, timeZone: string) => {
+  const values = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      weekday: "short",
+    })
+      .formatToParts(at)
+      .map((part) => [part.type, part.value])
+  );
+  return {
+    year: Number(values.year),
+    month: Number(values.month),
+    day: Number(values.day),
+    hour: Number(values.hour),
+    minute: Number(values.minute),
+    second: Number(values.second),
+    weekday: values.weekday as string,
+  };
+};
+
+// How far the zone is ahead of UTC at this instant, in milliseconds.
+const offsetAt = (at: Date, timeZone: string) => {
+  const p = parts(at, timeZone);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(at.getTime() / 1000) * 1000;
+};
+
+// The instant a local date's midnight falls on in the zone (DST-safe: the
+// offset is read at the guess, then once more at the answer).
+const midnight = (year: number, month: number, day: number, timeZone: string) => {
+  const guess = Date.UTC(year, month - 1, day);
+  const first = guess - offsetAt(new Date(guess), timeZone);
+  return new Date(guess - offsetAt(new Date(first), timeZone));
+};
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAY_MS = 86_400_000;
+
+export const zonedTime = {
+  startOfDay(at: Date, timeZone: string) {
+    const p = parts(at, timeZone);
+    return midnight(p.year, p.month, p.day, timeZone);
+  },
+  // Weeks start on Monday.
+  startOfWeek(at: Date, timeZone: string) {
+    const p = parts(at, timeZone);
+    const back = WEEKDAYS.indexOf(p.weekday);
+    const monday = new Date(Date.UTC(p.year, p.month - 1, p.day) - back * DAY_MS);
+    return midnight(monday.getUTCFullYear(), monday.getUTCMonth() + 1, monday.getUTCDate(), timeZone);
+  },
+  startOfMonth(at: Date, timeZone: string) {
+    const p = parts(at, timeZone);
+    return midnight(p.year, p.month, 1, timeZone);
+  },
+  // The local midnight a number of calendar days after another.
+  addDays(start: Date, days: number, timeZone: string) {
+    const p = parts(new Date(start.getTime() + 12 * 3_600_000), timeZone);
+    const next = new Date(Date.UTC(p.year, p.month - 1, p.day) + days * DAY_MS);
+    return midnight(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), timeZone);
+  },
+};

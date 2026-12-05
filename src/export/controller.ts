@@ -34,6 +34,7 @@ class ExportController {
         ...(query.stage && { stage: query.stage }),
         ...(query.assignedUserId && { assignedUserId: query.assignedUserId }),
         ...(query.unassigned && { unassigned: true }),
+        ...(query.enquiredFrom && { enquiredFrom: query.enquiredFrom.toISOString() }),
         // Whether a search was used, never what was typed (it may be a name).
         searched: Boolean(query.search),
       },

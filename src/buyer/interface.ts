@@ -87,6 +87,8 @@ export interface IListBuyersQuery {
   search?: string;
   assignedUserId?: string;
   unassigned?: boolean;
+  // First enquiry on or after this time (the dashboard's "this month").
+  enquiredFrom?: Date;
   limit: number;
   cursor?: string;
 }
