@@ -1,0 +1,32 @@
+import { BuyerSource, BuyerStage } from "./enum";
+
+// Stages a person moves a buyer between by hand (Q32, confirmed for
+// Phase 3 on 5 December 2026). Purchased is set by creating a sale, and
+// Paying instalments and Fully paid follow the ledger (Phase 4).
+export const MANUAL_STAGES: readonly BuyerStage[] = [
+  BuyerStage.Enquiry,
+  BuyerStage.Contacted,
+  BuyerStage.Qualified,
+  BuyerStage.InspectionScheduled,
+  BuyerStage.InspectionCompleted,
+  BuyerStage.Negotiation,
+  BuyerStage.Lost,
+];
+
+export const SALE_STAGES: readonly BuyerStage[] = [BuyerStage.Purchased, BuyerStage.PayingInstalments, BuyerStage.FullyPaid];
+
+// Sources a person can pick; import comes only from an import (Phase 5b).
+export const MANUAL_SOURCES: readonly BuyerSource[] = Object.values(BuyerSource).filter((source) => source !== BuyerSource.Import);
+
+export const BUYER_LIMITS = {
+  name: 120,
+  nextAction: 280,
+  notes: 2000,
+  interestNotes: 500,
+  interestEstates: 10,
+  city: 80,
+  lostNote: 500,
+  pageSize: 50,
+  maxPageSize: 100,
+  search: 60,
+} as const;

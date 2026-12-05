@@ -1,0 +1,27 @@
+import { CountryCode, parsePhoneNumberFromString } from "libphonenumber-js";
+
+// Phone numbers are stored in E.164 (spec §2a). People type them the way
+// they say them ("0803 123 4567", "+234 803…", "(0803) 123-4567"); a number
+// without a country code is read in the organisation's country.
+export const E164_REGEX = /^\+[1-9]\d{6,14}$/;
+
+class PhoneUtil {
+  // The E.164 form, or null when it isn't a valid number.
+  public toE164(input: string, defaultCountry: string): string | null {
+    const parsed = parsePhoneNumberFromString(input.trim(), defaultCountry as CountryCode);
+    if (!parsed || !parsed.isValid()) return null;
+    return parsed.number;
+  }
+
+  // Digits only, for searching by part of a number.
+  public digits(input: string) {
+    return input.replace(/\D/g, "");
+  }
+
+  // For logs: never a whole number at info level (spec §9).
+  public mask(e164: string) {
+    return e164.length > 6 ? `${e164.slice(0, 4)}•••${e164.slice(-3)}` : "•••";
+  }
+}
+
+export const phoneUtil = new PhoneUtil();

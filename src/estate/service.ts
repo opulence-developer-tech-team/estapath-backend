@@ -21,6 +21,12 @@ class EstateService {
 
   // Same name, any letter case, on another estate that isn't deleted. Uses
   // the unique index's collation, so it agrees with what the index refuses.
+  // How many of these estates exist in the organisation (for buyer interests).
+  public async countByIds(ids: Types.ObjectId[], session?: ClientSession) {
+    if (ids.length === 0) return 0;
+    return Estate.countDocuments({ _id: { $in: ids } }).session(session ?? null);
+  }
+
   public async nameTaken(name: string, exceptId?: Types.ObjectId, session?: ClientSession) {
     const filter: Record<string, unknown> = { name: name.trim() };
     if (exceptId) filter._id = { $ne: exceptId };

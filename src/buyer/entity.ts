@@ -1,0 +1,92 @@
+import mongoose, { Schema } from "mongoose";
+import { IBuyer } from "./interface";
+import { BuyerLocationType, BuyerSource, BuyerStage, LostReason, PreferredChannel } from "./enum";
+import { BUYER_LIMITS } from "./constants";
+import { tenantPlugin } from "../plugins/tenant";
+import { softDeletePlugin } from "../plugins/softDelete";
+import { UnitType } from "../unit/enum";
+import { moneyUtil } from "../utils/money";
+import { E164_REGEX } from "../utils/phone";
+
+// A buyer (07 §4). Personal fields can be anonymised on request; financial
+// history (Phase 4) is kept.
+const buyerSchema = new Schema<IBuyer>(
+  {
+    name: { type: String, required: true, trim: true, minlength: 1, maxlength: BUYER_LIMITS.name },
+    nameLower: { type: String, required: true },
+    phoneE164: { type: String, match: E164_REGEX },
+    source: { type: String, enum: Object.values(BuyerSource), required: true },
+    campaignId: { type: Schema.Types.ObjectId, ref: "Campaign" },
+    firstAttributionId: { type: Schema.Types.ObjectId, ref: "BuyerAttribution" },
+    locationType: { type: String, enum: Object.values(BuyerLocationType), required: true },
+    countryCode: { type: String, required: true, match: /^[A-Z]{2}$/ },
+    city: { type: String, trim: true, maxlength: BUYER_LIMITS.city },
+    timezone: { type: String, required: true, maxlength: 64 },
+    language: { type: String, maxlength: 35 },
+    budgetMinMinor: { type: Number, validate: moneyUtil.minorValidator },
+    budgetMaxMinor: { type: Number, validate: moneyUtil.minorValidator },
+    currency: { type: String, required: true, match: /^[A-Z]{3}$/ },
+    interests: {
+      estateIds: {
+        type: [{ type: Schema.Types.ObjectId, ref: "Estate" }],
+        default: [],
+        validate: { validator: (ids: unknown[]) => ids.length <= BUYER_LIMITS.interestEstates, message: "At most 10 estates." },
+      },
+      unitTypes: { type: [{ type: String, enum: Object.values(UnitType) }], default: [] },
+      notes: { type: String, trim: true, maxlength: BUYER_LIMITS.interestNotes },
+    },
+    stage: { type: String, enum: Object.values(BuyerStage), default: BuyerStage.Enquiry, required: true },
+    stageChangedAt: { type: Date, required: true },
+    lostReason: { type: String, enum: Object.values(LostReason) },
+    lostNote: { type: String, trim: true, maxlength: BUYER_LIMITS.lostNote },
+    assignedUserId: { type: Schema.Types.ObjectId, ref: "User" },
+    nextAction: { type: String, trim: true, maxlength: BUYER_LIMITS.nextAction },
+    nextActionAt: { type: Date },
+    lastContactAt: { type: Date },
+    enquiredAt: { type: Date, required: true },
+    preferredChannel: { type: String, enum: Object.values(PreferredChannel), default: PreferredChannel.WhatsApp, required: true },
+    optedOut: { type: Boolean, default: false, required: true },
+    optedOutAt: { type: Date },
+    salesAutomation: { type: Boolean, default: false, required: true },
+    // Never on before the buyer has a sale (spec §4): checked below.
+    paymentReminders: { type: Boolean, default: false, required: true },
+    paymentRemindersPausedUntil: { type: Date },
+    pauseReason: { type: String, trim: true, maxlength: 280 },
+    hasSale: { type: Boolean, default: false, required: true },
+    notes: { type: String, trim: true, maxlength: BUYER_LIMITS.notes },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  },
+  { timestamps: true }
+);
+
+buyerSchema.plugin(tenantPlugin);
+buyerSchema.plugin(softDeletePlugin);
+
+// Lost needs a reason; other stages carry none.
+buyerSchema.pre("validate", function (this: IBuyer) {
+  if (this.paymentReminders && !this.hasSale) {
+    this.invalidate("paymentReminders", "Payment reminders can be turned on only after the buyer's first sale.");
+  }
+  if (this.stage === BuyerStage.Lost && !this.lostReason) this.invalidate("lostReason", "A lost buyer needs a reason.");
+  if (this.budgetMinMinor !== undefined && this.budgetMaxMinor !== undefined && this.budgetMinMinor > this.budgetMaxMinor) {
+    this.invalidate("budgetMinMinor", "The lowest budget can't be more than the highest.");
+  }
+  if (this.paymentRemindersPausedUntil && !this.pauseReason) this.invalidate("pauseReason", "A pause needs a reason.");
+});
+
+// One buyer per phone number in an organisation (spec §8a.4), among buyers
+// that are not deleted.
+buyerSchema.index(
+  { organizationId: 1, phoneE164: 1 },
+  { name: "buyer_phone_unique", unique: true, partialFilterExpression: { phoneE164: { $exists: true }, isDeleted: false } }
+);
+buyerSchema.index({ organizationId: 1, assignedUserId: 1, nextActionAt: 1 });
+buyerSchema.index({ organizationId: 1, stage: 1, updatedAt: -1 });
+buyerSchema.index({ organizationId: 1, assignedUserId: 1, updatedAt: -1 });
+buyerSchema.index({ organizationId: 1, updatedAt: -1 });
+buyerSchema.index({ organizationId: 1, enquiredAt: -1 });
+buyerSchema.index({ organizationId: 1, campaignId: 1, enquiredAt: -1 });
+buyerSchema.index({ organizationId: 1, source: 1, enquiredAt: -1 });
+buyerSchema.index({ organizationId: 1, nameLower: 1 });
+
+export const Buyer = mongoose.model<IBuyer>("Buyer", buyerSchema);

@@ -10,6 +10,11 @@ export enum MessageResponse {
   Locked = "locked",
   // The database (or another required service) can't be reached right now.
   Unavailable = "unavailable",
+  // A buyer with this phone number already exists (Q34): data.existingBuyer.
+  DuplicatePhone = "duplicate_phone",
+  // Buyers with the same name exist: data.similarBuyers; send again with
+  // confirmSimilar to add anyway (Q34: a warning, never a merge).
+  SimilarNames = "similar_names",
 }
 
 export enum ErrorName {

@@ -8,7 +8,9 @@
 
 **Phase 2 (estates, units, payment plans, property information) was approved on 4 December 2026**, with four fixes to make first (P2-FIX).
 
-**Now:** P2-FIX is done and walked through, waiting for your review. Phase 3 has not been started.
+**P2-FIX was approved on 5 December 2026; Phase 2 is complete.**
+
+**Now:** Phase 3 (buyers and pipeline, with inspections, Q37) is in progress, one slice at a time (below). It stops for your review at its end.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -222,6 +224,23 @@ With the database next to the API (an in-memory replica set on this machine, sta
 
 **Tests after P2-FIX:** backend 243 (was 240): round-trip counts, the unreachable database and its error mapping. Frontend 42 end-to-end (was 37): the service-unavailable messages and retry, 300 plots, and the phone units rows; 35 unit (was 33).
 
+## Phase 3 slices (buyers and pipeline)
+
+| Slice | What | Backend commit | Frontend commit |
+| --- | --- | --- | --- |
+| P3-S1 buyers | `Buyer` (tenant, soft delete; phone in E.164, parsed in the organisation's country, **unique per organisation in the database** among buyers not removed: two simultaneous adds give one 201 and one 409), `BuyerContact` (WhatsApp, SMS and call addresses; active ones unique per organisation), `TimelineEvent` (append-only; separate kinds: system event, internal note, call log). `/api/v1/buyers`: list (recently changed first, cursor pages, stage counts, search by name or number, filters), add, one buyer, edit, timeline, stage, assignment (Owner/Admin), next action, switches, remove (Owner/Admin). Sales reps see and work only their assigned buyers (others are 404) and their new buyers are assigned to them. The same number stops an add and says whose it is; the same name only warns, with "Add anyway" (Q34). Every stage change, assignment and switch change writes a timeline system event and an audit event in the same transaction (a failed audit write rolls both back, tested). Switches: `salesAutomation` (off by default) and `paymentReminders`, which can't be on before a sale (validator, model hook and tests). Buyers screens: list with search and stage chips (50 a page, Show more), add and edit form, buyer page with Call and WhatsApp, stage, next action (in the organisation's time zone), assignment, switches, details and timeline; Buyers in both menus; buyer actions in the Activity log | this commit | `ffe9cb3` |
+
+**Tests after P3-S1:** backend 271 (was 243): `tests/api/buyers.test.ts` (28) and operator cases for every buyer route. Frontend 47 end-to-end (was 42): `e2e/buyers.spec.ts` (a rep adds a buyer on a phone and moves them Enquiry → Negotiation → Lost; duplicate number and similar name; switches; rep isolation and assignment; 300 buyers: first 50 shown in 162 ms, Show more, search) and the buyer fields in the plain-text security test. 40 unit tests (was 35): time-zone inputs and phone display.
+
+## Decisions made during Phase 3
+
+- **The late stages follow Q32 strictly (your decision, 5 December 2026).** A person can move a buyer only between Enquiry and Negotiation, or to Lost (with a reason). Purchased, Paying instalments and Fully paid are money facts: they are set only by a sale and its payments (Phase 4), are never offered in the Move to list, and the API refuses them (400) and refuses any move away from them (409). Building manual moves into them now would be throwaway work, and buyers marked Purchased with no sale would break the dashboard numbers and the payment-reminder rules.
+- **Recorded for Phase 4's acceptance:** a rep can move a buyer to Purchased on a phone by creating a sale, and Paying instalments and Fully paid then follow the ledger automatically. The Phase 4 walkthrough must test the full pipeline from Enquiry to Fully paid. (Phase 3's "done when" is tested on Enquiry through Negotiation, plus Lost.)
+- **Duplicates (Q34):** the same phone number is refused with a 409 naming the existing buyer (with a link only if the caller may open them); the same name (ignoring case and spacing) is a 409 warning that "Add anyway" overrides. Nothing is ever merged.
+- **Removing a buyer (Q35)** is an Owner/Admin soft delete; their contacts are released, so the number can be used for a new buyer.
+- **The timeline is fully append-only.** Hiding a note will be a new `note_hidden` event, not a change to the note (P3-S2).
+- **Buyer names are never stored in audit details** (personal data); the Activity log resolves them by id.
+
 ## Decisions made during Phase 2
 
 - **Unique names ignore letter case in the database** (your P2-S1 review): estate names, unit labels per estate, payment plan names per estate, each with a collation index and a test that two simultaneous requests give one 201 and one 409.
@@ -291,7 +310,7 @@ With the database next to the API (an in-memory replica set on this machine, sta
 
 ## Next
 
-1. Your review of P2-FIX. Phase 3 (buyers, campaigns, timeline, inspections) starts only after your approval.
+1. The rest of Phase 3: notes and call logs, campaigns with tracked links and QR codes, ref-code detection, inspections (Q37), CSV export, the seed (§11) and the phases 1–3 walkthrough. Then stop for your review.
 2. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
 
 ## Open questions

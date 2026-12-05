@@ -1,0 +1,152 @@
+import { ClientSession, Document, Types } from "mongoose";
+import { BuyerLocationType, BuyerSource, BuyerStage, LostReason, PreferredChannel } from "./enum";
+import { UnitType } from "../unit/enum";
+
+export interface IBuyerInterests {
+  estateIds: Types.ObjectId[];
+  unitTypes: UnitType[];
+  notes?: string;
+}
+
+export interface IBuyer extends Document {
+  _id: Types.ObjectId;
+  organizationId: Types.ObjectId;
+  name: string;
+  nameLower: string;
+  phoneE164?: string;
+  source: BuyerSource;
+  campaignId?: Types.ObjectId;
+  firstAttributionId?: Types.ObjectId;
+  locationType: BuyerLocationType;
+  countryCode: string;
+  city?: string;
+  timezone: string;
+  language?: string;
+  budgetMinMinor?: number;
+  budgetMaxMinor?: number;
+  currency: string;
+  interests: IBuyerInterests;
+  stage: BuyerStage;
+  stageChangedAt: Date;
+  lostReason?: LostReason;
+  lostNote?: string;
+  assignedUserId?: Types.ObjectId;
+  nextAction?: string;
+  nextActionAt?: Date;
+  lastContactAt?: Date;
+  enquiredAt: Date;
+  preferredChannel: PreferredChannel;
+  optedOut: boolean;
+  optedOutAt?: Date;
+  salesAutomation: boolean;
+  paymentReminders: boolean;
+  paymentRemindersPausedUntil?: Date;
+  pauseReason?: string;
+  hasSale: boolean;
+  notes?: string;
+  createdBy: Types.ObjectId;
+  isDeleted: boolean;
+  deletedAt?: Date;
+  deletedBy?: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+  softDelete(deletedBy: Types.ObjectId, session?: ClientSession): Promise<IBuyer>;
+}
+
+// The details a person types (create and edit).
+export interface IBuyerDetailsInput {
+  name: string;
+  phone: string;
+  source: BuyerSource;
+  locationType: BuyerLocationType;
+  countryCode?: string;
+  city?: string;
+  budgetMinMinor?: number;
+  budgetMaxMinor?: number;
+  interests?: { estateIds?: string[]; unitTypes?: UnitType[]; notes?: string };
+  preferredChannel?: PreferredChannel;
+  notes?: string;
+}
+
+export interface ICreateBuyerInput extends IBuyerDetailsInput {
+  enquiredAt?: Date;
+  stage?: BuyerStage;
+  nextAction?: string;
+  nextActionAt?: Date;
+  assignedUserId?: string;
+  campaignId?: string;
+  // "Add anyway" after the similar-name warning (Q34).
+  confirmSimilar?: boolean;
+}
+
+export interface IListBuyersQuery {
+  stage?: BuyerStage;
+  search?: string;
+  assignedUserId?: string;
+  unassigned?: boolean;
+  limit: number;
+  cursor?: string;
+}
+
+export interface IStageInput {
+  stage: BuyerStage;
+  lostReason?: LostReason;
+  lostNote?: string;
+}
+
+export interface IAssignInput {
+  assignedUserId: string | null;
+}
+
+export interface INextActionInput {
+  nextAction: string | null;
+  nextActionAt: Date | null;
+}
+
+export interface ISwitchesInput {
+  salesAutomation?: boolean;
+  paymentReminders?: boolean;
+}
+
+export interface IBuyerTimelineQuery {
+  limit: number;
+  cursor?: string;
+}
+
+export interface IPublicBuyerSummary {
+  id: string;
+  name: string;
+  phoneE164?: string;
+  stage: BuyerStage;
+  source: BuyerSource;
+  assignedUser?: { id: string; name: string };
+  nextAction?: string;
+  nextActionAt?: Date;
+  lastContactAt?: Date;
+  enquiredAt: Date;
+  updatedAt: Date;
+}
+
+export interface IPublicBuyer extends IPublicBuyerSummary {
+  locationType: BuyerLocationType;
+  countryCode: string;
+  city?: string;
+  timezone: string;
+  budgetMinMinor?: number;
+  budgetMaxMinor?: number;
+  currency: string;
+  interests: { estateIds: string[]; unitTypes: UnitType[]; notes?: string };
+  stageChangedAt: Date;
+  lostReason?: LostReason;
+  lostNote?: string;
+  preferredChannel: PreferredChannel;
+  optedOut: boolean;
+  salesAutomation: boolean;
+  paymentReminders: boolean;
+  hasSale: boolean;
+  notes?: string;
+  campaignId?: string;
+  createdAt: Date;
+}
+
+export type IStageCounts = Record<BuyerStage, number> & { total: number };

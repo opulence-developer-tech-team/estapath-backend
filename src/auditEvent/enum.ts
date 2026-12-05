@@ -15,6 +15,12 @@ export enum AuditEntity {
   Unit = "unit",
   PaymentPlan = "payment_plan",
   PropertyInfo = "property_info",
+  // Phase 3
+  Buyer = "buyer",
+  Campaign = "campaign",
+  TrackedLink = "tracked_link",
+  Inspection = "inspection",
+  Export = "export",
 }
 
 // entity.verb, one value per action recorded (Phase 1; later phases add theirs).
@@ -64,4 +70,18 @@ export enum AuditAction {
   PropertyInfoDraftUpdated = "property_info.draft_updated",
   PropertyInfoApproved = "property_info.approved",
   PropertyInfoDiscarded = "property_info.discarded",
+  // Phase 3: buyers and pipeline. Details never hold a buyer's name or phone
+  // (audit records can't be changed, so a deletion request couldn't reach
+  // them); the activity log looks the current name up by id.
+  BuyerCreated = "buyer.created",
+  BuyerUpdated = "buyer.updated",
+  BuyerStageChanged = "buyer.stage_changed",
+  BuyerAssigned = "buyer.assigned",
+  BuyerNextActionSet = "buyer.next_action_set",
+  BuyerSwitchChanged = "buyer.switch_changed",
+  BuyerDeleted = "buyer.deleted",
+  BuyerNoteAdded = "buyer.note_added",
+  BuyerNoteHidden = "buyer.note_hidden",
+  BuyerCallLogged = "buyer.call_logged",
+  BuyerCampaignDetected = "buyer.campaign_detected",
 }

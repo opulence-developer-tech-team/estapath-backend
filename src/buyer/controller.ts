@@ -1,0 +1,422 @@
+import { Response } from "express";
+import { ClientSession, Types } from "mongoose";
+import { CustomRequest, IQueryId } from "../utils/interface";
+import { MessageResponse, RequestSource } from "../utils/enum";
+import { AppError, duplicateAs409 } from "../utils/error";
+import { utils } from "../utils";
+import { transactionUtil } from "../utils/transaction";
+import { phoneUtil } from "../utils/phone";
+import { auditEventService } from "../auditEvent/service";
+import { AuditAction, AuditEntity } from "../auditEvent/enum";
+import { IRecordAuditEventInput } from "../auditEvent/interface";
+import { IOrganization } from "../organization/interface";
+import { IUser } from "../user/interface";
+import { Role, UserStatus } from "../user/enum";
+import { userService } from "../user/service";
+import { estateService } from "../estate/service";
+import { buyerContactService } from "../buyerContact/service";
+import { timelineService } from "../timeline/service";
+import { SystemEventType } from "../timeline/enum";
+import { ISystemEventInput } from "../timeline/interface";
+import { buyerService } from "./service";
+import { BuyerLocationType, BuyerStage, BuyerSwitch, PreferredChannel } from "./enum";
+import { SALE_STAGES } from "./constants";
+import {
+  IAssignInput,
+  IBuyer,
+  IBuyerDetailsInput,
+  IBuyerTimelineQuery,
+  ICreateBuyerInput,
+  IListBuyersQuery,
+  INextActionInput,
+  IStageInput,
+  ISwitchesInput,
+} from "./interface";
+
+const NOT_FOUND = "Buyer not found.";
+const PHONE_TAKEN = "A buyer with this phone number already exists.";
+const BAD_PHONE = "Please enter a valid phone number.";
+const BAD_ASSIGNEE = "Please choose an active member of your team.";
+const SALE_STAGE = "This buyer has a sale; their stage follows the sale and its payments.";
+const REMINDERS_NEED_SALE = "Payment reminders can be turned on only after the buyer's first sale.";
+
+type BuyerDetails = Pick<
+  IBuyer,
+  "name" | "nameLower" | "phoneE164" | "source" | "locationType" | "countryCode" | "city" | "budgetMinMinor" | "budgetMaxMinor" | "notes"
+> & { interests: { estateIds: Types.ObjectId[]; unitTypes: IBuyer["interests"]["unitTypes"]; notes?: string }; preferredChannel: PreferredChannel };
+
+// Fields compared to tell what an edit changed (never their values: the
+// audit log holds no personal data).
+const DETAIL_FIELDS = ["name", "phoneE164", "source", "locationType", "countryCode", "city", "budgetMinMinor", "budgetMaxMinor", "preferredChannel", "notes"] as const;
+
+const blankToUndefined = (value?: string) => (value && value.trim() ? value.trim() : undefined);
+
+// The typed details, checked against the organisation: the phone becomes
+// E.164 in its country, and a buyer abroad lives in another country.
+const toDetails = (input: IBuyerDetailsInput, organization: IOrganization): BuyerDetails => {
+  const phoneE164 = phoneUtil.toE164(input.phone, organization.country);
+  if (!phoneE164) throw new AppError(400, BAD_PHONE);
+  const abroad = input.locationType === BuyerLocationType.Abroad;
+  if (abroad && input.countryCode === organization.country) {
+    throw new AppError(400, "A buyer who lives abroad lives in another country; choose that country.");
+  }
+  return {
+    name: input.name.trim(),
+    nameLower: buyerService.nameKey(input.name),
+    phoneE164,
+    source: input.source,
+    locationType: input.locationType,
+    countryCode: abroad ? input.countryCode! : organization.country,
+    city: blankToUndefined(input.city),
+    budgetMinMinor: input.budgetMinMinor,
+    budgetMaxMinor: input.budgetMaxMinor,
+    interests: {
+      estateIds: (input.interests?.estateIds ?? []).map((id) => new Types.ObjectId(id)),
+      unitTypes: input.interests?.unitTypes ?? [],
+      notes: blankToUndefined(input.interests?.notes),
+    },
+    preferredChannel: input.preferredChannel ?? PreferredChannel.WhatsApp,
+    notes: blankToUndefined(input.notes),
+  };
+};
+
+const checkEstates = async (ids: Types.ObjectId[], session?: ClientSession) => {
+  if (ids.length && (await estateService.countByIds(ids, session)) !== ids.length) {
+    throw new AppError(400, "Please choose estates from your list.");
+  }
+};
+
+const checkAssignee = async (id: Types.ObjectId | string, session?: ClientSession) => {
+  const user = await userService.findById(id, session);
+  if (!user || user.status !== UserStatus.Active) throw new AppError(400, BAD_ASSIGNEE);
+  return user;
+};
+
+const loadBuyer = async (req: CustomRequest, id: string, session?: ClientSession) => {
+  const buyer = await buyerService.findForUser(id, req.user!, session);
+  if (!buyer) throw new AppError(404, NOT_FOUND);
+  return buyer;
+};
+
+// Q34: the same phone number stops here and shows who has it.
+const phoneTaken = async (user: IUser, existing: Pick<IBuyer, "_id" | "name" | "assignedUserId">) => {
+  const canOpen = buyerService.canSee(user, existing);
+  const assignedName = existing.assignedUserId ? (await userService.namesByIds([existing.assignedUserId])).get(String(existing.assignedUserId)) : undefined;
+  return new AppError(409, PHONE_TAKEN, MessageResponse.DuplicatePhone, {
+    existingBuyer: { id: String(existing._id), name: canOpen ? existing.name : undefined, canOpen, assignedTo: assignedName },
+  });
+};
+
+const audit = (action: AuditAction, buyer: Pick<IBuyer, "_id">, details: Record<string, unknown> = {}): IRecordAuditEventInput => ({
+  action,
+  entity: AuditEntity.Buyer,
+  entityId: buyer._id,
+  details,
+});
+
+const namesFor = (...ids: (Types.ObjectId | undefined)[]) => userService.namesByIds(ids.filter((id): id is Types.ObjectId => Boolean(id)));
+
+class BuyerController {
+  public async list(req: CustomRequest, res: Response) {
+    const query = utils.input<IListBuyersQuery>(res, RequestSource.Query);
+    // The page, the counts and the team's names are read together.
+    const [page, team] = await Promise.all([buyerService.list(req.user!, query, req.organization!.country), userService.listTeam()]);
+    const names = new Map(team.map((member) => [String(member._id), `${member.firstName} ${member.lastName}`.trim()]));
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Buyers fetched successfully.",
+      data: { buyers: page.buyers.map((buyer) => buyerService.toSummary(buyer, names)), counts: page.counts, nextCursor: page.nextCursor },
+    });
+  }
+
+  public async create(req: CustomRequest, res: Response) {
+    const body: ICreateBuyerInput = req.body;
+    const user = req.user!;
+    const organization = req.organization!;
+    const details = toDetails(body, organization);
+    const isOwner = user.role === Role.OwnerAdmin;
+
+    // A sales rep's new buyer is theirs; only an Owner/Admin assigns to others.
+    if (!isOwner && body.assignedUserId && body.assignedUserId !== String(user._id)) {
+      throw new AppError(403, "Only an Owner/Admin can assign a buyer to someone else.");
+    }
+    const assignedUserId = isOwner ? (body.assignedUserId ? new Types.ObjectId(body.assignedUserId) : undefined) : user._id;
+    if (body.nextActionAt && !body.nextAction?.trim()) throw new AppError(400, "Please write the next action.");
+
+    // The checks that need no transaction, read side by side.
+    const [existing, sameName] = await Promise.all([
+      buyerService.findByPhone(details.phoneE164!),
+      body.confirmSimilar ? Promise.resolve([]) : buyerService.findSameName(details.nameLower),
+      checkEstates(details.interests.estateIds),
+      isOwner && assignedUserId ? checkAssignee(assignedUserId) : Promise.resolve(null),
+    ]);
+    if (existing) throw await phoneTaken(user, existing);
+    if (sameName.length) {
+      throw new AppError(409, "A buyer with the same name already exists. Check it isn't the same person, or add anyway.", MessageResponse.SimilarNames, {
+        similarBuyers: sameName.map((other) => ({
+          id: String(other._id),
+          name: other.name,
+          canOpen: buyerService.canSee(user, other),
+          phoneHint: other.phoneE164 ? `•••${other.phoneE164.slice(-4)}` : undefined,
+        })),
+      });
+    }
+
+    const now = new Date();
+    const stage = body.stage ?? BuyerStage.Enquiry;
+    const buyer = await transactionUtil
+      .run(async (session) => {
+        const created = await buyerService.create(
+          {
+            ...details,
+            interests: details.interests as IBuyer["interests"],
+            currency: organization.currency,
+            timezone: organization.timezone,
+            stage,
+            stageChangedAt: now,
+            enquiredAt: body.enquiredAt ?? now,
+            assignedUserId,
+            nextAction: blankToUndefined(body.nextAction),
+            nextActionAt: body.nextActionAt,
+            createdBy: user._id,
+          },
+          session
+        );
+        await buyerContactService.addPhone(created._id, details.phoneE164!, details.preferredChannel, session);
+        await timelineService.recordSystem(
+          [{ buyerId: created._id, eventType: SystemEventType.BuyerCreated, data: { stage, source: created.source, ...(assignedUserId && { assignedUserId: String(assignedUserId) }) } }],
+          session
+        );
+        await auditEventService.record(
+          audit(AuditAction.BuyerCreated, created, { stage, source: created.source, ...(assignedUserId && { assignedUserId: String(assignedUserId) }) }),
+          session
+        );
+        return created;
+      })
+      .catch(duplicateAs409(PHONE_TAKEN));
+
+    return utils.customResponse({
+      status: 201,
+      res,
+      message: MessageResponse.Success,
+      description: "Buyer added.",
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+    });
+  }
+
+  public async get(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const buyer = await loadBuyer(req, id);
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Buyer fetched successfully.",
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+    });
+  }
+
+  public async timeline(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const query = utils.input<IBuyerTimelineQuery>(res, RequestSource.Query);
+    // The access check and the page are read together; the page is dropped
+    // unless this person may see the buyer.
+    const [buyer, page] = await Promise.all([
+      buyerService.findForUser(id, req.user!),
+      timelineService.page(new Types.ObjectId(id), query.limit, query.cursor),
+    ]);
+    if (!buyer) throw new AppError(404, NOT_FOUND);
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Timeline fetched successfully.",
+      data: page,
+    });
+  }
+
+  public async update(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const details = toDetails(req.body as IBuyerDetailsInput, req.organization!);
+    await checkEstates(details.interests.estateIds);
+
+    const buyer = await transactionUtil
+      .run(async (session) => {
+        const existing = await loadBuyer(req, id, session);
+        if (details.phoneE164 !== existing.phoneE164) {
+          const other = await buyerService.findByPhone(details.phoneE164!, existing._id, session);
+          if (other) throw await phoneTaken(req.user!, other);
+        }
+        const before = Object.fromEntries(DETAIL_FIELDS.map((field) => [field, existing[field]]));
+        const beforeInterests = JSON.stringify(existing.interests);
+        existing.set({ ...details, interests: details.interests });
+        const changed = DETAIL_FIELDS.filter((field) => before[field] !== existing[field]) as string[];
+        if (JSON.stringify(existing.interests) !== beforeInterests) changed.push("interests");
+        if (changed.length === 0) return existing;
+
+        await existing.save({ session });
+        if (changed.includes("phoneE164")) await buyerContactService.changePhone(existing._id, existing.phoneE164!, session);
+        if (changed.includes("preferredChannel")) await buyerContactService.setPreferred(existing._id, existing.preferredChannel, session);
+        await auditEventService.record(audit(AuditAction.BuyerUpdated, existing, { fields: changed }), session);
+        return existing;
+      })
+      .catch(duplicateAs409(PHONE_TAKEN));
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Buyer saved.",
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+    });
+  }
+
+  // Enquiry to Negotiation and Lost, by hand (Q32); the stage, its timeline
+  // event and the audit entry are written together.
+  public async setStage(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const input: IStageInput = req.body;
+
+    const buyer = await transactionUtil.run(async (session) => {
+      const existing = await loadBuyer(req, id, session);
+      if (SALE_STAGES.includes(existing.stage)) throw new AppError(409, SALE_STAGE);
+      const lostNote = blankToUndefined(input.lostNote);
+      if (existing.stage === input.stage && existing.lostReason === input.lostReason && existing.lostNote === lostNote) return existing;
+
+      const from = existing.stage;
+      existing.set({
+        stage: input.stage,
+        stageChangedAt: new Date(),
+        lostReason: input.stage === BuyerStage.Lost ? input.lostReason : undefined,
+        lostNote: input.stage === BuyerStage.Lost ? lostNote : undefined,
+      });
+      await existing.save({ session });
+      const data = { from, to: input.stage, ...(input.lostReason && { lostReason: input.lostReason }) };
+      await timelineService.recordSystem([{ buyerId: existing._id, eventType: SystemEventType.StageChanged, data }], session);
+      await auditEventService.record(audit(AuditAction.BuyerStageChanged, existing, data), session);
+      return existing;
+    });
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Stage changed.",
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+    });
+  }
+
+  // Owner/Admin: give the buyer to a team member, or to nobody.
+  public async assign(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const { assignedUserId }: IAssignInput = req.body;
+
+    const buyer = await transactionUtil.run(async (session) => {
+      const existing = await loadBuyer(req, id, session);
+      const to = assignedUserId ? (await checkAssignee(assignedUserId, session))._id : undefined;
+      const from = existing.assignedUserId;
+      if (String(from ?? "") === String(to ?? "")) return existing;
+
+      existing.set({ assignedUserId: to });
+      await existing.save({ session });
+      const data = { ...(from && { fromUserId: String(from) }), ...(to && { toUserId: String(to) }) };
+      await timelineService.recordSystem([{ buyerId: existing._id, eventType: SystemEventType.Assigned, data }], session);
+      await auditEventService.record(audit(AuditAction.BuyerAssigned, existing, data), session);
+      return existing;
+    });
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: buyer.assignedUserId ? "Buyer assigned." : "Buyer unassigned.",
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+    });
+  }
+
+  public async setNextAction(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const input: INextActionInput = req.body;
+    const nextAction = blankToUndefined(input.nextAction ?? undefined);
+    if (input.nextActionAt && !nextAction) throw new AppError(400, "Please write the next action.");
+
+    const buyer = await transactionUtil.run(async (session) => {
+      const existing = await loadBuyer(req, id, session);
+      const nextActionAt = input.nextActionAt ?? undefined;
+      if (existing.nextAction === nextAction && existing.nextActionAt?.getTime() === nextActionAt?.getTime()) return existing;
+      existing.set({ nextAction, nextActionAt });
+      await existing.save({ session });
+      await auditEventService.record(
+        audit(AuditAction.BuyerNextActionSet, existing, { cleared: !nextAction, ...(nextActionAt && { nextActionAt: nextActionAt.toISOString() }) }),
+        session
+      );
+      return existing;
+    });
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: nextAction ? "Next action saved." : "Next action cleared.",
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+    });
+  }
+
+  // The two switches (spec §4), by the assigned rep or an Owner/Admin.
+  public async setSwitches(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const input: ISwitchesInput = req.body;
+
+    const buyer = await transactionUtil.run(async (session) => {
+      const existing = await loadBuyer(req, id, session);
+      if (input.paymentReminders === true && !existing.hasSale) throw new AppError(409, REMINDERS_NEED_SALE);
+
+      const changes = Object.values(BuyerSwitch).filter((name) => input[name] !== undefined && input[name] !== existing[name]);
+      if (changes.length === 0) return existing;
+      for (const name of changes) existing.set(name, input[name]);
+      await existing.save({ session });
+
+      const events: ISystemEventInput[] = changes.map((name) => ({
+        buyerId: existing._id,
+        eventType: SystemEventType.SwitchChanged,
+        data: { switch: name, on: input[name] },
+      }));
+      await timelineService.recordSystem(events, session);
+      await auditEventService.recordMany(
+        changes.map((name) => audit(AuditAction.BuyerSwitchChanged, existing, { switch: name, on: input[name] })),
+        session
+      );
+      return existing;
+    });
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Saved.",
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+    });
+  }
+
+  // Owner/Admin: soft delete (Q35); the buyer's numbers become free.
+  public async remove(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+
+    await transactionUtil.run(async (session) => {
+      const existing = await loadBuyer(req, id, session);
+      if (existing.hasSale) throw new AppError(409, "A buyer with a sale can't be removed.");
+      await existing.softDelete(req.userId!, session);
+      await buyerContactService.detach(existing._id, session);
+      await auditEventService.record(audit(AuditAction.BuyerDeleted, existing), session);
+    });
+
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Buyer removed.", data: null });
+  }
+}
+
+export const buyerController = new BuyerController();

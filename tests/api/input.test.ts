@@ -46,6 +46,7 @@ const withValueAt = (body: Record<string, unknown>, [key, ...rest]: string[], va
 });
 
 const PLAN = { name: "Op plan", depositType: "fixed", depositMinor: 100, instalmentCount: 6, instalmentAmountRule: "fixed_amount", instalmentAmountMinor: 100 };
+const BUYER = { name: "Op Buyer", source: "referral", locationType: "in_country", city: "Lekki", budgetMinMinor: 100, budgetMaxMinor: 200, interests: { unitTypes: ["plot"], notes: "Op" }, preferredChannel: "whatsapp", notes: "Op" };
 const UNIT = { label: "Op 1", type: "plot", size: { value: 500, unit: "sqm" }, priceMinor: 500_000_000 };
 
 let owner: TestAgent;
@@ -56,6 +57,7 @@ let estateId: string;
 let unitId: string;
 let planId: string;
 let versionId: string;
+let buyerId: string;
 
 beforeAll(async () => {
   const account = await signUpVerified();
@@ -67,6 +69,7 @@ beforeAll(async () => {
   unitId = (await owner.post("/api/v1/units").send({ estateId, ...UNIT })).body.data.unit.id;
   planId = (await owner.post("/api/v1/payment-plans").send({ estateId, ...PLAN })).body.data.paymentPlan.id;
   versionId = (await owner.post("/api/v1/property-info").send({ estateId })).body.data.version.id;
+  buyerId = (await owner.post("/api/v1/buyers").send({ ...BUYER, phone: "0803 777 0001" })).body.data.buyer.id;
 });
 
 // Platform routes run as a platform admin, all others as a signed-in owner,
@@ -102,6 +105,9 @@ describe("every route validates its input", () => {
   it("refuses a bracketed query operator", async () => {
     const res = await admin.get("/api/v1/platform-admin/organizations?search[$ne]=x");
     expect(res.status).toBe(400);
+    for (const query of ["search[$ne]=x", "stage[$ne]=lost", "assignedUserId[$ne]=x", "search[$regex]=.*"]) {
+      expect((await owner.get(`/api/v1/buyers?${query}`)).status, query).toBe(400);
+    }
   });
 });
 
@@ -173,6 +179,13 @@ describe("MongoDB operators in any field are refused, never matched", () => {
         },
       },
     },
+    // Phase 3
+    { route: "POST /api/v1/buyers", body: { ...BUYER, name: "Op Buyer 2", phone: "0803 777 0002", stage: "contacted", nextAction: "Call", nextActionAt: "2030-01-01T09:00:00.000Z", assignedUserId: repId } },
+    { route: `PATCH /api/v1/buyers/${buyerId}`, body: { ...BUYER, phone: "0803 777 0001" } },
+    { route: `PATCH /api/v1/buyers/${buyerId}/stage`, body: { stage: "lost", lostReason: "price", lostNote: "Op" } },
+    { route: `PATCH /api/v1/buyers/${buyerId}/assignment`, body: { assignedUserId: repId } },
+    { route: `PATCH /api/v1/buyers/${buyerId}/next-action`, body: { nextAction: "Call", nextActionAt: "2030-01-01T09:00:00.000Z" } },
+    { route: `PATCH /api/v1/buyers/${buyerId}/switches`, body: { salesAutomation: true } },
   ];
 
   it("answers 400 for an operator in every field", async () => {

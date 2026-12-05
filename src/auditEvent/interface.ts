@@ -46,6 +46,7 @@ export interface IAuditActorNames {
   users: Map<string, string>;
   platformAdmins: Map<string, string>;
   invitations: Map<string, string>;
+  buyers: Map<string, string>;
 }
 
 export interface IPublicAuditEvent {
