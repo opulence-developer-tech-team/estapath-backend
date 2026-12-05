@@ -25,6 +25,7 @@
   
   Backend tests: 465.
 - **P4-S2, sales on the buyer's page, is done:** record a sale with its schedule shown first, the sale page, plan change and cancellation, and Idempotency-Key on money POSTs. Backend 488 tests; frontend 65 e2e + 40 unit.
+- **P4-S3, recording payments and verification, is done:** private receipts, the verification and unmatched queues, corrections, Q22, reverse and refund, the sale's payments and its position on a past day, and the refund step. Backend 525 tests; frontend 72 e2e + 40 unit.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -336,6 +337,13 @@ Owner/Admin for every write; a rep reads only their buyers' sales (404 otherwise
 - timeline lines for the sale events.
 
 **P3-UI item (b) fixed:** the stage badge shows only once on the buyer page (in the header). **Tests:** `tests/api/sales.test.ts` (23), with the sale routes added to the operator and unknown-key tests; `e2e/sales.spec.ts` (3): an owner records, changes and cancels a sale on a phone; a rep is offered none of it; script-like text stays plain text. Backend 488, frontend 65 e2e + 40 unit | this commit | this commit |
+| P4-S3 recording payments and verification | **Receipts:** `StoredFile` (tenant, never removed: retention would purge the file and keep the record), `storageUtil` with a local-folder adapter (`STORAGE_LOCAL_DIR`, default `.data/uploads`, git-ignored; no cloud bucket). `POST /files/receipts` takes the file's bytes (record_payments): the type is read from the bytes (JPEG, PNG or WebP, whatever the browser claims; anything else 415), the size is capped (`RECEIPT_MAX_BYTES`, 5 MB, 413 in words), the SHA-256 is kept, and the answer lists payments already carrying the same receipt. `GET /files/receipts/:id` serves it privately (`no-store`, `nosniff`, a sandbox CSP) to Owner/Admins, the uploader and the rep whose buyer's payment carries it; anything else, and another organisation's id, is 404. **Payments** (`src/payment/` router, controller, validator, read service):
+- `POST /payments` (Idempotency-Key): amount, date paid, method (the market's), reference, sender name, bank and last 4 digits, receipt, buyer and sale optional; pending verification; possible duplicates linked;
+- `GET /payments?list=verification|unmatched`: the queue (oldest first) and the unmatched list; `GET /payments/:id` with figures, sender, receipt, duplicates and history;
+- `POST /payments/:id/confirm|reject` (corrections name the outcome they replace and give a reason; Q22 enforced), `/match` (re-match: Owner/Admin, with a reason), `/reverse` and `/refund` (Owner/Admin);
+- `GET /sales/:id/payments` and `GET /sales/:id/position?asOf=&view=`; `PATCH /organizations/current/settings` (`requireDifferentVerifier`, Q22, off by default).
+
+**Screens:** `/payments` (To verify, with the receipt beside each payment and Confirm / Reject with a reason; Unmatched), `/payments/new` (from the sale page or unmatched; the receipt uploads when chosen and warns of a duplicate), `/payments/[id]` (decisions, correction, match or move, where the money is, receipt, duplicates, history), `/payments/[id]/reverse` and `/payments/[id]/refund` (separate pages and words), the sale page's Payments card and "Where it stood on a day" control, the refund step on the sale page after a cancellation or a plan change that leaves credit (`/sales/[id]/refund`), and the Q22 setting on the Company page. Payments is in the menu for Owner/Admins and for reps who may record or verify payments. **Walkthrough reset:** QA receipts go too (record and file), unless a remaining payment carries them; docker compose keeps uploads in the backend's `.data/uploads`. **Tests:** `tests/api/payments.test.ts` (36), payment routes in the operator and unknown-key tests, `StoredFile` in the isolation and no-delete tests, receipts in the reset test; `e2e/payments.spec.ts` (7). Backend 525, frontend 72 e2e + 40 unit | this commit | this commit |
 
 **Tests after P4-S1:** backend 457 (was 364), 93 new in `tests/ledger/`, and the soft-delete plugin test extended:
 
@@ -442,6 +450,12 @@ How I read 04 and 07 where they leave room (please check):
     - **One key per unchanged request:** the screens keep the same key while the request is unchanged, so a second tap or a retry on a bad connection does nothing twice; a changed request gets a new key.
     - **Stored answers:** an answer is stored as the JSON sent, at most 16 KB.
     - **The key is checked after validation:** a refused request never uses it up.
+18. **Payments (P4-S3):**
+    - **Dates:** a payment's date and a payout date are calendar days in the organisation's time zone, stored as the start of that day; neither may be after today.
+    - **Who sees a payment:** Owner/Admins see all; a rep sees their buyers' payments and the unmatched ones they recorded. The verification queue lists matched payments only (an unmatched one can't be confirmed); a rep with verify_payments sees their buyers' payments there.
+    - **Receipts:** a receipt can be attached by whoever uploaded it (an Owner/Admin may attach anyone's). The type comes from the file's bytes; there is no virus scanner yet, so a sniffed image is marked clean.
+    - **Corrections:** shown only while no money has been reversed or refunded (the ledger refuses it then).
+    - **The refund step** is offered on the sale page whenever a cancelled sale has money paid on it, or an active sale has credit (after a plan change that lowered the price); it lists the sale's confirmed payments with money left, and each refund is recorded against the payment it came from.
 
 ## Decisions made during Phase 3
 
