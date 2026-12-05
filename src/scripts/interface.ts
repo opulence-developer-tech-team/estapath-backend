@@ -84,3 +84,24 @@ export interface ISeedBuyer {
   answeredCallDaysAgo?: number;
   inspection?: ISeedInspection;
 }
+
+// What the walkthrough reset removed, by kind.
+export interface IResetCounts {
+  buyers: number;
+  campaigns: number;
+  estates: number;
+  users: number;
+  timelineEvents: number;
+  buyerContacts: number;
+  attributions: number;
+  inspections: number;
+  linkClicks: number;
+  trackedLinks: number;
+  units: number;
+  paymentPlans: number;
+  propertyInfoVersions: number;
+  invitations: number;
+  supportGrants: number;
+  sessions: number;
+  auditEvents: number;
+}

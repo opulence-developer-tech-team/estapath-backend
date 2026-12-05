@@ -65,6 +65,28 @@ AUTH_RATE_LIMIT_PER_15_MINUTES=5000 RATE_LIMIT_PER_MINUTE=5000 docker compose up
 
 `npm run walkthrough` runs each phase in its own Playwright process, in order (`e2e/walkthrough/run.mjs`); extra arguments pass through, e.g. `npm run walkthrough -- --project=phone`. A whole run takes about 40 minutes in development mode and an hour in production mode against the us-east-1 test database. Run nothing else against the stack meanwhile.
 
+#### Starting from the same data: `npm run walkthrough:reset` (P3-FIX)
+
+`npm run walkthrough` first runs `npm run walkthrough:reset` in estapath-backend, so every run starts from the same data. You can also run it on its own from estapath-backend:
+
+```bash
+npm run walkthrough:reset
+```
+
+What it does:
+
+1. **Refuses** unless the database is exactly `estapath-test` and `NODE_ENV` is not `production`; it prints the database name and stops. It never runs anywhere else.
+2. **Removes walkthrough and end-to-end records** from the two seeded demo companies (Demo Estates Ltd and Second Homes Ltd, created by the seed), and nothing from any other company. Walkthroughs, design shots and e2e runs name everything they create so it can be found:
+   - buyers, campaigns and estates named `QA …`;
+   - people and invitations with `qa+…@example.com` emails;
+   - support-access grants whose reason starts `QA …`;
+   - two markers used before P3-FIX, still cleared: buyers named `<img src=x onerror=alert(1)> …` (the Phase 3 script-name check) and the design shots' `design+…@example.com` invitations with `Design review …` grants.
+
+   With them goes everything that hangs off them: a buyer's timeline, contacts, campaign touches and inspections; a campaign's tracked links and clicks; an estate's units, payment plans and property information; the people's sessions; and the audit entries about any of these records. **Seeded records are never removed**: anything whose key is in the seed data (the seed's emails, estate names, campaign codes and buyer phone numbers) is kept even if it was renamed `QA …`. Everything else stays as it is, including the Activity log's sign-in and export entries.
+3. **Reruns the idempotent seed** (§5), which adds back anything seeded that is missing.
+
+It prints what it removed, by kind. Phase 1's sign-ups create their own `QA …` companies; those are other companies, so they stay.
+
 ## 4. Run without Docker
 
 **API on an in-memory database with demo data.** This is also what the frontend's Playwright tests use.

@@ -274,7 +274,7 @@ describe("the short link", () => {
     }
   });
 
-  it("a switched-off link, a paused, ended or removed campaign, or a suspended organisation stops redirecting and records nothing", async () => {
+  it("a switched-off link, a paused or removed campaign, or a suspended organisation stops redirecting and records nothing", async () => {
     const campaign = await addCampaign(owner);
     const link = await addLink(owner, campaign.id);
     const expectGone = async () => {
@@ -288,11 +288,10 @@ describe("the short link", () => {
     await owner.patch(`/api/v1/campaigns/${campaign.id}/links/${link.id}/status`).send({ status: "active" });
     expect((await newAgent().get(`/l/${link.slug}`)).status).toBe(302);
 
-    for (const status of ["paused", "ended"]) {
-      await owner.patch(`/api/v1/campaigns/${campaign.id}/status`).send({ status });
-      await expectGone();
-    }
+    await owner.patch(`/api/v1/campaigns/${campaign.id}/status`).send({ status: "paused" });
+    await expectGone();
     await owner.patch(`/api/v1/campaigns/${campaign.id}/status`).send({ status: "active" });
+    expect((await newAgent().get(`/l/${link.slug}`)).status).toBe(302);
 
     await Organization.updateOne({ _id: orgId }, { status: OrganizationStatus.Suspended });
     try {
@@ -303,7 +302,22 @@ describe("the short link", () => {
 
     await owner.delete(`/api/v1/campaigns/${campaign.id}`);
     await expectGone();
-    expect(await clicksFor(link.id)).toHaveLength(1);
+    // Only the two times it redirected.
+    expect(await clicksFor(link.id)).toHaveLength(2);
+  });
+
+  it("an ended campaign is ended for good: its links stay gone and it can't be started again", async () => {
+    const campaign = await addCampaign(owner);
+    const link = await addLink(owner, campaign.id);
+    expect((await owner.patch(`/api/v1/campaigns/${campaign.id}/status`).send({ status: "ended" })).status).toBe(200);
+    expect((await newAgent().get(`/l/${link.slug}`)).status).toBe(410);
+    for (const status of ["active", "paused"]) {
+      const res = await owner.patch(`/api/v1/campaigns/${campaign.id}/status`).send({ status });
+      expect(res.status).toBe(400);
+      expect(res.body.description).toBe("An ended campaign can't be started again.");
+    }
+    expect((await newAgent().get(`/l/${link.slug}`)).status).toBe(410);
+    expect((await owner.get(`/api/v1/campaigns/${campaign.id}`)).body.data.campaign.status).toBe("ended");
   });
 
   it("a click that can't be written still sends the buyer on", async () => {

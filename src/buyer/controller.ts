@@ -101,6 +101,13 @@ const checkAssignee = async (id: Types.ObjectId | string, session?: ClientSessio
   return user;
 };
 
+// The campaign's rep, when set and still active on the team.
+const campaignRep = async (id?: Types.ObjectId) => {
+  if (!id) return undefined;
+  const rep = await userService.findById(id);
+  return rep && rep.status === UserStatus.Active ? rep._id : undefined;
+};
+
 const loadBuyer = async (req: CustomRequest, id: string, session?: ClientSession) => {
   const buyer = await buyerService.findForUser(id, req.user!, session);
   if (!buyer) throw new AppError(404, NOT_FOUND);
@@ -152,7 +159,7 @@ class BuyerController {
     if (!isOwner && body.assignedUserId && body.assignedUserId !== String(user._id)) {
       throw new AppError(403, "Only an Owner/Admin can assign a buyer to someone else.");
     }
-    const assignedUserId = isOwner ? (body.assignedUserId ? new Types.ObjectId(body.assignedUserId) : undefined) : user._id;
+    const chosenAssignee = isOwner ? (body.assignedUserId ? new Types.ObjectId(body.assignedUserId) : undefined) : user._id;
     if (body.nextActionAt && !body.nextAction?.trim()) throw new AppError(400, "Please write the next action.");
 
     // The checks that need no transaction, read side by side.
@@ -160,10 +167,13 @@ class BuyerController {
       buyerService.findByPhone(details.phoneE164!),
       body.confirmSimilar ? Promise.resolve([]) : buyerService.findSameName(details.nameLower),
       checkEstates(details.interests.estateIds),
-      isOwner && assignedUserId ? checkAssignee(assignedUserId) : Promise.resolve(null),
+      isOwner && chosenAssignee ? checkAssignee(chosenAssignee) : Promise.resolve(null),
       body.campaignId ? campaignService.findById(body.campaignId) : Promise.resolve(null),
     ]);
     if (body.campaignId && !campaign) throw new AppError(400, "Please choose a campaign from your list.");
+    // Q33: an Owner/Admin who leaves the assignee empty gives the buyer to
+    // the campaign's rep, while that rep is still an active team member.
+    const assignedUserId = chosenAssignee ?? (isOwner && campaign ? await campaignRep(campaign.assignedUserId) : undefined);
     if (existing) throw await phoneTaken(user, existing);
     if (sameName.length) {
       throw new AppError(409, "A buyer with the same name already exists. Check it isn't the same person, or add anyway.", MessageResponse.SimilarNames, {

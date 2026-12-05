@@ -13,7 +13,7 @@ import { UserStatus } from "../user/enum";
 import { userService } from "../user/service";
 import { estateService } from "../estate/service";
 import { campaignService } from "./service";
-import { DestinationChannel } from "./enum";
+import { CampaignStatus, DestinationChannel } from "./enum";
 import { ICampaign, ICampaignInput, ICampaignStatusInput, IDetectInput, IListCampaignsQuery, IRefCodeMatch } from "./interface";
 import { refCodesIn } from "./constants";
 
@@ -180,6 +180,8 @@ class CampaignController {
     const campaign = await transactionUtil.run(async (session) => {
       const existing = await loadCampaign(id, session);
       if (existing.status === status) return existing;
+      // Ended is for good: printed links and QR codes stay "no longer active".
+      if (existing.status === CampaignStatus.Ended) throw new AppError(400, "An ended campaign can't be started again.");
       const from = existing.status;
       existing.set({ status });
       await existing.save({ session });

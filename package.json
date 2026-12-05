@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "seed": "tsx src/scripts/seed.ts",
+    "walkthrough:reset": "tsx src/scripts/walkthrough_reset.ts",
     "db:sync-indexes": "tsx src/scripts/sync_indexes.ts",
     "db:migrate": "migrate-mongo up -f migrate-mongo-config.js",
     "dev:memory": "tsx tests/e2e/memoryServer.ts",

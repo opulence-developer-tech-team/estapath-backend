@@ -216,6 +216,64 @@ describe("adding a buyer", () => {
     expect(res.status).toBe(403);
     expect(res.body.description).toBe("Only an Owner/Admin can assign a buyer to someone else.");
   });
+
+});
+
+describe("the campaign's rep (Q33)", () => {
+  const campaignFor = async (assignedUserId?: string) => {
+    const res = await owner.post("/api/v1/campaigns").send({
+      name: `Rep Campaign ${++nameCounter}`,
+      platform: "tiktok",
+      destinationChannel: "whatsapp",
+      destinationPhone: "0803 100 2000",
+      leadCaptureMethod: "tracked_link",
+      ...(assignedUserId && { assignedUserId }),
+    });
+    expect(res.status).toBe(201);
+    return res.body.data.campaign.id as string;
+  };
+
+  it("an Owner/Admin who leaves the assignee empty gives the buyer to the campaign's rep", async () => {
+    const campaignId = await campaignFor(repId);
+    const res = await addBuyer(owner, { campaignId });
+    expect(res.status).toBe(201);
+    expect(res.body.data.buyer.assignedUser).toMatchObject({ id: repId });
+    // The rep sees it in their list; the timeline and audit name them.
+    expect((await rep.get(`/api/v1/buyers/${res.body.data.buyer.id}`)).status).toBe(200);
+    const [created] = await timelineFor(res.body.data.buyer.id);
+    expect((created as { data?: Record<string, unknown> }).data).toMatchObject({ assignedUserId: repId, campaignId });
+    const [entry] = await auditFor(res.body.data.buyer.id);
+    expect(entry.details).toMatchObject({ assignedUserId: repId });
+  });
+
+  it("an assignee chosen by the Owner/Admin wins over the campaign's rep", async () => {
+    const campaignId = await campaignFor(repId);
+    const res = await addBuyer(owner, { campaignId, assignedUserId: otherRepId });
+    expect(res.body.data.buyer.assignedUser).toMatchObject({ id: otherRepId });
+  });
+
+  it("a campaign with no rep leaves the buyer unassigned", async () => {
+    const campaignId = await campaignFor();
+    const res = await addBuyer(owner, { campaignId });
+    expect(res.status).toBe(201);
+    expect(res.body.data.buyer.assignedUser).toBeUndefined();
+  });
+
+  it("a campaign rep who has left the team is skipped", async () => {
+    const leaver = await inviteSalesRep(owner);
+    const campaignId = await campaignFor(leaver.user.id);
+    expect((await owner.patch(`/api/v1/users/${leaver.user.id}/deactivate`)).status).toBe(200);
+    const res = await addBuyer(owner, { campaignId });
+    expect(res.status).toBe(201);
+    expect(res.body.data.buyer.assignedUser).toBeUndefined();
+  });
+
+  it("a sales rep's own new buyer stays theirs, whoever runs the campaign", async () => {
+    const campaignId = await campaignFor(otherRepId);
+    const res = await addBuyer(rep, { campaignId });
+    expect(res.status).toBe(201);
+    expect(res.body.data.buyer.assignedUser).toMatchObject({ id: repId });
+  });
 });
 
 describe("who sees which buyers", () => {
