@@ -104,6 +104,7 @@ export enum AuditAction {
   SalePlanChanged = "sale.plan_changed",
   SaleCancelled = "sale.cancelled",
   SaleReallocated = "sale.reallocated",
+  SaleUnappliedApplied = "sale.unapplied_applied",
   PaymentRecorded = "payment.recorded",
   PaymentMatched = "payment.matched",
   PaymentRematched = "payment.rematched",

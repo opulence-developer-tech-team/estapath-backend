@@ -7,7 +7,7 @@ import { ICreatePaymentPlanInput, IListPaymentPlansQuery, IPaymentPlanActiveInpu
 // Each choice brings its own amount, and only that one: a fixed deposit has
 // depositMinor, a percentage deposit has depositBasisPoints; a fixed
 // instalment has instalmentAmountMinor, an equal split has none.
-const planFields = {
+export const planFields = {
   name: Joi.string().trim().min(2).max(80).required().messages({
     "any.required": "Plan name is required.",
     "string.empty": "Plan name is required.",

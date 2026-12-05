@@ -1,0 +1,162 @@
+import { Types } from "mongoose";
+import { Sale } from "./entity";
+import { ISale, IPlanSnapshot } from "./interface";
+import { InstalmentState, SaleStatus } from "./enum";
+import { IPublicInstalment, IPublicSale, IPublicSaleFigures } from "./interface";
+import { SaleAccount } from "../saleAccount/entity";
+import { ISaleAccount, ISaleAccountInstalment } from "../saleAccount/interface";
+import { Unit } from "../unit/entity";
+import { Estate } from "../estate/entity";
+import { Buyer } from "../buyer/entity";
+import { IBuyer } from "../buyer/interface";
+import { buyerService } from "../buyer/service";
+import { PaymentState } from "../paymentState/entity";
+import { VerificationStatus } from "../paymentState/enum";
+import { IUser } from "../user/interface";
+import { AppError } from "../utils/error";
+import { zonedTime } from "../utils/zonedTime";
+
+const SALE_NOT_FOUND = "Sale not found.";
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+
+// An instalment on a date: paid in full, part paid (not yet due), overdue
+// (owed and due before today), or still to come.
+const instalmentState = (row: ISaleAccountInstalment, today: string): InstalmentState => {
+  const owed = row.amountDueMinor - row.paidMinor;
+  if (owed <= 0) return InstalmentState.Paid;
+  if (row.dueDate < today) return InstalmentState.Overdue;
+  return row.paidMinor > 0 ? InstalmentState.PartPaid : InstalmentState.Upcoming;
+};
+
+const publicPlan = (plan: IPlanSnapshot) => ({
+  paymentPlanId: plan.paymentPlanId ? String(plan.paymentPlanId) : undefined,
+  name: plan.name,
+  depositType: plan.depositType,
+  depositMinor: plan.depositMinor,
+  depositBasisPoints: plan.depositBasisPoints,
+  instalmentCount: plan.instalmentCount,
+  instalmentAmountRule: plan.instalmentAmountRule,
+  instalmentAmountMinor: plan.instalmentAmountMinor,
+  frequency: plan.frequency,
+  firstDueDate: plan.firstDueDate,
+});
+
+/**
+ * What the sale screens read (P4-S2): a sale with its schedule and figures
+ * from the SaleAccount cache, each instalment's state on today's date in the
+ * organisation's time zone. A sales rep sees only the sales of the buyers
+ * assigned to them; any other sale answers 404.
+ */
+class SaleService {
+  public today(timezone: string) {
+    return zonedTime.calendarDate(new Date(), timezone);
+  }
+
+  public figures(account: ISaleAccount, isActive: boolean, today: string): { figures: IPublicSaleFigures; instalments: IPublicInstalment[]; status: SaleStatus } {
+    const instalments = account.instalments.map((row) => ({
+      id: String(row.instalmentId),
+      sequence: row.sequence,
+      isDeposit: row.sequence === 0,
+      dueDate: row.dueDate,
+      amountDueMinor: row.amountDueMinor,
+      paidMinor: row.paidMinor,
+      owedMinor: row.amountDueMinor - row.paidMinor,
+      state: instalmentState(row, today),
+    }));
+    const overdue = instalments.filter((row) => row.state === InstalmentState.Overdue);
+    const next = instalments.find((row) => row.owedMinor > 0 && row.dueDate >= today);
+    const figures: IPublicSaleFigures = {
+      dueMinor: sum(instalments.map((row) => row.amountDueMinor)),
+      paidMinor: account.paidMinor,
+      balanceMinor: account.balanceMinor,
+      creditMinor: account.creditMinor,
+      overdueMinor: sum(overdue.map((row) => row.owedMinor)),
+      overdueCount: overdue.length,
+      overdueSince: overdue[0]?.dueDate,
+      nextDueDate: next?.dueDate,
+      nextDueMinor: next?.owedMinor,
+      refundedMinor: account.refundedMinor,
+      reversedMinor: account.reversedMinor,
+      isFullyPaid: account.isFullyPaid,
+    };
+    const status = !isActive
+      ? SaleStatus.Cancelled
+      : account.isFullyPaid
+        ? SaleStatus.FullyPaid
+        : overdue.length
+          ? SaleStatus.Overdue
+          : SaleStatus.OnTrack;
+    return { figures, instalments, status };
+  }
+
+  private async load(sales: ISale[], today: string): Promise<IPublicSale[]> {
+    const ids = sales.map((sale) => sale._id);
+    const [accounts, units, estates, buyers] = await Promise.all([
+      SaleAccount.find({ saleId: { $in: ids } }).lean<ISaleAccount[]>(),
+      Unit.find({ _id: { $in: sales.map((sale) => sale.unitId) } }).setOptions({ withDeleted: true }).select("label").lean(),
+      Estate.find({ _id: { $in: sales.map((sale) => sale.estateId) } }).setOptions({ withDeleted: true }).select("name").lean(),
+      Buyer.find({ _id: { $in: sales.map((sale) => sale.buyerId) } }).setOptions({ withDeleted: true }).select("name").lean(),
+    ]);
+    const byId = <T extends { _id: Types.ObjectId }>(rows: T[]) => new Map(rows.map((row) => [String(row._id), row]));
+    const accountBySale = new Map(accounts.map((account) => [String(account.saleId), account]));
+    const unitById = byId(units);
+    const estateById = byId(estates);
+    const buyerById = byId(buyers);
+
+    return sales.map((sale) => {
+      const account = accountBySale.get(String(sale._id));
+      if (!account) throw new Error("Ledger invariant broken: a sale has no SaleAccount.");
+      const { figures, instalments, status } = this.figures(account, sale.isActive, today);
+      return {
+        id: String(sale._id),
+        buyer: { id: String(sale.buyerId), name: buyerById.get(String(sale.buyerId))?.name ?? "" },
+        unit: { id: String(sale.unitId), label: unitById.get(String(sale.unitId))?.label ?? "" },
+        estate: { id: String(sale.estateId), name: estateById.get(String(sale.estateId))?.name ?? "" },
+        priceMinor: sale.priceMinor,
+        depositMinor: sale.depositMinor,
+        currency: sale.currency,
+        saleDate: sale.saleDate,
+        plan: publicPlan(sale.planSnapshot),
+        status,
+        isActive: sale.isActive,
+        cancelledAt: sale.cancelledAt,
+        cancelReason: sale.cancelReason,
+        createdAt: sale.createdAt,
+        figures,
+        instalments,
+      };
+    });
+  }
+
+  // The buyer, if this user may see them (404 otherwise, as for buyers).
+  public async buyerInScope(user: IUser, buyerId: Types.ObjectId | string) {
+    const buyer = await Buyer.findById(buyerId).lean<IBuyer>();
+    if (!buyer || !buyerService.canSee(user, buyer)) throw new AppError(404, "Buyer not found.");
+    return buyer;
+  }
+
+  public async detail(user: IUser, saleId: string, timezone: string) {
+    const sale = await Sale.findById(saleId).lean<ISale>();
+    if (!sale) throw new AppError(404, SALE_NOT_FOUND);
+    const buyer = await Buyer.findById(sale.buyerId).setOptions({ withDeleted: true }).lean<IBuyer>();
+    if (!buyer || !buyerService.canSee(user, buyer)) throw new AppError(404, SALE_NOT_FOUND);
+    const [publicSale] = await this.load([sale], this.today(timezone));
+    return { sale: publicSale, unappliedMinor: await this.unappliedFor(sale.buyerId) };
+  }
+
+  public async listForBuyer(user: IUser, buyerId: string, timezone: string) {
+    const buyer = await this.buyerInScope(user, buyerId);
+    const sales = await Sale.find({ buyerId: buyer._id }).sort({ isActive: -1, createdAt: -1 }).lean<ISale[]>();
+    return { sales: await this.load(sales, this.today(timezone)), unappliedMinor: await this.unappliedFor(buyer._id) };
+  }
+
+  // The buyer's money held on them, not on any sale (Q23).
+  public async unappliedFor(buyerId: Types.ObjectId) {
+    const states = await PaymentState.find({ currentBuyerId: buyerId, verificationStatus: VerificationStatus.Confirmed, unappliedMinor: { $gt: 0 } })
+      .select("unappliedMinor")
+      .lean();
+    return sum(states.map((state) => state.unappliedMinor));
+  }
+}
+
+export const saleService = new SaleService();

@@ -228,6 +228,8 @@ const writable = [
   // Phase 3 (buyers and campaigns are soft-deleted; contacts are detached and
   // tracked links switched off, never removed)
   "buyers", "buyercontacts", "campaigns", "trackedlinks", "inspections",
+  // Phase 4: idempotency keys (expire after 48 hours; a failed request's key is removed so it can be retried)
+  "idempotencyrecords",
 ];
 db.createRole({
   role: "estapathApp",
@@ -256,6 +258,7 @@ Atlas manages users and roles in its web console (mongosh `createUser` is refuse
 | `organizations`, `users`, `sessions`, `invitations`, `platformadmins`, `supportaccessgrants`, `auththrottles` | `find`, `insert`, `update`, `remove` |
 | Phase 2: `estates`, `units`, `paymentplans`, `propertyinfoversions` (never removed by the app, but the role may) | `find`, `insert`, `update`, `remove` |
 | Phase 3: `buyers`, `buyercontacts`, `campaigns`, `trackedlinks`, `inspections` (never removed by the app, but the role may) | `find`, `insert`, `update`, `remove` |
+| Phase 4: `idempotencyrecords` (keys of money requests; expire after 48 hours, and a failed request's key is removed so it can be retried) | `find`, `insert`, `update`, `remove` |
 | Phase 4, updated but never removed: `sales`, `saleaccounts`, `paymentstates`, `paymentparties` | `find`, `insert`, `update` (no `remove`) |
 | Append-only: `auditevents`; Phase 3: `timelineevents`, `buyerattributions`, `linkclicks`; Phase 4: `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions` | `find`, `insert` only (no `update`, no `remove`) |
 
@@ -318,7 +321,7 @@ The demo seed (`SEED_PASSWORD`) runs as `estapath_app` when the API starts, and 
    - [ ] every collection in the table has a row on database `estapath-test`;
    - [ ] the 9 append-only collections (`auditevents`, `timelineevents`, `buyerattributions`, `linkclicks`, `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`) have `find` and `insert` only;
    - [ ] `sales`, `saleaccounts`, `paymentstates`, `paymentparties` have `find`, `insert` and `update`, with no `remove`;
-   - [ ] the other collections have `find`, `insert`, `update` and `remove`;
+   - [ ] the other collections (including `idempotencyrecords`) have `find`, `insert`, `update` and `remove`;
    - [ ] there is no row for the whole database (collection left empty) and no database or cluster action (`createIndex`, `dropCollection`, `dropDatabase`, …).
 2. **Database Users → `estapath_app` → Edit.**
    - [ ] Its only role is `estapathTestApp`: no built-in role (`readWrite`, `readWriteAnyDatabase`, `atlasAdmin`, …) and no other custom role.

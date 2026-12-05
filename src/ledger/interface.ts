@@ -124,11 +124,17 @@ export interface IReallocateInput {
   reason: string;
 }
 
+export interface IApplyUnappliedInput {
+  saleId: string;
+  // The amount the person saw; refused if the money changed meanwhile.
+  expectedMinor?: number;
+}
+
 export interface ICancelSaleInput {
   saleId: string;
   reason: string;
-  // Where the buyer goes when this was their only active sale.
-  buyerStage: CancelBuyerStage;
+  // Where the buyer goes when this was their only active sale (required then).
+  buyerStage?: CancelBuyerStage;
   lostReason?: LostReason;
 }
 

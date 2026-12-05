@@ -5,6 +5,7 @@ import { book } from "./book";
 import { scheduleGenerator } from "./schedule";
 import { CALENDAR_DATE, LEDGER_LIMITS } from "./constants";
 import {
+  IApplyUnappliedInput,
   ICancelSaleInput,
   ICreateSaleInput,
   ILedgerActor,
@@ -59,6 +60,7 @@ import { MessageResponse } from "../utils/enum";
 const same = (a?: Types.ObjectId | string, b?: Types.ObjectId | string) => Boolean(a) && Boolean(b) && String(a) === String(b);
 const chainKey = (prefix: ChainPrefix, supersedes?: Types.ObjectId) => `${prefix}:${supersedes ? String(supersedes) : "root"}`;
 const APPLIED_AT_SALE_CREATION = "applied at sale creation";
+const APPLIED_TO_SALE = "unapplied money applied to the sale";
 const VIA_LEDGER = "ledger";
 
 /**
@@ -165,30 +167,72 @@ class LedgerService {
 
   // ---- create sale ---------------------------------------------------------------
 
-  // 07 §10: Unit (available → sold, conditional) + Sale + ScheduleVersion +
-  // Instalments + SaleAccount + Buyer + Organization.currencyLockedAt (first
-  // sale) + the buyer's unapplied money if applied (Q23, example 9).
-  public async createSale(actor: ILedgerActor, input: ICreateSaleInput) {
+  private checkSaleInput(actor: ILedgerActor, input: ICreateSaleInput) {
     this.requireOwner(actor);
     this.requireDate(input.saleDate, "The sale date");
     this.requireDate(input.firstDueDate, "The first due date");
     if (input.firstDueDate < input.saleDate) throw new AppError(400, "The first due date can't be before the sale date.");
+  }
+
+  // The buyer, unit and schedule a new sale would have: the same checks and
+  // arithmetic for the preview and for saving.
+  private async saleSchedule(input: ICreateSaleInput, session: ClientSession) {
+    const buyer = await Buyer.findById(input.buyerId).session(session);
+    if (!buyer) throw new AppError(404, "Buyer not found.");
+    const unit = await Unit.findById(input.unitId).session(session);
+    if (!unit) throw new AppError(404, "Unit not found.");
+    const estate = await Estate.findById(unit.estateId).session(session);
+    if (!estate || estate.status !== EstateStatus.Active) this.conflict("This unit's estate is archived.");
+    if (unit.status !== UnitStatus.Available) this.conflict("This unit is no longer available.");
+
+    const { terms, paymentPlanId } = await this.resolveTerms(input, unit.estateId, session);
+    const priceMinor = input.priceMinor ?? unit.priceMinor;
+    if (!Number.isSafeInteger(priceMinor) || priceMinor < 1) throw new AppError(400, "The price must be a whole amount above zero.");
+    const depositMinor = scheduleGenerator.depositFor(priceMinor, terms);
+    const lines = scheduleGenerator.build({ totalMinor: priceMinor, depositMinor, depositDueDate: input.saleDate, terms, firstDueDate: input.firstDueDate, nextSequence: 1 });
+    return { buyer, unit, estate: estate!, terms, paymentPlanId, priceMinor, depositMinor, lines };
+  }
+
+  // The buyer's money held on them (Q23): confirmed, not on any sale.
+  private async unappliedFor(buyerId: Types.ObjectId, session: ClientSession) {
+    const states = await PaymentState.find({ currentBuyerId: buyerId, verificationStatus: VerificationStatus.Confirmed, unappliedMinor: { $gt: 0 } })
+      .session(session)
+      .select("unappliedMinor")
+      .lean();
+    return states.reduce((total, state) => total + state.unappliedMinor, 0);
+  }
+
+  // The schedule a sale would get, before anything is saved, and the
+  // buyer's unapplied money that could go on it.
+  public async previewSale(actor: ILedgerActor, input: ICreateSaleInput) {
+    this.checkSaleInput(actor, input);
+    return transactionUtil.run(async (session) => {
+      const organization = await this.organization(session);
+      const { buyer, unit, estate, terms, paymentPlanId, priceMinor, depositMinor, lines } = await this.saleSchedule(input, session);
+      return {
+        buyerId: buyer._id,
+        unit: { id: unit._id, label: unit.label, priceMinor: unit.priceMinor },
+        estate: { id: estate._id, name: estate.name },
+        currency: organization.currency,
+        priceMinor,
+        depositMinor,
+        terms: this.snapshot(terms, input.firstDueDate, paymentPlanId),
+        instalments: lines,
+        unappliedMinor: await this.unappliedFor(buyer._id, session),
+      };
+    });
+  }
+
+
+  // 07 §10: Unit (available → sold, conditional) + Sale + ScheduleVersion +
+  // Instalments + SaleAccount + Buyer + Organization.currencyLockedAt (first
+  // sale) + the buyer's unapplied money if applied (Q23, example 9).
+  public async createSale(actor: ILedgerActor, input: ICreateSaleInput) {
+    this.checkSaleInput(actor, input);
 
     return transactionUtil.run(async (session) => {
       const organization = await this.organization(session);
-      const buyer = await Buyer.findById(input.buyerId).session(session);
-      if (!buyer) throw new AppError(404, "Buyer not found.");
-      const unit = await Unit.findById(input.unitId).session(session);
-      if (!unit) throw new AppError(404, "Unit not found.");
-      const estate = await Estate.findById(unit.estateId).session(session);
-      if (!estate || estate.status !== EstateStatus.Active) this.conflict("This unit's estate is archived.");
-      if (unit.status !== UnitStatus.Available) this.conflict("This unit is no longer available.");
-
-      const { terms, paymentPlanId } = await this.resolveTerms(input, unit.estateId, session);
-      const priceMinor = input.priceMinor ?? unit.priceMinor;
-      if (!Number.isSafeInteger(priceMinor) || priceMinor < 1) throw new AppError(400, "The price must be a whole amount above zero.");
-      const depositMinor = scheduleGenerator.depositFor(priceMinor, terms);
-      const lines = scheduleGenerator.build({ totalMinor: priceMinor, depositMinor, depositDueDate: input.saleDate, terms, firstDueDate: input.firstDueDate, nextSequence: 1 });
+      const { buyer, unit, terms, paymentPlanId, priceMinor, depositMinor, lines } = await this.saleSchedule(input, session);
 
       const op = new LedgerOperation(session, actor._id, organization.currency);
       const saleId = new Types.ObjectId();
@@ -266,7 +310,7 @@ class LedgerService {
   // Q23: each of the buyer's confirmed payments with money held on the buyer
   // is re-matched to the new sale and allocated (example 9). Reading their
   // unapplied money bumps their PaymentState (rule 7).
-  private async applyUnappliedToSale(op: LedgerOperation, saleEntry: ISaleBook) {
+  private async applyUnappliedToSale(op: LedgerOperation, saleEntry: ISaleBook, reason = APPLIED_AT_SALE_CREATION) {
     const candidates = await PaymentState.find({ currentBuyerId: saleEntry.sale.buyerId, verificationStatus: VerificationStatus.Confirmed, unappliedMinor: { $gt: 0 } })
       .sort({ paidAt: 1, _id: 1 })
       .session(op.session)
@@ -283,12 +327,36 @@ class LedgerService {
         supersedesEventId: tip?._id,
         buyerId: saleEntry.sale.buyerId,
         saleId: saleEntry.sale._id,
-        reason: APPLIED_AT_SALE_CREATION,
+        reason,
       });
       op.allocate(entry, saleEntry, figures.unappliedMinor, { paymentEventId: event._id });
       applied += figures.unappliedMinor;
     }
     return applied;
+  }
+
+  // Q23 after the sale exists: an Owner/Admin applies the buyer's unapplied
+  // money to one of their active sales (the same re-match and allocation as
+  // at sale creation).
+  public async applyUnapplied(actor: ILedgerActor, input: IApplyUnappliedInput) {
+    this.requireOwner(actor);
+    return transactionUtil.run(async (session) => {
+      const organization = await this.organization(session);
+      const op = new LedgerOperation(session, actor._id, organization.currency);
+      const saleEntry = await op.sale(input.saleId);
+      if (!saleEntry.sale.isActive) this.conflict("This sale is cancelled.");
+      const appliedMinor = await this.applyUnappliedToSale(op, saleEntry, APPLIED_TO_SALE);
+      if (appliedMinor === 0) this.conflict("This buyer has no unapplied money.");
+      if (input.expectedMinor !== undefined && input.expectedMinor !== appliedMinor) {
+        this.conflict("The buyer's unapplied money has changed. Reload to see the new amount.");
+      }
+      await op.finish();
+      await this.syncBuyerStages(op, session);
+      const details = { appliedMinor, currency: organization.currency, unitId: String(saleEntry.sale.unitId) };
+      await timelineService.recordSystem([{ buyerId: saleEntry.sale.buyerId, eventType: SystemEventType.UnappliedApplied, data: details }], session);
+      await this.audit(AuditAction.SaleUnappliedApplied, AuditEntity.Sale, saleEntry.sale._id, details, session);
+      return { appliedMinor };
+    });
   }
 
   // ---- record ------------------------------------------------------------------
@@ -625,44 +693,80 @@ class LedgerService {
   // are kept; new instalments cover the new price less the kept ones; the new
   // deposit applies only if the old one had nothing paid; open credit is then
   // applied (rule 2). The price is recorded on the new schedule version.
-  public async changePlan(actor: ILedgerActor, input: IPlanChangeInput) {
+  private checkPlanChangeInput(actor: ILedgerActor, input: IPlanChangeInput, needsReason: boolean) {
     this.requireOwner(actor);
-    if (!input.reason) throw new AppError(400, "Please say why the plan is changing.");
+    if (needsReason && !input.reason) throw new AppError(400, "Please say why the plan is changing.");
     this.requireDate(input.firstDueDate, "The first due date");
     if (!Number.isSafeInteger(input.priceMinor) || input.priceMinor < 1) throw new AppError(400, "The price must be a whole amount above zero.");
+  }
+
+  // Q26: instalments with money on them are kept; the rest of the new price
+  // is scheduled on the new terms after them. The same for the preview and
+  // for saving.
+  private async planChangeSchedule(op: LedgerOperation, saleEntry: ISaleBook, input: IPlanChangeInput, organization: IOrganization) {
+    const sale = saleEntry.sale;
+    if (!sale.isActive) this.conflict("This sale is cancelled.");
+    if (input.firstDueDate < sale.saleDate) throw new AppError(400, "The first due date can't be before the sale date.");
+    const { terms, paymentPlanId } = await this.resolveTerms(input, sale.estateId, op.session);
+
+    const kept = op.saleFigures(saleEntry).instalments.filter((row) => row.paidMinor > 0);
+    const keptDueMinor = kept.reduce((total, row) => total + row.amountDueMinor, 0);
+    if (input.priceMinor < keptDueMinor) {
+      throw new AppError(400, "The new price can't be less than the instalments that already have money on them.", MessageResponse.Error, { keptDueMinor });
+    }
+    const keptDeposit = kept.find((row) => row.sequence === 0);
+    const today = zonedTime.calendarDate(op.now, organization.timezone);
+    const newDepositMinor = keptDeposit ? 0 : Math.min(scheduleGenerator.depositFor(input.priceMinor, terms), input.priceMinor - keptDueMinor);
+    const lines = scheduleGenerator.build({
+      totalMinor: input.priceMinor - keptDueMinor,
+      depositMinor: newDepositMinor,
+      depositDueDate: today,
+      terms,
+      firstDueDate: input.firstDueDate,
+      nextSequence: Math.max(0, ...kept.map((row) => row.sequence)) + 1,
+    });
+    if (kept.length + lines.length > LEDGER_LIMITS.instalmentsPerSchedule) throw new AppError(400, "A schedule can have at most 241 instalments.");
+    const depositMinor = keptDeposit ? keptDeposit.amountDueMinor : newDepositMinor;
+    return { terms, paymentPlanId, kept, keptDueMinor, lines, depositMinor };
+  }
+
+  // What a plan change would give, before anything is saved: the kept
+  // instalments and the new ones.
+  public async previewPlanChange(actor: ILedgerActor, input: IPlanChangeInput) {
+    this.checkPlanChangeInput(actor, input, false);
+    return transactionUtil.run(async (session) => {
+      const organization = await this.organization(session);
+      const op = new LedgerOperation(session, actor._id, organization.currency);
+      const saleEntry = await op.sale(input.saleId);
+      const { terms, paymentPlanId, kept, keptDueMinor, lines, depositMinor } = await this.planChangeSchedule(op, saleEntry, input, organization);
+      return {
+        saleId: saleEntry.sale._id,
+        currency: organization.currency,
+        priceMinor: input.priceMinor,
+        depositMinor,
+        keptDueMinor,
+        terms: this.snapshot(terms, input.firstDueDate, paymentPlanId),
+        kept: kept.map((row) => ({ sequence: row.sequence, dueDate: row.dueDate, amountDueMinor: row.amountDueMinor, paidMinor: row.paidMinor })),
+        instalments: lines,
+        creditMinor: op.saleFigures(saleEntry).creditMinor,
+      };
+    });
+  }
+
+  public async changePlan(actor: ILedgerActor, input: IPlanChangeInput) {
+    this.checkPlanChangeInput(actor, input, true);
 
     return transactionUtil.run(async (session) => {
       const organization = await this.organization(session);
       const op = new LedgerOperation(session, actor._id, organization.currency);
       const saleEntry = await op.sale(input.saleId);
       const sale = saleEntry.sale;
-      if (!sale.isActive) this.conflict("This sale is cancelled.");
-      if (input.firstDueDate < sale.saleDate) throw new AppError(400, "The first due date can't be before the sale date.");
-      const { terms, paymentPlanId } = await this.resolveTerms(input, sale.estateId, session);
-
-      const kept = op.saleFigures(saleEntry).instalments.filter((row) => row.paidMinor > 0);
-      const keptDueMinor = kept.reduce((total, row) => total + row.amountDueMinor, 0);
-      if (input.priceMinor < keptDueMinor) {
-        throw new AppError(400, "The new price can't be less than the instalments that already have money on them.", MessageResponse.Error, { keptDueMinor });
-      }
-      const keptDeposit = kept.find((row) => row.sequence === 0);
-      const today = zonedTime.calendarDate(op.now, organization.timezone);
-      const newDepositMinor = keptDeposit ? 0 : Math.min(scheduleGenerator.depositFor(input.priceMinor, terms), input.priceMinor - keptDueMinor);
-      const lines = scheduleGenerator.build({
-        totalMinor: input.priceMinor - keptDueMinor,
-        depositMinor: newDepositMinor,
-        depositDueDate: today,
-        terms,
-        firstDueDate: input.firstDueDate,
-        nextSequence: Math.max(0, ...kept.map((row) => row.sequence)) + 1,
-      });
-      if (kept.length + lines.length > LEDGER_LIMITS.instalmentsPerSchedule) throw new AppError(400, "A schedule can have at most 241 instalments.");
+      const { terms, paymentPlanId, kept, lines, depositMinor } = await this.planChangeSchedule(op, saleEntry, input, organization);
 
       const previous = await ScheduleVersion.findById(saleEntry.scheduleVersionId).session(session).lean();
       if (!previous) throw new Error("Ledger invariant broken: the current schedule version is missing.");
       const versionId = new Types.ObjectId();
       const instalments = lines.map((line) => ({ _id: new Types.ObjectId(), saleId: sale._id, scheduleVersionId: versionId, currency: organization.currency, ...line }));
-      const depositMinor = keptDeposit ? keptDeposit.amountDueMinor : newDepositMinor;
       const planSnapshot = this.snapshot(terms, input.firstDueDate, paymentPlanId);
       await Instalment.insertMany(instalments, { session });
       await ScheduleVersion.create(
@@ -783,6 +887,7 @@ class LedgerService {
       const buyer = await Buyer.findById(sale.buyerId).session(session);
       const othersActive = await Sale.countDocuments({ buyerId: sale.buyerId, isActive: true }).session(session);
       if (buyer && othersActive === 0) {
+        if (!input.buyerStage) throw new AppError(400, "This is the buyer's only sale: choose where they go, Negotiation or Lost.");
         buyer.set({ hasSale: false, paymentReminders: false, paymentRemindersPausedUntil: undefined, pauseReason: undefined });
         await buyer.save({ session });
         const stage = input.buyerStage === CancelBuyerStage.Lost ? BuyerStage.Lost : BuyerStage.Negotiation;

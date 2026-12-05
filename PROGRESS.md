@@ -24,6 +24,7 @@
   - the API warns at start-up when its database user can delete history.
   
   Backend tests: 465.
+- **P4-S2, sales on the buyer's page, is done:** record a sale with its schedule shown first, the sale page, plan change and cancellation, and Idempotency-Key on money POSTs. Backend 488 tests; frontend 65 e2e + 40 unit.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -316,6 +317,25 @@ Notes on the runs:
 | --- | --- | --- | --- |
 | P4-S1 ledger engine | **Nine collections** (07 §5), each with the tenant plugin, its 07 indexes and registration for the index sync: `Sale` (soft delete; one active sale per unit, enforced by a unique index), `ScheduleVersion`, `Instalment`, `Payment`, `PaymentEvent` and `LedgerEntry` (append-only), `SaleAccount` and `PaymentState` (caches and locks, never deleted), `PaymentParty` (never deleted; anonymised later, Q48). `Unit.currentSaleId` added. **Schedule generator** (Q29): calendar dates, month-end clamping, the rounding remainder on the last instalment, the deposit as instalment 0; fixed amounts are balanced on the last instalment. **`ledgerService`**: create a sale (with Q23 unapplied money), record, confirm, reject, correct a verification, match and re-match, partial and full reversal, partial refunds, refund from instalments (Q24), credit applied automatically (Q20), plan change (Q26), manual re-allocation (Q28), cancel (Q25), and rebuilding the caches. Each operation is one transaction, writing exactly what 07 §10 lists plus the buyer stage (Q32), timeline and audit. `SaleAccount` and `PaymentState` are written only with `version` / `lastSequence` in the filter, and `matchedCount !== 1` throws `LockConflictError`. **`ledgerHistory`**: a sale's position and a buyer's statement as of a date, as recorded or as corrected. **Fixed an earlier gap:** `bulkWrite` deletes and `document.deleteOne()` got past the soft-delete plugin and hard-deleted records; both are refused now (plugin test). Backend only: the routes come with S2 and S3 | this commit | — |
 | P4-S1 follow-up (your answers to the approval) | **The walkthrough reset's own user.** `npm run walkthrough:reset` connects only with `WALKTHROUGH_RESET_MONGODB_URI` (Atlas user `estapath`, readWrite on `estapath-test`). If it is unset, or equal to `MONGODB_URI`, it refuses and the walkthrough stops; there is no fallback. The estapath-test and not-production guards are kept. Production start-up refuses to run if the variable is set (like `SEED_PASSWORD`). **It now also removes QA sales and payments** with their ledger lines, events, schedules and caches. A unit they sold is available again. A seeded sale that had a QA payment has its cache rebuilt to its earlier figures. The seed's payments (`SEED-…`) are never removed. **Start-up privilege check** (`DB_PRIVILEGE_CHECK`, on in development and in the production-mode walkthrough): a warning, naming collections only, when the app's user can delete from an append-only collection. **RUNBOOK §8:** production uses only `MONGODB_URI` and `MIGRATION_MONGODB_URI`. **RUNBOOK §8a:** the nine Phase 4 collections (and Phase 3's), the `estapath` reset user, and a checklist for Atlas. **Tests:** `tests/api/walkthroughReset.test.ts` ("connects only as its own database user…", "removes a QA payment recorded on a seeded buyer's sale…; the seeded sale's figures equal its figures before"); `tests/api/dbPrivileges.test.ts` (a database with access control on: an over-privileged user is warned about; a user with exactly the §8a role is not, and really can't delete); `tests/utils/config.test.ts` ("refuses the walkthrough reset's database user"). Backend 465 | this commit | — |
+| P4-S2 sales on the buyer's page | **API** (`src/sale/` router, controller, validator, read service):
+- `POST /sales/preview`: the schedule, saving nothing.
+- `POST /sales`: record a sale.
+- `GET /sales?buyerId=` and `GET /sales/:id`: the schedule from the SaleAccount cache with each instalment's state on today's date (paid, part paid, overdue, to come); price, paid, balance, credit, overdue (since when), next due; the buyer's unapplied money.
+- `POST /sales/:id/plan-change/preview` and `/plan-change` (with a reason).
+- `POST /sales/:id/cancel` (with a reason; for the buyer's only sale, Negotiation or Lost with a reason).
+- `POST /sales/:id/apply-unapplied`.
+
+Owner/Admin for every write; a rep reads only their buyers' sales (404 otherwise). **Idempotency-Key** on the four money POSTs (`IdempotencyRecord`, TTL 48 h, `src/middleware/idempotency.ts`): the same key and request replays the first answer; the same key with another request is 422; one still running is 409; a failed request is forgotten. `ledgerService.previewSale` and `previewPlanChange` share the schedule arithmetic with `createSale` and `changePlan`; `applyUnapplied` is new (Q23 after the sale exists).
+
+**Screens:**
+- the buyer page's Sales card;
+- "Record a sale" in the Stage card, replacing the Phase 3 note;
+- `/buyers/[id]/sales/new`: estate, unit with a filter box, agreed price, plan or custom terms, dates, "Show the schedule" before Save, and "Apply ₦X unapplied money to this sale";
+- `/sales/[id]`: figures, the schedule with icon-and-word badges (paid emerald, overdue rose), and the unapplied-money offer;
+- `/sales/[id]/change-plan` (kept instalments shown in the preview) and `/sales/[id]/cancel`;
+- timeline lines for the sale events.
+
+**P3-UI item (b) fixed:** the stage badge shows only once on the buyer page (in the header). **Tests:** `tests/api/sales.test.ts` (23), with the sale routes added to the operator and unknown-key tests; `e2e/sales.spec.ts` (3): an owner records, changes and cancels a sale on a phone; a rep is offered none of it; script-like text stays plain text. Backend 488, frontend 65 e2e + 40 unit | this commit | this commit |
 
 **Tests after P4-S1:** backend 457 (was 364), 93 new in `tests/ledger/`, and the soft-delete plugin test extended:
 
@@ -412,6 +432,16 @@ How I read 04 and 07 where they leave room (please check):
     - They never record on, confirm, reject, reverse, refund, re-match or re-allocate a seeded sale or payment, and never change or cancel a seeded sale.
     - Every money scenario creates its own QA buyer, sale and payments.
     - The reset recognises a QA payment by its buyer or sale, by the person who recorded it, or by a `QA …` sender name or reference.
+16. **Sale screens (P4-S2):**
+    - **Agreed price:** the agreed price may differ from the unit's list price. The form starts from the list price and sends a price only when it was changed.
+    - **Instalment states:** worked out on today's date in the organisation's time zone: paid; part paid (money on it, not yet due); overdue (owed and due before today); to come. The sale is Overdue if any instalment is, Fully paid, Cancelled, or else On track.
+    - **Unapplied money after the sale exists:** an Owner/Admin can apply the buyer's unapplied money to an active sale from the sale page. The request carries the amount they saw and is refused (409) if it has changed.
+    - **Cancelling:** where the buyer goes (Negotiation, or Lost with a reason) is asked only when it is their only active sale.
+    - **Refunds:** the refund itself comes with P4-S3. Until then, the cancelled sale shows the money paid on it; S3 adds the "Refund the buyer" step after a cancellation or plan change.
+17. **Idempotency (P4-S2):** a key is 16–100 letters, digits, `-` or `_` (the browser sends a UUID, or 32 hex digits where the page isn't on https or localhost).
+    - **One key per unchanged request:** the screens keep the same key while the request is unchanged, so a second tap or a retry on a bad connection does nothing twice; a changed request gets a new key.
+    - **Stored answers:** an answer is stored as the JSON sent, at most 16 KB.
+    - **The key is checked after validation:** a refused request never uses it up.
 
 ## Decisions made during Phase 3
 
