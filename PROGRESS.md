@@ -26,6 +26,7 @@
   Backend tests: 465.
 - **P4-S2, sales on the buyer's page, is done:** record a sale with its schedule shown first, the sale page, plan change and cancellation, and Idempotency-Key on money POSTs. Backend 488 tests; frontend 65 e2e + 40 unit.
 - **P4-S3, recording payments and verification, is done:** private receipts, the verification and unmatched queues, corrections, Q22, reverse and refund, the sale's payments and its position on a past day, and the refund step. Backend 525 tests; frontend 72 e2e + 40 unit.
+- **P4-S4, collections, is done:** collected this month, overdue (less what pending payments cover), due in 7 and 30 days, the overdue buyers list, payments and sales downloads, and the dashboard's collections. Backend 544 tests; frontend 75 e2e + 40 unit.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -344,6 +345,7 @@ Owner/Admin for every write; a rep reads only their buyers' sales (404 otherwise
 - `GET /sales/:id/payments` and `GET /sales/:id/position?asOf=&view=`; `PATCH /organizations/current/settings` (`requireDifferentVerifier`, Q22, off by default).
 
 **Screens:** `/payments` (To verify, with the receipt beside each payment and Confirm / Reject with a reason; Unmatched), `/payments/new` (from the sale page or unmatched; the receipt uploads when chosen and warns of a duplicate), `/payments/[id]` (decisions, correction, match or move, where the money is, receipt, duplicates, history), `/payments/[id]/reverse` and `/payments/[id]/refund` (separate pages and words), the sale page's Payments card and "Where it stood on a day" control, the refund step on the sale page after a cancellation or a plan change that leaves credit (`/sales/[id]/refund`), and the Q22 setting on the Company page. Payments is in the menu for Owner/Admins and for reps who may record or verify payments. **Walkthrough reset:** QA receipts go too (record and file), unless a remaining payment carries them; docker compose keeps uploads in the backend's `.data/uploads`. **Tests:** `tests/api/payments.test.ts` (36), payment routes in the operator and unknown-key tests, `StoredFile` in the isolation and no-delete tests, receipts in the reset test; `e2e/payments.spec.ts` (7). Backend 525, frontend 72 e2e + 40 unit | this commit | this commit |
+| P4-S4 collections | **API:** `GET /collections` (`src/collections/`): collected this month (confirmed by the date paid, less reversals) and waiting to be verified; overdue amount, buyers and sales, leaving out sales covered by pending payments (decision 19); due in the next 7 and 30 days; the overdue sales, most overdue first (oldest unpaid due date, then the larger amount), with amount, instalments, days overdue, rep and pending money. Reps get their assigned buyers only; no permission needed. `GET /exports/payments?from=&to=` and `GET /exports/sales` (export_data, formula escaping, UTF-8 BOM, audit entry with the row count, 20,000-row limit, rep-scoped; anonymised senders stay removed). `GET /dashboard` adds `collections` (the key number) and `attention.overdueInstalments`. **Screens:** `/collections` (four figures, the overdue list opening each sale, downloads for export_data); Collections in the nav for everyone; the dashboard's Collected this month card and Overdue instalments group; the key-number cards keep their own height on desktop (P3-UI fix a). **Tests:** `tests/api/collections.test.ts` (17: a hand-calculated organisation with every case, rep scoping, isolation, covered and uncovered, attacks, both files); operator cases in `input.test.ts`; `e2e/collections.spec.ts` (3, QA buyer and sale only). Backend 544, frontend 75 e2e + 40 unit | e07a48a | 00dfb88 |
 
 **Tests after P4-S1:** backend 457 (was 364), 93 new in `tests/ledger/`, and the soft-delete plugin test extended:
 
@@ -456,6 +458,12 @@ How I read 04 and 07 where they leave room (please check):
     - **Receipts:** a receipt can be attached by whoever uploaded it (an Owner/Admin may attach anyone's). The type comes from the file's bytes; there is no virus scanner yet, so a sniffed image is marked clean.
     - **Corrections:** shown only while no money has been reversed or refunded (the ledger refuses it then).
     - **The refund step** is offered on the sale page whenever a cancelled sale has money paid on it, or an active sale has credit (after a plan change that lowered the price); it lists the sale's confirmed payments with money left, and each refund is recorded against the payment it came from.
+19. **Collections (P4-S4):**
+    - **Collected this month:** confirmed payments whose date paid falls in this calendar month (organisation time), less any amount reversed (money that never came). Refunds don't lower it: they are money paid back later, not money that wasn't collected. Rejected payments never count.
+    - **Covered (Q39):** a sale is covered when the payments matched to it and still waiting to be verified add up to at least what is overdue on it. Covered sales leave the overdue amount, the buyer count and the list, and are shown apart ("Not counted: … covered by payments waiting to be verified"). A smaller pending payment doesn't cover; the list shows it beside the sale.
+    - **Due soon:** what is still owed on instalments due from today up to 7 (and 30) calendar days ahead, on active sales. Overdue instalments are not in it.
+    - **The list** is per sale (a buyer with two overdue sales appears twice, each opening its sale), most overdue first. The rep is the buyer's assigned rep.
+    - **Who sees what:** everyone signed in sees collections for the buyers they see (a rep: their assigned buyers). The downloads need export_data, like the buyers file.
 
 ## Decisions made during Phase 3
 
@@ -559,7 +567,7 @@ How I read 04 and 07 where they leave room (please check):
 
 ## Next
 
-1. P4-S2 (sales on the buyer's page), P4-S3 (recording payments and verification, receipts), P4-S4 (the owner's collections view), P4-S5 (seed, walkthrough, design shots and timings), then the full verification of phases 1–4.
+1. P4-S5 (seed, walkthrough, design shots and timings), then the full verification of phases 1–4.
 2. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
 
 ## Open questions
