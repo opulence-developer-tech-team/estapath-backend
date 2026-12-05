@@ -15,6 +15,9 @@ import { VerificationStatus } from "../paymentState/enum";
 import { IUser } from "../user/interface";
 import { AppError } from "../utils/error";
 import { zonedTime } from "../utils/zonedTime";
+import { paymentService } from "../payment/service";
+import { ledgerHistory } from "../ledger/history";
+import { HistoryView } from "../ledger/enum";
 
 const SALE_NOT_FOUND = "Sale not found.";
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
@@ -135,11 +138,17 @@ class SaleService {
     return buyer;
   }
 
-  public async detail(user: IUser, saleId: string, timezone: string) {
+  // The sale, if this user may see it (404 otherwise).
+  public async saleInScope(user: IUser, saleId: string) {
     const sale = await Sale.findById(saleId).lean<ISale>();
     if (!sale) throw new AppError(404, SALE_NOT_FOUND);
     const buyer = await Buyer.findById(sale.buyerId).setOptions({ withDeleted: true }).lean<IBuyer>();
     if (!buyer || !buyerService.canSee(user, buyer)) throw new AppError(404, SALE_NOT_FOUND);
+    return sale;
+  }
+
+  public async detail(user: IUser, saleId: string, timezone: string) {
+    const sale = await this.saleInScope(user, saleId);
     const [publicSale] = await this.load([sale], this.today(timezone));
     return { sale: publicSale, unappliedMinor: await this.unappliedFor(sale.buyerId) };
   }
@@ -148,6 +157,20 @@ class SaleService {
     const buyer = await this.buyerInScope(user, buyerId);
     const sales = await Sale.find({ buyerId: buyer._id }).sort({ isActive: -1, createdAt: -1 }).lean<ISale[]>();
     return { sales: await this.load(sales, this.today(timezone)), unappliedMinor: await this.unappliedFor(buyer._id) };
+  }
+
+  // Every payment that has touched the sale, with its status (P4-S3).
+  public async payments(user: IUser, saleId: string) {
+    const sale = await this.saleInScope(user, saleId);
+    return { payments: await paymentService.forSale(sale._id) };
+  }
+
+  // Where the sale stood at the end of a past day (04 §2): as the books said
+  // then, or as corrected since.
+  public async position(user: IUser, saleId: string, asOf: string, view: HistoryView, timezone: string) {
+    const sale = await this.saleInScope(user, saleId);
+    if (asOf > this.today(timezone)) throw new AppError(400, "Choose today or a day before.");
+    return { position: await ledgerHistory.salePosition(sale._id, asOf, view) };
   }
 
   // The buyer's money held on them, not on any sale (Q23).

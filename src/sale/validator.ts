@@ -7,7 +7,8 @@ import { LEDGER_LIMITS } from "../ledger/constants";
 import { CancelBuyerStage } from "./enum";
 import { SALE_TEXT } from "./constants";
 import { IApplyUnappliedInput } from "../ledger/interface";
-import { ICancelSaleBody, ICreateSaleBody, IListSalesQuery, IPlanChangeBody, ITermsBody } from "./interface";
+import { ICancelSaleBody, ICreateSaleBody, IListSalesQuery, IPlanChangeBody, ISalePositionQuery, ITermsBody } from "./interface";
+import { HistoryView } from "../ledger/enum";
 
 const params = commonValidator.idParams("Sale");
 
@@ -102,6 +103,17 @@ class SaleValidator {
         .messages({ "any.required": "Please choose why the buyer was lost.", "any.unknown": "Only a lost buyer has a reason.", "any.only": "Please choose why the buyer was lost." }),
     });
     return commonValidator.validate({ body: schema, params }, req, res, next);
+  }
+
+  public position(req: Request, res: Response, next: NextFunction) {
+    const query = Joi.object<ISalePositionQuery>({
+      asOf: calendarDate("The date"),
+      view: Joi.string()
+        .valid(...Object.values(HistoryView))
+        .default(HistoryView.AsCorrected)
+        .messages({ "any.only": "Choose as recorded or as corrected." }),
+    });
+    return commonValidator.validate({ query, params }, req, res, next);
   }
 
   public applyUnapplied(req: Request, res: Response, next: NextFunction) {

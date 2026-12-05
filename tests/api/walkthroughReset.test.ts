@@ -32,6 +32,9 @@ import { ledgerService } from "../../src/ledger/service";
 import { ledgerHistory } from "../../src/ledger/history";
 import { Role } from "../../src/user/enum";
 import { equalTerms, naira } from "../helpers/ledger";
+import { StoredFile } from "../../src/storedFile/entity";
+import { storedFileService } from "../../src/storedFile/service";
+import { storageUtil } from "../../src/utils/storage";
 
 // P3-FIX A3: npm run walkthrough:reset clears only walkthrough records
 // ("QA …", qa+ emails) in the seeded demo organisations, never seeded ones
@@ -149,8 +152,23 @@ describe("the walkthrough reset: sales and payments", () => {
     const { sale: seededSale } = await run(() =>
       ledgerService.createSale(owner, { buyerId: String(seededBuyer!._id), unitId: String(units[0]._id), terms: equalTerms(naira(100_000), 4), saleDate: today, firstDueDate: today })
     );
+    // Receipts: the seed's (kept), a QA payment's and one never attached (removed).
+    const receipt = (byte: number) => run(() => storedFileService.saveReceipt({ _id: owner._id, role: owner.role } as never, Buffer.from([0xff, 0xd8, 0xff, 0xe0, byte])));
+    const seededReceipt = (await receipt(1)).file;
+    const qaReceipt = (await receipt(2)).file;
+    const orphanReceipt = (await receipt(3)).file;
     const seededPayment = await run(() =>
-      ledgerService.recordPayment(owner, { amountMinor: naira(150_000), paidAt: lastWeek, method: PaymentMethod.BankTransfer, reference: "SEED-T1", buyerId: String(seededBuyer!._id), saleId: String(seededSale._id), senderName: "QA Sender" })
+      ledgerService.recordPayment(owner, {
+        amountMinor: naira(150_000),
+        paidAt: lastWeek,
+        method: PaymentMethod.BankTransfer,
+        reference: "SEED-T1",
+        buyerId: String(seededBuyer!._id),
+        saleId: String(seededSale._id),
+        senderName: "QA Sender",
+        receiptFileId: new Types.ObjectId(seededReceipt.id),
+        receiptHash: seededReceipt.sha256,
+      })
     );
     await run(() => ledgerService.confirm(owner, { paymentId: String(seededPayment._id) }));
     const before = await figures(seededSale._id);
@@ -159,7 +177,16 @@ describe("the walkthrough reset: sales and payments", () => {
     // (it pays instalments and changes the cache), and a QA buyer's sale
     // with its own payment.
     const qaOnSeeded = await run(() =>
-      ledgerService.recordPayment(owner, { amountMinor: naira(300_000), paidAt: lastWeek, method: PaymentMethod.Cash, buyerId: String(seededBuyer!._id), saleId: String(seededSale._id), senderName: "QA Walkthrough phone" })
+      ledgerService.recordPayment(owner, {
+        amountMinor: naira(300_000),
+        paidAt: lastWeek,
+        method: PaymentMethod.Cash,
+        buyerId: String(seededBuyer!._id),
+        saleId: String(seededSale._id),
+        senderName: "QA Walkthrough phone",
+        receiptFileId: new Types.ObjectId(qaReceipt.id),
+        receiptHash: qaReceipt.sha256,
+      })
     );
     await run(() => ledgerService.confirm(owner, { paymentId: String(qaOnSeeded._id) }));
     expect(await figures(seededSale._id)).not.toEqual(before);
@@ -173,8 +200,19 @@ describe("the walkthrough reset: sales and payments", () => {
     );
     await run(() => ledgerService.confirm(owner, { paymentId: String(qaPayment._id) }));
 
+    const removedKeys = (await run(() => StoredFile.find({ _id: { $in: [qaReceipt.id, orphanReceipt.id] } }).lean())).map((row) => row.storageKey);
+    expect(removedKeys).toHaveLength(2);
+    for (const key of removedKeys) expect(await storageUtil.get(key)).not.toBeNull();
     const counts = await removeWalkthroughRecords(await demoOrganizationIds());
-    expect(counts).toMatchObject({ buyers: 1, sales: 1, payments: 2, paymentStates: 2, paymentParties: 2, saleAccounts: 1, scheduleVersions: 1, unitsReleased: 1 });
+    expect(counts).toMatchObject({ buyers: 1, sales: 1, payments: 2, paymentStates: 2, paymentParties: 2, saleAccounts: 1, scheduleVersions: 1, unitsReleased: 1, storedFiles: 2 });
+    const storedIds = async () => (await run(() => StoredFile.find({}).select("_id").lean())).map((row) => String(row._id));
+    expect(await storedIds()).toContain(seededReceipt.id);
+    expect(await storedIds()).not.toContain(qaReceipt.id);
+    expect(await storedIds()).not.toContain(orphanReceipt.id);
+    const bytes = (id: string) => run(() => storedFileService.readReceipt({ _id: owner._id, role: owner.role } as never, id));
+    expect((await bytes(seededReceipt.id)).bytes).toEqual(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]));
+    // The removed receipts' bytes are gone from storage too.
+    for (const key of removedKeys) expect(await storageUtil.get(key)).toBeNull();
 
     // The QA records are gone, everything about them included.
     const gone = [qaOnSeeded._id, qaPayment._id];
@@ -196,6 +234,6 @@ describe("the walkthrough reset: sales and payments", () => {
     expect(await figures(seededSale._id)).toEqual(before);
 
     // A second reset finds nothing more.
-    expect(await removeWalkthroughRecords(await demoOrganizationIds())).toMatchObject({ sales: 0, payments: 0, ledgerEntries: 0 });
+    expect(await removeWalkthroughRecords(await demoOrganizationIds())).toMatchObject({ sales: 0, payments: 0, ledgerEntries: 0, storedFiles: 0 });
   });
 });

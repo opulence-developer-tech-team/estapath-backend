@@ -17,6 +17,8 @@ COPY --from=build /app/dist ./dist
 COPY package.json migrate-mongo-config.js ./
 COPY config ./config
 COPY migrations ./migrations
+# Private uploads (receipts) on the container's disk, owned by the app user.
+RUN mkdir -p /app/.data/uploads && chown -R node:node /app/.data
 USER node
 EXPOSE 4000
 CMD ["node", "dist/server.js"]

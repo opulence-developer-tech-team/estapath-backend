@@ -2,6 +2,7 @@ import { ClientSession, Document, Types } from "mongoose";
 import { DepositType, InstalmentAmountRule, PlanFrequency } from "../paymentPlan/enum";
 import { CancelBuyerStage, InstalmentState, SaleStatus } from "./enum";
 import { LostReason } from "../buyer/enum";
+import { HistoryView } from "../ledger/enum";
 
 // The terms a schedule was generated from: a payment plan's, or custom terms
 // typed in for this sale. Kept on the sale and on each schedule version, so
@@ -136,4 +137,9 @@ export interface IApplyUnappliedBody {
 
 export interface IListSalesQuery {
   buyerId: string;
+}
+
+export interface ISalePositionQuery {
+  asOf: string;
+  view: HistoryView;
 }

@@ -38,6 +38,11 @@ services:
       <<: *backend-env
     # Indexes and demo data (only when SEED_PASSWORD is set), then the API.
     command: ["sh", "-c", "node dist/scripts/sync_indexes.js && node dist/scripts/seed.js && node dist/server.js"]
+    # Receipts (private; served only by the API) live in this folder's
+    # .data/uploads (git-ignored), so the walkthrough reset, run on the host,
+    # removes QA receipts' files too.
+    volumes:
+      - ./.data/uploads:/app/.data/uploads
     ports:
       - "4000:4000"
     healthcheck:
@@ -104,6 +109,8 @@ services:
     # codes; config refuses the log transport in production unless APP_URL
     # is on localhost.
     command: ["sh", "-c", "node dist/scripts/sync_indexes.js && node dist/server.js"]
+    volumes:
+      - ./.data/uploads:/app/.data/uploads
     ports:
       - "4000:4000"
     healthcheck:

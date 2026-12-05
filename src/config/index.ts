@@ -1,6 +1,6 @@
 import dotenv from "dotenv";
 import path from "path";
-import { LogFormat, LogLevel, MailTransport } from "../utils/enum";
+import { LogFormat, LogLevel, MailTransport, StorageDriver } from "../utils/enum";
 
 export enum AppEnvironment {
   PRODUCTION = "production",
@@ -148,6 +148,14 @@ const config = {
     windowMinutes: 15,
     lockMinutes: 15,
   },
+  storage: {
+    // Files are private (02 D7): kept on the API's own disk and served only
+    // through the API. No cloud bucket yet (Phase 4).
+    driver: getEnv("STORAGE_DRIVER", StorageDriver.Local) as StorageDriver,
+    localDir: path.resolve(process.cwd(), getEnv("STORAGE_LOCAL_DIR", ".data/uploads")),
+    // A receipt photo; larger uploads are refused (413).
+    receiptMaxBytes: Number(getEnv("RECEIPT_MAX_BYTES", String(5 * 1024 * 1024))),
+  },
   seed: {
     // Demo data (npm run seed) is created only when this is set, and never
     // in production. Every seeded account uses it.
@@ -172,6 +180,10 @@ if (isProduction && config.seed.password) {
 // production connects only as estapath_app and estapath_migrate.
 if (isProduction && config.db.walkthroughResetUri) {
   throw new Error("WALKTHROUGH_RESET_MONGODB_URI must never be set in production.");
+}
+
+if (!Object.values(StorageDriver).includes(config.storage.driver)) {
+  throw new Error(`STORAGE_DRIVER must be one of: ${Object.values(StorageDriver).join(", ")}.`);
 }
 
 if (isProduction && config.mail.transport === MailTransport.Memory) {

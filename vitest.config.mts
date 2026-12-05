@@ -24,6 +24,9 @@ export default defineConfig({
       AUTH_RATE_LIMIT_PER_15_MINUTES: "100000",
       // Replaced per worker in setup.ts, before config is imported.
       MONGODB_URI: "mongodb://placeholder",
+      // Receipts written by tests (git-ignored).
+      STORAGE_LOCAL_DIR: ".data/test-uploads",
+      RECEIPT_MAX_BYTES: "1048576",
     },
   },
 });

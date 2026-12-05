@@ -44,6 +44,20 @@ SaleRouter.post("/", [owner, saleValidator.create, idempotency], handle(saleCont
 SaleRouter.get("/:id", [saleValidator.saleId], handle(saleController.detail));
 
 /**
+ * @route GET /api/v1/sales/:id/payments
+ * @desc Every payment that has touched the sale, each with its status
+ * @access Signed-in users (sales reps: their buyers' sales only)
+ */
+SaleRouter.get("/:id/payments", [saleValidator.saleId], handle(saleController.payments));
+
+/**
+ * @route GET /api/v1/sales/:id/position?asOf=&view=as_corrected|as_recorded
+ * @desc Where the sale stood at the end of a past day
+ * @access Signed-in users (sales reps: their buyers' sales only)
+ */
+SaleRouter.get("/:id/position", [saleValidator.position], handle(saleController.position));
+
+/**
  * @route POST /api/v1/sales/:id/plan-change/preview
  * @desc The schedule a plan change would give; nothing is saved
  * @access Owner/Admin

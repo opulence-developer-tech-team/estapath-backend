@@ -2,7 +2,7 @@ import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { marketConfig } from "../config/market";
-import { IUpdateOrganizationInput } from "./interface";
+import { IUpdateOrganizationInput, IUpdateOrganizationSettingsInput } from "./interface";
 
 class OrganizationValidator {
   public updateOrganization(req: Request, res: Response, next: NextFunction) {
@@ -24,6 +24,16 @@ class OrganizationValidator {
       .min(1)
       .messages({ "object.min": "Nothing to update." });
 
+    return commonValidator.validate({ body: schema }, req, res, next);
+  }
+
+  public updateSettings(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IUpdateOrganizationSettingsInput>({
+      requireDifferentVerifier: Joi.boolean().strict().required().messages({
+        "any.required": "Say whether a different person must verify payments.",
+        "boolean.base": "Say whether a different person must verify payments.",
+      }),
+    });
     return commonValidator.validate({ body: schema }, req, res, next);
   }
 }

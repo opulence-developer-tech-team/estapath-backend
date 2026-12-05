@@ -40,3 +40,14 @@ OrganizationRouter.patch(
   [requireRole(Role.OwnerAdmin), organizationValidator.updateOrganization],
   utils.wrapAsync(organizationController.updateCurrent.bind(organizationController))
 );
+
+/**
+ * @route PATCH /api/v1/organizations/current/settings
+ * @desc Change a setting: requireDifferentVerifier (Q22)
+ * @access Owner/Admin
+ */
+OrganizationRouter.patch(
+  "/current/settings",
+  [requireRole(Role.OwnerAdmin), organizationValidator.updateSettings],
+  utils.wrapAsync(organizationController.updateSettings.bind(organizationController))
+);

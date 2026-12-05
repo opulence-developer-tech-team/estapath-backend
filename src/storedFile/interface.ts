@@ -1,0 +1,43 @@
+import { Document, Types } from "mongoose";
+import { ScanStatus, StoredFilePurpose } from "./enum";
+
+// A private file (07 §5): the record stays even when retention purges the
+// bytes (purgedAt).
+export interface IStoredFile extends Document {
+  _id: Types.ObjectId;
+  organizationId: Types.ObjectId;
+  purpose: StoredFilePurpose;
+  storageKey: string;
+  originalName?: string;
+  mimeType: string;
+  sizeBytes: number;
+  sha256: string;
+  uploadedBy: Types.ObjectId;
+  scanStatus: ScanStatus;
+  deleteAfter?: Date;
+  purgedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface IUploadReceiptQuery {
+  name?: string;
+}
+
+// What the API says about a receipt: never the storage key.
+export interface IPublicStoredFile {
+  id: string;
+  mimeType: string;
+  sizeBytes: number;
+  sha256: string;
+  originalName?: string;
+  createdAt: Date;
+}
+
+// Payments already carrying the same receipt (the upload's warning).
+export interface IReceiptDuplicate {
+  paymentId: string;
+  amountMinor: number;
+  currency: string;
+  paidAt: Date;
+}

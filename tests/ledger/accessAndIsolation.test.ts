@@ -10,6 +10,8 @@ import { Payment } from "../../src/payment/entity";
 import { PaymentEvent } from "../../src/paymentEvent/entity";
 import { PaymentState } from "../../src/paymentState/entity";
 import { PaymentParty } from "../../src/paymentParty/entity";
+import { StoredFile } from "../../src/storedFile/entity";
+import { storedFileService } from "../../src/storedFile/service";
 import { LedgerEntry } from "../../src/ledgerEntry/entity";
 import { LedgerEntryType } from "../../src/ledgerEntry/enum";
 import { Sale } from "../../src/sale/entity";
@@ -197,7 +199,8 @@ describe("two organisations (spec §8a.5)", () => {
     const theirs = await saleFor(b, b.rep._id);
     const confirmed = await pay(b, b.owner, theirs.buyer, theirs.sale);
     await b.inOrg(() => ledgerService.confirm(b.owner, { paymentId: String(confirmed._id) }));
-    const models = [Sale, ScheduleVersion, Instalment, SaleAccount, Payment, PaymentParty, PaymentEvent, PaymentState, LedgerEntry] as unknown as {
+    for (const world of [a, b]) await world.inOrg(() => storedFileService.saveReceipt({ _id: world.owner._id, role: world.owner.role } as never, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9])));
+    const models = [Sale, ScheduleVersion, Instalment, SaleAccount, Payment, PaymentParty, PaymentEvent, PaymentState, LedgerEntry, StoredFile] as unknown as {
       modelName: string;
       find: (filter: object) => { setOptions: (o: object) => { lean: () => Promise<{ organizationId: Types.ObjectId }[]> } };
       countDocuments: (filter: object) => { setOptions: (o: object) => Promise<number> };

@@ -83,6 +83,7 @@ What it does:
    - two markers used before P3-FIX, still cleared: buyers named `<img src=x onerror=alert(1)> …` (the Phase 3 script-name check) and the design shots' `design+…@example.com` invitations with `Design review …` grants.
 
    - Phase 4: sales for a QA buyer or on a QA estate's unit, and payments ever matched to a QA buyer or sale, recorded by a QA person, or with a `QA …` sender name or reference. The seed's payments (references `SEED-…`) are never removed.
+   - Phase 4 receipts: every receipt in the demo companies that no remaining payment carries (a QA payment's receipt, or one uploaded and never used), the record and the file in `.data/uploads` both. Receipts on the seed's payments stay.
 
    With them goes everything that hangs off them: a buyer's timeline, contacts, campaign touches and inspections; a campaign's tracked links and clicks; an estate's units, payment plans and property information; the people's sessions; a sale's schedule, instalments and cached figures; a payment's events, ledger lines, cached state and sender details; and the audit entries about any of these records. A unit a QA sale sold is available again. If a QA payment was recorded on a seeded sale, the seeded sale's cached figures are rebuilt from its remaining ledger lines, so they are exactly what they were before. **Seeded records are never removed**: anything whose key is in the seed data (the seed's emails, estate names, campaign codes and buyer phone numbers) is kept even if it was renamed `QA …`. Everything else stays as it is, including the Activity log's sign-in and export entries.
 3. **Reruns the idempotent seed** (§5), which adds back anything seeded that is missing.
@@ -218,7 +219,8 @@ const appendOnly = [
 ];
 // Updated but never removed (Phase 4): the sale (soft delete only), the two
 // ledger caches (rebuilt, never deleted) and the sender details (anonymised).
-const neverRemoved = ["sales", "saleaccounts", "paymentstates", "paymentparties"];
+// Receipts' records (storedfiles) stay when retention purges the file.
+const neverRemoved = ["sales", "saleaccounts", "paymentstates", "paymentparties", "storedfiles"];
 const writable = [
   "organizations", "users", "sessions", "invitations", "platformadmins", "supportaccessgrants", "auththrottles",
   // Phase 2 (soft delete; never removed by the app, but the role may update them)
@@ -259,10 +261,10 @@ Atlas manages users and roles in its web console (mongosh `createUser` is refuse
 | Phase 2: `estates`, `units`, `paymentplans`, `propertyinfoversions` (never removed by the app, but the role may) | `find`, `insert`, `update`, `remove` |
 | Phase 3: `buyers`, `buyercontacts`, `campaigns`, `trackedlinks`, `inspections` (never removed by the app, but the role may) | `find`, `insert`, `update`, `remove` |
 | Phase 4: `idempotencyrecords` (keys of money requests; expire after 48 hours, and a failed request's key is removed so it can be retried) | `find`, `insert`, `update`, `remove` |
-| Phase 4, updated but never removed: `sales`, `saleaccounts`, `paymentstates`, `paymentparties` | `find`, `insert`, `update` (no `remove`) |
+| Phase 4, updated but never removed: `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles` (receipts' records: retention purges the file and keeps the record) | `find`, `insert`, `update` (no `remove`) |
 | Append-only: `auditevents`; Phase 3: `timelineevents`, `buyerattributions`, `linkclicks`; Phase 4: `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions` | `find`, `insert` only (no `update`, no `remove`) |
 
-Add nothing else: no `createIndex`, `dropCollection` or any database-wide action. The nine Phase 4 collections match the production role in §8 exactly. Later phases add their collections to this table and to §8 together.
+Add nothing else: no `createIndex`, `dropCollection` or any database-wide action. The Phase 4 collections (the nine of the ledger, `idempotencyrecords`, and from P4-S3 `storedfiles`) match the production role in §8 exactly. Later phases add their collections to this table and to §8 together.
 
 At start-up in development (and in the production-mode walkthrough, `DB_PRIVILEGE_CHECK=true`) the API asks MongoDB what its user may do and logs a warning if it can delete from any append-only collection:
 
@@ -320,7 +322,7 @@ The demo seed (`SEED_PASSWORD`) runs as `estapath_app` when the API starts, and 
 1. **Custom Roles → `estapathTestApp` → Edit.** Compare it row by row with the table in step 1:
    - [ ] every collection in the table has a row on database `estapath-test`;
    - [ ] the 9 append-only collections (`auditevents`, `timelineevents`, `buyerattributions`, `linkclicks`, `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`) have `find` and `insert` only;
-   - [ ] `sales`, `saleaccounts`, `paymentstates`, `paymentparties` have `find`, `insert` and `update`, with no `remove`;
+   - [ ] `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles` have `find`, `insert` and `update`, with no `remove`;
    - [ ] the other collections (including `idempotencyrecords`) have `find`, `insert`, `update` and `remove`;
    - [ ] there is no row for the whole database (collection left empty) and no database or cluster action (`createIndex`, `dropCollection`, `dropDatabase`, …).
 2. **Database Users → `estapath_app` → Edit.**

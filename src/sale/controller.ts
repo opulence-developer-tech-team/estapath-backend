@@ -6,7 +6,7 @@ import { ledgerService } from "../ledger/service";
 import { ledgerActor } from "../ledger/actor";
 import { ITermsInput } from "../ledger/interface";
 import { saleService } from "./service";
-import { IApplyUnappliedBody, ICancelSaleBody, ICreateSaleBody, IListSalesQuery, IPlanChangeBody, ISaleTermsBody } from "./interface";
+import { IApplyUnappliedBody, ICancelSaleBody, ICreateSaleBody, IListSalesQuery, IPlanChangeBody, ISalePositionQuery, ISaleTermsBody } from "./interface";
 
 // A plan's id, or the custom terms as the validator filled them in (name
 // and frequency have defaults there).
@@ -23,6 +23,17 @@ class SaleController {
   public async detail(req: CustomRequest, res: Response) {
     const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     return ok(res, 200, "Sale fetched successfully.", await saleService.detail(req.user!, id, req.organization!.timezone));
+  }
+
+  public async payments(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    return ok(res, 200, "Payments fetched successfully.", await saleService.payments(req.user!, id));
+  }
+
+  public async position(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const { asOf, view } = utils.input<ISalePositionQuery>(res, RequestSource.Query);
+    return ok(res, 200, "Position worked out.", await saleService.position(req.user!, id, asOf, view, req.organization!.timezone));
   }
 
   public async preview(req: CustomRequest, res: Response) {

@@ -29,6 +29,9 @@ import { PaymentEvent } from "../paymentEvent/entity";
 import { PaymentState } from "../paymentState/entity";
 import { PaymentParty } from "../paymentParty/entity";
 import { LedgerEntry } from "../ledgerEntry/entity";
+import { StoredFile } from "../storedFile/entity";
+import { StoredFilePurpose } from "../storedFile/enum";
+import { storageUtil } from "../utils/storage";
 import { UnitStatus } from "../unit/enum";
 import { ledgerService } from "../ledger/service";
 import { requestContext } from "../utils/requestContext";
@@ -100,7 +103,8 @@ const distinctIds = async (model: { collection: Collection }, key: string, filte
  * reference; the seed's payments (references "SEED-…") never are. With them
  * go their ledger lines, events, schedules and caches; a unit they sold is
  * available again, and any other sale or payment whose ledger lost a line
- * has its cache rebuilt from what is left.
+ * has its cache rebuilt from what is left. Receipts go too (record and
+ * bytes), unless a payment that stays carries them.
  */
 const removeWalkthroughMoney = async (
   inOrgs: Record<string, unknown>,
@@ -128,6 +132,10 @@ const removeWalkthroughMoney = async (
   const survivingSales = await distinctIds(LedgerEntry, "saleId", { ...inOrgs, ...lost, saleId: { $nin: sales, $ne: null } });
   const survivingPayments = await distinctIds(LedgerEntry, "paymentId", { ...inOrgs, ...lost, paymentId: { $nin: payments } });
   const soldUnits = { ...inOrgs, currentSaleId: { $in: sales } };
+  const keptReceipts = await distinctIds(Payment, "receiptFileId", { ...inOrgs, _id: { $nin: payments }, receiptFileId: { $ne: null } });
+  const receipts = (await native(StoredFile)
+    .find({ ...inOrgs, purpose: StoredFilePurpose.Receipt, _id: { $nin: keptReceipts } }, { projection: { _id: 1, storageKey: 1 } })
+    .toArray()) as { _id: Types.ObjectId; storageKey: string }[];
 
   const counts = {
     sales: sales.length,
@@ -143,6 +151,8 @@ const removeWalkthroughMoney = async (
   };
   await remove(Payment, { _id: { $in: payments } });
   await remove(Sale, { _id: { $in: sales } });
+  for (const receipt of receipts) await storageUtil.remove(receipt.storageKey);
+  const storedFiles = await remove(StoredFile, { _id: { $in: ids(receipts) } });
 
   for (const saleId of survivingSales) {
     const sale = (await native(Sale).findOne({ _id: saleId }, { projection: { organizationId: 1 } })) as { organizationId: Types.ObjectId } | null;
@@ -152,7 +162,7 @@ const removeWalkthroughMoney = async (
     const payment = (await native(Payment).findOne({ _id: paymentId }, { projection: { organizationId: 1 } })) as { organizationId: Types.ObjectId } | null;
     if (payment) await requestContext.runInOrganization(payment.organizationId, () => ledgerService.rebuildPaymentState(paymentId));
   }
-  return { counts, removedIds: [...sales, ...payments] };
+  return { counts: { ...counts, storedFiles }, removedIds: [...sales, ...payments] };
 };
 
 // Removes the walkthrough records of these organisations; returns what went.

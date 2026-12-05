@@ -115,4 +115,5 @@ export interface IResetCounts {
   scheduleVersions: number;
   instalments: number;
   unitsReleased: number;
+  storedFiles: number;
 }

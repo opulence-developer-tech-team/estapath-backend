@@ -2,7 +2,7 @@ import { ClientSession, Types } from "mongoose";
 import { utils } from "../utils";
 import { Organization } from "./entity";
 import { OrganizationStatus } from "./enum";
-import { ICreateOrganizationInput, IOrganization, IPublicOrganization, IUpdateOrganizationInput } from "./interface";
+import { ICreateOrganizationInput, IOrganization, IOrganizationSettings, IPublicOrganization, IUpdateOrganizationInput, IUpdateOrganizationSettingsInput } from "./interface";
 
 class OrganizationService {
   public async createOrganization(input: ICreateOrganizationInput, session?: ClientSession) {
@@ -33,6 +33,12 @@ class OrganizationService {
     return Organization.findByIdAndUpdate(id, { $set: update }, { returnDocument: "after", runValidators: true, session });
   }
 
+  // Settings live under settings.*: only the named ones change.
+  public async updateSettings(id: Types.ObjectId, update: IUpdateOrganizationSettingsInput, session?: ClientSession) {
+    const set = Object.fromEntries(Object.entries(update).map(([key, value]) => [`settings.${key}`, value]));
+    return Organization.findByIdAndUpdate(id, { $set: set }, { returnDocument: "after", runValidators: true, session });
+  }
+
   public async setStatus(id: Types.ObjectId, status: OrganizationStatus, reason: string | undefined, session?: ClientSession) {
     const update =
       status === OrganizationStatus.Suspended
@@ -56,7 +62,7 @@ class OrganizationService {
     return { organizations, total };
   }
 
-  public toPublic(organization: Pick<IOrganization, "_id" | "name" | "country" | "currency" | "timezone" | "locale" | "status" | "currencyLockedAt" | "createdAt">): IPublicOrganization {
+  public toPublic(organization: Pick<IOrganization, "_id" | "name" | "country" | "currency" | "timezone" | "locale" | "status" | "currencyLockedAt" | "createdAt"> & { settings?: Partial<IOrganizationSettings> }): IPublicOrganization {
     return {
       id: String(organization._id),
       name: organization.name,
@@ -66,6 +72,7 @@ class OrganizationService {
       locale: organization.locale,
       status: organization.status,
       currencyLocked: Boolean(organization.currencyLockedAt),
+      requireDifferentVerifier: Boolean(organization.settings?.requireDifferentVerifier),
       createdAt: organization.createdAt,
     };
   }

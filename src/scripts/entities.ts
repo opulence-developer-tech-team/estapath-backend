@@ -30,3 +30,4 @@ import "../paymentEvent/entity";
 import "../paymentState/entity";
 import "../ledgerEntry/entity";
 import "../idempotency/entity";
+import "../storedFile/entity";

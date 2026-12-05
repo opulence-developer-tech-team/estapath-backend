@@ -1,0 +1,207 @@
+import { Types } from "mongoose";
+import { Payment } from "./entity";
+import { IPayment, IPaymentDetail, IPublicPayment, IPublicPaymentEvent } from "./interface";
+import { PaymentList, PaymentStatus } from "./enum";
+import { PAYMENT_LIST_LIMIT } from "./constants";
+import { PaymentState } from "../paymentState/entity";
+import { IPaymentState } from "../paymentState/interface";
+import { VerificationStatus } from "../paymentState/enum";
+import { PaymentParty } from "../paymentParty/entity";
+import { PaymentEvent } from "../paymentEvent/entity";
+import { IPaymentEvent } from "../paymentEvent/interface";
+import { LedgerEntry } from "../ledgerEntry/entity";
+import { StoredFile } from "../storedFile/entity";
+import { storedFileService } from "../storedFile/service";
+import { Buyer } from "../buyer/entity";
+import { Sale } from "../sale/entity";
+import { Unit } from "../unit/entity";
+import { User } from "../user/entity";
+import { IUser } from "../user/interface";
+import { Permission, Role } from "../user/enum";
+import { userService } from "../user/service";
+import { AppError } from "../utils/error";
+
+const PAYMENT_NOT_FOUND = "Payment not found.";
+const ids = (values: (Types.ObjectId | undefined)[]) => [...new Set(values.filter(Boolean).map(String))].map((value) => new Types.ObjectId(value));
+const byId = <T extends { _id: Types.ObjectId }>(rows: T[]) => new Map(rows.map((row) => [String(row._id), row]));
+
+/**
+ * What the payment screens read (P4-S3): a payment's figures and status
+ * from PaymentState, its sender, receipt, possible duplicates and history.
+ * Owner/Admins see every payment; a sales rep sees the payments of the
+ * buyers assigned to them, and the unmatched ones they recorded. Anything
+ * else answers 404.
+ */
+class PaymentService {
+  public status(state: Pick<IPaymentState, "verificationStatus" | "amountMinor" | "reversedMinor" | "refundedMinor">): PaymentStatus {
+    if (state.verificationStatus === VerificationStatus.PendingVerification) return PaymentStatus.PendingVerification;
+    if (state.verificationStatus === VerificationStatus.Rejected) return PaymentStatus.Rejected;
+    if (state.reversedMinor + state.refundedMinor >= state.amountMinor) return state.reversedMinor > 0 ? PaymentStatus.Reversed : PaymentStatus.Refunded;
+    if (state.reversedMinor > 0) return PaymentStatus.PartReversed;
+    if (state.refundedMinor > 0) return PaymentStatus.PartRefunded;
+    return PaymentStatus.Confirmed;
+  }
+
+  // The buyers a rep acts for (null: everyone, for an Owner/Admin).
+  private async repBuyerIds(user: IUser) {
+    if (user.role === Role.OwnerAdmin) return null;
+    const buyers = await Buyer.find({ assignedUserId: user._id }).select("_id").lean();
+    return buyers.map((buyer) => buyer._id);
+  }
+
+  private async canSee(user: IUser, payment: IPayment, state: IPaymentState) {
+    if (user.role === Role.OwnerAdmin) return true;
+    if (!state.currentBuyerId) return String(payment.createdBy) === String(user._id);
+    return Boolean(await Buyer.exists({ _id: state.currentBuyerId, assignedUserId: user._id }));
+  }
+
+  // The payments as the screens show them, in the order given.
+  private async load(payments: IPayment[]): Promise<IPublicPayment[]> {
+    if (!payments.length) return [];
+    const paymentIds = payments.map((payment) => payment._id);
+    const [states, parties, files, duplicates] = await Promise.all([
+      PaymentState.find({ paymentId: { $in: paymentIds } }).lean<IPaymentState[]>(),
+      PaymentParty.find({ paymentId: { $in: paymentIds } }).lean(),
+      StoredFile.find({ _id: { $in: ids(payments.map((payment) => payment.receiptFileId)) } }).lean(),
+      Payment.find({ _id: { $in: ids(payments.flatMap((payment) => payment.possibleDuplicateOfIds)) } }).select("amountMinor paidAt reference").lean(),
+    ]);
+    const stateOf = new Map(states.map((state) => [String(state.paymentId), state]));
+    const partyOf = new Map(parties.map((party) => [String(party.paymentId), party]));
+    const fileById = byId(files);
+    const duplicateById = byId(duplicates);
+    const [buyers, sales, users] = await Promise.all([
+      Buyer.find({ _id: { $in: ids(states.map((state) => state.currentBuyerId)) } }).setOptions({ withDeleted: true }).select("name").lean(),
+      Sale.find({ _id: { $in: ids(states.map((state) => state.currentSaleId)) } }).select("unitId isActive").lean(),
+      User.find({ _id: { $in: ids(payments.map((payment) => payment.createdBy)) } }).select("firstName lastName").lean(),
+    ]);
+    const units = await Unit.find({ _id: { $in: ids(sales.map((sale) => sale.unitId)) } }).setOptions({ withDeleted: true }).select("label").lean();
+    const buyerById = byId(buyers);
+    const saleById = byId(sales);
+    const unitById = byId(units);
+    const userById = byId(users);
+
+    return payments.map((payment) => {
+      const state = stateOf.get(String(payment._id));
+      if (!state) throw new Error("Ledger invariant broken: a payment has no PaymentState.");
+      const party = partyOf.get(String(payment._id));
+      const file = payment.receiptFileId ? fileById.get(String(payment.receiptFileId)) : undefined;
+      const buyer = state.currentBuyerId ? buyerById.get(String(state.currentBuyerId)) : undefined;
+      const sale = state.currentSaleId ? saleById.get(String(state.currentSaleId)) : undefined;
+      const recorder = userById.get(String(payment.createdBy));
+      const confirmed = state.verificationStatus === VerificationStatus.Confirmed;
+      return {
+        id: String(payment._id),
+        amountMinor: payment.amountMinor,
+        currency: payment.currency,
+        paidAt: payment.paidAt,
+        method: payment.method,
+        reference: payment.reference,
+        source: payment.source,
+        createdAt: payment.createdAt,
+        recordedBy: { id: String(payment.createdBy), name: recorder ? `${recorder.firstName} ${recorder.lastName}` : "" },
+        sender: { name: party?.senderName, bank: party?.senderBank, accountLast4: party?.senderAccountLast4, isAnonymised: Boolean(party?.anonymisedAt) },
+        verificationStatus: state.verificationStatus,
+        status: this.status(state),
+        currentVerificationEventId: state.currentVerificationEventId ? String(state.currentVerificationEventId) : undefined,
+        currentMatchEventId: state.currentMatchEventId ? String(state.currentMatchEventId) : undefined,
+        isMatched: state.isMatched,
+        buyer: buyer ? { id: String(buyer._id), name: buyer.name } : undefined,
+        sale: sale ? { id: String(sale._id), unitLabel: unitById.get(String(sale.unitId))?.label ?? "", isActive: sale.isActive } : undefined,
+        appliedMinor: state.appliedMinor,
+        creditMinor: state.creditMinor,
+        unappliedMinor: state.unappliedMinor,
+        reversedMinor: state.reversedMinor,
+        refundedMinor: state.refundedMinor,
+        refundableMinor: confirmed ? state.unappliedMinor + state.creditMinor : 0,
+        remainingMinor: confirmed ? state.amountMinor - state.reversedMinor - state.refundedMinor : 0,
+        receipt: file ? storedFileService.toPublic(file) : undefined,
+        possibleDuplicates: payment.possibleDuplicateOfIds
+          .map((id) => duplicateById.get(String(id)))
+          .filter((row) => row !== undefined)
+          .map((row) => ({ id: String(row._id), amountMinor: row.amountMinor, paidAt: row.paidAt, reference: row.reference })),
+      };
+    });
+  }
+
+  private async events(events: IPaymentEvent[]): Promise<IPublicPaymentEvent[]> {
+    const [users, buyers, sales] = await Promise.all([
+      User.find({ _id: { $in: ids(events.map((event) => event.actorUserId)) } }).select("firstName lastName").lean(),
+      Buyer.find({ _id: { $in: ids(events.map((event) => event.buyerId)) } }).setOptions({ withDeleted: true }).select("name").lean(),
+      Sale.find({ _id: { $in: ids(events.map((event) => event.saleId)) } }).select("unitId").lean(),
+    ]);
+    const units = await Unit.find({ _id: { $in: ids(sales.map((sale) => sale.unitId)) } }).setOptions({ withDeleted: true }).select("label").lean();
+    const userById = byId(users);
+    const buyerById = byId(buyers);
+    const saleById = byId(sales);
+    const unitById = byId(units);
+    return events.map((event) => {
+      const actor = event.actorUserId ? userById.get(String(event.actorUserId)) : undefined;
+      const buyer = event.buyerId ? buyerById.get(String(event.buyerId)) : undefined;
+      const sale = event.saleId ? saleById.get(String(event.saleId)) : undefined;
+      return {
+        id: String(event._id),
+        type: event.type,
+        createdAt: event.createdAt,
+        effectiveAt: event.effectiveAt,
+        supersedesEventId: event.supersedesEventId ? String(event.supersedesEventId) : undefined,
+        reason: event.reason,
+        actorName: actor ? `${actor.firstName} ${actor.lastName}` : undefined,
+        buyer: buyer ? { id: String(buyer._id), name: buyer.name } : undefined,
+        sale: sale ? { id: String(sale._id), unitLabel: unitById.get(String(sale.unitId))?.label ?? "" } : undefined,
+        amountMinor: event.amountMinor,
+        refund: event.refund ? { method: event.refund.method, payoutReference: event.refund.payoutReference, paidOutAt: event.refund.paidOutAt } : undefined,
+      };
+    });
+  }
+
+  public async detail(user: IUser, paymentId: Types.ObjectId | string): Promise<IPaymentDetail> {
+    const payment = await Payment.findById(paymentId).lean<IPayment>();
+    const state = payment && (await PaymentState.findOne({ paymentId: payment._id }).lean<IPaymentState>());
+    if (!payment || !state || !(await this.canSee(user, payment, state))) throw new AppError(404, PAYMENT_NOT_FOUND);
+    const [publicPayment] = await this.load([payment]);
+    const events = await PaymentEvent.find({ paymentId: payment._id }).sort({ sequence: 1 }).lean<IPaymentEvent[]>();
+    return { payment: publicPayment, events: await this.events(events) };
+  }
+
+  // The verification queue (oldest payment first) or the unmatched queue
+  // (newest first).
+  public async list(user: IUser, list: PaymentList) {
+    const repBuyers = await this.repBuyerIds(user);
+    let filter: Record<string, unknown>;
+    let sort: Record<string, 1 | -1>;
+    if (list === PaymentList.Verification) {
+      if (!userService.hasPermission(user, Permission.VerifyPayments)) throw new AppError(403, "You don't have permission to verify payments.");
+      filter = { verificationStatus: VerificationStatus.PendingVerification, isMatched: true, ...(repBuyers && { currentBuyerId: { $in: repBuyers } }) };
+      sort = { paidAt: 1, _id: 1 };
+    } else {
+      if (!userService.hasPermission(user, Permission.RecordPayments)) throw new AppError(403, "You don't have permission to match payments.");
+      filter = { isMatched: false, verificationStatus: { $ne: VerificationStatus.Rejected } };
+      sort = { paidAt: -1, _id: -1 };
+    }
+    const [states, total] = await Promise.all([
+      PaymentState.find(filter).sort(sort).limit(repBuyers && list === PaymentList.Unmatched ? PAYMENT_LIST_LIMIT * 4 : PAYMENT_LIST_LIMIT).select("paymentId").lean(),
+      PaymentState.countDocuments(filter),
+    ]);
+    let payments = await Payment.find({ _id: { $in: states.map((state) => state.paymentId) } }).lean<IPayment[]>();
+    const order = new Map(states.map((state, index) => [String(state.paymentId), index]));
+    payments.sort((a, b) => order.get(String(a._id))! - order.get(String(b._id))!);
+    // A rep's unmatched queue: the payments they recorded.
+    if (repBuyers && list === PaymentList.Unmatched) payments = payments.filter((payment) => String(payment.createdBy) === String(user._id)).slice(0, PAYMENT_LIST_LIMIT);
+    return { payments: await this.load(payments), total: repBuyers && list === PaymentList.Unmatched ? payments.length : total };
+  }
+
+  // Every payment that has touched this sale (matched to it, or money on
+  // it), newest first. The caller has checked the sale is visible.
+  public async forSale(saleId: Types.ObjectId) {
+    const [matched, booked] = await Promise.all([
+      PaymentEvent.find({ saleId }).distinct("paymentId"),
+      LedgerEntry.find({ saleId }).distinct("paymentId"),
+    ]);
+    const payments = await Payment.find({ _id: { $in: ids([...matched, ...booked]) } })
+      .sort({ paidAt: -1, _id: -1 })
+      .lean<IPayment[]>();
+    return this.load(payments);
+  }
+}
+
+export const paymentService = new PaymentService();

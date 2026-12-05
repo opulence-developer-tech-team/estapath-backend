@@ -5,7 +5,7 @@ import { MessageResponse } from "../utils/enum";
 import { utils } from "../utils";
 import { transactionUtil } from "../utils/transaction";
 import { organizationService } from "./service";
-import { IUpdateOrganizationInput } from "./interface";
+import { IUpdateOrganizationInput, IUpdateOrganizationSettingsInput } from "./interface";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { marketConfig } from "../config/market";
@@ -86,6 +86,27 @@ class OrganizationController {
       res,
       message: MessageResponse.Success,
       description: "Organisation updated.",
+      data: { organization: organizationService.toPublic(updated!) },
+    });
+  }
+
+  // Q22: whether whoever records a payment may also verify it.
+  public async updateSettings(req: CustomRequest, res: Response) {
+    const body: IUpdateOrganizationSettingsInput = req.body;
+    const organization = req.organization!;
+    const updated = await transactionUtil.run(async (session) => {
+      const result = await organizationService.updateSettings(organization._id, body, session);
+      await auditEventService.record(
+        { action: AuditAction.OrganizationSettingsUpdated, entity: AuditEntity.Organization, entityId: organization._id, details: { ...body } },
+        session
+      );
+      return result;
+    });
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Settings saved.",
       data: { organization: organizationService.toPublic(updated!) },
     });
   }

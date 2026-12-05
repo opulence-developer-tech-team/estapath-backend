@@ -75,6 +75,7 @@ let linkId: string;
 let inspectionId: string;
 let saleId: string;
 let saleUnitId: string;
+let paymentId: string;
 
 beforeAll(async () => {
   const account = await signUpVerified();
@@ -101,6 +102,12 @@ beforeAll(async () => {
       .set("Idempotency-Key", "op-test-sale-key-0001")
       .send({ buyerId: saleBuyerId, unitId: soldUnitId, saleDate: "2026-12-01", firstDueDate: "2027-01-01", paymentPlanId: planId })
   ).body.data.sale.id;
+  paymentId = (
+    await owner
+      .post("/api/v1/payments")
+      .set("Idempotency-Key", "op-test-payment-key-01")
+      .send({ amountMinor: 100, paidAt: "2026-12-01", method: "bank_transfer", buyerId: saleBuyerId })
+  ).body.data.payment.id;
 });
 
 // Platform routes run as a platform admin, all others as a signed-in owner,
@@ -146,6 +153,8 @@ describe("every route validates its input", () => {
     }
     expect((await owner.get("/api/v1/dashboard?stage[$ne]=lost")).status).toBe(400);
     expect((await owner.get(`/api/v1/sales?buyerId[$ne]=${buyerId}`)).status).toBe(400);
+    expect((await owner.get("/api/v1/payments?list[$ne]=x")).status).toBe(400);
+    expect((await owner.get(`/api/v1/sales/${saleId}/position?asOf[$gt]=`)).status).toBe(400);
   });
 
   it("the short link treats operators in its address as nothing: no lookup by operator, no object stored", async () => {
@@ -259,6 +268,19 @@ describe("MongoDB operators in any field are refused, never matched", () => {
     { route: `POST /api/v1/sales/${saleId}/plan-change`, body: { priceMinor: 100, firstDueDate: "2027-01-01", terms: { ...PLAN, name: "Op terms" }, reason: "Op reason" } },
     { route: `POST /api/v1/sales/${saleId}/cancel`, body: { reason: "Op reason", buyerStage: "lost", lostReason: "price" } },
     { route: `POST /api/v1/sales/${saleId}/apply-unapplied`, body: { expectedMinor: 100 } },
+    {
+      route: "POST /api/v1/payments",
+      body: { amountMinor: 100, paidAt: "2026-12-01", method: "bank_transfer", reference: "Op", buyerId, saleId, senderName: "Op", senderBank: "Op", senderAccountLast4: "1234", receiptFileId: String(new Types.ObjectId()) },
+    },
+    { route: `POST /api/v1/payments/${paymentId}/confirm`, body: { supersedesEventId: String(new Types.ObjectId()), reason: "Op reason" } },
+    { route: `POST /api/v1/payments/${paymentId}/reject`, body: { supersedesEventId: String(new Types.ObjectId()), reason: "Op reason" } },
+    { route: `POST /api/v1/payments/${paymentId}/match`, body: { buyerId, saleId, supersedesEventId: String(new Types.ObjectId()), reason: "Op reason" } },
+    { route: `POST /api/v1/payments/${paymentId}/reverse`, body: { amountMinor: 100, reason: "Op reason" } },
+    {
+      route: `POST /api/v1/payments/${paymentId}/refund`,
+      body: { amountMinor: 100, method: "cash", payoutReference: "Op", paidOutAt: "2026-12-01", reason: "Op reason", fromInstalments: true },
+    },
+    { route: "PATCH /api/v1/organizations/current/settings", body: { requireDifferentVerifier: true } },
     {
       route: `POST /api/v1/buyers/${buyerId}/calls`,
       body: { direction: "outbound", outcome: "answered", startedAt: new Date(Date.now() - 60_000).toISOString(), durationSeconds: 60, notes: "Op" },

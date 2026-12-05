@@ -103,3 +103,9 @@ export enum MailTransport {
   // Production: ZeptoMail, with Resend as the fallback.
   ZeptoMail = "zeptomail",
 }
+
+// Where private files live (02 D7). Local only in Phase 4; an S3-compatible
+// adapter comes later.
+export enum StorageDriver {
+  Local = "local",
+}

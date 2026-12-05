@@ -30,6 +30,7 @@ export enum AuditEntity {
 export enum AuditAction {
   OrganizationCreated = "organization.created",
   OrganizationUpdated = "organization.updated",
+  OrganizationSettingsUpdated = "organization.settings_updated",
   OrganizationSuspended = "organization.suspended",
   OrganizationReactivated = "organization.reactivated",
   UserSignedUp = "user.signed_up",

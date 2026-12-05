@@ -15,6 +15,8 @@ import { ScheduleVersion } from "../../src/scheduleVersion/entity";
 import { SaleAccount } from "../../src/saleAccount/entity";
 import { PaymentState } from "../../src/paymentState/entity";
 import { PaymentParty } from "../../src/paymentParty/entity";
+import { StoredFile } from "../../src/storedFile/entity";
+import { storedFileService } from "../../src/storedFile/service";
 import { Sale } from "../../src/sale/entity";
 import { AppendOnlyViolationError } from "../../src/utils/error";
 
@@ -38,6 +40,7 @@ beforeAll(async () => {
   docs.sale = sale._id;
   docs.payment = payment._id;
   docs.buyer = buyer;
+  docs.receipt = new Types.ObjectId((await w.inOrg(() => storedFileService.saveReceipt({ _id: w.owner._id, role: w.owner.role } as never, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])))).file.id);
 });
 
 // Loosely typed: the same checks run on every model.
@@ -57,6 +60,7 @@ const NEVER_DELETED: [string, LooseModel, () => Record<string, unknown>][] = [
   ["PaymentState", PaymentState as unknown as LooseModel, () => ({ paymentId: docs.payment })],
   ["PaymentParty", PaymentParty as unknown as LooseModel, () => ({ paymentId: docs.payment })],
   ["Sale", Sale as unknown as LooseModel, () => ({ _id: docs.sale })],
+  ["StoredFile", StoredFile as unknown as LooseModel, () => ({ _id: docs.receipt })],
 ];
 
 describe("append-only financial history (model level)", () => {
@@ -101,7 +105,7 @@ describe("no financial record is ever hard-deleted", () => {
     const SRC = path.resolve(__dirname, "../../src");
     const files = (dir: string): string[] =>
       fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(path.join(dir, entry.name)) : entry.name.endsWith(".ts") ? [path.join(dir, entry.name)] : []));
-    const pattern = /\b(Payment|PaymentEvent|PaymentState|PaymentParty|LedgerEntry|Instalment|ScheduleVersion|SaleAccount|Sale)\.(deleteOne|deleteMany|findOneAndDelete|findByIdAndDelete)\s*\(/;
+    const pattern = /\b(Payment|PaymentEvent|PaymentState|PaymentParty|LedgerEntry|Instalment|ScheduleVersion|SaleAccount|Sale|StoredFile)\.(deleteOne|deleteMany|findOneAndDelete|findByIdAndDelete)\s*\(/;
     const offenders = files(SRC).flatMap((file) =>
       fs
         .readFileSync(file, "utf8")

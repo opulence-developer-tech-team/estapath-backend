@@ -1,5 +1,8 @@
 import { Document, Types } from "mongoose";
-import { PaymentMethod, PaymentSource } from "./enum";
+import { PaymentList, PaymentMethod, PaymentSource, PaymentStatus } from "./enum";
+import { VerificationStatus } from "../paymentState/enum";
+import { PaymentEventType } from "../paymentEvent/enum";
+import { IPublicStoredFile } from "../storedFile/interface";
 
 // Money someone says they sent (07 §5). Written once, never changed: its
 // status, buyer and sale come from its events.
@@ -21,4 +24,108 @@ export interface IPayment extends Document {
   importRowId?: Types.ObjectId;
   createdBy: Types.ObjectId;
   createdAt: Date;
+}
+
+// ---- the routes (P4-S3) ----------------------------------------------------
+
+export interface IRecordPaymentBody {
+  amountMinor: number;
+  // A calendar date in the organisation's time zone.
+  paidAt: string;
+  method: PaymentMethod;
+  reference?: string;
+  buyerId?: string;
+  saleId?: string;
+  senderName?: string;
+  senderBank?: string;
+  senderAccountLast4?: string;
+  receiptFileId?: string;
+}
+
+export interface IVerifyBody {
+  supersedesEventId?: string;
+  reason?: string;
+}
+
+export interface IMatchBody {
+  buyerId: string;
+  saleId?: string;
+  supersedesEventId?: string;
+  reason?: string;
+}
+
+export interface IReverseBody {
+  amountMinor: number;
+  reason: string;
+}
+
+export interface IRefundBody {
+  amountMinor: number;
+  method: PaymentMethod;
+  payoutReference: string;
+  paidOutAt: string;
+  reason: string;
+  fromInstalments: boolean;
+}
+
+export interface IListPaymentsQuery {
+  list: PaymentList;
+}
+
+export interface IPublicPaymentDuplicate {
+  id: string;
+  amountMinor: number;
+  paidAt: Date;
+  reference?: string;
+}
+
+export interface IPublicPaymentEvent {
+  id: string;
+  type: PaymentEventType;
+  createdAt: Date;
+  effectiveAt: Date;
+  supersedesEventId?: string;
+  reason?: string;
+  actorName?: string;
+  buyer?: { id: string; name: string };
+  sale?: { id: string; unitLabel: string };
+  amountMinor?: number;
+  refund?: { method: PaymentMethod; payoutReference: string; paidOutAt: Date };
+}
+
+// A payment as the screens show it.
+export interface IPublicPayment {
+  id: string;
+  amountMinor: number;
+  currency: string;
+  paidAt: Date;
+  method: PaymentMethod;
+  reference?: string;
+  source: PaymentSource;
+  createdAt: Date;
+  recordedBy: { id: string; name: string };
+  sender: { name?: string; bank?: string; accountLast4?: string; isAnonymised: boolean };
+  verificationStatus: VerificationStatus;
+  status: PaymentStatus;
+  currentVerificationEventId?: string;
+  currentMatchEventId?: string;
+  isMatched: boolean;
+  buyer?: { id: string; name: string };
+  sale?: { id: string; unitLabel: string; isActive: boolean };
+  appliedMinor: number;
+  creditMinor: number;
+  unappliedMinor: number;
+  reversedMinor: number;
+  refundedMinor: number;
+  // What can still go back out (confirmed payments only): from unapplied
+  // money and credit, and in all (with instalments, Q24).
+  refundableMinor: number;
+  remainingMinor: number;
+  receipt?: IPublicStoredFile;
+  possibleDuplicates: IPublicPaymentDuplicate[];
+}
+
+export interface IPaymentDetail {
+  payment: IPublicPayment;
+  events: IPublicPaymentEvent[];
 }

@@ -50,6 +50,11 @@ export interface IUpdateOrganizationInput {
   timezone?: string;
 }
 
+// The organisation settings an Owner/Admin changes (P4-S3: Q22).
+export interface IUpdateOrganizationSettingsInput {
+  requireDifferentVerifier: boolean;
+}
+
 // What the API returns about an organisation.
 export interface IPublicOrganization {
   id: string;
@@ -60,5 +65,7 @@ export interface IPublicOrganization {
   locale: string;
   status: OrganizationStatus;
   currencyLocked: boolean;
+  // Q22: a payment is verified by someone other than whoever recorded it.
+  requireDifferentVerifier: boolean;
   createdAt: Date;
 }
