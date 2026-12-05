@@ -63,6 +63,8 @@ AUTH_RATE_LIMIT_PER_15_MINUTES=5000 RATE_LIMIT_PER_MINUTE=5000 docker compose up
 # WALKTHROUGH_MODE=production npm run walkthrough
 ```
 
+`npm run walkthrough` runs each phase in its own Playwright process, in order (`e2e/walkthrough/run.mjs`); extra arguments pass through, e.g. `npm run walkthrough -- --project=phone`. A whole run takes about 40 minutes in development mode and an hour in production mode against the us-east-1 test database. Run nothing else against the stack meanwhile.
+
 ## 4. Run without Docker
 
 **API on an in-memory database with demo data.** This is also what the frontend's Playwright tests use.
