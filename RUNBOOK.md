@@ -166,7 +166,7 @@ const writable = [
   "propertyinfoversions",
   // Phase 3 (buyers and campaigns are soft-deleted; contacts are detached and
   // tracked links switched off, never removed)
-  "buyers", "buyercontacts", "campaigns", "trackedlinks",
+  "buyers", "buyercontacts", "campaigns", "trackedlinks", "inspections",
 ];
 db.createRole({
   role: "estapathApp",

@@ -74,7 +74,7 @@ class AuditEventService {
       platformAdminService.namesByIds([...this.actorIds(events, ActorType.PlatformAdmin), ...this.namedStaff(events)]),
       inOrganization ? invitationService.emailsByIds(this.entityIds(events, AuditEntity.Invitation)) : new Map<string, string>(),
       // Buyers' names are never stored in audit details (personal data).
-      inOrganization ? buyerService.namesByIds(this.entityIds(events, AuditEntity.Buyer)) : new Map<string, string>(),
+      inOrganization ? buyerService.namesByIds([...this.entityIds(events, AuditEntity.Buyer), ...this.inspectionBuyerIds(events)]) : new Map<string, string>(),
     ]);
     const names: IAuditActorNames = { users, platformAdmins, invitations, buyers };
     return events.map((event) => this.toPublic(event, names));
@@ -105,6 +105,8 @@ class AuditEventService {
             ? names.invitations.get(String(event.entityId))
             : event.entity === AuditEntity.Buyer
               ? names.buyers.get(String(event.entityId))
+            : event.entity === AuditEntity.Inspection && typeof event.details?.buyerId === "string"
+              ? names.buyers.get(event.details.buyerId)
             : event.entity === AuditEntity.SupportAccess && typeof event.details?.platformAdminId === "string"
               ? names.platformAdmins.get(event.details.platformAdminId)
               : undefined,
@@ -119,6 +121,14 @@ class AuditEventService {
       .filter((event) => event.entity === AuditEntity.SupportAccess && typeof event.details?.platformAdminId === "string")
       .map((event) => String(event.details!.platformAdminId));
     return [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
+  }
+
+  // An inspection's buyer, named like a buyer (their name is never stored).
+  private inspectionBuyerIds(events: Pick<IAuditEvent, "entity" | "details">[]) {
+    const ids = events
+      .filter((event) => event.entity === AuditEntity.Inspection && typeof event.details?.buyerId === "string" && Types.ObjectId.isValid(event.details.buyerId))
+      .map((event) => String(event.details!.buyerId));
+    return [...new Set(ids)].map((id) => new Types.ObjectId(id));
   }
 
   private entityIds(events: Pick<IAuditEvent, "entity" | "entityId">[], entity: AuditEntity) {

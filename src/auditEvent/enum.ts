@@ -90,4 +90,7 @@ export enum AuditAction {
   CampaignDeleted = "campaign.deleted",
   TrackedLinkCreated = "tracked_link.created",
   TrackedLinkStatusChanged = "tracked_link.status_changed",
+  InspectionScheduled = "inspection.scheduled",
+  InspectionRescheduled = "inspection.rescheduled",
+  InspectionStatusChanged = "inspection.status_changed",
 }

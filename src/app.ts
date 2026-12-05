@@ -25,6 +25,7 @@ import { PaymentPlanRouter } from "./paymentPlan/router";
 import { PropertyInfoRouter } from "./propertyInfo/router";
 import { BuyerRouter } from "./buyer/router";
 import { CampaignRouter } from "./campaign/router";
+import { InspectionRouter } from "./inspection/router";
 import { RedirectRouter } from "./trackedLink/router";
 import { TestSupportRouter } from "./testSupport/router";
 
@@ -114,6 +115,7 @@ app.use("/api/v1/payment-plans", PaymentPlanRouter);
 app.use("/api/v1/property-info", PropertyInfoRouter);
 app.use("/api/v1/buyers", BuyerRouter);
 app.use("/api/v1/campaigns", CampaignRouter);
+app.use("/api/v1/inspections", InspectionRouter);
 // The short links: SHORT_LINK_URL's path ("/l" here, "/" on go.<domain>).
 app.use(new URL(config.app.shortLinkUrl).pathname.replace(/\/$/, "") || "/", RedirectRouter);
 

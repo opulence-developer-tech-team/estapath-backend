@@ -1,0 +1,248 @@
+import { Response } from "express";
+import { ClientSession, Types } from "mongoose";
+import { CustomRequest, IQueryId } from "../utils/interface";
+import { MessageResponse, RequestSource } from "../utils/enum";
+import { AppError } from "../utils/error";
+import { utils } from "../utils";
+import { transactionUtil } from "../utils/transaction";
+import { auditEventService } from "../auditEvent/service";
+import { AuditAction, AuditEntity } from "../auditEvent/enum";
+import { IUser } from "../user/interface";
+import { Role, UserStatus } from "../user/enum";
+import { userService } from "../user/service";
+import { estateService } from "../estate/service";
+import { EstateStatus } from "../estate/enum";
+import { unitService } from "../unit/service";
+import { Unit } from "../unit/entity";
+import { buyerService } from "../buyer/service";
+import { BuyerStage } from "../buyer/enum";
+import { IBuyer } from "../buyer/interface";
+import { advanceStage } from "../buyer/stage";
+import { timelineService } from "../timeline/service";
+import { SystemEventType } from "../timeline/enum";
+import { inspectionService } from "./service";
+import { InspectionStatus } from "./enum";
+import { IInspection, IInspectionStatusInput, IListInspectionsQuery, IRescheduleInput, IScheduleInspectionInput } from "./interface";
+
+const NOT_FOUND = "Inspection not found.";
+const BUYER_NOT_FOUND = "Buyer not found.";
+const NOT_SCHEDULED = "This inspection has already happened or was cancelled.";
+
+const STATUS_SAVED: Record<InspectionStatus, string> = {
+  [InspectionStatus.Scheduled]: "Saved.",
+  [InspectionStatus.Completed]: "Inspection completed.",
+  [InspectionStatus.NoShow]: "Marked as a no-show.",
+  [InspectionStatus.Cancelled]: "Inspection cancelled.",
+};
+
+const blank = (value?: string | null) => (value && value.trim() ? value.trim() : undefined);
+
+// The estate (active), the unit (in that estate) and who handles it: a
+// sales rep handles their own; an Owner/Admin picks any active member.
+const checkPlace = async (
+  input: { estateId: string; unitId?: string | null; handledByUserId?: string | null },
+  user: IUser,
+  buyer: IBuyer,
+  session: ClientSession
+) => {
+  const estate = await estateService.findById(input.estateId, session);
+  if (!estate || estate.status !== EstateStatus.Active) throw new AppError(400, "Please choose an active estate.");
+  if (input.unitId) {
+    const unit = await unitService.findById(input.unitId, session);
+    if (!unit || String(unit.estateId) !== String(estate._id)) throw new AppError(400, "Please choose a unit in this estate.");
+  }
+  const isOwner = user.role === Role.OwnerAdmin;
+  if (!isOwner && input.handledByUserId && input.handledByUserId !== String(user._id)) {
+    throw new AppError(403, "Only an Owner/Admin can give an inspection to someone else.");
+  }
+  let handledByUserId: Types.ObjectId | undefined = isOwner ? (buyer.assignedUserId ?? user._id) : user._id;
+  if (isOwner && input.handledByUserId) {
+    const member = await userService.findById(input.handledByUserId, session);
+    if (!member || member.status !== UserStatus.Active) throw new AppError(400, "Please choose an active member of your team.");
+    handledByUserId = member._id;
+  }
+  return { estate, unitId: input.unitId ? new Types.ObjectId(input.unitId) : undefined, handledByUserId };
+};
+
+const audit = (action: AuditAction, inspection: Pick<IInspection, "_id" | "buyerId">, details: Record<string, unknown> = {}) => ({
+  action,
+  entity: AuditEntity.Inspection,
+  entityId: inspection._id,
+  details: { buyerId: String(inspection.buyerId), ...details },
+});
+
+// An inspection with the buyer the person may see, or 404.
+const loadInspection = async (req: CustomRequest, id: string, session?: ClientSession) => {
+  const inspection = await inspectionService.findById(id, session);
+  if (!inspection) throw new AppError(404, NOT_FOUND);
+  const buyer = await buyerService.findForUser(inspection.buyerId, req.user!, session);
+  if (!buyer) throw new AppError(404, NOT_FOUND);
+  return { inspection, buyer };
+};
+
+const respond = async (res: Response, status: number, description: string, inspection: IInspection, buyer?: IBuyer) => {
+  const [names, buyerNames] = await Promise.all([
+    inspectionService.names([inspection]),
+    buyer ? userService.namesByIds(buyer.assignedUserId ? [buyer.assignedUserId] : []) : Promise.resolve(new Map<string, string>()),
+  ]);
+  return utils.customResponse({
+    status,
+    res,
+    message: MessageResponse.Success,
+    description,
+    data: { inspection: inspectionService.toPublic(inspection, names), ...(buyer && { buyer: buyerService.toPublic(buyer, buyerNames) }) },
+  });
+};
+
+class InspectionController {
+  // Upcoming (soonest first) or a buyer's (newest first); reps see their buyers'.
+  public async list(req: CustomRequest, res: Response) {
+    const query = utils.input<IListInspectionsQuery>(res, RequestSource.Query);
+    if (query.buyerId && !(await buyerService.findForUser(query.buyerId, req.user!))) throw new AppError(404, BUYER_NOT_FOUND);
+    const inspections = await inspectionService.list(query, req.user!);
+    const names = await inspectionService.names(inspections);
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Inspections fetched successfully.",
+      data: { inspections: inspections.map((inspection) => inspectionService.toPublic(inspection, names)) },
+    });
+  }
+
+  // Booking moves the buyer forward to Inspection scheduled.
+  public async schedule(req: CustomRequest, res: Response) {
+    const input: IScheduleInspectionInput = req.body;
+    const user = req.user!;
+
+    const { inspection, buyer } = await transactionUtil.run(async (session) => {
+      const buyer = await buyerService.findForUser(input.buyerId, user, session);
+      if (!buyer) throw new AppError(404, BUYER_NOT_FOUND);
+      const place = await checkPlace(input, user, buyer, session);
+      const now = new Date();
+      const inspection = await inspectionService.create(
+        {
+          buyerId: buyer._id,
+          estateId: place.estate._id,
+          unitId: place.unitId,
+          type: input.type,
+          scheduledAt: input.scheduledAt,
+          timezone: buyer.timezone,
+          status: InspectionStatus.Scheduled,
+          statusChangedAt: now,
+          handledByUserId: place.handledByUserId,
+          createdBy: user._id,
+        },
+        session
+      );
+      const data = { inspectionId: String(inspection._id), type: input.type, scheduledAt: input.scheduledAt.toISOString(), estateName: place.estate.name };
+      await timelineService.recordSystem(
+        [{ buyerId: buyer._id, eventType: SystemEventType.InspectionScheduled, data, relatedEntity: "Inspection", relatedEntityId: inspection._id }],
+        session
+      );
+      await auditEventService.record(audit(AuditAction.InspectionScheduled, inspection, { type: input.type, scheduledAt: data.scheduledAt, estateName: place.estate.name }), session);
+      await advanceStage(buyer, BuyerStage.InspectionScheduled, "inspection", session);
+      return { inspection, buyer };
+    });
+
+    return respond(res, 201, "Inspection booked.", inspection, buyer);
+  }
+
+  public async get(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const { inspection } = await loadInspection(req, id);
+    return respond(res, 200, "Inspection fetched successfully.", inspection);
+  }
+
+  // A new time, place, type or person, while it is still to come.
+  public async reschedule(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const input: IRescheduleInput = req.body;
+
+    const inspection = await transactionUtil.run(async (session) => {
+      const { inspection, buyer } = await loadInspection(req, id, session);
+      if (inspection.status !== InspectionStatus.Scheduled) throw new AppError(409, NOT_SCHEDULED);
+      const place = await checkPlace(input, req.user!, buyer, session);
+      inspection.set({ estateId: place.estate._id, unitId: place.unitId, type: input.type, scheduledAt: input.scheduledAt, handledByUserId: place.handledByUserId });
+      const changed = inspection.modifiedPaths();
+      if (changed.length === 0) return inspection;
+      await inspection.save({ session });
+      const data = { inspectionId: String(inspection._id), type: input.type, scheduledAt: input.scheduledAt.toISOString(), estateName: place.estate.name, rescheduled: true };
+      await timelineService.recordSystem(
+        [{ buyerId: buyer._id, eventType: SystemEventType.InspectionScheduled, data, relatedEntity: "Inspection", relatedEntityId: inspection._id }],
+        session
+      );
+      await auditEventService.record(audit(AuditAction.InspectionRescheduled, inspection, { fields: changed, scheduledAt: data.scheduledAt }), session);
+      return inspection;
+    });
+
+    return respond(res, 200, "Inspection changed.", inspection);
+  }
+
+  // Completed (with what was learned), no-show, or cancelled (with why).
+  // Completed moves the buyer forward to Inspection completed, and its
+  // follow-up becomes the buyer's next action.
+  public async setStatus(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const input: IInspectionStatusInput = req.body;
+
+    const { inspection, buyer } = await transactionUtil.run(async (session) => {
+      const { inspection, buyer } = await loadInspection(req, id, session);
+      if (inspection.status !== InspectionStatus.Scheduled) throw new AppError(409, NOT_SCHEDULED);
+
+      const completed = input.status === InspectionStatus.Completed;
+      const outcome = completed ? input.outcome ?? {} : undefined;
+      const unitIds = (outcome?.unitIdsOfInterest ?? []).map((unitId) => new Types.ObjectId(unitId));
+      if (unitIds.length && (await Unit.countDocuments({ _id: { $in: unitIds } }).session(session)) !== unitIds.length) {
+        throw new AppError(400, "Please choose units from your estates.");
+      }
+      const nextAction = blank(outcome?.nextAction);
+
+      inspection.set({
+        status: input.status,
+        statusChangedAt: new Date(),
+        cancelReason: input.status === InspectionStatus.Cancelled ? blank(input.cancelReason) : undefined,
+        outcome: outcome
+          ? {
+              interestLevel: outcome.interestLevel,
+              objections: (outcome.objections ?? []).map((objection) => objection.trim()).filter(Boolean),
+              notes: blank(outcome.notes),
+              unitIdsOfInterest: unitIds,
+              nextAction,
+              nextActionAt: nextAction ? outcome.nextActionAt : undefined,
+            }
+          : undefined,
+      });
+      await inspection.save({ session });
+
+      const data = { inspectionId: String(inspection._id), status: input.status, ...(outcome?.interestLevel && { interestLevel: outcome.interestLevel }) };
+      await timelineService.recordSystem(
+        [{ buyerId: buyer._id, eventType: SystemEventType.InspectionStatusChanged, data, relatedEntity: "Inspection", relatedEntityId: inspection._id }],
+        session
+      );
+      await auditEventService.record(audit(AuditAction.InspectionStatusChanged, inspection, { from: InspectionStatus.Scheduled, to: input.status }), session);
+
+      if (completed) {
+        await advanceStage(buyer, BuyerStage.InspectionCompleted, "inspection", session);
+        if (nextAction) {
+          buyer.set({ nextAction, nextActionAt: outcome?.nextActionAt });
+          await buyer.save({ session });
+          await auditEventService.record(
+            {
+              action: AuditAction.BuyerNextActionSet,
+              entity: AuditEntity.Buyer,
+              entityId: buyer._id,
+              details: { cleared: false, via: "inspection", ...(outcome?.nextActionAt && { nextActionAt: outcome.nextActionAt.toISOString() }) },
+            },
+            session
+          );
+        }
+      }
+      return { inspection, buyer };
+    });
+
+    return respond(res, 200, STATUS_SAVED[input.status], inspection, buyer);
+  }
+}
+
+export const inspectionController = new InspectionController();

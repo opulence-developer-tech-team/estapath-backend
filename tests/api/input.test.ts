@@ -72,6 +72,7 @@ let versionId: string;
 let buyerId: string;
 let campaignId: string;
 let linkId: string;
+let inspectionId: string;
 
 beforeAll(async () => {
   const account = await signUpVerified();
@@ -86,6 +87,9 @@ beforeAll(async () => {
   buyerId = (await owner.post("/api/v1/buyers").send({ ...BUYER, phone: "0803 777 0001" })).body.data.buyer.id;
   campaignId = (await owner.post("/api/v1/campaigns").send({ ...CAMPAIGN, refCode: "OP-01" })).body.data.campaign.id;
   linkId = (await owner.post(`/api/v1/campaigns/${campaignId}/links`).send({ label: "Op link" })).body.data.link.id;
+  inspectionId = (
+    await owner.post("/api/v1/inspections").send({ buyerId, estateId, type: "physical", scheduledAt: new Date(Date.now() + 86_400_000).toISOString() })
+  ).body.data.inspection.id;
 });
 
 // Platform routes run as a platform admin, all others as a signed-in owner,
@@ -125,6 +129,7 @@ describe("every route validates its input", () => {
       expect((await owner.get(`/api/v1/buyers?${query}`)).status, query).toBe(400);
     }
     expect((await owner.get("/api/v1/campaigns?status[$ne]=ended")).status).toBe(400);
+    expect((await owner.get("/api/v1/inspections?buyerId[$ne]=x")).status).toBe(400);
   });
 
   it("the short link treats operators in its address as nothing: no lookup by operator, no object stored", async () => {
@@ -224,6 +229,12 @@ describe("MongoDB operators in any field are refused, never matched", () => {
     { route: `POST /api/v1/campaigns/${campaignId}/links`, body: { label: "Op link", adId: "123", utm: { source: "op", medium: "op" } } },
     { route: `PATCH /api/v1/campaigns/${campaignId}/links/${linkId}/status`, body: { status: "disabled" } },
     { route: "POST /api/v1/campaigns/detect", body: { text: "[ref OP-01]" } },
+    { route: "POST /api/v1/inspections", body: { buyerId, estateId, unitId, type: "physical", scheduledAt: new Date(Date.now() + 86_400_000).toISOString(), handledByUserId: repId } },
+    { route: `PATCH /api/v1/inspections/${inspectionId}`, body: { estateId, unitId, type: "video", scheduledAt: new Date(Date.now() + 86_400_000).toISOString(), handledByUserId: repId } },
+    {
+      route: `PATCH /api/v1/inspections/${inspectionId}/status`,
+      body: { status: "completed", outcome: { interestLevel: "high", objections: ["Op"], notes: "Op", unitIdsOfInterest: [unitId], nextAction: "Op", nextActionAt: "2030-01-01T09:00:00.000Z" } },
+    },
     { route: `PATCH /api/v1/buyers/${buyerId}/campaign`, body: { campaignId, capturedVia: "manual" } },
     {
       route: `POST /api/v1/buyers/${buyerId}/calls`,
