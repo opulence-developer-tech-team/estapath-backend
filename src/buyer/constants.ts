@@ -1,3 +1,4 @@
+import { CapturedVia } from "../buyerAttribution/enum";
 import { BuyerSource, BuyerStage } from "./enum";
 
 // Stages a person moves a buyer between by hand (Q32, confirmed for
@@ -33,3 +34,7 @@ export const BUYER_LIMITS = {
   callNotes: 2000,
   callDurationSeconds: 86_400,
 } as const;
+
+// How a person links a buyer to a campaign: chosen from the list, or found
+// in a message they pasted (the other ways are automatic, later stages).
+export const MANUAL_CAPTURES = [CapturedVia.Manual, CapturedVia.RefCodeInMessage];

@@ -81,3 +81,13 @@ export interface IPublicCampaign {
   stats: ICampaignStats;
   createdAt: Date;
 }
+
+// POST /campaigns/detect: a message pasted by a rep.
+export interface IDetectInput {
+  text: string;
+}
+
+export interface IRefCodeMatch {
+  code: string;
+  campaign: IPublicCampaign;
+}

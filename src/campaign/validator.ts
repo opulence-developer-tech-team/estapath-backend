@@ -2,8 +2,8 @@ import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { CampaignPlatform, CampaignStatus, DestinationChannel } from "./enum";
-import { CAMPAIGN_LIMITS, REF_CODE_REGEX, STAGE_1_CAPTURE_METHODS } from "./constants";
-import { ICampaignInput, ICampaignStatusInput, IListCampaignsQuery } from "./interface";
+import { CAMPAIGN_LIMITS, DETECT_TEXT_MAX, REF_CODE_REGEX, STAGE_1_CAPTURE_METHODS } from "./constants";
+import { ICampaignInput, ICampaignStatusInput, IDetectInput, IListCampaignsQuery } from "./interface";
 
 const params = commonValidator.idParams("Campaign");
 
@@ -93,6 +93,16 @@ class CampaignValidator {
         .messages({ "any.required": "Please choose a status.", "any.only": "Please choose a status." }),
     });
     return commonValidator.validate({ body: schema, params }, req, res, next);
+  }
+
+  public detect(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IDetectInput>({
+      text: Joi.string().max(DETECT_TEXT_MAX).allow("").required().messages({
+        "any.required": "Please paste the message.",
+        "string.max": `A message can be at most ${DETECT_TEXT_MAX} characters.`,
+      }),
+    });
+    return commonValidator.validate({ body: schema }, req, res, next);
   }
 
   public campaignId(req: Request, res: Response, next: NextFunction) {

@@ -5,13 +5,14 @@ import { cursorUtil } from "../utils/cursor";
 import { UnitType } from "../unit/enum";
 import { CallDirection, CallOutcome } from "../timeline/enum";
 import { BuyerLocationType, BuyerStage, LostReason, PreferredChannel } from "./enum";
-import { BUYER_LIMITS, MANUAL_SOURCES, MANUAL_STAGES } from "./constants";
+import { BUYER_LIMITS, MANUAL_CAPTURES, MANUAL_SOURCES, MANUAL_STAGES } from "./constants";
 import {
   IAssignInput,
   IBuyerDetailsInput,
   IBuyerTimelineQuery,
   ICreateBuyerInput,
   IListBuyersQuery,
+  IBuyerCampaignInput,
   ICallLogInput,
   INextActionInput,
   INoteInput,
@@ -127,6 +128,9 @@ class BuyerValidator {
       nextActionAt,
       assignedUserId: commonValidator.id("Team member"),
       campaignId: commonValidator.id("Campaign"),
+      campaignCapturedVia: Joi.string()
+        .valid(...MANUAL_CAPTURES)
+        .when("campaignId", { not: Joi.exist(), then: Joi.forbidden() }),
       confirmSimilar: Joi.boolean(),
     }).custom(budgetOrder);
     return commonValidator.validate({ body: schema }, req, res, next);
@@ -239,6 +243,17 @@ class BuyerValidator {
       notes: Joi.string().trim().max(BUYER_LIMITS.callNotes).allow("").messages({
         "string.max": `Call notes must be at most ${BUYER_LIMITS.callNotes} characters.`,
       }),
+    });
+    return commonValidator.validate({ body: schema, params }, req, res, next);
+  }
+
+  public campaign(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IBuyerCampaignInput>({
+      campaignId: commonValidator.id("Campaign").required().messages({ "any.required": "Please choose a campaign." }),
+      capturedVia: Joi.string()
+        .valid(...MANUAL_CAPTURES)
+        .required()
+        .messages({ "any.required": "Please say how the campaign was found.", "any.only": "Please say how the campaign was found." }),
     });
     return commonValidator.validate({ body: schema, params }, req, res, next);
   }

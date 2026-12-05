@@ -29,6 +29,7 @@ import {
   IAssignInput,
   IBuyer,
   IBuyerDetailsInput,
+  IBuyerCampaignInput,
   IBuyerTimelineQuery,
   ICallLogInput,
   ICreateBuyerInput,
@@ -203,7 +204,7 @@ class BuyerController {
             {
               buyerId: created._id,
               platform: ATTRIBUTION_PLATFORM[campaign.platform],
-              capturedVia: CapturedVia.Manual,
+              capturedVia: body.campaignCapturedVia ?? CapturedVia.Manual,
               campaignId: campaign._id,
               refCode: campaign.refCode,
               touchedAt: created.enquiredAt,
@@ -516,6 +517,46 @@ class BuyerController {
         event: await timelineService.publicOne(call),
         buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)),
       },
+    });
+  }
+
+  // A campaign found in a message the buyer sent (their "[ref TK-07]"), or
+  // chosen. The first one becomes the buyer's campaign; each is a touch in
+  // their attribution, on the timeline and in the audit log.
+  public async linkCampaign(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const input: IBuyerCampaignInput = req.body;
+
+    const buyer = await transactionUtil.run(async (session) => {
+      // One at a time: operations in a transaction share its session.
+      const existing = await loadBuyer(req, id, session);
+      const campaign = await campaignService.findById(input.campaignId, session);
+      if (!campaign) throw new AppError(400, "Please choose a campaign from your list.");
+      if (existing.campaignId && String(existing.campaignId) === String(campaign._id)) return existing;
+
+      await buyerAttributionService.record(
+        { buyerId: existing._id, platform: ATTRIBUTION_PLATFORM[campaign.platform], capturedVia: input.capturedVia, campaignId: campaign._id, refCode: campaign.refCode },
+        session
+      );
+      if (!existing.campaignId) {
+        existing.set({ campaignId: campaign._id });
+        await existing.save({ session });
+      }
+      const data = { campaignId: String(campaign._id), refCode: campaign.refCode, capturedVia: input.capturedVia };
+      await timelineService.recordSystem(
+        [{ buyerId: existing._id, eventType: SystemEventType.CampaignDetected, data: { ...data, campaignName: campaign.name }, relatedEntity: "Campaign", relatedEntityId: campaign._id }],
+        session
+      );
+      await auditEventService.record(audit(AuditAction.BuyerCampaignDetected, existing, data), session);
+      return existing;
+    });
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "Campaign linked.",
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
     });
   }
 

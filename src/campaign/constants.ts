@@ -39,3 +39,18 @@ export const DEFAULT_PREFILL = "Hi, I'm interested";
 
 // The message a WhatsApp link opens with: the campaign's text and its code.
 export const prefillWithRef = (message: string | undefined, refCode: string) => `${(message ?? DEFAULT_PREFILL).trim()} [ref ${refCode}]`;
+
+// At most this many codes are looked up from one message.
+export const MAX_CODES_PER_MESSAGE = 5;
+export const DETECT_TEXT_MAX = 4096;
+
+// The codes written in a message, upper case, in order, without repeats.
+export const refCodesIn = (text: string) => {
+  const codes: string[] = [];
+  for (const match of text.matchAll(REF_CODE_IN_TEXT)) {
+    const code = match[1].toUpperCase();
+    if (REF_CODE_REGEX.test(code) && !codes.includes(code)) codes.push(code);
+    if (codes.length === MAX_CODES_PER_MESSAGE) break;
+  }
+  return codes;
+};

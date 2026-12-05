@@ -30,6 +30,13 @@ CampaignRouter.get("/", [campaignValidator.list], utils.wrapAsync(campaignContro
 CampaignRouter.post("/", [owner, campaignValidator.create], utils.wrapAsync(campaignController.create.bind(campaignController)));
 
 /**
+ * @route POST /api/v1/campaigns/detect
+ * @desc Find the campaigns whose reference codes a pasted message mentions
+ * @access Signed-in users
+ */
+CampaignRouter.post("/detect", [campaignValidator.detect], utils.wrapAsync(campaignController.detect.bind(campaignController)));
+
+/**
  * @route GET /api/v1/campaigns/:id
  * @desc One campaign
  * @access Signed-in users

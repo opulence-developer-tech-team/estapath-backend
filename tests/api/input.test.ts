@@ -223,6 +223,8 @@ describe("MongoDB operators in any field are refused, never matched", () => {
     { route: `PATCH /api/v1/campaigns/${campaignId}/status`, body: { status: "paused" } },
     { route: `POST /api/v1/campaigns/${campaignId}/links`, body: { label: "Op link", adId: "123", utm: { source: "op", medium: "op" } } },
     { route: `PATCH /api/v1/campaigns/${campaignId}/links/${linkId}/status`, body: { status: "disabled" } },
+    { route: "POST /api/v1/campaigns/detect", body: { text: "[ref OP-01]" } },
+    { route: `PATCH /api/v1/buyers/${buyerId}/campaign`, body: { campaignId, capturedVia: "manual" } },
     {
       route: `POST /api/v1/buyers/${buyerId}/calls`,
       body: { direction: "outbound", outcome: "answered", startedAt: new Date(Date.now() - 60_000).toISOString(), durationSeconds: 60, notes: "Op" },

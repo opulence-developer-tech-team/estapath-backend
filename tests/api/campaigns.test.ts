@@ -7,7 +7,7 @@ import { Campaign } from "../../src/campaign/entity";
 import { LinkClick, TrackedLink } from "../../src/trackedLink/entity";
 import { BuyerAttribution } from "../../src/buyerAttribution/entity";
 import { AuditEvent } from "../../src/auditEvent/entity";
-import { AuditEntity } from "../../src/auditEvent/enum";
+import { AuditAction, AuditEntity } from "../../src/auditEvent/enum";
 import { trackedLinkService } from "../../src/trackedLink/service";
 import { Organization } from "../../src/organization/entity";
 import { OrganizationStatus } from "../../src/organization/enum";
@@ -340,6 +340,95 @@ describe("a buyer's campaign", () => {
     const theirs = await addCampaign(outsider);
     const res = await owner.post("/api/v1/buyers").send({ name: "Wrong Campaign", phone: "0803 999 0002", source: "tiktok", campaignId: theirs.id });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("reference codes in messages", () => {
+  it("finds the campaigns a pasted message mentions, in any common way of writing the code", async () => {
+    const tiktok = await addCampaign(owner, { refCode: "TKDEC-01" });
+    const flyer = await addCampaign(owner, { refCode: "FLY-9" });
+    for (const text of [
+      "Hi, I'm interested in Palm Estate [ref TKDEC-01]",
+      "hello ref: tkdec-01 please call me",
+      "REF TKDEC-01",
+      "ref#TKDEC-01",
+    ]) {
+      const res = await rep.post("/api/v1/campaigns/detect").send({ text });
+      expect(res.status, text).toBe(200);
+      expect(res.body.data.matches.map((m: { code: string }) => m.code), text).toEqual(["TKDEC-01"]);
+      expect(res.body.data.matches[0].campaign.id).toBe(tiktok.id);
+    }
+    const both = await rep.post("/api/v1/campaigns/detect").send({ text: "[ref FLY-9] and later [ref TKDEC-01] [ref FLY-9]" });
+    expect(both.body.data.matches.map((m: { campaign: { id: string } }) => m.campaign.id)).toEqual([flyer.id, tiktok.id]);
+  });
+
+  it("finds nothing for unknown codes, words that only start with ref, another organisation's code, or a removed campaign", async () => {
+    const theirs = await addCampaign(outsider, { refCode: "THEIRS-1" });
+    const removed = await addCampaign(owner, { refCode: "GONE-1" });
+    await owner.delete(`/api/v1/campaigns/${removed.id}`);
+    for (const text of ["[ref NOPE-99]", "my reference is TKDEC-01", "preferably TKDEC-01", `[ref ${theirs.refCode}]`, "[ref GONE-1]", "", "ref"]) {
+      const res = await rep.post("/api/v1/campaigns/detect").send({ text });
+      expect(res.status, text).toBe(200);
+      expect(res.body.data.matches, text).toEqual([]);
+    }
+  });
+
+  it("checks the message", async () => {
+    for (const body of [{}, { text: 5 }, { text: "x".repeat(4097) }, { text: { $ne: null } }, { text: "ok", extra: 1 }]) {
+      expect((await rep.post("/api/v1/campaigns/detect").send(body)).status, JSON.stringify(body).slice(0, 40)).toBe(400);
+    }
+  });
+
+  it("a rep links their buyer to the campaign found in a message: first touch, timeline event and audit entry", async () => {
+    const campaign = await addCampaign(owner, { refCode: "LINK-01" });
+    const buyer = (await rep.post("/api/v1/buyers").send({ name: "Found Buyer", phone: "0803 999 1001", source: "whatsapp" })).body.data.buyer;
+    const res = await rep.patch(`/api/v1/buyers/${buyer.id}/campaign`).send({ campaignId: campaign.id, capturedVia: "ref_code_in_message" });
+    expect(res.status).toBe(200);
+    expect(res.body.data.buyer.campaignId).toBe(campaign.id);
+
+    const touches = await inOrg(orgId, () => BuyerAttribution.find({ buyerId: buyer.id }).lean());
+    expect(touches).toHaveLength(1);
+    expect(touches[0]).toMatchObject({ capturedVia: "ref_code_in_message", refCode: "LINK-01", isFirstTouch: true });
+    const events = (await rep.get(`/api/v1/buyers/${buyer.id}/timeline`)).body.data.events;
+    expect(events[0]).toMatchObject({ eventType: "campaign_detected", data: { refCode: "LINK-01", campaignName: expect.any(String) } });
+    const audits = await inOrg(orgId, () => AuditEvent.find({ entityId: new Types.ObjectId(buyer.id), action: AuditAction.BuyerCampaignDetected }).lean());
+    expect(audits).toHaveLength(1);
+
+    // The same campaign again changes nothing; a second campaign is another
+    // touch, and the first stays the buyer's campaign.
+    await rep.patch(`/api/v1/buyers/${buyer.id}/campaign`).send({ campaignId: campaign.id, capturedVia: "ref_code_in_message" });
+    const second = await addCampaign(owner, { refCode: "LINK-02" });
+    const again = await rep.patch(`/api/v1/buyers/${buyer.id}/campaign`).send({ campaignId: second.id, capturedVia: "manual" });
+    expect(again.body.data.buyer.campaignId).toBe(campaign.id);
+    const all = await inOrg(orgId, () => BuyerAttribution.find({ buyerId: buyer.id }).sort({ touchedAt: 1, _id: 1 }).lean());
+    expect(all.map((touch) => [touch.refCode, touch.isFirstTouch])).toEqual([
+      ["LINK-01", true],
+      ["LINK-02", false],
+    ]);
+  });
+
+  it("a new buyer added from a pasted message records how the campaign was found", async () => {
+    const campaign = await addCampaign(owner, { refCode: "NEW-01" });
+    const res = await rep.post("/api/v1/buyers").send({ name: "Pasted Buyer", phone: "0803 999 1002", source: "whatsapp", campaignId: campaign.id, campaignCapturedVia: "ref_code_in_message" });
+    expect(res.status).toBe(201);
+    const [touch] = await inOrg(orgId, () => BuyerAttribution.find({ buyerId: res.body.data.buyer.id }).lean());
+    expect(touch.capturedVia).toBe("ref_code_in_message");
+    // How it was found needs a campaign.
+    expect((await rep.post("/api/v1/buyers").send({ name: "No Campaign", phone: "0803 999 1003", source: "whatsapp", campaignCapturedVia: "manual" })).status).toBe(400);
+  });
+
+  it("linking checks the campaign, the way it was found, and who may change the buyer", async () => {
+    const campaign = await addCampaign(owner);
+    const theirs = await addCampaign(outsider);
+    const buyer = (await rep.post("/api/v1/buyers").send({ name: "Guarded Buyer", phone: "0803 999 1004", source: "whatsapp" })).body.data.buyer;
+    const path = `/api/v1/buyers/${buyer.id}/campaign`;
+    expect((await rep.patch(path).send({ campaignId: theirs.id, capturedVia: "manual" })).status).toBe(400);
+    expect((await rep.patch(path).send({ campaignId: campaign.id, capturedVia: "tracked_link" })).status).toBe(400);
+    expect((await rep.patch(path).send({ campaignId: campaign.id })).status).toBe(400);
+    expect((await outsider.patch(path).send({ campaignId: theirs.id, capturedVia: "manual" })).status).toBe(404);
+    const otherRep = (await inviteSalesRep(owner)).agent;
+    expect((await otherRep.patch(path).send({ campaignId: campaign.id, capturedVia: "manual" })).status).toBe(404);
+    expect(await inOrg(orgId, () => BuyerAttribution.countDocuments({ buyerId: buyer.id }))).toBe(0);
   });
 });
 

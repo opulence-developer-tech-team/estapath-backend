@@ -98,6 +98,13 @@ BuyerRouter.post("/:id/notes/:noteId/hide", [buyerValidator.hideNote], utils.wra
 BuyerRouter.post("/:id/calls", [buyerValidator.call], utils.wrapAsync(buyerController.logCall.bind(buyerController)));
 
 /**
+ * @route PATCH /api/v1/buyers/:id/campaign
+ * @desc Link the buyer to a campaign found in their message, or chosen
+ * @access Owner/Admin; the assigned sales rep
+ */
+BuyerRouter.patch("/:id/campaign", [buyerValidator.campaign], utils.wrapAsync(buyerController.linkCampaign.bind(buyerController)));
+
+/**
  * @route DELETE /api/v1/buyers/:id
  * @desc Remove a buyer (soft delete)
  * @access Owner/Admin

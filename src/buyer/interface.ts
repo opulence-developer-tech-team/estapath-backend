@@ -2,6 +2,7 @@ import { ClientSession, Document, Types } from "mongoose";
 import { BuyerLocationType, BuyerSource, BuyerStage, LostReason, PreferredChannel } from "./enum";
 import { UnitType } from "../unit/enum";
 import { CallDirection, CallOutcome } from "../timeline/enum";
+import { CapturedVia } from "../buyerAttribution/enum";
 
 export interface IBuyerInterests {
   estateIds: Types.ObjectId[];
@@ -78,6 +79,7 @@ export interface ICreateBuyerInput extends IBuyerDetailsInput {
   campaignId?: string;
   // "Add anyway" after the similar-name warning (Q34).
   confirmSimilar?: boolean;
+  campaignCapturedVia?: CapturedVia;
 }
 
 export interface IListBuyersQuery {
@@ -170,4 +172,10 @@ export interface ICallLogInput {
   startedAt: Date;
   durationSeconds?: number;
   notes?: string;
+}
+
+// PATCH /buyers/:id/campaign: a campaign found in the buyer's message, or chosen.
+export interface IBuyerCampaignInput {
+  campaignId: string;
+  capturedVia: CapturedVia;
 }

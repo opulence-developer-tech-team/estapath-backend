@@ -39,6 +39,12 @@ class CampaignService {
     return Campaign.findOne({ refCode }).collation(CASE_INSENSITIVE).session(session ?? null).lean<ICampaign>();
   }
 
+  // Campaigns (not removed) with any of these codes, in any letter case.
+  public async findByRefCodes(codes: string[]) {
+    if (codes.length === 0) return [];
+    return Campaign.find({ refCode: { $in: codes } }).collation(CASE_INSENSITIVE).lean<ICampaign[]>();
+  }
+
   public async findById(id: Types.ObjectId | string, session?: ClientSession) {
     return Campaign.findById(id).session(session ?? null);
   }

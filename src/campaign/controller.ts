@@ -14,7 +14,8 @@ import { userService } from "../user/service";
 import { estateService } from "../estate/service";
 import { campaignService } from "./service";
 import { DestinationChannel } from "./enum";
-import { ICampaign, ICampaignInput, ICampaignStatusInput, IListCampaignsQuery } from "./interface";
+import { ICampaign, ICampaignInput, ICampaignStatusInput, IDetectInput, IListCampaignsQuery, IRefCodeMatch } from "./interface";
+import { refCodesIn } from "./constants";
 
 const NOT_FOUND = "Campaign not found.";
 const CODE_TAKEN = "This reference code is already used by another campaign.";
@@ -105,6 +106,19 @@ class CampaignController {
       description: "Campaigns fetched successfully.",
       data: { campaigns: campaigns.map((campaign) => campaignService.toPublic(campaign, stats.get(String(campaign._id)))) },
     });
+  }
+
+  // A message a rep pasted or is logging: the campaigns whose codes it
+  // mentions ("[ref TK-07]"), in the order written. Nothing is stored.
+  public async detect(req: CustomRequest, res: Response) {
+    const { text }: IDetectInput = req.body;
+    const codes = refCodesIn(text);
+    const campaigns = await campaignService.findByRefCodes(codes);
+    const byCode = new Map(campaigns.map((campaign) => [campaign.refCode.toUpperCase(), campaign]));
+    const matches: IRefCodeMatch[] = codes
+      .filter((code) => byCode.has(code))
+      .map((code) => ({ code, campaign: campaignService.toPublic(byCode.get(code)!) }));
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Message checked.", data: { matches } });
   }
 
   public async get(req: CustomRequest, res: Response) {
