@@ -22,6 +22,7 @@ export interface IMarket {
   timezone: string;
   locale: string;
   phoneCountryCode: string;
+  phoneExample: string;
   dateFormat: string;
   dataProtectionLaw: string;
   quietHours: IMarketQuietHours;
@@ -50,6 +51,7 @@ export interface IOrganizationMarket {
   name: string;
   currency: string;
   locale: string;
+  phoneExample: string;
   regions: string[];
   sizeUnits: string[];
   titleDocuments: IMarketTitleDocument[];

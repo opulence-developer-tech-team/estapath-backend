@@ -24,6 +24,8 @@ const marketSchema = Joi.object<IMarket>({
     .custom((value, helpers) => (Intl.DateTimeFormat.supportedLocalesOf(value).length ? value : helpers.error("any.invalid")))
     .required(),
   phoneCountryCode: Joi.string().pattern(/^\d{1,3}$/).required(),
+  // A made-up number in the national format, for phone fields' "e.g." placeholder.
+  phoneExample: Joi.string().pattern(/^[\d ()-]{6,20}$/).required(),
   dateFormat: Joi.string().required(),
   dataProtectionLaw: Joi.string().required(),
   quietHours: Joi.object({ start: Joi.string().pattern(TIME).required(), end: Joi.string().pattern(TIME).required() }).required(),

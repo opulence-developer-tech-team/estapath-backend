@@ -137,7 +137,7 @@ describe("the organisation's market", () => {
   it("lists the choices the estate screens offer", async () => {
     const res = await owner.get("/api/v1/organizations/current/market");
     expect(res.status).toBe(200);
-    expect(res.body.data.market).toMatchObject({ country: "NG", currency: "NGN" });
+    expect(res.body.data.market).toMatchObject({ country: "NG", currency: "NGN", phoneExample: "0803 555 0100" });
     expect(res.body.data.market.regions).toContain("Lagos");
     expect(res.body.data.market.sizeUnits).toContain("sqm");
     expect(res.body.data.market.titleDocuments.map((d: { code: string }) => d.code)).toContain("c_of_o");
