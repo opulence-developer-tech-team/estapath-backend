@@ -84,3 +84,10 @@ SaleRouter.post("/:id/cancel", [owner, saleValidator.cancel, idempotency], handl
  * @access Owner/Admin
  */
 SaleRouter.post("/:id/apply-unapplied", [owner, saleValidator.applyUnapplied, idempotency], handle(saleController.applyUnapplied));
+
+/**
+ * @route POST /api/v1/sales/:id/reallocate
+ * @desc Move money paid from one instalment to another, with a reason (Q28; Idempotency-Key header)
+ * @access Owner/Admin
+ */
+SaleRouter.post("/:id/reallocate", [owner, saleValidator.reallocate, idempotency], handle(saleController.reallocate));

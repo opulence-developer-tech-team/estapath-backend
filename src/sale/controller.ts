@@ -6,7 +6,7 @@ import { ledgerService } from "../ledger/service";
 import { ledgerActor } from "../ledger/actor";
 import { ITermsInput } from "../ledger/interface";
 import { saleService } from "./service";
-import { IApplyUnappliedBody, ICancelSaleBody, ICreateSaleBody, IListSalesQuery, IPlanChangeBody, ISalePositionQuery, ISaleTermsBody } from "./interface";
+import { IApplyUnappliedBody, ICancelSaleBody, ICreateSaleBody, IListSalesQuery, IPlanChangeBody, IReallocateBody, ISalePositionQuery, ISaleTermsBody } from "./interface";
 
 // A plan's id, or the custom terms as the validator filled them in (name
 // and frequency have defaults there).
@@ -76,6 +76,13 @@ class SaleController {
     const { appliedMinor } = await ledgerService.applyUnapplied(ledgerActor(req), { saleId: id, expectedMinor: body.expectedMinor });
     const detail = await saleService.detail(req.user!, id, req.organization!.timezone);
     return ok(res, 200, "Unapplied money applied to the sale.", { ...detail, appliedMinor });
+  }
+
+  public async reallocate(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const body: IReallocateBody = req.body;
+    await ledgerService.reallocate(ledgerActor(req), { saleId: id, ...body });
+    return ok(res, 200, "Money moved.", await saleService.detail(req.user!, id, req.organization!.timezone));
   }
 }
 

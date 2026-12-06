@@ -29,6 +29,7 @@ export enum SystemEventType {
   SalePlanChanged = "sale_plan_changed",
   SaleCancelled = "sale_cancelled",
   UnappliedApplied = "unapplied_applied",
+  SaleReallocated = "sale_reallocated",
 }
 
 export enum CallDirection {

@@ -7,7 +7,7 @@ import { LEDGER_LIMITS } from "../ledger/constants";
 import { CancelBuyerStage } from "./enum";
 import { SALE_TEXT } from "./constants";
 import { IApplyUnappliedInput } from "../ledger/interface";
-import { ICancelSaleBody, ICreateSaleBody, IListSalesQuery, IPlanChangeBody, ISalePositionQuery, ITermsBody } from "./interface";
+import { ICancelSaleBody, ICreateSaleBody, IListSalesQuery, IPlanChangeBody, IReallocateBody, ISalePositionQuery, ITermsBody } from "./interface";
 import { HistoryView } from "../ledger/enum";
 
 const params = commonValidator.idParams("Sale");
@@ -119,6 +119,17 @@ class SaleValidator {
   public applyUnapplied(req: Request, res: Response, next: NextFunction) {
     const schema = Joi.object<Omit<IApplyUnappliedInput, "saleId">>({
       expectedMinor: price("The amount").required(),
+    });
+    return commonValidator.validate({ body: schema, params }, req, res, next);
+  }
+
+  // Q28: Owner/Admin moves money between two instalments of the sale.
+  public reallocate(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IReallocateBody>({
+      fromInstalmentId: commonValidator.id("The instalment to move money from").required(),
+      toInstalmentId: commonValidator.id("The instalment to move money to").required(),
+      amountMinor: price("The amount").required(),
+      reason: reason("Please say why the money is being moved."),
     });
     return commonValidator.validate({ body: schema, params }, req, res, next);
   }

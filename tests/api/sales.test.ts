@@ -13,7 +13,7 @@ import { Permission, Role } from "../../src/user/enum";
 import { Sale } from "../../src/sale/entity";
 import { Unit } from "../../src/unit/entity";
 import { AuditEvent } from "../../src/auditEvent/entity";
-import { AuditEntity } from "../../src/auditEvent/enum";
+import { AuditAction, AuditEntity } from "../../src/auditEvent/enum";
 import { IdempotencyRecord } from "../../src/idempotency/entity";
 
 // P4-S2: sales on the buyer's page. An Owner/Admin previews and records a
@@ -559,5 +559,72 @@ describe("who may do what", () => {
     const anonymous = newAgent();
     expect((await anonymous.get(`/api/v1/sales?buyerId=${new Types.ObjectId()}`)).status).toBe(401);
     expect((await anonymous.post("/api/v1/sales").set("Idempotency-Key", key()).send({})).status).toBe(401);
+  });
+});
+
+describe("moving money between instalments (Q28)", () => {
+  // ₦10,000,000: deposit ₦2,000,000, then 4 × ₦2,000,000. ₦3,000,000 paid:
+  // the deposit in full and ₦1,000,000 of instalment 1.
+  const setUp = async () => {
+    const buyerId = await addBuyer(owner, { assignedUserId: repId });
+    const sale = await newSale(saleBody(buyerId, await addUnit(owner)));
+    await pay(buyerId, sale.id, 3_000_000 * NAIRA);
+    const ids = (sale.instalments as { id: string }[]).map((row) => row.id);
+    return { buyerId, saleId: sale.id as string, ids, url: `/api/v1/sales/${sale.id}/reallocate` };
+  };
+  const paidOn = async (saleId: string) =>
+    ((await owner.get(`/api/v1/sales/${saleId}`)).body.data.sale.instalments as { paidMinor: number }[]).map((row) => row.paidMinor / NAIRA);
+
+  it("an Owner/Admin moves money from one instalment to another, with a reason; the timeline and audit log say so", async () => {
+    const { buyerId, saleId, ids, url } = await setUp();
+    expect(await paidOn(saleId)).toEqual([2_000_000, 1_000_000, 0, 0, 0]);
+    const res = await postWithKey(owner, url, { fromInstalmentId: ids[0], toInstalmentId: ids[2], amountMinor: 500_000 * NAIRA, reason: "The buyer asked for it to count towards March" });
+    expect(res.status, res.body.description).toBe(200);
+    // Deposit ₦1,500,000 (part paid), instalment 1 ₦1,000,000, instalment 2 ₦500,000; paid and balance unchanged.
+    expect((res.body.data.sale.instalments as { paidMinor: number }[]).map((row) => row.paidMinor / NAIRA)).toEqual([1_500_000, 1_000_000, 500_000, 0, 0]);
+    expect(res.body.data.sale.figures).toMatchObject({ paidMinor: 3_000_000 * NAIRA, balanceMinor: 7_000_000 * NAIRA });
+    const timeline = (await owner.get(`/api/v1/buyers/${buyerId}/timeline`)).body.data.events as { eventType: string; data: Record<string, unknown> }[];
+    expect(timeline.find((event) => event.eventType === "sale_reallocated")?.data).toMatchObject({ fromSequence: 0, toSequence: 2, amountMinor: 500_000 * NAIRA, reason: "The buyer asked for it to count towards March" });
+    const audit = await inOrg(() => AuditEvent.findOne({ entity: AuditEntity.Sale, entityId: new Types.ObjectId(saleId), action: AuditAction.SaleReallocated }).lean());
+    expect(audit?.details).toMatchObject({ amountMinor: 500_000 * NAIRA });
+  });
+
+  it("refuses more than was paid on the first, more than the second still owes, the same instalment, and no reason; nothing changes", async () => {
+    const { saleId, ids, url } = await setUp();
+    const tooMuchFrom = await postWithKey(owner, url, { fromInstalmentId: ids[1], toInstalmentId: ids[2], amountMinor: 1_000_001 * NAIRA, reason: "Too much" });
+    expect(tooMuchFrom.status).toBe(409);
+    expect(tooMuchFrom.body.description).toBe("That is more than has been paid on the first instalment.");
+    const tooMuchTo = await postWithKey(owner, url, { fromInstalmentId: ids[0], toInstalmentId: ids[1], amountMinor: 1_500_000 * NAIRA, reason: "Too much" });
+    expect(tooMuchTo.status).toBe(409);
+    expect(tooMuchTo.body.description).toBe("That is more than the second instalment still owes.");
+    expect((await postWithKey(owner, url, { fromInstalmentId: ids[0], toInstalmentId: ids[0], amountMinor: NAIRA, reason: "Same" })).status).toBe(400);
+    const noReason = await postWithKey(owner, url, { fromInstalmentId: ids[0], toInstalmentId: ids[2], amountMinor: NAIRA });
+    expect(noReason.status).toBe(400);
+    expect(noReason.body.description).toBe("Please say why the money is being moved.");
+    expect(await paidOn(saleId)).toEqual([2_000_000, 1_000_000, 0, 0, 0]);
+  });
+
+  it("is for an Owner/Admin only, inside their own company; operators, unknown keys and a script are refused", async () => {
+    const { saleId, ids, url } = await setUp();
+    const body = { fromInstalmentId: ids[0], toInstalmentId: ids[2], amountMinor: NAIRA, reason: "Moving it" };
+    expect((await postWithKey(rep, url, body)).status).toBe(403);
+    expect((await postWithKey(payingRep, url, body)).status).toBe(403);
+    expect((await postWithKey(outsider, url, body)).status).toBe(404);
+    expect((await postWithKey(owner, url, { ...body, amountMinor: { $gt: 0 } })).status).toBe(400);
+    expect((await postWithKey(owner, url, { ...body, fromInstalmentId: { $ne: null } })).status).toBe(400);
+    expect((await postWithKey(owner, url, { ...body, saleId: ids[0] })).status).toBe(400);
+    expect((await owner.post(url).send(body)).status).toBe(400);
+    const scripted = await postWithKey(owner, url, { ...body, reason: SCRIPT });
+    expect(scripted.status, scripted.body.description).toBe(200);
+    expect(await paidOn(saleId)).toEqual([1_999_999, 1_000_000, 1, 0, 0]);
+  });
+
+  it("the same Idempotency-Key moves the money once", async () => {
+    const { saleId, ids, url } = await setUp();
+    const idempotencyKey = key();
+    const body = { fromInstalmentId: ids[1], toInstalmentId: ids[3], amountMinor: 250_000 * NAIRA, reason: "Once only" };
+    const [a, b] = [await owner.post(url).set("Idempotency-Key", idempotencyKey).send(body), await owner.post(url).set("Idempotency-Key", idempotencyKey).send(body)];
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(await paidOn(saleId)).toEqual([2_000_000, 750_000, 0, 250_000, 0]);
   });
 });

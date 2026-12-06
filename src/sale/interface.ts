@@ -135,6 +135,14 @@ export interface IApplyUnappliedBody {
   expectedMinor: number;
 }
 
+// Q28: move money already paid from one instalment to another, with a reason.
+export interface IReallocateBody {
+  fromInstalmentId: string;
+  toInstalmentId: string;
+  amountMinor: number;
+  reason: string;
+}
+
 export interface IListSalesQuery {
   buyerId: string;
 }

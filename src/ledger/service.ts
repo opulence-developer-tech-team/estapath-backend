@@ -847,13 +847,9 @@ class LedgerService {
       await op.applyCredit(saleEntry, cause);
       await op.finish();
       await this.syncBuyerStages(op, session);
-      await this.audit(
-        AuditAction.SaleReallocated,
-        AuditEntity.Sale,
-        saleEntry.sale._id,
-        { fromSequence: from.sequence, toSequence: to.sequence, amountMinor: input.amountMinor, currency: organization.currency, reason: input.reason, reallocationId: String(cause.adminReallocationId) },
-        session
-      );
+      const details = { fromSequence: from.sequence, toSequence: to.sequence, amountMinor: input.amountMinor, currency: organization.currency, reason: input.reason, reallocationId: String(cause.adminReallocationId) };
+      await timelineService.recordSystem([{ buyerId: saleEntry.sale.buyerId, eventType: SystemEventType.SaleReallocated, data: details }], session);
+      await this.audit(AuditAction.SaleReallocated, AuditEntity.Sale, saleEntry.sale._id, details, session);
       return { entries: op.writtenEntries().length };
     });
   }
