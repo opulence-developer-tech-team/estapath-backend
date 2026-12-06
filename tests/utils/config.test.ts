@@ -3,17 +3,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // P1-SEC: what production startup refuses, and what it turns off. Config is
 // loaded as production would, without reading any .env.
 
-const loadProduction = async (overrides: Record<string, string> = {}) => {
+const loadProduction = async (overrides: Record<string, string | undefined> = {}) => {
   vi.resetModules();
   vi.doMock("dotenv", () => ({ default: { config: () => ({}) } }));
-  const env: Record<string, string> = {
+  const env: Record<string, string | undefined> = {
     NODE_ENV: "production",
     APP_URL: "https://app.estapath.example",
     API_URL: "https://api.estapath.example",
     MAIL_TRANSPORT: "zeptomail",
     ENABLE_TEST_OUTBOX: "false",
     SEED_PASSWORD: "",
-    WALKTHROUGH_RESET_MONGODB_URI: "",
+    // Not set at all: production refuses even an empty one.
+    WALKTHROUGH_RESET_MONGODB_URI: undefined,
     ...overrides,
   };
   for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
@@ -42,6 +43,23 @@ describe("production startup", () => {
     ["logged email on a real domain", { MAIL_TRANSPORT: "log" }, "MAIL_TRANSPORT=log is refused in production except on http://localhost."],
   ])("refuses %s", async (_, overrides, message) => {
     await expect(loadProduction(overrides)).rejects.toThrow(message);
+  });
+
+  // The reset's login must not exist on a production server at all: even
+  // present but empty, or blank, it means a test .env reached production.
+  it.each([
+    ["empty", ""],
+    ["blank", "   "],
+  ])("refuses the walkthrough reset's login when it is set but %s", async (_, value) => {
+    await expect(loadProduction({ WALKTHROUGH_RESET_MONGODB_URI: value })).rejects.toThrow("WALKTHROUGH_RESET_MONGODB_URI must never be set in production.");
+  });
+
+  it("never shows the reset login's value in the refusal", async () => {
+    const value = "mongodb+srv://reset-user:Sup3rSecretPw@cluster.example/estapath-test";
+    const error = await loadProduction({ WALKTHROUGH_RESET_MONGODB_URI: value }).catch((caught: Error) => caught);
+    expect(error).toBeInstanceOf(Error);
+    for (const part of ["Sup3rSecretPw", "reset-user", "cluster.example", "mongodb+srv://"]) expect((error as Error).message).not.toContain(part);
+    expect((error as Error).message).toBe("WALKTHROUGH_RESET_MONGODB_URI must never be set in production. Remove it from this server's environment; production uses only MONGODB_URI and MIGRATION_MONGODB_URI (RUNBOOK.md §8).");
   });
 
   it("allows logged email for a production-mode run on localhost, without HSTS", async () => {

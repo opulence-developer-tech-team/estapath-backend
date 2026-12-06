@@ -214,7 +214,7 @@ With `MAIL_TRANSPORT=log` (the default locally), emails are written to the API l
 
 Production uses three MongoDB users. Create them as an administrator in mongosh, with the database name `estapath`.
 
-Production connects with exactly two connection strings: `MONGODB_URI` (`estapath_app`) and `MIGRATION_MONGODB_URI` (`estapath_migrate`). The walkthrough reset's user and `WALKTHROUGH_RESET_MONGODB_URI` exist only for the test database (§8a step 6). Production start-up refuses to run if that variable is set, just as it refuses `SEED_PASSWORD`.
+Production connects with exactly two connection strings: `MONGODB_URI` (`estapath_app`) and `MIGRATION_MONGODB_URI` (`estapath_migrate`). The walkthrough reset's user and `WALKTHROUGH_RESET_MONGODB_URI` exist only for the test database (§8a step 6). **The reset's login must never be set on a production server**, not even empty: production start-up refuses to run if `WALKTHROUGH_RESET_MONGODB_URI` is present at all, just as it refuses `SEED_PASSWORD`. The refusal names the variable, never its value. Remove the line from that server's environment and start again.
 
 **1. `estapath_migrate`**: index sync and migrations only. Its connection string goes in `MIGRATION_MONGODB_URI`.
 

@@ -27,6 +27,10 @@ const getEnv = (key: string, defaultValue?: string): string => {
 // Optional settings (mail provider keys, Redis in Phase 1): empty when unset.
 const getOptionalEnv = (key: string): string => process.env[key] ?? "";
 
+// Whether a variable is present at all, even empty: for settings that must
+// not exist on a production server.
+const isEnvPresent = (key: string): boolean => process.env[key] !== undefined;
+
 // "true"/"false" (any case) from the environment.
 const getBoolEnv = (key: string, defaultValue: boolean): boolean => {
   const value = process.env[key];
@@ -176,10 +180,14 @@ if (isProduction && config.seed.password) {
   throw new Error("SEED_PASSWORD must never be set in production.");
 }
 
-// The walkthrough reset's user can delete history on the test database;
-// production connects only as estapath_app and estapath_migrate.
-if (isProduction && config.db.walkthroughResetUri) {
-  throw new Error("WALKTHROUGH_RESET_MONGODB_URI must never be set in production.");
+// The walkthrough reset's login (RUNBOOK.md §8a) is for estapath-test only.
+// It can delete history there; production connects only as estapath_app
+// and estapath_migrate. Present at all, even empty, it means a test .env
+// reached a production server. The message names the variable, never its value.
+if (isProduction && isEnvPresent("WALKTHROUGH_RESET_MONGODB_URI")) {
+  throw new Error(
+    "WALKTHROUGH_RESET_MONGODB_URI must never be set in production. Remove it from this server's environment; production uses only MONGODB_URI and MIGRATION_MONGODB_URI (RUNBOOK.md §8)."
+  );
 }
 
 if (!Object.values(StorageDriver).includes(config.storage.driver)) {

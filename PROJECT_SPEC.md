@@ -237,6 +237,8 @@ The LLM provider sits behind an interface (`packages/shared/llm`), chosen by env
 ### Explicitly out of scope
 Accounting/bookkeeping, construction management, property listing marketplace, ad management, receiving or holding money, mobile apps (use responsive web), and any platform not listed in Section 2b (no email to buyers, website forms, YouTube, LinkedIn or Google). Messenger, Instagram DMs and the SMS provider integration come in Stage 4; TikTok and Snapchat lead forms and the business phone number in Stage 5.
 
+> **Note, 6 December 2026 (§15 item 6, approved by the owner):** AI-drafted ad content and a read-only import of ad spend are in scope after the pilot (the ad studio, Phase 9a). Running, managing or paying for ad accounts stays out of scope.
+
 ---
 
 ## 8. Data model (starting point — propose improvements before building)
@@ -360,8 +362,10 @@ Per organisation and per rep, for any date range, compared with an entered **bas
 | 5d. Chat and notes AI | WhatsApp chat-export import and summary, buyer field/stage/next-action suggestions, inspection outcome notes | Sample chats (including injected instructions) produce safe, correct suggestions |
 | 6. Daily action list & drafted messages | Per-rep daily list, AI-drafted follow-ups and reminders, click-to-chat sending, sent logging | A rep can clear their daily list from a phone in minutes |
 | 7. Dashboard & metrics | Owner dashboard, rep performance, baseline comparison, Section 12 metrics | Metrics match a hand-calculated test dataset exactly |
-| 8. Pilot readiness (Stage 1 release) | Deployment to VPS, MongoDB Atlas database, automated backups with a tested restore, `RUNBOOK.md`, onboarding checklist for a new developer | A new developer can be set up in under 1 hour |
+| 8. Pilot readiness (Stage 1 release) | Deployment to VPS, MongoDB Atlas database, automated backups with a tested restore, `RUNBOOK.md`, onboarding checklist for a new developer; guided onboarding (§15 item 8): a required core setup (company basics, first estate, its units, at least one payment plan) saved after every step, recommended steps each with "Skip for now" and a one-line reason, a dashboard setup checklist with progress and the most useful next step, and a short tour (not company setup) for invited sales reps | A new developer can be set up in under 1 hour; guided onboarding passes a real-user walkthrough within that hour |
 | 9. WhatsApp API and Meta Lead Ads (Stage 2) | Channel and lead-source adapter interfaces; WhatsApp number connection, webhooks, inbound capture, template reminders, receipt forwarding, quiet hours, cost ledger, local WhatsApp simulator for dev; Facebook & Instagram Lead Ads | Simulated and real messages processed once on every channel; window, opt-out and quiet-hour rules enforced (tested); adding a dummy test channel needs no core changes |
+| 9a. Ad studio (after the pilot; §15 item 6) | AI-drafted ads per platform from approved information only, with the campaign's reference code and tracked link; targeting recommendations; price-qualifying copy, qualifying lead-form questions and lead scoring; Meta Housing special ad category rules for overseas audiences; ARCON reminder and approval number (Nigeria) and other markets' rules from their market files; read-only import of each campaign's ad spend. The developer approves, posts and pays for the ads | Every draft uses approved information only (tested); nothing is posted or paid for by Estapath; ad spend is imported read-only |
+| 9b. More acquisition features (after the pilot; §15 item 7) | Reactivating old and "not now" leads (AI-drafted, rep-approved); referral links for paying buyers tracked like campaigns; matching existing buyers to a new estate (only buyers who agreed to hear from the developer); buyer insights from closed sales (computed from data, explained by the AI) | Every reactivation message is approved by a rep; only buyers who agreed are matched (tested); insight figures match a hand-calculated dataset |
 | 10. Mode B (Stage 3) | Playbook loading, buyer-facing AI, qualification score, handover + rep control, evals | Eval targets in Section 7 met |
 | 11. More channels (Stage 4) | Facebook Messenger and Instagram DM adapters (official Meta APIs), SMS adapter (SMS provider, per market), buyer contact matching and merge suggestions across channels | A buyer who messages on two channels appears as one buyer with one timeline; each channel's rules enforced (tested) |
 | 12. Lead-form integrations & calls (Stage 5) | TikTok and Snapchat lead-form adapters; optional business phone number with call logging, consented recording, AI transcription and summary | Test leads from each platform arrive with correct attribution; a recorded test call produces a correct summary on the buyer record |
@@ -403,17 +407,19 @@ These add to the sections above. No earlier decision is changed except where an 
    - Compare candidate models on accuracy and cost.
    - Switch a task to a cheaper model only where it scores as well.
 5. **Feedback to Meta (Phase 9).** Lead outcomes are sent from Estapath back to Meta for Facebook and Instagram Lead Ads (Conversions API for CRM). "Inspection booked" is the main signal, so Meta finds more people who become real buyers.
-6. **The ad studio (after the pilot).** *The owner's message was cut off at "the AI drafts". The rest of this item, and any items after it, are waiting for the owner's full text.*
+6. After the pilot, the ad studio: the AI drafts ads as an expert property marketer would, from approved information only (no invented prices, titles or claims), per platform (Instagram captions, TikTok video scripts, Facebook lead-form questions, the WhatsApp opening message), with the campaign's reference code and tracked link built in. Targeting recommendations based first on the developer's own paying buyers (areas, diaspora markets, audience, timing), then Meta's learning, then general expert advice for new developers. Price-qualifying ad copy (showing the real price and plan), qualifying lead-form questions (budget, timeline, payment method) and lead scoring. Overseas audiences follow Meta's Housing special ad category rules (no age, gender, postcode or lookalike targeting where they apply). Nigeria: an ARCON pre-approval reminder and an ARCON approval number field on the campaign; other markets' rules come from their market files. A read-only import of each campaign's ad spend from the developer's ad account. The developer always approves, posts and pays for the ads. **(Amends §7.)**
+7. After the pilot, more acquisition features: reactivating old and "not now" leads (AI-drafted, rep-approved), referral links for paying buyers tracked like campaigns, matching existing buyers to a new estate (only buyers who agreed to hear from the developer), and buyer insights from closed sales (computed from data, explained by the AI).
+8. Phase 8, guided onboarding: a required core setup (company basics, first estate, its units, at least one payment plan) saved after every step; recommended steps each with "Skip for now" and a one-line reason (property information for the AI, invite reps, import buyers and payments, first campaign, payment settings, connect WhatsApp when available); afterwards a dashboard setup checklist with progress and the most useful next step; invited sales reps get only a short tour, not company setup. Test it as a real-user walkthrough against the existing "set up in under 1 hour" target.
+9. Not doing: running ads or spending a developer's ad money, cold outreach to people who haven't contacted the developer, bought contact lists, scraping, or researching private individuals online.
 
 ### Phase notes
 
 | Phase | Note |
 | --- | --- |
 | 5. AI (5a–5d) | Item 3: a model setting per task through the `llm` provider interface; every call metered on `AiRun` (tokens, cost) per organisation; the monthly allowance per plan (80% warning, a clear message at the limit, the rest of the app unaffected); the platform-wide cap with its alert; the AI usage screen for the Owner/Admin. Item 1: the assistant is called Estapath AI and uses the violet AI colour. |
-| 8. Pilot readiness | Item 1: the tagline on the sign-in and sign-up pages, in the page title and in the description used for link previews, and in both READMEs. |
+| 8. Pilot readiness | Item 1: the tagline on the sign-in and sign-up pages, in the page title and in the description used for link previews, and in both READMEs. Item 8: guided onboarding (required core setup, recommended steps with "Skip for now", the dashboard setup checklist, a short tour for invited reps), tested as a real-user walkthrough against the "set up in under 1 hour" target. |
 | 9. WhatsApp API and Meta Lead Ads | Item 5: lead outcomes sent back to Meta (Conversions API for CRM), "inspection booked" as the main signal. |
-| After the pilot | Item 4: the model evaluation set, and a cheaper model for a task only where it scores as well. Item 6: the ad studio (to be completed). |
-
-### Points to confirm
-
-- **Ad management.** Section 7 lists ad management as out of scope. The journey in item 2 starts with AI-drafted ads that the developer approves and posts, and item 6 (cut off) is about an ad studio. Once item 6 is complete, should it be marked as amending Section 7?
+| 9a. Ad studio (after the pilot) | Item 6. |
+| 9b. More acquisition features (after the pilot) | Item 7. |
+| After the pilot | Item 4: the model evaluation set, and a cheaper model for a task only where it scores as well. |
+| Never | Item 9. |
