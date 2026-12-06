@@ -47,6 +47,13 @@
   - Bugs fixed on the way, each with a test that failed first: money writes (with an `Idempotency-Key`) now wait up to 30 s rather than 15 s, because a saved reversal had been reported as failed; and the activity log no longer shows the previous filter's list and Older button while a new filter loads. Walkthrough fixes: the rep menu expectation now includes Collections, and the runner keeps the Mac awake.
   - Backend 557 tests; frontend 83 e2e + 40 unit; lint 0 errors (13 earlier react-hooks warnings).
 
+**Phase 4 was approved on 6 December 2026.** The owner's answer to question 1: the money writes are not restructured, and they keep the 30 s wait. The slowness is the distance to the test database; production runs the API and the database in the same region.
+- **Follow-ups (6 December 2026):**
+  - Each API request is logged when it starts and when it ends, with the same request id; a request the browser gave up on ends with "closed before the answer was sent". No query strings, bodies, cookies, tokens, passwords or connection strings are logged (`tests/api/requestLog.test.ts`, RUNBOOK §10). Backend bcdd18a.
+  - The 13 react-hooks/exhaustive-deps warnings are fixed without changing behaviour: each effect already depended on its `useHttp` request function, which is now destructured so the linter sees it. Lint: 0 errors, 0 warnings. Frontend 8a48704.
+- **PROJECT_SPEC.md §15 items 10–14 (6 December 2026, approved by the owner):** positioning (Attract → Convert → Close → Collect), the qualifying principle, market insights (an idea for after the pilot), property information required before the AI is switched on (amends item 8; enforced in the API), and the order of setup (amends item 8). Item 13 is marked in §13's 5a row and items 13 and 14 in the Phase 8 row, and in the phase notes.
+- Backend 560 tests; frontend 83 e2e + 40 unit.
+
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
 ## Repositories (Q1, final)
@@ -588,14 +595,14 @@ How I read 04 and 07 where they leave room (please check):
 
 ## Next
 
-1. Phase 4 review (the full verification passed on 6 December 2026).
+1. UI-M (the Material-inspired pass on five screens), then the owner's design approval. Phase 5 waits for that approval.
 2. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
 
 ## Open questions
 
 1. **The test database's users (for you; nothing was changed on Atlas).** The reset's user (`WALKTHROUGH_RESET_MONGODB_URI`) connects again (checked 6 December 2026). The app's user (`MONGODB_URI`) can delete from the append-only collections (auditevents, buyerattributions, instalments, ledgerentries, linkclicks, paymentevents, payments, scheduleversions, timelineevents); RUNBOOK §8a gives it only `find` and `insert` there. The app warns about this at start-up; nothing it does needs the wider role.
-2. **Money requests against the test database** (docs/qa/phase-4-walkthrough.md, question 1): confirming a payment takes 9–12 s and saving a sale 7–10 s from here, near the browser's 15 s limit. Money writes now wait up to 30 s, so the walkthrough passes, but the round trips remain.
-3. **Request logging (recommendation).** The API logs a request only when its response finishes, so a request the browser gave up on leaves no line in the log. Logging when a request starts as well, with its id, would make such cases traceable.
+2. ~~**Money requests against the test database.**~~ **Closed 6 December 2026:** the money writes are not restructured and keep the 30 s wait; production runs the API and the database in the same region.
+3. ~~**Request logging.**~~ **Done 6 December 2026** (backend bcdd18a).
 
 4. ~~**PROJECT_SPEC.md §15, item 6 (the ad studio).**~~ **Closed 6 December 2026:** the owner sent items 6–9 (ad studio, more acquisition features, guided onboarding in Phase 8, what Estapath won't do). Item 6 amends §7, with a dated note there: AI-drafted ad content and a read-only ad-spend import are in scope after the pilot; running, managing or paying for ad accounts stays out. §13 has the new rows 9a and 9b, and Phase 8 has the onboarding detail.
 
