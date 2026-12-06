@@ -54,6 +54,8 @@
 - **PROJECT_SPEC.md §15 items 10–14 (6 December 2026, approved by the owner):** positioning (Attract → Convert → Close → Collect), the qualifying principle, market insights (an idea for after the pilot), property information required before the AI is switched on (amends item 8; enforced in the API), and the order of setup (amends item 8). Item 13 is marked in §13's 5a row and items 13 and 14 in the Phase 8 row, and in the phase notes.
 - Backend 560 tests; frontend 83 e2e + 40 unit.
 
+**UI-M (the Material-inspired pass) is done on five screens and waits for the owner's design approval.** Nothing else is rolled out, and Phase 5 has not started. See the UI-M section below.
+
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
 ## Repositories (Q1, final)
@@ -583,6 +585,26 @@ How I read 04 and 07 where they leave room (please check):
   - `process.env` is read only in `src/config/index.ts`.
   - The frontend reads it only in `src/lib/config.ts` (playwright.config.ts excepted).
 
+## UI-M Material-inspired pass (6 December 2026), waiting for design approval
+
+UI-M changes how the app is laid out and how it behaves, not what it does. No API, permission, money rule or audit entry changed. It keeps the brand (P3-UI colours, Inter, the logo, violet only for AI).
+
+It covers only five screens: sign-in, dashboard, buyers list, a buyer's page and a payment's page. The navigation shell is the exception: it is shared by every signed-in page.
+
+Everything is in [docs/design/ui-m/README.md](docs/design/ui-m/README.md): the M3 sources, the type scale, motion, navigation per role and width, the FAB per screen, Undo, and the before and after shots.
+
+| Part | What |
+| --- | --- |
+| Navigation | Phones: a bottom bar with four pages and More, labels always shown, safe-area insets; the tab row is gone. Owner/Admin: Home, Buyers, Payments, Collections. Rep: Home, Buyers, Inspections, Collections; Payments instead of Inspections for a rep who may record payments. Tablets (640–1023 px): an 80 px rail. Desktop: the sidebar, unchanged. More is a native dialog sheet with the other pages, Settings and Sign out. |
+| FAB | On phones: Add buyer (dashboard, buyers list); Record a sale (a buyer's page, Owner/Admin, buyer not in a sale stage). None on sign-in or a payment's page. It steps aside over form fields and while typing. A spacer keeps the last list item clear. From 640 px the action is a header button. |
+| Snackbars | They replace the password-changed and payment-page notices. They are a polite live region: 4 s, or 8 s with an action, and Escape closes one. Undo appears only after a stage move: it moves the buyer back as a new timeline event and audit entry. There is no Undo on any money action. |
+| Skeletons | On the dashboard, buyers list, buyer page and payment page. There is no pulse under reduced motion. "Service temporarily unavailable" with Try again is unchanged. |
+| Sizes | An 8 px layout grid, 48 px phone touch targets, the M3 type scale on Inter as `text-*` tokens, and M3 easing tokens with 150–250 ms transitions. |
+
+**Checks:** axe-core, all WCAG 2.1 A and AA rules, found 0 violations on every after shot, phone and desktop, including the More sheet, the tablet rail and sheet, and the snackbar. No phone touch target is under 48 px.
+
+**Tests:** navigation per role (8 unit tests); the Undo round trip in the design run. The e2e and walkthrough menu helpers now open More on phones, and `notice()` also reads the snackbar.
+
 ## Known issues
 
 - **Node version.** Local Node is 22.16; the project targets Node 24 (`.nvmrc`, `engines`, Dockerfiles). Tests and builds pass on 22. Run `nvm install 24` to match.
@@ -595,7 +617,7 @@ How I read 04 and 07 where they leave room (please check):
 
 ## Next
 
-1. UI-M (the Material-inspired pass on five screens), then the owner's design approval. Phase 5 waits for that approval.
+1. The owner's approval of the UI-M design (five screens done; see the UI-M section). After approval: roll UI-M out to the other screens, then Phase 5. Neither starts before approval.
 2. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
 
 ## Open questions
