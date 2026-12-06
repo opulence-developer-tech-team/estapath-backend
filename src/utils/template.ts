@@ -1,8 +1,15 @@
 import config from "../config";
 
 export const BRAND_NAME = config.app.brandName;
-export const BRAND_PRIMARY = "#0F5132";
-export const BRAND_DARK = "#0A0A0A";
+// The brand's green and text colours (docs/design/p3-ui/README.md).
+export const BRAND_PRIMARY = "#1a5c48";
+export const BRAND_DARK = "#0f172a";
+// UI-M D: the logo, served by the web app. A PNG, since many mail apps block
+// SVG; drawn at twice its shown size (160 × 41) for sharp phone screens.
+// docs/design/logo/README.md.
+const LOGO_URL = `${config.app.appUrl}/assets/brand/estapath-logo-email.png`;
+const LOGO_WIDTH = 160;
+const LOGO_HEIGHT = 41;
 export const SUPPORT_EMAIL = config.mail.supportEmail;
 
 const escapeHtml = (value: string) =>
@@ -21,7 +28,7 @@ export const getEstapathEmailTemplate = (content: string, previewText: string) =
   <span style="display:none;max-height:0;overflow:hidden;">${escapeHtml(previewText)}</span>
   <div style="width:100%;padding:20px 0;">
     <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden;">
-      <div style="padding:24px 32px;border-bottom:1px solid #e0e0e0;font-size:20px;font-weight:700;color:${BRAND_PRIMARY};">${BRAND_NAME}</div>
+      <div style="padding:24px 32px;border-bottom:1px solid #e0e0e0;font-size:20px;font-weight:700;color:${BRAND_PRIMARY};"><img src="${LOGO_URL}" width="${LOGO_WIDTH}" height="${LOGO_HEIGHT}" alt="${BRAND_NAME}" style="display:block;border:0;height:${LOGO_HEIGHT}px;width:${LOGO_WIDTH}px;"></div>
       <div style="padding:32px;font-size:14px;line-height:1.7;color:#444;">${content}</div>
       <div style="padding:20px 32px;border-top:1px solid #e0e0e0;font-size:12px;color:#888;">
         Questions? Write to <a href="mailto:${SUPPORT_EMAIL}" style="color:${BRAND_PRIMARY};">${SUPPORT_EMAIL}</a>.

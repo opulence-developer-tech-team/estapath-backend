@@ -6,6 +6,9 @@ import {
   getInvitationTemplate,
   getPasswordResetTemplate,
 } from "../../src/utils/template";
+import config from "../../src/config";
+
+const LOGO_URL = `${config.app.appUrl}/assets/brand/estapath-logo-email.png`;
 
 // P1-QA: with MAIL_TRANSPORT=log the invitation email was printed without its
 // link (tags were stripped), so invitations couldn't be accepted locally.
@@ -45,10 +48,34 @@ describe("emails escape what people type", () => {
   it.each(PAYLOADS)("%s comes out as plain text", (payload) => {
     for (const html of emails(payload)) {
       expect(html).not.toContain("<script");
-      expect(html).not.toContain("<img");
+      // The logo is the email's only image (UI-M D); nothing typed becomes one.
+      expect(html.match(/<img\b[^>]*>/g)).toEqual([expect.stringContaining(`src="${LOGO_URL}"`)]);
       expect(html).not.toMatch(/<a[^>]+href="javascript:/i);
       expect(html).not.toMatch(/<[^>]*\sonerror=/i);
       expect(html).toContain(payload.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"));
+    }
+  });
+});
+
+// UI-M D: every email carries the new logo (a PNG from the web app, since many
+// mail apps block SVG), named for screen readers and for mail apps that
+// don't load images, and the brand's green and text colours.
+describe("emails show the Estapath logo", () => {
+  const emails = [
+    getEmailVerificationTemplate("Ada", "482913", 10),
+    getPasswordResetTemplate("Ada", "482913", 10),
+    getInvitationTemplate("Demo Estates Ltd", "Ada Obi", "Sales rep", "http://localhost:3000/accept-invite?token=abc", 7),
+  ];
+
+  it.each(emails.map((html, index) => [index, html]))("email %i has the logo image with its name", (_, html) => {
+    expect(html).toMatch(new RegExp(`<img src="${LOGO_URL.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}" width="160" height="41" alt="Estapath"`));
+  });
+
+  it("uses the brand green and text colours, not the old ones", () => {
+    for (const html of emails) {
+      expect(html).toContain("#1a5c48");
+      expect(html).not.toContain("#0F5132");
+      expect(html).not.toContain("#0A0A0A");
     }
   });
 });
