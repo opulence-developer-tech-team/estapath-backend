@@ -499,9 +499,9 @@ Problems in the walkthrough itself, not the app:
 - The seed fixes its dates on the day it runs, so the seeded figures move as days pass (Sola Martins' third instalment fell due during the run). The walkthrough now reads each seeded sale's first due date and works the figures out from it.
 - The report re-stamped every phase's document even when only one phase ran; it now leaves a phase whose results haven't changed alone.
 
-Not fixed (small, for your decision):
-- A typed address that doesn't exist (for example `/payments/abc/reverse`) shows Next's plain "404 This page could not be found.", without the app's frame or a way back.
-- The buyer page doesn't show money held on a buyer with no sale (Rita Ugo's ₦1,000,000). Q23 asks only that it is offered when a sale is recorded, which it is; the payment is also on Payments. A line in the buyer's Sales card would make it visible sooner.
+Fixed on 6 December 2026 (Part B), each with a test that failed before the fix:
+- **An address that doesn't exist showed Next's plain "404 This page could not be found."**, with no app frame and no way back. It now shows a branded "Page not found", with a link to the home page. Signed in, it appears inside the app with its menu; signed out, in the sign-in frame. The answer is still HTTP 404. A payment or sale address with an unknown id keeps its own "Payment not found." or "Sale not found." e2e tests in `e2e/notFound.spec.ts`.
+- **The buyer page didn't show money held on a buyer with no sale** (seeded Rita Ugo's ₦1,000,000). The buyer's Sales card now says "₦X held for this buyer, not yet on a sale" and links to each payment holding it. An Owner/Admin also gets "Record a sale with this money": the sale form offers to apply it, already ticked (Q23). A sales rep sees the money and its payments but not the action ("An Owner/Admin can put it on a sale."). `GET /sales?buyerId=` now also lists the payments holding the money (API test in `tests/api/sales.test.ts`; e2e test in `e2e/payments.spec.ts`).
 
 ## Questions
 

@@ -38,6 +38,10 @@
   - Walkthrough scenarios 44–48 were added, each on its own QA estate, buyer, sale and payments: a plan change with kept instalments and credit applied, a re-match (a rep is refused), a partial reversal then the rest, two partial refunds then one over the limit refused, and the Q28 move.
   - The phase-4 walkthrough passes 108/108 on phone and on desktop (development stack, without the reset). Every figure was checked against hand-worked values in the report.
   - Backend 553 tests; frontend 77 e2e + 40 unit.
+- **6 December 2026, Part B (two small fixes, each with a test that failed first):**
+  - A branded "Page not found" (HTTP 404), inside the app for signed-in visitors and in the sign-in frame for signed-out ones, with a link home. Unknown payments and sales keep their own messages.
+  - The buyer page shows money held on the buyer with no sale, linked to its payments. An Owner/Admin is offered "Record a sale with this money", which applies it (Q23); a rep sees the money but not the action.
+  - Backend 554 tests; frontend 81 e2e + 40 unit.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 

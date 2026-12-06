@@ -157,7 +157,8 @@ class SaleService {
   public async listForBuyer(user: IUser, buyerId: string, timezone: string) {
     const buyer = await this.buyerInScope(user, buyerId);
     const sales = await Sale.find({ buyerId: buyer._id }).sort({ isActive: -1, createdAt: -1 }).lean<ISale[]>();
-    return { sales: await this.load(sales, this.today(timezone)), unappliedMinor: await this.unappliedFor(buyer._id) };
+    const held = await this.heldPayments(buyer._id);
+    return { sales: await this.load(sales, this.today(timezone)), unappliedMinor: sum(held.map((row) => row.unappliedMinor)), heldPayments: held };
   }
 
   // Every payment that has touched the sale, with its status (P4-S3).
@@ -172,6 +173,16 @@ class SaleService {
     const sale = await this.saleInScope(user, saleId);
     if (asOf > this.today(timezone)) throw new AppError(400, "Choose today or a day before.");
     return { position: await ledgerHistory.salePosition(sale._id, asOf, view) };
+  }
+
+  // The confirmed payments holding money on the buyer, not on any sale
+  // (Q23), oldest first: the buyer page links to each.
+  public async heldPayments(buyerId: Types.ObjectId) {
+    const states = await PaymentState.find({ currentBuyerId: buyerId, verificationStatus: VerificationStatus.Confirmed, unappliedMinor: { $gt: 0 } })
+      .select("paymentId unappliedMinor paidAt")
+      .sort({ paidAt: 1, _id: 1 })
+      .lean();
+    return states.map((state) => ({ id: String(state.paymentId), unappliedMinor: state.unappliedMinor, paidAt: state.paidAt.toISOString() }));
   }
 
   // The buyer's money held on them, not on any sale (Q23).

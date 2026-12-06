@@ -17,7 +17,7 @@ SaleRouter.use(isAuth, isVerified);
 
 /**
  * @route GET /api/v1/sales?buyerId=
- * @desc A buyer's sales with their figures, and the buyer's unapplied money
+ * @desc A buyer's sales with their figures, the buyer's unapplied money and the payments holding it
  * @access Signed-in users (sales reps: their buyers only)
  */
 SaleRouter.get("/", [saleValidator.list], handle(saleController.list));

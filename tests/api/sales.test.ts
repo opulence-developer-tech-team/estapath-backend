@@ -462,6 +462,26 @@ describe("unapplied money (Q23)", () => {
     expect((await owner.get(`/api/v1/buyers/${buyerId}`)).body.data.buyer.stage).toBe("paying_instalments");
   });
 
+  it("the buyer's sales list names the payments holding money on the buyer, for the buyer page", async () => {
+    const buyerId = await addBuyer(owner, { assignedUserId: repId });
+    const first = await pay(buyerId, undefined, 600_000 * NAIRA);
+    const second = await pay(buyerId, undefined, 400_000 * NAIRA);
+    const list = (await owner.get(`/api/v1/sales?buyerId=${buyerId}`)).body.data;
+    expect(list.sales).toEqual([]);
+    expect(list.unappliedMinor).toBe(1_000_000 * NAIRA);
+    const held = list.heldPayments as { id: string; unappliedMinor: number; paidAt: string }[];
+    expect(held.map((row) => row.id).sort()).toEqual([String(first._id), String(second._id)].sort());
+    expect(held.map((row) => row.unappliedMinor).sort((a, b) => a - b)).toEqual([400_000 * NAIRA, 600_000 * NAIRA]);
+    expect(held.every((row) => typeof row.paidAt === "string")).toBe(true);
+    // The rep the buyer is assigned to sees the same; another company sees nothing.
+    expect((await rep.get(`/api/v1/sales?buyerId=${buyerId}`)).body.data.heldPayments).toHaveLength(2);
+    expect((await outsider.get(`/api/v1/sales?buyerId=${buyerId}`)).status).toBe(404);
+    // Once applied to a sale, nothing is held.
+    await createSale(owner, saleBody(buyerId, await addUnit(owner), { applyUnapplied: true }));
+    const after = (await owner.get(`/api/v1/sales?buyerId=${buyerId}`)).body.data;
+    expect(after).toMatchObject({ unappliedMinor: 0, heldPayments: [] });
+  });
+
   it("left on the buyer at sale creation, it can be applied to the sale later, by an Owner/Admin, for the amount they saw", async () => {
     const buyerId = await addBuyer(owner, { assignedUserId: repId });
     await pay(buyerId, undefined, 1_000_000 * NAIRA);
