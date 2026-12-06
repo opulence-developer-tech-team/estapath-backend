@@ -25,7 +25,8 @@ describe("sign-up and email verification", () => {
     const verified = await agent.post("/api/v1/auth/verify-email").send({ email, otp: mail!.code });
     expect(verified.status).toBe(200);
     expect(verified.body.data.user).toMatchObject({ email, role: Role.OwnerAdmin, status: UserStatus.Active, emailVerified: true });
-    expect(verified.body.data.organization).toMatchObject({ name: "Palm Grove Homes", country: "NG", currency: "NGN", timezone: "Africa/Lagos" });
+    // UI-M B4: phone fields' e.g. placeholder, from the market file.
+    expect(verified.body.data.organization).toMatchObject({ name: "Palm Grove Homes", country: "NG", currency: "NGN", timezone: "Africa/Lagos", phoneExample: "0803 555 0100" });
     expect(cookieFrom(verified, CookieName.AccessToken)).toBeTruthy();
 
     const me = await agent.get("/api/v1/auth/me");

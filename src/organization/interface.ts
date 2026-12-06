@@ -63,6 +63,8 @@ export interface IPublicOrganization {
   currency: string;
   timezone: string;
   locale: string;
+  // A made-up phone number in the market's national format (UI-M B4).
+  phoneExample?: string;
   status: OrganizationStatus;
   currencyLocked: boolean;
   // Q22: a payment is verified by someone other than whoever recorded it.

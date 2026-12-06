@@ -1,5 +1,6 @@
 import { ClientSession, Types } from "mongoose";
 import { utils } from "../utils";
+import { marketConfig } from "../config/market";
 import { Organization } from "./entity";
 import { OrganizationStatus } from "./enum";
 import { ICreateOrganizationInput, IOrganization, IOrganizationSettings, IPublicOrganization, IUpdateOrganizationInput, IUpdateOrganizationSettingsInput } from "./interface";
@@ -70,6 +71,8 @@ class OrganizationService {
       currency: organization.currency,
       timezone: organization.timezone,
       locale: organization.locale,
+      // For phone fields' "e.g." placeholder (UI-M B4).
+      phoneExample: marketConfig.get(organization.country)?.phoneExample,
       status: organization.status,
       currencyLocked: Boolean(organization.currencyLockedAt),
       requireDifferentVerifier: Boolean(organization.settings?.requireDifferentVerifier),
