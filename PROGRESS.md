@@ -605,6 +605,15 @@ Everything is in [docs/design/ui-m/README.md](docs/design/ui-m/README.md): the M
 
 **Tests:** navigation per role (8 unit tests); the Undo round trip in the design run. The e2e and walkthrough menu helpers now open More on phones, and `notice()` also reads the snackbar.
 
+**Walkthrough after UI-M (phone, production mode, from the reset):** Phase 1 127/127, Phase 2 76/76, Phase 3 113/113, Phase 4 108/108. Frontend: 83 e2e and 49 unit tests pass; lint and type check are clean.
+
+The first run found three things:
+- **The QR code was under the bottom bar.** Scrolling something into view left it under the fixed bar. Phones now have scroll padding for the bar and the header, so a focused field or a scrolled-to element stops above the bar.
+- **The platform console's menu.** The walkthrough's menu helper only knew the app's menu. It now uses any visible menu first.
+- **The database stalled once** ("Service temporarily unavailable" while saving a sale). This was not UI-M, and the rerun passed.
+
+Phase 1 was run again on its own after one check was scoped to the page: it had matched the closed More sheet's "Activity log".
+
 ## Known issues
 
 - **Node version.** Local Node is 22.16; the project targets Node 24 (`.nvmrc`, `engines`, Dockerfiles). Tests and builds pass on 22. Run `nvm install 24` to match.
