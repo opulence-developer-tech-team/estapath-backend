@@ -9,7 +9,6 @@ import { MessageResponse } from "./utils/enum";
 import { AppError, AppendOnlyViolationError, TenantViolationError, isDatabaseUnavailable } from "./utils/error";
 import { utils } from "./utils";
 import GeneralMiddleware from "./middleware/general";
-import { requestContext } from "./utils/requestContext";
 import { AuthRouter } from "./auth/router";
 import { MarketRouter } from "./market/router";
 import { HealthRouter } from "./health/router";
@@ -89,20 +88,9 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
 
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
-// Request Logging (no bodies: they can hold personal data)
-app.use((req: Request, res: Response, next: NextFunction) => {
-  const startTime = Date.now();
-  const db = requestContext.get()?.db;
-
-  res.on("finish", () => {
-    const duration = Date.now() - startTime;
-    const dbPart = db ? ` - db: [${db.queries} queries, ${Math.round(db.timeMs)}ms]` : "";
-    Logging.info(`[${req.method}] ${req.originalUrl.split("?")[0]} - status: [${res.statusCode}] - duration: [${duration}ms]${dbPart}`);
-    if (db) Logging.debug(`db commands: ${db.commands.join(", ")}`);
-  });
-
-  next();
-});
+// Request logging: a line when each request starts and one when it ends
+// (GeneralMiddleware.RequestLogging).
+app.use(GeneralMiddleware.RequestLogging);
 
 // Routes
 // The health check reports the database itself; every other route needs it.

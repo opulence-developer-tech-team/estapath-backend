@@ -421,11 +421,15 @@ The development cluster `estapath-test` is in **AWS `us-east-1` (N. Virginia)**.
 
 ### Measuring a request's round trips
 
-In development (`NODE_ENV=development`, or `DB_MONITOR_COMMANDS=true`) every request log line ends with the database work it did:
+Every request is logged twice: when it starts and when it ends, with the same request id (also sent to the browser as `X-Request-Id`). A request the browser gave up on ends with "closed before the answer was sent" and no status, so it still shows in the log. Only the method and the path are logged, never the query string, body, cookies or headers.
 
 ```
-[POST] /api/v1/auth/login - status: [200] - duration: [910ms] - db: [5 queries, 1557ms]
+[POST] /api/v1/auth/login - started - request: [5f0c…]
+[POST] /api/v1/auth/login - status: [200] - duration: [910ms] - request: [5f0c…] - db: [5 queries, 1557ms]
+[POST] /api/v1/payments/…/confirm - closed before the answer was sent - duration: [15002ms] - request: [9a1e…]
 ```
+
+In development (`NODE_ENV=development`, or `DB_MONITOR_COMMANDS=true`) the end line also shows the database work the request did (`db: […]`).
 
 The database time is the sum of the round trips; requests that send reads side by side show more database time than duration. With `LOG_LEVEL=debug` the next line lists the commands (`find, aggregate, insert…`). `tests/api/roundTrips.test.ts` keeps sign-up, verify, sign-in, a signed-in read and sign-out within their budgets.
 

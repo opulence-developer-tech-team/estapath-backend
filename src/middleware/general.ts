@@ -8,6 +8,7 @@ import { ContextScope, MessageResponse } from "../utils/enum";
 import { utils } from "../utils";
 import { SERVICE_UNAVAILABLE } from "../utils/error";
 import { requestContext } from "../utils/requestContext";
+import Logging from "../utils/loggin";
 
 const tooManyRequests = (_req: Request, res: Response) =>
   utils.customResponse({
@@ -59,6 +60,36 @@ export default class GeneralMiddleware {
     res.setHeader("X-Request-Id", requestId);
     const db = config.db.monitorCommands ? { queries: 0, timeMs: 0, commands: [] } : undefined;
     requestContext.run({ requestId, scope: ContextScope.Organization, db }, () => next());
+  };
+
+  // One line when a request starts and one when it ends, both with the
+  // request id, so a request the browser gave up on still shows in the log
+  // ("closed before the answer was sent"). Only the method and the path are
+  // logged: never the query string, body, cookies or headers, which can
+  // carry tokens, passwords and personal data.
+  static RequestLogging = (req: Request, res: Response, next: NextFunction) => {
+    const startTime = Date.now();
+    const context = requestContext.get();
+    const requestId = context?.requestId ?? "none";
+    const db = context?.db;
+    const label = `[${req.method}] ${req.originalUrl.split("?")[0]}`;
+
+    Logging.info(`${label} - started - request: [${requestId}]`);
+
+    let finished = false;
+    res.on("finish", () => {
+      finished = true;
+      const duration = Date.now() - startTime;
+      const dbPart = db ? ` - db: [${db.queries} queries, ${Math.round(db.timeMs)}ms]` : "";
+      Logging.info(`${label} - status: [${res.statusCode}] - duration: [${duration}ms] - request: [${requestId}]${dbPart}`);
+      if (db) Logging.debug(`db commands: ${db.commands.join(", ")}`);
+    });
+    res.on("close", () => {
+      if (finished) return;
+      Logging.warn(`${label} - closed before the answer was sent - duration: [${Date.now() - startTime}ms] - request: [${requestId}]`);
+    });
+
+    next();
   };
 
   // Cookies are SameSite=Lax; writes must also come from the web app's own
