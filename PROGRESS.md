@@ -42,6 +42,7 @@
   - A branded "Page not found" (HTTP 404), inside the app for signed-in visitors and in the sign-in frame for signed-out ones, with a link home. Unknown payments and sales keep their own messages.
   - The buyer page shows money held on the buyer with no sale, linked to its payments. An Owner/Admin is offered "Record a sale with this money", which applies it (Q23); a rep sees the money but not the action.
   - Backend 554 tests; frontend 81 e2e + 40 unit.
+- **6 December 2026, Part C:** the owner's product decisions of 6 December 2026 are in PROJECT_SPEC.md §15: the name and tagline, the customer journey, AI cost control (amends Q7, with a dated note in 05-open-questions.md), model evaluation after the pilot, feedback to Meta in Phase 9, and phase notes. Item 6 (the ad studio) waits for the owner's full text.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -591,5 +592,7 @@ How I read 04 and 07 where they leave room (please check):
 
 1. **The test database's users (for you; nothing was changed on Atlas).** The reset's user (`WALKTHROUGH_RESET_MONGODB_URI`) fails with "bad auth". The app's user (`MONGODB_URI`) can delete from the append-only collections (auditevents, buyerattributions, instalments, ledgerentries, linkclicks, paymentevents, payments, scheduleversions, timelineevents); RUNBOOK §8a gives it only `find` and `insert` there. The app warns about this at start-up; nothing it does needs the wider role.
 2. **Money requests against the test database** (docs/qa/phase-4-walkthrough.md, question 1): confirming a payment takes 9–12 s and saving a sale 7–10 s from here, near the browser's 15 s limit.
+
+3. **PROJECT_SPEC.md §15, item 6 (the ad studio):** the owner's message was cut off at "the AI drafts". The rest of item 6, and anything after it, is needed. Also: should the ad studio be marked as amending Section 7 ("ad management" is out of scope)?
 
 Earlier decisions are in `docs/architecture/05-open-questions.md`.

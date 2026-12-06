@@ -375,3 +375,45 @@ Per organisation and per rep, for any date range, compared with an entered **bas
 - A receipt screenshot becomes a `pending_verification` payment in two taps; once an admin verifies it against the bank, the balance, allocations and overdue status update correctly (including partial payments and overpayments).
 - The owner sees enquiries → inspections → sales and collections at a glance, compared with last month.
 - All tests pass; `PROGRESS.md` and `RUNBOOK.md` are up to date.
+
+---
+
+## 15. Product decisions (6 December 2026, approved by the owner)
+
+These add to the sections above. No earlier decision is changed except where an item says "amends".
+
+1. **Name.** The product is **Estapath**. Tagline: **"The AI sales and collections assistant for property developers."** The AI assistant inside the app is **Estapath AI** and uses the reserved violet AI colour (docs/design/p3-ui/README.md). Nothing internal is renamed (repositories, packages, collections, environment variables, code names).
+2. **The customer journey.**
+   1. The developer's ads: AI-drafted, approved by the developer, then posted.
+   2. Every lead is captured with its source.
+   3. The AI replies fast, qualifies the lead, answers from approved information only, suggests plots and books inspections (Mode B, opt-in).
+   4. Handover to a human, who negotiates and closes.
+   5. The sale and collections are kept in Estapath.
+   6. The results are sent back to improve the ads.
+
+   The AI never closes a sale. Beyond approved information, it never discusses prices, discounts, payments or balances.
+3. **AI cost control (Phase 5; amends Q7).**
+   - **A model per task.** Each AI task has its own model setting. The strongest model is used only where quality matters most. Cheaper, faster models do simple bulk jobs such as extraction and classification. All of it sits behind the existing `llm` provider interface, so any task can change model by configuration, open models included.
+   - **Metering.** Every AI call is metered per organisation, with its tokens and cost on `AiRun`.
+   - **A monthly AI allowance per plan.** A warning at 80%; at the limit, a clear message. The rest of the app keeps working.
+   - **A platform-wide spending cap,** with an alert to the platform admin.
+   - **An AI usage screen** for the Owner/Admin.
+4. **Model evaluation (after the pilot).**
+   - Build an evaluation set from real pilot examples: receipts, messages and imports.
+   - Compare candidate models on accuracy and cost.
+   - Switch a task to a cheaper model only where it scores as well.
+5. **Feedback to Meta (Phase 9).** Lead outcomes are sent from Estapath back to Meta for Facebook and Instagram Lead Ads (Conversions API for CRM). "Inspection booked" is the main signal, so Meta finds more people who become real buyers.
+6. **The ad studio (after the pilot).** *The owner's message was cut off at "the AI drafts". The rest of this item, and any items after it, are waiting for the owner's full text.*
+
+### Phase notes
+
+| Phase | Note |
+| --- | --- |
+| 5. AI (5a–5d) | Item 3: a model setting per task through the `llm` provider interface; every call metered on `AiRun` (tokens, cost) per organisation; the monthly allowance per plan (80% warning, a clear message at the limit, the rest of the app unaffected); the platform-wide cap with its alert; the AI usage screen for the Owner/Admin. Item 1: the assistant is called Estapath AI and uses the violet AI colour. |
+| 8. Pilot readiness | Item 1: the tagline on the sign-in and sign-up pages, in the page title and in the description used for link previews, and in both READMEs. |
+| 9. WhatsApp API and Meta Lead Ads | Item 5: lead outcomes sent back to Meta (Conversions API for CRM), "inspection booked" as the main signal. |
+| After the pilot | Item 4: the model evaluation set, and a cheaper model for a task only where it scores as well. Item 6: the ad studio (to be completed). |
+
+### Points to confirm
+
+- **Ad management.** Section 7 lists ad management as out of scope. The journey in item 2 starts with AI-drafted ads that the developer approves and posts, and item 6 (cut off) is about an ad studio. Once item 6 is complete, should it be marked as amending Section 7?
