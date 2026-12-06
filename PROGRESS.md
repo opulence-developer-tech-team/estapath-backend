@@ -27,12 +27,11 @@
 - **P4-S2, sales on the buyer's page, is done:** record a sale with its schedule shown first, the sale page, plan change and cancellation, and Idempotency-Key on money POSTs. Backend 488 tests; frontend 65 e2e + 40 unit.
 - **P4-S3, recording payments and verification, is done:** private receipts, the verification and unmatched queues, corrections, Q22, reverse and refund, the sale's payments and its position on a past day, and the refund step. Backend 525 tests; frontend 72 e2e + 40 unit.
 - **P4-S4, collections, is done:** collected this month, overdue (less what pending payments cover), due in 7 and 30 days, the overdue buyers list, payments and sales downloads, and the dashboard's collections. Backend 544 tests; frontend 75 e2e + 40 unit.
-- **P4-S5, the Phase 4 seed, walkthrough and design shots, is done, apart from the full verification:**
+- **P4-S5, the Phase 4 seed, walkthrough and design shots, is done:**
   - The phase-4 walkthrough passes with 0 failed steps on a phone (slow 3G) and a desktop, on the development stack against `estapath-test`.
   - The design shots pass on both sizes, with 0 axe violations.
   - It found three app bugs, all fixed: a cancelled sale showed money overdue, the account menu's name, and money breaking in narrow desktop cards.
   - Backend 549 tests; frontend 76 e2e + 40 unit.
-  - **Waiting:** `npm run walkthrough` for phases 1–4 (from the reset, development and production mode). It can't start until the reset's database user (`WALKTHROUGH_RESET_MONGODB_URI`) logs in again; it fails with "bad auth".
 - **6 December 2026, Part A (the rest of the money steps):**
   - Q28 now has its screen: an Owner/Admin moves money between two instalments with a reason (`POST /sales/:id/reallocate`, `/sales/[id]/move-money`). The timeline shows the move, and a plan change's old and new terms.
   - Walkthrough scenarios 44–48 were added, each on its own QA estate, buyer, sale and payments: a plan change with kept instalments and credit applied, a re-match (a rep is refused), a partial reversal then the rest, two partial refunds then one over the limit refused, and the Q28 move.
@@ -43,6 +42,10 @@
   - The buyer page shows money held on the buyer with no sale, linked to its payments. An Owner/Admin is offered "Record a sale with this money", which applies it (Q23); a rep sees the money but not the action.
   - Backend 554 tests; frontend 81 e2e + 40 unit.
 - **6 December 2026, Part C:** the owner's product decisions of 6 December 2026 are in PROJECT_SPEC.md §15: the name and tagline, the customer journey, AI cost control (amends Q7, with a dated note in 05-open-questions.md), model evaluation after the pilot, feedback to Meta in Phase 9, and phase notes. Items 6–9 (the ad studio, more acquisition features, guided onboarding, what we won't do) were added on the owner's full text, with item 6 amending §7.
+- **6 December 2026, Phase 4 final verification: phases 1–4 pass with zero failures.** After `npm run walkthrough:reset`, four passes ran on the final build: development and production mode, each on a phone (slow 3G) and a desktop. Each pass gave Phase 1 127/127, Phase 2 76/76, Phase 3 113/113 and Phase 4 108/108, so 1,696 steps passed and none failed, counted from the results JSON. A read-only snapshot of the seeded money (sales, accounts, instalments, schedules, `SEED-` payments, their events and ledger entries) was byte-identical before and after. Details and the phase × mode × device table are in [docs/qa/phase-4-walkthrough.md](docs/qa/phase-4-walkthrough.md).
+  - Production refuses to start if `WALKTHROUGH_RESET_MONGODB_URI` is set at all, even empty. The message names the variable, never its value (`tests/utils/config.test.ts`; RUNBOOK §8).
+  - Bugs fixed on the way, each with a test that failed first: money writes (with an `Idempotency-Key`) now wait up to 30 s rather than 15 s, because a saved reversal had been reported as failed; and the activity log no longer shows the previous filter's list and Older button while a new filter loads. Walkthrough fixes: the rep menu expectation now includes Collections, and the runner keeps the Mac awake.
+  - Backend 557 tests; frontend 83 e2e + 40 unit; lint 0 errors (13 earlier react-hooks warnings).
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -585,14 +588,15 @@ How I read 04 and 07 where they leave room (please check):
 
 ## Next
 
-1. The full verification of phases 1–4 (`npm run walkthrough` from the reset, development and production mode, phone and desktop) once the reset's database user logs in again; then Phase 4 review.
+1. Phase 4 review (the full verification passed on 6 December 2026).
 2. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
 
 ## Open questions
 
-1. **The test database's users (for you; nothing was changed on Atlas).** The reset's user (`WALKTHROUGH_RESET_MONGODB_URI`) fails with "bad auth". The app's user (`MONGODB_URI`) can delete from the append-only collections (auditevents, buyerattributions, instalments, ledgerentries, linkclicks, paymentevents, payments, scheduleversions, timelineevents); RUNBOOK §8a gives it only `find` and `insert` there. The app warns about this at start-up; nothing it does needs the wider role.
-2. **Money requests against the test database** (docs/qa/phase-4-walkthrough.md, question 1): confirming a payment takes 9–12 s and saving a sale 7–10 s from here, near the browser's 15 s limit.
+1. **The test database's users (for you; nothing was changed on Atlas).** The reset's user (`WALKTHROUGH_RESET_MONGODB_URI`) connects again (checked 6 December 2026). The app's user (`MONGODB_URI`) can delete from the append-only collections (auditevents, buyerattributions, instalments, ledgerentries, linkclicks, paymentevents, payments, scheduleversions, timelineevents); RUNBOOK §8a gives it only `find` and `insert` there. The app warns about this at start-up; nothing it does needs the wider role.
+2. **Money requests against the test database** (docs/qa/phase-4-walkthrough.md, question 1): confirming a payment takes 9–12 s and saving a sale 7–10 s from here, near the browser's 15 s limit. Money writes now wait up to 30 s, so the walkthrough passes, but the round trips remain.
+3. **Request logging (recommendation).** The API logs a request only when its response finishes, so a request the browser gave up on leaves no line in the log. Logging when a request starts as well, with its id, would make such cases traceable.
 
-3. ~~**PROJECT_SPEC.md §15, item 6 (the ad studio).**~~ **Closed 6 December 2026:** the owner sent items 6–9 (ad studio, more acquisition features, guided onboarding in Phase 8, what Estapath won't do). Item 6 amends §7, with a dated note there: AI-drafted ad content and a read-only ad-spend import are in scope after the pilot; running, managing or paying for ad accounts stays out. §13 has the new rows 9a and 9b, and Phase 8 has the onboarding detail.
+4. ~~**PROJECT_SPEC.md §15, item 6 (the ad studio).**~~ **Closed 6 December 2026:** the owner sent items 6–9 (ad studio, more acquisition features, guided onboarding in Phase 8, what Estapath won't do). Item 6 amends §7, with a dated note there: AI-drafted ad content and a read-only ad-spend import are in scope after the pilot; running, managing or paying for ad accounts stays out. §13 has the new rows 9a and 9b, and Phase 8 has the onboarding detail.
 
 Earlier decisions are in `docs/architecture/05-open-questions.md`.
