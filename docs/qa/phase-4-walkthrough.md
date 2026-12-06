@@ -2,9 +2,9 @@
 
 # Phase 4 walkthrough
 
-A real user's run through Phase 4 (sales and schedules, payments recorded, verified, rejected, corrected, reversed and refunded, money held on a buyer, the "as of" view, receipts, collections and the two downloads). The Owner/Admin, both sales reps and another company each take part, on a phone (390×844, slow 3G) and a desktop (1280×800). Scenarios 34–43 are in `e2e/walkthrough/phase-4.spec.ts`; screenshots are in `screenshots/phase-4/`.
+A real user's run through Phase 4 (sales and schedules, payments recorded, verified, rejected, corrected, reversed and refunded, money held on a buyer, the "as of" view, receipts, collections and the two downloads). The Owner/Admin, both sales reps and another company each take part, on a phone (390×844, slow 3G) and a desktop (1280×800). Scenarios 34–48 are in `e2e/walkthrough/phase-4.spec.ts` (44–48, added on 6 December 2026, finish the money steps: a plan change, a re-match, partial reversals, partial refunds and moving money between instalments); screenshots are in `screenshots/phase-4/`.
 
-**The money rule.** Every money scenario makes its own QA estate ("QA Money <screen> <run>", plots M-1 to M-10 at ₦10,000,000, the plan "QA 4 months": ₦2,000,000 deposit, then 4 × ₦2,000,000 monthly), its own QA buyers, sales and payments. The seeded sales and payments (RUNBOOK §5, references `SEED-…`) are only read: no step records on, confirms, rejects, reverses, refunds, matches or re-allocates them, and none changes or cancels a seeded sale. The design shots open the record-a-sale and refund forms on seeded buyers and leave without saving.
+**The money rule.** Every money scenario makes its own QA estate ("QA Money <screen> <run>", plots M-1 to M-10 at ₦10,000,000, the plan "QA 4 months": ₦2,000,000 deposit, then 4 × ₦2,000,000 monthly), its own QA buyers, sales and payments. Scenarios 44–48 each set up their own QA estate ("QA Money <Plan|Rematch|Reverse|Refund|Move> <screen> <run>", plots Q-1 and up at ₦10,000,000, the plans "QA 4 months" and "QA 3 months": ₦2,000,000 deposit, then the rest in 3 equal monthly instalments). The seeded sales and payments (RUNBOOK §5, references `SEED-…`) are only read: no step records on, confirms, rejects, reverses, refunds, matches or re-allocates them, and none changes or cancels a seeded sale. The design shots open the record-a-sale and refund forms on seeded buyers and leave without saving.
 
 **How far this run goes.** The phase-4 walkthrough below ran on the Docker development stack against `estapath-test`, phone and desktop, with 0 failed steps. It ran without `npm run walkthrough`'s reset, because the reset's database user (`WALKTHROUGH_RESET_MONGODB_URI`) fails with "bad auth". The full verification (phases 1–4 from the reset, development and production mode) waits for that login; its results go in the same tables.
 
@@ -36,6 +36,24 @@ Each figure on the screen was checked against a value worked out by hand. Deskto
 | 41 | Kunle Adeyemi | Fully paid, paid ₦15,000,000, credit ₦500,000 | ✅ same |
 | 41 | Grace Okon | Fully paid, ₦18,500,000 | ✅ same |
 | 41 | Musa Danjuma | Cancelled, paid ₦0 (refunded), nothing overdue | ✅ same (after bug 1's fix) |
+| 44 plan change | Sale ₦10,000,000 on QA 4 months; ₦3,000,000 confirmed | On track, paid ₦3,000,000, balance ₦7,000,000; deposit paid, instalment 1 ₦1,000,000 of ₦2,000,000 | ✅ same |
+| 44 | Price changed to ₦13,000,000 on QA 3 months, first new instalment in 2 months, with a reason | Kept: deposit ₦2,000,000 and instalment 1 ₦2,000,000 (they have money on them) = ₦4,000,000. New: ₦13,000,000 − ₦4,000,000 = ₦9,000,000, no new deposit (the deposit is kept), 3 × ₦3,000,000 (instalments 2–4). Total ₦13,000,000; paid ₦3,000,000, balance ₦10,000,000 | ✅ same, in the preview and after saving; timeline "Plan changed: price ₦10,000,000 → ₦13,000,000", "Terms: QA 4 months → QA 3 months" and the reason |
+| 44 | ₦10,500,000 more confirmed | ₦13,500,000 against ₦13,000,000: Fully paid, paid ₦13,000,000, balance ₦0, credit ₦500,000 | ✅ same |
+| 44 | Price changed to ₦14,000,000 on QA 4 months, with a reason | Kept: all 5 instalments (₦13,000,000). New: ₦1,000,000 as 4 × ₦250,000 (instalments 5–8). The ₦500,000 credit pays instalments 5 and 6. Paid ₦13,500,000, balance ₦500,000, no credit, On track | ✅ same; timeline "₦13,000,000 → ₦14,000,000", "Terms: QA 3 months → QA 4 months" |
+| 45 re-match | Two buyers, each a ₦10,000,000 sale; ₦2,000,000 confirmed on the wrong buyer's sale | Wrong: paid ₦2,000,000, balance ₦8,000,000. Right: paid ₦0, balance ₦10,000,000 | ✅ same |
+| 45 | Tunde (sales rep) tries to move it | No Move action on his screen; the API answers 403; nothing moves (wrong still ₦2,000,000 paid) | ✅ same |
+| 45 | The owner moves it to the right buyer's sale, with a reason | "Payment moved."; wrong: paid ₦0, balance ₦10,000,000; right: paid ₦2,000,000, balance ₦8,000,000; the history shows the new match and the reason | ✅ same |
+| 46 partial reversal | ₦4,000,000 confirmed | Paid ₦4,000,000, balance ₦6,000,000 | ✅ same |
+| 46 | ₦1,500,000 of it reversed, with a reason | Partly reversed; paid ₦4,000,000 − ₦1,500,000 = ₦2,500,000, balance ₦7,500,000 | ✅ same |
+| 46 | The rest reversed | The form offers "Up to ₦2,500,000." (filled in); Reversed; paid ₦0, balance ₦10,000,000; no Reverse action left | ✅ same |
+| 47 partial refunds | ₦4,000,000 confirmed | Paid ₦4,000,000, balance ₦6,000,000 | ✅ same |
+| 47 | ₦1,000,000 refunded (no credit, so from instalments) | Partly refunded; paid ₦3,000,000, balance ₦7,000,000 | ✅ same |
+| 47 | ₦1,500,000 more refunded | Paid ₦4,000,000 − ₦2,500,000 = ₦1,500,000, balance ₦8,500,000 | ✅ same |
+| 47 | A third refund of ₦2,000,000 (₦1,500,000 left) | Refused: "That is more than can be refunded from this payment."; the form says "Up to ₦1,500,000 in all."; still two refunds, paid ₦1,500,000, balance ₦8,500,000 | ✅ same |
+| 48 move money (Q28) | ₦3,000,000 confirmed | Deposit ₦2,000,000 paid; instalment 1 ₦1,000,000 of ₦2,000,000; paid ₦3,000,000, balance ₦7,000,000 | ✅ same |
+| 48 | Move ₦1,500,000 from the deposit to instalment 1 | Refused: instalment 1 owes only ₦1,000,000 ("That is more than the second instalment still owes.") | ✅ same |
+| 48 | Move ₦500,000, with a reason | Deposit ₦1,500,000 of ₦2,000,000; instalment 1 ₦1,500,000 of ₦2,000,000; paid ₦3,000,000 and balance ₦7,000,000 unchanged; timeline "₦500,000 moved from deposit to instalment 1" and the reason | ✅ same |
+| 48 | Tunde (sales rep) tries it through the API | 403; nothing moves | ✅ same |
 
 ## Request times of the new screens
 
@@ -56,18 +74,18 @@ Saving a sale took 7–10 s and confirming a payment 9–12 s in the API's log. 
 ## Results
 
 <!-- results:start -->
-_Generated by `npm run walkthrough` on 2026-12-06 01:39 UTC._
+_Generated by `npm run walkthrough` on 2026-12-06 03:09 UTC._
 
 ### Phone (390×844, slow 3G)
 
-82 steps: 82 passed, 0 failed, 0 with no screen.
+108 steps: 108 passed, 0 failed, 0 with no screen.
 
 #### 34. A buyer from Enquiry to Fully paid: stages by hand, then the sale and payments move them
 
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
 | 34.1 | Sign in as the Demo Estates owner | Dashboard greets Adaeze | As expected. | ✅ pass |
-| 34.2 | Set up this run's QA estate: 10 plots at ₦10,000,000 and the plan QA 4 months (as Phase 2 does through the screens) | The estate, its units and its plan exist | QA Money phone mxb554ig: M-1 to M-10, plan QA 4 months. | ✅ pass |
+| 34.2 | Set up this run's QA estate: 10 plots at ₦10,000,000 and the plan QA 4 months (as Phase 2 does through the screens) | The estate, its units and its plan exist | QA Money phone mxb7qw2h: M-1 to M-10, plan QA 4 months. | ✅ pass |
 | 34.3 | Add the buyer | Enquiry | As expected. | ✅ pass |
 | 34.4 | Move by hand: Contacted, Qualified, Negotiation | Each stage in the header; Purchased and later are not offered (Q32) | As expected. | ✅ pass |
 | 34.5 | Record the sale: the schedule first, then save | Deposit ₦2,000,000 and 4 × ₦2,000,000, total ₦10,000,000; the buyer is Purchased | As expected. | ✅ pass |
@@ -155,7 +173,7 @@ _Generated by `npm run walkthrough` on 2026-12-06 01:39 UTC._
 | 40.2 | Second Homes types a Demo sale's address | Sale not found. | As expected. | ✅ pass |
 | 40.3 | Attack: Second Homes calls the money APIs with Demo ids | 404 for every read and write | Status codes: 404, 404, 404, 404, 404, 404, 404. | ✅ pass |
 | 40.4 | Attack: operators and unknown keys in money requests | 400 for each; nothing recorded | Status codes: 400, 400, 400, 400, 400, 400, 400, 400. | ✅ pass |
-| 40.5 | A replayed Idempotency-Key returns the first payment, not a second one | Same payment id; one payment saved | Both answers name 6b14b8723d8e8dce2999a23b. | ✅ pass |
+| 40.5 | A replayed Idempotency-Key returns the first payment, not a second one | Same payment id; one payment saved | Both answers name 6b14c97138912a48635b0324. | ✅ pass |
 | 40.6 | Script typed as a reference and a sender's name | Shown as plain text on the payment and in the queue; no script runs | As expected. | ✅ pass |
 | 40.7 | A negative or empty amount in the form | Please enter the amount as a number above zero | As expected. | ✅ pass |
 
@@ -196,24 +214,81 @@ _Generated by `npm run walkthrough` on 2026-12-06 01:39 UTC._
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
 | 43.1 | Sign in as the owner | Dashboard | As expected. | ✅ pass |
-| 43.2 | Open Collections | One request: figures and the overdue list | GET /dashboard 2278 ms; GET /collections 1979 ms | ✅ pass |
-| 43.3 | Open Payments (To verify) | The queue in one request | GET /organizations/current/market 487 ms; GET /payments 1980 ms; GET /files/receipts/:id 557 ms; GET /files/receipts/:id 594 ms; GET /files/receipts/:id 617 ms; GET /files/receipts/:id 650 ms; GET /files/receipts/:id 682 ms; GET /files/receipts/:id 705 ms; GET /files/receipts/:id 1053 ms; GET /files/receipts/:id 1082 ms; GET /files/receipts/:id 1142 ms | ✅ pass |
-| 43.4 | Open a sale | The sale, its payments | GET /auth/me 445 ms; GET /organizations/current/market 429 ms; GET /sales/:id 1432 ms; GET /sales/:id/payments 1974 ms | ✅ pass |
-| 43.5 | Record a payment on a QA sale | One upload-free write | GET /auth/me 429 ms; GET /organizations/current/market 496 ms; GET /sales/:id 1464 ms; GET /organizations/current/market 502 ms; GET /sales/:id/payments 2012 ms; GET /sales/:id 1234 ms; POST /payments 5998 ms; GET /organizations/current/market 418 ms; GET /payments/:id 2214 ms | ✅ pass |
-| 43.6 | Reject it (the QA sale is fully paid; nothing else changes) | One write | GET /auth/me 441 ms; GET /organizations/current/market 424 ms; GET /payments/:id 2338 ms; POST /payments/:id/reject 6242 ms | ✅ pass |
-| 43.7 | A sale as of a past day | One request | GET /auth/me 427 ms; GET /organizations/current/market 438 ms; GET /sales/:id 1439 ms; GET /sales/:id/payments 2058 ms; GET /sales/:id/position 2131 ms | ✅ pass |
-| 43.8 | Home with the collections figures | The dashboard in one request | GET /dashboard 2213 ms | ✅ pass |
+| 43.2 | Open Collections | One request: figures and the overdue list | GET /dashboard 2357 ms; GET /collections 2333 ms | ✅ pass |
+| 43.3 | Open Payments (To verify) | The queue in one request | GET /organizations/current/market 483 ms; GET /payments 2005 ms; GET /files/receipts/:id 556 ms; GET /files/receipts/:id 586 ms; GET /files/receipts/:id 621 ms; GET /files/receipts/:id 644 ms; GET /files/receipts/:id 673 ms; GET /files/receipts/:id 705 ms; GET /files/receipts/:id 1052 ms; GET /files/receipts/:id 1080 ms; GET /files/receipts/:id 1113 ms; GET /files/receipts/:id 1137 ms; GET /files/receipts/:id 1166 ms | ✅ pass |
+| 43.4 | Open a sale | The sale, its payments | GET /auth/me 445 ms; GET /organizations/current/market 436 ms; GET /sales/:id 1434 ms; GET /sales/:id/payments 2326 ms | ✅ pass |
+| 43.5 | Record a payment on a QA sale | One upload-free write | GET /auth/me 414 ms; GET /organizations/current/market 552 ms; GET /sales/:id 1582 ms; GET /organizations/current/market 486 ms; GET /sales/:id 1215 ms; GET /sales/:id/payments 2155 ms; POST /payments 6126 ms; GET /organizations/current/market 431 ms; GET /payments/:id 2279 ms | ✅ pass |
+| 43.6 | Reject it (the QA sale is fully paid; nothing else changes) | One write | GET /auth/me 427 ms; GET /organizations/current/market 436 ms; GET /payments/:id 2456 ms; POST /payments/:id/reject 5863 ms | ✅ pass |
+| 43.7 | A sale as of a past day | One request | GET /auth/me 416 ms; GET /organizations/current/market 421 ms; GET /sales/:id 1213 ms; GET /sales/:id/payments 2214 ms; GET /sales/:id/position 2233 ms | ✅ pass |
+| 43.8 | Home with the collections figures | The dashboard in one request | GET /dashboard 2268 ms | ✅ pass |
+
+#### 44. A plan change through the screens: price and terms changed with a reason, kept instalments, credit applied
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 44.1 | Sign in as the owner and set up a QA estate with the plans QA 4 months and QA 3 months | Dashboard; the estate exists | QA Money Plan phone mxb7qw2h | ✅ pass |
+| 44.2 | A sale at ₦10,000,000 on QA 4 months; ₦3,000,000 confirmed | Paid ₦3,000,000, balance ₦7,000,000; the deposit paid, instalment 1 ₦1,000,000 of ₦2,000,000 | On track, Paid ₦3,000,000, Balance ₦7,000,000 | ✅ pass |
+| 44.3 | Change it to ₦13,000,000 on QA 3 months, with a reason | The schedule shown first: the deposit and instalment 1 kept; 3 new instalments of ₦3,000,000 (₦13,000,000 − ₦4,000,000 kept = ₦9,000,000); paid ₦3,000,000, balance ₦10,000,000 | On track, Price ₦13,000,000, Paid ₦3,000,000, Balance ₦10,000,000 | ✅ pass |
+| 44.4 | The buyer's timeline | Plan changed: price ₦10,000,000 → ₦13,000,000; Terms: QA 4 months → QA 3 months; the reason | As expected. | ✅ pass |
+| 44.5 | ₦10,500,000 more confirmed | ₦13,500,000 against ₦13,000,000: Fully paid, paid ₦13,000,000, balance ₦0, credit ₦500,000 | Fully paid, Paid ₦13,000,000, Balance ₦0, Credit ₦500,000 | ✅ pass |
+| 44.6 | Change it to ₦14,000,000 on QA 4 months, with a reason: the credit is applied | All 5 instalments kept (₦13,000,000); 4 new of ₦250,000 (₦1,000,000); the ₦500,000 credit pays instalments 5 and 6: paid ₦13,500,000, balance ₦500,000, no credit | On track, Price ₦14,000,000, Paid ₦13,500,000, Balance ₦500,000 | ✅ pass |
+
+[Screenshot 44.6](screenshots/phase-4/phone/44-plan-change.png)
+
+#### 45. A payment confirmed on the wrong buyer's sale, moved to the right one with a reason (Owner/Admin only)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 45.1 | Sign in the owner and Tunde; set up a QA estate | Dashboards; the estate exists | QA Money Rematch phone mxb7qw2h | ✅ pass |
+| 45.2 | Two buyers, each with a ₦10,000,000 sale | Both: paid ₦0, balance ₦10,000,000 | On track, Paid ₦0, Balance ₦10,000,000 | ✅ pass |
+| 45.3 | ₦2,000,000 recorded and confirmed on the wrong buyer's sale | Wrong: paid ₦2,000,000, balance ₦8,000,000; right: paid ₦0 | On track, Paid ₦2,000,000, Balance ₦8,000,000 | ✅ pass |
+| 45.4 | Tunde (a sales rep) opens the payment, then tries to move it through the API | No Move action; the API answers 403 (Owner/Admin only); nothing moves | Status 403. | ✅ pass |
+| 45.5 | The owner moves it to the right buyer's sale, with a reason | Payment moved; wrong: paid ₦0, balance ₦10,000,000; right: paid ₦2,000,000, balance ₦8,000,000 | On track, Paid ₦0, Balance ₦10,000,000; On track, Paid ₦2,000,000, Balance ₦8,000,000 | ✅ pass |
+
+[Screenshot 45.5](screenshots/phase-4/phone/45-rematch.png)
+
+#### 46. Part of a confirmed payment reversed, then the rest
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 46.1 | Sign in as the owner and set up a QA estate | Dashboard; the estate exists | QA Money Reverse phone mxb7qw2h | ✅ pass |
+| 46.2 | A ₦10,000,000 sale; ₦4,000,000 confirmed | Paid ₦4,000,000, balance ₦6,000,000 | On track, Paid ₦4,000,000, Balance ₦6,000,000 | ✅ pass |
+| 46.3 | Reverse ₦1,500,000 of it, with a reason | Partly reversed; paid ₦2,500,000 (₦4,000,000 − ₦1,500,000), balance ₦7,500,000 | On track, Paid ₦2,500,000, Balance ₦7,500,000 | ✅ pass |
+| 46.4 | Reverse the rest, ₦2,500,000, with a reason | The form offers up to ₦2,500,000; Reversed; paid ₦0, balance ₦10,000,000; nothing left to reverse | On track, Paid ₦0, Balance ₦10,000,000 | ✅ pass |
+
+#### 47. Two partial refunds on one payment, then a third over the limit refused
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 47.1 | Sign in as the owner and set up a QA estate | Dashboard; the estate exists | QA Money Refund phone mxb7qw2h | ✅ pass |
+| 47.2 | A ₦10,000,000 sale; ₦4,000,000 confirmed | Paid ₦4,000,000, balance ₦6,000,000 | On track, Paid ₦4,000,000, Balance ₦6,000,000 | ✅ pass |
+| 47.3 | Refund ₦1,000,000 (no credit, so from instalments) | Partly refunded; paid ₦3,000,000, balance ₦7,000,000 | On track, Paid ₦3,000,000, Balance ₦7,000,000 | ✅ pass |
+| 47.4 | Refund ₦1,500,000 more | Paid ₦1,500,000 (₦4,000,000 − ₦2,500,000), balance ₦8,500,000 | On track, Paid ₦1,500,000, Balance ₦8,500,000 | ✅ pass |
+| 47.5 | A third refund of ₦2,000,000: more than the ₦1,500,000 left | Refused: That is more than can be refunded from this payment.; nothing changes (two refunds; paid ₦1,500,000, balance ₦8,500,000) | On track, Paid ₦1,500,000, Balance ₦8,500,000 | ✅ pass |
+
+#### 48. Money moved by hand from one instalment to another, with a reason (Q28, Owner/Admin only)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 48.1 | Sign in the owner and Tunde; set up a QA estate | Dashboards; the estate exists | QA Money Move phone mxb7qw2h | ✅ pass |
+| 48.2 | A ₦10,000,000 sale; ₦3,000,000 confirmed | Deposit ₦2,000,000 paid; instalment 1 ₦1,000,000 of ₦2,000,000; paid ₦3,000,000, balance ₦7,000,000 | On track, Paid ₦3,000,000, Balance ₦7,000,000 | ✅ pass |
+| 48.3 | Try to move ₦1,500,000 from the deposit to instalment 1 | Refused: That is more than the second instalment still owes. (it owes ₦1,000,000) | As expected. | ✅ pass |
+| 48.4 | Move ₦500,000 instead | Deposit ₦1,500,000 of ₦2,000,000; instalment 1 ₦1,500,000 of ₦2,000,000; paid ₦3,000,000 and balance ₦7,000,000 unchanged | On track, Paid ₦3,000,000, Balance ₦7,000,000 | ✅ pass |
+| 48.5 | The buyer's timeline | ₦500,000 moved from deposit to instalment 1, with the reason | As expected. | ✅ pass |
+| 48.6 | Attack: Tunde moves money on the sale through the API | 403 (Owner/Admin only); nothing moves | Status 403. | ✅ pass |
+
+[Screenshot 48.6](screenshots/phase-4/phone/48-move-money.png)
 
 ### Desktop (1280×800)
 
-82 steps: 82 passed, 0 failed, 0 with no screen.
+108 steps: 108 passed, 0 failed, 0 with no screen.
 
 #### 34. A buyer from Enquiry to Fully paid: stages by hand, then the sale and payments move them
 
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
 | 34.1 | Sign in as the Demo Estates owner | Dashboard greets Adaeze | As expected. | ✅ pass |
-| 34.2 | Set up this run's QA estate: 10 plots at ₦10,000,000 and the plan QA 4 months (as Phase 2 does through the screens) | The estate, its units and its plan exist | QA Money desktop mxb5shcy: M-1 to M-10, plan QA 4 months. | ✅ pass |
+| 34.2 | Set up this run's QA estate: 10 plots at ₦10,000,000 and the plan QA 4 months (as Phase 2 does through the screens) | The estate, its units and its plan exist | QA Money desktop mxb8qclr: M-1 to M-10, plan QA 4 months. | ✅ pass |
 | 34.3 | Add the buyer | Enquiry | As expected. | ✅ pass |
 | 34.4 | Move by hand: Contacted, Qualified, Negotiation | Each stage in the header; Purchased and later are not offered (Q32) | As expected. | ✅ pass |
 | 34.5 | Record the sale: the schedule first, then save | Deposit ₦2,000,000 and 4 × ₦2,000,000, total ₦10,000,000; the buyer is Purchased | As expected. | ✅ pass |
@@ -265,7 +340,7 @@ _Generated by `npm run walkthrough` on 2026-12-06 01:39 UTC._
 | --- | --- | --- | --- | --- |
 | 37.1 | Sign the owner in on two browsers | Two dashboards | As expected. | ✅ pass |
 | 37.2 | Confirm on one, reject on the other, at once | Exactly one decision stands; the other browser is told it was decided elsewhere | First: lost: This payment already has a verification outcome. Reload to see it.; second: won; both now show Rejected. | ✅ pass |
-| 37.3 | Confirm on both at once | One confirmation; the other is told it is already confirmed | First: lost: This payment already has a verification outcome. Reload to see it.; second: won; both now show Confirmed. | ✅ pass |
+| 37.3 | Confirm on both at once | One confirmation; the other is told it is already confirmed | First: won; second: lost: This payment already has a verification outcome. Reload to see it.; both now show Confirmed. | ✅ pass |
 | 37.4 | The sale counts only what was confirmed | Paid matches the confirmed payments: each ₦2,000,000 | Confirmed ₦2,000,000, paid ₦2,000,000. | ✅ pass |
 
 #### 38. Receipts: upload, view, duplicate warning, another company's address, a file that isn't an image
@@ -301,7 +376,7 @@ _Generated by `npm run walkthrough` on 2026-12-06 01:39 UTC._
 | 40.2 | Second Homes types a Demo sale's address | Sale not found. | As expected. | ✅ pass |
 | 40.3 | Attack: Second Homes calls the money APIs with Demo ids | 404 for every read and write | Status codes: 404, 404, 404, 404, 404, 404, 404. | ✅ pass |
 | 40.4 | Attack: operators and unknown keys in money requests | 400 for each; nothing recorded | Status codes: 400, 400, 400, 400, 400, 400, 400, 400. | ✅ pass |
-| 40.5 | A replayed Idempotency-Key returns the first payment, not a second one | Same payment id; one payment saved | Both answers name 6b14bc023d8e8dce2999a4b3. | ✅ pass |
+| 40.5 | A replayed Idempotency-Key returns the first payment, not a second one | Same payment id; one payment saved | Both answers name 6b14cf6038912a48635b0733. | ✅ pass |
 | 40.6 | Script typed as a reference and a sender's name | Shown as plain text on the payment and in the queue; no script runs | As expected. | ✅ pass |
 | 40.7 | A negative or empty amount in the form | Please enter the amount as a number above zero | As expected. | ✅ pass |
 
@@ -342,13 +417,70 @@ _Generated by `npm run walkthrough` on 2026-12-06 01:39 UTC._
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
 | 43.1 | Sign in as the owner | Dashboard | As expected. | ✅ pass |
-| 43.2 | Open Collections | One request: figures and the overdue list | GET /dashboard 2295 ms; GET /collections 1910 ms | ✅ pass |
-| 43.3 | Open Payments (To verify) | The queue in one request | GET /organizations/current/market 242 ms; GET /payments 1530 ms; GET /files/receipts/:id 534 ms; GET /files/receipts/:id 537 ms; GET /files/receipts/:id 538 ms; GET /files/receipts/:id 537 ms; GET /files/receipts/:id 538 ms; GET /files/receipts/:id 536 ms; GET /files/receipts/:id 1033 ms; GET /files/receipts/:id 1034 ms; GET /files/receipts/:id 1034 ms; GET /files/receipts/:id 1036 ms | ✅ pass |
-| 43.4 | Open a sale | The sale, its payments | GET /auth/me 249 ms; GET /organizations/current/market 251 ms; GET /sales/:id 1259 ms; GET /sales/:id/payments 1914 ms | ✅ pass |
-| 43.5 | Record a payment on a QA sale | One upload-free write | GET /auth/me 246 ms; GET /organizations/current/market 315 ms; GET /sales/:id 1298 ms; GET /organizations/current/market 287 ms; GET /sales/:id 1279 ms; GET /sales/:id/payments 2036 ms; POST /payments 5888 ms; GET /organizations/current/market 247 ms; GET /payments/:id 2529 ms | ✅ pass |
-| 43.6 | Reject it (the QA sale is fully paid; nothing else changes) | One write | GET /auth/me 328 ms; GET /organizations/current/market 281 ms; GET /payments/:id 2431 ms; POST /payments/:id/reject 5710 ms | ✅ pass |
-| 43.7 | A sale as of a past day | One request | GET /auth/me 275 ms; GET /organizations/current/market 249 ms; GET /sales/:id 1259 ms; GET /sales/:id/payments 2013 ms; GET /sales/:id/position 1955 ms | ✅ pass |
-| 43.8 | Home with the collections figures | The dashboard in one request | GET /dashboard 2521 ms | ✅ pass |
+| 43.2 | Open Collections | One request: figures and the overdue list | GET /dashboard 2701 ms; GET /collections 2383 ms | ✅ pass |
+| 43.3 | Open Payments (To verify) | The queue in one request | GET /organizations/current/market 262 ms; GET /payments 1526 ms; GET /files/receipts/:id 474 ms; GET /files/receipts/:id 484 ms; GET /files/receipts/:id 486 ms; GET /files/receipts/:id 487 ms; GET /files/receipts/:id 500 ms; GET /files/receipts/:id 501 ms; GET /files/receipts/:id 960 ms; GET /files/receipts/:id 966 ms; GET /files/receipts/:id 965 ms; GET /files/receipts/:id 966 ms; GET /files/receipts/:id 966 ms; GET /files/receipts/:id 1014 ms | ✅ pass |
+| 43.4 | Open a sale | The sale, its payments | GET /auth/me 246 ms; GET /organizations/current/market 254 ms; GET /sales/:id 1352 ms; GET /sales/:id/payments 2223 ms | ✅ pass |
+| 43.5 | Record a payment on a QA sale | One upload-free write | GET /auth/me 242 ms; GET /organizations/current/market 395 ms; GET /sales/:id 1418 ms; GET /organizations/current/market 257 ms; GET /sales/:id 1311 ms; GET /sales/:id/payments 2033 ms; POST /payments 6016 ms; GET /organizations/current/market 246 ms; GET /payments/:id 2514 ms | ✅ pass |
+| 43.6 | Reject it (the QA sale is fully paid; nothing else changes) | One write | GET /auth/me 282 ms; GET /organizations/current/market 282 ms; GET /payments/:id 2714 ms; POST /payments/:id/reject 5608 ms | ✅ pass |
+| 43.7 | A sale as of a past day | One request | GET /auth/me 256 ms; GET /organizations/current/market 290 ms; GET /sales/:id 1517 ms; GET /sales/:id/position 2343 ms; GET /sales/:id/payments 2396 ms | ✅ pass |
+| 43.8 | Home with the collections figures | The dashboard in one request | GET /dashboard 2737 ms | ✅ pass |
+
+#### 44. A plan change through the screens: price and terms changed with a reason, kept instalments, credit applied
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 44.1 | Sign in as the owner and set up a QA estate with the plans QA 4 months and QA 3 months | Dashboard; the estate exists | QA Money Plan desktop mxb8qclr | ✅ pass |
+| 44.2 | A sale at ₦10,000,000 on QA 4 months; ₦3,000,000 confirmed | Paid ₦3,000,000, balance ₦7,000,000; the deposit paid, instalment 1 ₦1,000,000 of ₦2,000,000 | On track, Paid ₦3,000,000, Balance ₦7,000,000 | ✅ pass |
+| 44.3 | Change it to ₦13,000,000 on QA 3 months, with a reason | The schedule shown first: the deposit and instalment 1 kept; 3 new instalments of ₦3,000,000 (₦13,000,000 − ₦4,000,000 kept = ₦9,000,000); paid ₦3,000,000, balance ₦10,000,000 | On track, Price ₦13,000,000, Paid ₦3,000,000, Balance ₦10,000,000 | ✅ pass |
+| 44.4 | The buyer's timeline | Plan changed: price ₦10,000,000 → ₦13,000,000; Terms: QA 4 months → QA 3 months; the reason | As expected. | ✅ pass |
+| 44.5 | ₦10,500,000 more confirmed | ₦13,500,000 against ₦13,000,000: Fully paid, paid ₦13,000,000, balance ₦0, credit ₦500,000 | Fully paid, Paid ₦13,000,000, Balance ₦0, Credit ₦500,000 | ✅ pass |
+| 44.6 | Change it to ₦14,000,000 on QA 4 months, with a reason: the credit is applied | All 5 instalments kept (₦13,000,000); 4 new of ₦250,000 (₦1,000,000); the ₦500,000 credit pays instalments 5 and 6: paid ₦13,500,000, balance ₦500,000, no credit | On track, Price ₦14,000,000, Paid ₦13,500,000, Balance ₦500,000 | ✅ pass |
+
+[Screenshot 44.6](screenshots/phase-4/desktop/44-plan-change.png)
+
+#### 45. A payment confirmed on the wrong buyer's sale, moved to the right one with a reason (Owner/Admin only)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 45.1 | Sign in the owner and Tunde; set up a QA estate | Dashboards; the estate exists | QA Money Rematch desktop mxb8qclr | ✅ pass |
+| 45.2 | Two buyers, each with a ₦10,000,000 sale | Both: paid ₦0, balance ₦10,000,000 | On track, Paid ₦0, Balance ₦10,000,000 | ✅ pass |
+| 45.3 | ₦2,000,000 recorded and confirmed on the wrong buyer's sale | Wrong: paid ₦2,000,000, balance ₦8,000,000; right: paid ₦0 | On track, Paid ₦2,000,000, Balance ₦8,000,000 | ✅ pass |
+| 45.4 | Tunde (a sales rep) opens the payment, then tries to move it through the API | No Move action; the API answers 403 (Owner/Admin only); nothing moves | Status 403. | ✅ pass |
+| 45.5 | The owner moves it to the right buyer's sale, with a reason | Payment moved; wrong: paid ₦0, balance ₦10,000,000; right: paid ₦2,000,000, balance ₦8,000,000 | On track, Paid ₦0, Balance ₦10,000,000; On track, Paid ₦2,000,000, Balance ₦8,000,000 | ✅ pass |
+
+[Screenshot 45.5](screenshots/phase-4/desktop/45-rematch.png)
+
+#### 46. Part of a confirmed payment reversed, then the rest
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 46.1 | Sign in as the owner and set up a QA estate | Dashboard; the estate exists | QA Money Reverse desktop mxb8qclr | ✅ pass |
+| 46.2 | A ₦10,000,000 sale; ₦4,000,000 confirmed | Paid ₦4,000,000, balance ₦6,000,000 | On track, Paid ₦4,000,000, Balance ₦6,000,000 | ✅ pass |
+| 46.3 | Reverse ₦1,500,000 of it, with a reason | Partly reversed; paid ₦2,500,000 (₦4,000,000 − ₦1,500,000), balance ₦7,500,000 | On track, Paid ₦2,500,000, Balance ₦7,500,000 | ✅ pass |
+| 46.4 | Reverse the rest, ₦2,500,000, with a reason | The form offers up to ₦2,500,000; Reversed; paid ₦0, balance ₦10,000,000; nothing left to reverse | On track, Paid ₦0, Balance ₦10,000,000 | ✅ pass |
+
+#### 47. Two partial refunds on one payment, then a third over the limit refused
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 47.1 | Sign in as the owner and set up a QA estate | Dashboard; the estate exists | QA Money Refund desktop mxb8qclr | ✅ pass |
+| 47.2 | A ₦10,000,000 sale; ₦4,000,000 confirmed | Paid ₦4,000,000, balance ₦6,000,000 | On track, Paid ₦4,000,000, Balance ₦6,000,000 | ✅ pass |
+| 47.3 | Refund ₦1,000,000 (no credit, so from instalments) | Partly refunded; paid ₦3,000,000, balance ₦7,000,000 | On track, Paid ₦3,000,000, Balance ₦7,000,000 | ✅ pass |
+| 47.4 | Refund ₦1,500,000 more | Paid ₦1,500,000 (₦4,000,000 − ₦2,500,000), balance ₦8,500,000 | On track, Paid ₦1,500,000, Balance ₦8,500,000 | ✅ pass |
+| 47.5 | A third refund of ₦2,000,000: more than the ₦1,500,000 left | Refused: That is more than can be refunded from this payment.; nothing changes (two refunds; paid ₦1,500,000, balance ₦8,500,000) | On track, Paid ₦1,500,000, Balance ₦8,500,000 | ✅ pass |
+
+#### 48. Money moved by hand from one instalment to another, with a reason (Q28, Owner/Admin only)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 48.1 | Sign in the owner and Tunde; set up a QA estate | Dashboards; the estate exists | QA Money Move desktop mxb8qclr | ✅ pass |
+| 48.2 | A ₦10,000,000 sale; ₦3,000,000 confirmed | Deposit ₦2,000,000 paid; instalment 1 ₦1,000,000 of ₦2,000,000; paid ₦3,000,000, balance ₦7,000,000 | On track, Paid ₦3,000,000, Balance ₦7,000,000 | ✅ pass |
+| 48.3 | Try to move ₦1,500,000 from the deposit to instalment 1 | Refused: That is more than the second instalment still owes. (it owes ₦1,000,000) | As expected. | ✅ pass |
+| 48.4 | Move ₦500,000 instead | Deposit ₦1,500,000 of ₦2,000,000; instalment 1 ₦1,500,000 of ₦2,000,000; paid ₦3,000,000 and balance ₦7,000,000 unchanged | On track, Paid ₦3,000,000, Balance ₦7,000,000 | ✅ pass |
+| 48.5 | The buyer's timeline | ₦500,000 moved from deposit to instalment 1, with the reason | As expected. | ✅ pass |
+| 48.6 | Attack: Tunde moves money on the sale through the API | 403 (Owner/Admin only); nothing moves | Status 403. | ✅ pass |
+
+[Screenshot 48.6](screenshots/phase-4/desktop/48-move-money.png)
 
 <!-- results:end -->
 
