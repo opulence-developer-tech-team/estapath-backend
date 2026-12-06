@@ -174,7 +174,7 @@ Numbers are 0806 410 0001 to 0806 410 0020. Several next actions are overdue on 
 | Rita Ugo (rep1) | none | ₦1,000,000 matched to the buyer only and confirmed | ₦1,000,000 held on the buyer, Negotiation |
 | (no buyer) | none | ₦250,000 from "J. Okoro" | Unmatched, waiting |
 
-Walkthroughs and e2e tests never change these: every money scenario uses its own QA buyer, sale and payments.
+The results in the table are as of the day the seed runs. Later, instalments fall due and the figures move on: each month Sola Martins owes ₦875,000 more overdue, and Bola Adebayo's and Emeka Nwachukwu's first instalments fall due 10 and 5 days after the seed. The walkthrough reads the seeded dates instead of assuming the seed ran today. Walkthroughs and e2e tests never change these: every money scenario uses its own QA buyer, sale and payments.
 
 Startup refuses `SEED_PASSWORD` and `ENABLE_TEST_OUTBOX` in production.
 

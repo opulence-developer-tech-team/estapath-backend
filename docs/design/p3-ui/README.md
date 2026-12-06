@@ -9,7 +9,7 @@ Screenshots are taken at phone size (390×844) and desktop size (1280×800):
 - `before/phone/`, `before/desktop/`: every screen up to Phase 3, in the earlier green-grey design. They were taken after `npm run walkthrough:reset`.
 - `after/phone/`, `after/desktop/`: the same screens in the slate design, plus the new home dashboard.
 
-They are taken by `DESIGN_SHOTS=before|after npm run design:shots` in estapath-frontend (`e2e/design/`). The same run checks WCAG AA text contrast on every screen with axe-core. All the after screens have 0 violations.
+They are taken by `DESIGN_SHOTS=before|after npm run design:shots` in estapath-frontend (`e2e/design/`). The same run checks WCAG AA text contrast on every screen with axe-core, and since P4-S5 every WCAG 2.1 A and AA rule on the Phase 4 screens (40–48). All the after screens have 0 violations.
 
 ## Style direction
 
@@ -99,3 +99,13 @@ A sales rep sees only the buyers assigned to them, and only those buyers' inspec
 - **Inspections list (phone):** the status badge was hidden on phones, so the status was not shown at all. It now sits beside the date, with its icon and word.
 - **Buyers by stage:** "Inspection scheduled" and "Inspection completed" were both cut to "Inspection…". The names now wrap instead of being cut. On desktop the stage card is two columns wide (the key-number row has 4 columns).
 - **Badge capitals:** CSS raised every word ("Inspection Completed"), unlike the rest of the app. Badges now raise only the first letter, so they read "Inspection completed".
+
+## Phase 4 screens (P4-S5)
+
+Shots 40–48: Collections, a sale that is overdue, a sale "as of" a past day, the record-a-sale form, the To verify and Unmatched lists, record a payment, a payment with its receipt, and the refund form. They use the seeded money (RUNBOOK §5); forms are opened and left without saving.
+
+- **Key numbers on desktop:** five columns beside the sidebar left each card about 150 px, so "₦198,375,000" broke as "₦19 / 8,37 / 5,00 / 0" and "Inspections this week" ran under its icon. The cards are now three to a row from tablet width up, with the stage card on its own row. The icon sits beside the label and the figure has the card's full width. A money figure never wraps. The small cards still keep their own height (P3-UI fix a).
+- **Sale and payment figures:** six (sale) and five (payment) columns let a figure such as "₦1,079,166.66" run past its card. Both are now three to a row at most.
+- **Account menu:** the round button shows the person's initials, and its name now includes them ("Account menu, AO").
+- The run checks P3-UI fix (b) (the stage badge shows once on the buyer page), fix (a), and that no money figure on the dashboard, a sale or a confirmed payment is wider than its card or on two lines.
+
