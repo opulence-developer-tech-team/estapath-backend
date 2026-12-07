@@ -95,7 +95,9 @@ const content = Joi.object({
     "questions"
   ),
   locationDescription: optionalText("Location description", 2000),
-  included: list(text("Included item", 120).required(), 30, "included items"),
+  // An item inside .items() must not be .required(): Joi then needs at least
+  // one in the list, and an empty list is a valid draft (text refuses blanks).
+  included: list(text("Included item", 120), 30, "included items"),
   extraFees: list(
     Joi.object({
       name: text("Fee name", 80).required(),

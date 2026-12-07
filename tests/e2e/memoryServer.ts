@@ -26,6 +26,9 @@ const start = async () => {
   process.env.HASH_SECRET ||= "e2e-only-hash-secret";
   process.env.RATE_LIMIT_PER_MINUTE ||= "100000";
   process.env.AUTH_RATE_LIMIT_PER_15_MINUTES ||= "100000";
+  // Always the fake AI provider: an ANTHROPIC_API_KEY in a developer's .env
+  // must never turn an e2e run into billed calls.
+  process.env.AI_PROVIDER = "fake";
 
   const { default: config } = await import("../../src/config");
   const { connectDB } = await import("../../src/config/db");

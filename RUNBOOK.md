@@ -231,11 +231,13 @@ const appendOnly = [
   "auditevents",
   /* Phase 3 */ "timelineevents", "buyerattributions", "linkclicks",
   /* Phase 4: financial history */ "payments", "paymentevents", "ledgerentries", "instalments", "scheduleversions",
+  /* Phase 5a: AI runs (tokens and cost) and spend alerts (one per level a month) */ "airuns", "aispendalerts",
 ];
 // Updated but never removed (Phase 4): the sale (soft delete only), the two
 // ledger caches (rebuilt, never deleted) and the sender details (anonymised).
 // Receipts' records (storedfiles) stay when retention purges the file.
-const neverRemoved = ["sales", "saleaccounts", "paymentstates", "paymentparties", "storedfiles"];
+// Phase 5a: AI suggestions are accepted, edited or rejected, never removed.
+const neverRemoved = ["sales", "saleaccounts", "paymentstates", "paymentparties", "storedfiles", "aisuggestions"];
 const writable = [
   "organizations", "users", "sessions", "invitations", "platformadmins", "supportaccessgrants", "auththrottles",
   // Phase 2 (soft delete; never removed by the app, but the role may update them)
@@ -277,7 +279,8 @@ Atlas manages users and roles in its web console (mongosh `createUser` is refuse
 | Phase 3: `buyers`, `buyercontacts`, `campaigns`, `trackedlinks`, `inspections` (never removed by the app, but the role may) | `find`, `insert`, `update`, `remove` |
 | Phase 4: `idempotencyrecords` (keys of money requests; expire after 48 hours, and a failed request's key is removed so it can be retried) | `find`, `insert`, `update`, `remove` |
 | Phase 4, updated but never removed: `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles` (receipts' records: retention purges the file and keeps the record) | `find`, `insert`, `update` (no `remove`) |
-| Append-only: `auditevents`; Phase 3: `timelineevents`, `buyerattributions`, `linkclicks`; Phase 4: `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions` | `find`, `insert` only (no `update`, no `remove`) |
+| Phase 5a, updated but never removed: `aisuggestions` (accepted, edited or rejected by a person) | `find`, `insert`, `update` (no `remove`) |
+| Append-only: `auditevents`; Phase 3: `timelineevents`, `buyerattributions`, `linkclicks`; Phase 4: `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`; Phase 5a: `airuns`, `aispendalerts` | `find`, `insert` only (no `update`, no `remove`) |
 
 Add nothing else: no `createIndex`, `dropCollection` or any database-wide action. The Phase 4 collections (the nine of the ledger, `idempotencyrecords`, and from P4-S3 `storedfiles`) match the production role in §8 exactly. Later phases add their collections to this table and to §8 together.
 
@@ -336,8 +339,8 @@ The demo seed (`SEED_PASSWORD`) runs as `estapath_app` when the API starts, and 
 
 1. **Custom Roles → `estapathTestApp` → Edit.** Compare it row by row with the table in step 1:
    - [ ] every collection in the table has a row on database `estapath-test`;
-   - [ ] the 9 append-only collections (`auditevents`, `timelineevents`, `buyerattributions`, `linkclicks`, `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`) have `find` and `insert` only;
-   - [ ] `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles` have `find`, `insert` and `update`, with no `remove`;
+   - [ ] the 11 append-only collections (`auditevents`, `timelineevents`, `buyerattributions`, `linkclicks`, `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`, and from Phase 5a `airuns`, `aispendalerts`) have `find` and `insert` only;
+   - [ ] `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles`, and from Phase 5a `aisuggestions`, have `find`, `insert` and `update`, with no `remove`;
    - [ ] the other collections (including `idempotencyrecords`) have `find`, `insert`, `update` and `remove`;
    - [ ] there is no row for the whole database (collection left empty) and no database or cluster action (`createIndex`, `dropCollection`, `dropDatabase`, …).
 2. **Database Users → `estapath_app` → Edit.**
@@ -357,6 +360,7 @@ The demo seed (`SEED_PASSWORD`) runs as `estapath_app` when the API starts, and 
    - [ ] `mongosh "<MONGODB_URI>" --eval 'db.payments.deleteOne({})'` must fail with *not authorized*.
    - [ ] So must `db.sales.deleteOne({})`.
    - [ ] `db.payments.updateOne({}, {$set: {x: 1}})` must also fail with *not authorized*.
+   - [ ] Phase 5a: `db.airuns.deleteOne({})` and `db.aisuggestions.deleteOne({})` must fail with *not authorized*.
 
 Atlas may take a minute to apply a role change. Restart the API before checking the log again.
 
@@ -449,3 +453,24 @@ The API waits at most 5 s for a database server (`DB_SERVER_SELECTION_TIMEOUT_MS
 | Docker: `failed to connect to the docker API` | Start Docker Desktop |
 | Login works but every request returns 401 | The web app and API must be on the same site (both `localhost`, or `app.` and `api.` under `COOKIE_DOMAIN`) |
 | 403 "Requests must come from the Estapath app" | Add the web app's origin to `CORS_ORIGIN` |
+| Estapath AI calls fail with "not authorized", or platform health fails (Phase 5a) | The app user's role has no rows for `airuns`, `aispendalerts` and `aisuggestions` yet: add them as in §8a step 1, wait a minute, then restart the API |
+
+## 12. Estapath AI (Phase 5a)
+
+**The key.** `ANTHROPIC_API_KEY` in `.env` (Anthropic Console → API keys). Keep it only in `.env`; never in `docker-compose.yml`, a log or a commit. With a key and no `AI_PROVIDER`, the API uses Anthropic. Without a key it uses the **fake provider**, which makes up three questions and never calls out. Production start-up refuses the fake provider unless `APP_URL` is `http://localhost…`, and refuses `AI_PROVIDER=anthropic` without a key. Tests always use the fake provider. The local Docker stacks set `AI_PROVIDER=fake` and never pass the key into a container, so walkthroughs and design shots cost nothing.
+
+**The live check.** `npm run test:live` sends one real request (a few hundred tokens on Claude Haiku 5.5, well under USD 0.01) and checks the answer passes the schema. It reads only `ANTHROPIC_API_KEY` from `.env`, and is skipped when the key is not set. Run it yourself after adding or rotating the key.
+
+**Models per task** (`config.ai.models`): Suggest buyer questions → `claude-haiku-5-5`. Change a model only in config, then run the live check.
+
+**Spending limit (Anthropic side).** In the Anthropic Console → Settings → Limits, set the organisation's monthly spend limit to the platform cap or a little above it. That is the hard stop if Estapath's own count were ever wrong.
+
+**Pilot allowance (per organisation).** USD 25 a month by default (`AI_PILOT_MONTHLY_ALLOWANCE_USD`). A platform admin changes one organisation's allowance under Platform admin → Organisations → **AI allowance** (0 to 10,000; 0 pauses its AI), and the change is audited. At 80% the Owner/Admin sees a warning on **Settings → AI usage**, and one audit entry is written. At 100% the AI stops for that organisation until the 1st of next month (UTC), with "Your organisation has used this month's Estapath AI allowance…". Everything else keeps working.
+
+**Platform cap (all organisations).** USD 20 a month by default (`AI_PLATFORM_MONTHLY_CAP_USD`). At 80% every active platform admin is emailed once that month. At 100% they are emailed again, and the AI stops for everyone until next month with "Estapath AI is unavailable right now…". The spend and level are on Platform admin → Health. To raise it, change the variable and restart the API.
+
+**What is counted.** Every call is an `airuns` record: task, model, input and output tokens, cost in micro-dollars (rounded up), duration and outcome. That includes refused and failed calls, and blocked attempts (cost 0). `airuns` is append-only for the app user (§8) and expires after 400 days. Limits are checked before each call. Two calls started at the same moment near the limit can both go through, so a month can end a few cents over. The Anthropic spending limit is the hard stop.
+
+**When Anthropic is down.** Each call times out after 30 s and is retried up to 3 times with backoff (on 408, 409, 429 and 5xx, including 529 overloaded). Then the user sees "Estapath AI is unavailable right now. Nothing was changed…", and the run is recorded with outcome `error`.
+
+**The property-information gate.** The AI works on an estate only when its **approved** information has everything in spec §15 item 13. That covers prices and an offered plan, location and directions, title documents, what's included and extra fees (or "No extra fees"), inspection days and times, and an answer to each of the market's required buyer questions. The API checks this when the switch is turned on and again before every AI call. An estate that loses an item stays switched on but is **inactive** until the information is complete again. Accepting, editing or rejecting a suggestion is a person's decision and is not gated.

@@ -40,6 +40,15 @@ beforeAll(async () => {
 });
 
 describe("property information", () => {
+  // 5a QA: the web app sends every section, empty ones as []; an empty
+  // "What's included" list was refused, so no first draft could be saved.
+  it("a draft with every section sent, the new ones empty, is saved", async () => {
+    const draft = versionOf(await startDraft(await newEstate("Empty Sections Estate")));
+    const saved = await save(draft.id, { ...CONTENT, included: [], extraFees: [], noExtraFees: false });
+    expect(saved.status, saved.body.description).toBe(200);
+    expect(versionOf(saved).content).toMatchObject({ included: [], extraFees: [], noExtraFees: false });
+  });
+
   it("an owner starts a draft, saves it and approves it; the estate shows the approved version", async () => {
     const estateId = await newEstate("Info Estate");
     const started = await startDraft(estateId);

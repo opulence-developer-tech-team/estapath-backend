@@ -14,7 +14,7 @@ The whole design is fixed now; each phase creates only its own models, and later
 | 2 Estates & property info | `Estate`, `Unit`, `PaymentPlan`, `PropertyInfoVersion` | — |
 | 3 Buyers & pipeline | `Buyer`, `BuyerContact`, `BuyerAttribution`, `Campaign`, `TrackedLink`, `LinkClick`, `TimelineEvent` (kinds `internal_note`, `system_event`, `call` manual), `Inspection`, `Counter` | — |
 | 4 Sales & payments | `Sale`, `ScheduleVersion`, `Instalment`, `SaleAccount`, `Payment`, `PaymentParty`, `PaymentEvent`, `PaymentState`, `LedgerEntry`, `StoredFile`, `IdempotencyRecord` | `Organization.currencyLockedAt`; `Unit.currentSaleId` |
-| 5a AI foundation | `AiSuggestion`, `AiRun` | — |
+| 5a AI foundation | `AiSuggestion`, `AiRun`, `AiSpendAlert` | `Organization.ai { plan, monthlyAllowanceMicroUsd }`; `Estate.ai { enabled, changedBy, changedAt }`; `PropertyInfoVersion.content.included`, `.extraFees`, `.noExtraFees`, `faqs[].key` (all defaulted, no migration needed) |
 | 5b AI import | `ImportBatch`, `ImportRow` | — |
 | 5c Receipts | — (uses `Payment`, `StoredFile`, `AiSuggestion`) | — |
 | 5d Chat AI | `ChatImport`; `TimelineEvent` kind `imported_message` | `Buyer.aiSummary` |
@@ -32,7 +32,7 @@ The whole design is fixed now; each phase creates only its own models, and later
 | Plugin | Applied to | Behaviour |
 | --- | --- | --- |
 | `tenant` | Every collection except platform-level ones (marked **platform** below) | Adds `organizationId: ObjectId, ref Organization, required, immutable` and enforces the organisation from the **request context** (below). Details in §1a |
-| `appendOnly` | `Payment`, `PaymentEvent`, `LedgerEntry`, `ScheduleVersion`, `Instalment`, `AuditEvent`, `BuyerAttribution`, `ConsentEvent`, `MessageCostEntry`, `AiRun`, `BuyerMerge` | Every update/delete/replace hook throws; `save()` on an existing document throws. Production DB user gets `find` + `insert` only on these collections |
+| `appendOnly` | `Payment`, `PaymentEvent`, `LedgerEntry`, `ScheduleVersion`, `Instalment`, `AuditEvent`, `BuyerAttribution`, `ConsentEvent`, `MessageCostEntry`, `AiRun`, `BuyerMerge` (5a: `AiSpendAlert` is only ever inserted, and the app role gets `find` + `insert` on it too) | Every update/delete/replace hook throws; `save()` on an existing document throws. Production DB user gets `find` + `insert` only on these collections |
 | `softDelete` | `Estate`, `Unit`, `PaymentPlan`, `Buyer`, `Campaign`, `Inspection`, `Sale` (only if it has no ledger entries) | `isDeleted: Boolean (default false)`, `deletedAt`, `deletedBy`; default filter `isDeleted: false`; partial unique indexes use `isDeleted: false` |
 
 ### 1a. Tenant isolation: request context, the plugin, and its limits
@@ -483,9 +483,17 @@ Indexes: `{ organizationId: 1, saleId: 1, effectiveAt: 1 }`; `{ organizationId: 
 
 Indexes: `{ organizationId: 1, status: 1, kind: 1, createdAt: -1 }`; `{ organizationId: 1, buyerId: 1, status: 1 }`. Decision is a conditional update `{ status: "pending" }` → decided, in the same transaction as the effects it applies.
 
+**As built in 5a (7 December 2026).** One kind so far, `buyer_question` (Suggest buyer questions), on an estate (`subjectEntity: "Estate"`). Its one effect, `add_draft_question`, adds the question to the estate's property-information draft, unanswered (a draft is started from the approved version if there is none). `llmModel` holds the model (`model` clashes with Mongoose). There is no `confidence` field until a kind needs one. Every field the AI wrote is immutable. Deletes are refused, and the reset alone removes QA estates' suggestions. A pending suggestion expires after 14 days. Indexes as built: `{ organizationId: 1, subjectEntity: 1, subjectId: 1, status: 1, createdAt: -1 }` and `{ organizationId: 1, aiRunId: 1 }`.
+
 ### AiRun — append-only, TTL 400 days
 
 `organizationId`, `feature`, `provider`, `model`, `promptVersion`, `inputDigest` (hash only, no content), `untrustedSections` (count by type), `inputTokens`, `outputTokens`, `costMicroUsd`, `latencyMs`, `outcome` (`ok`, `validation_failed`, `refused`, `error`), `errorCode`, `requestedBy`. Indexes: `{ organizationId: 1, feature: 1, createdAt: -1 }`; TTL `{ createdAt: 1 }`.
+
+**As built in 5a.** The fields are `task` (for `feature`), `llmModel` (for `model`) and `inputRef { entity, id, estateId, propertyInfoVersion }`, plus `cacheReadTokens`, `cacheWriteTokens`, `errorDetail` (never content), `providerRequestId` and `suggestionCount`. The outcome also has `blocked`: an attempt refused before any call (AI off, estate not ready, allowance or cap reached), with cost 0. The month's spend is the sum of `costMicroUsd` from the 1st (UTC), per organisation and across all of them. Indexes: `{ organizationId: 1, createdAt: -1 }` and the 400-day TTL.
+
+### AiSpendAlert (5a), insert only
+
+`scope` (`organization`, `platform`), `organizationId` (organisation scope only), `month` (`YYYY-MM`), `level` (`warning` at 80%, `reached` at 100%), `spentMicroUsd`, `limitMicroUsd`. Unique `{ scope, organizationId, month, level }`, so each alert is raised once a month however many runs cross the line. Raising one writes an audit event; a platform alert also emails every active platform admin.
 
 ### ImportBatch (5b)
 

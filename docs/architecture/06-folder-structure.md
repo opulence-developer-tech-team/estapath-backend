@@ -88,7 +88,10 @@ estapath-backend/
     ├── estate/  unit/  paymentPlan/  propertyInfo/                          (P2)
     ├── buyer/  buyerContact/  attribution/  campaign/  trackedLink/  timeline/  inspection/  counter/  export/   (P3)
     ├── sale/  schedule/  payment/  ledger/  storedFile/  idempotency/  collections/                        (P4)
-    ├── llm/                  (P5a) provider interface + anthropic adapter + promptBuilder + Zod schemas
+    ├── llm/                  (P5a) provider interface + anthropic adapter + fake provider + promptBuilder
+    │                              + golden rules + Zod schemas + output validation + pricing
+    ├── ai/                   (P5a) the gate (readiness), limits and spend alerts, context, the runner,
+    │                              and the /ai routes (estate switch, impact, suggest, suggestions, usage)
     ├── aiSuggestion/  aiRun/                                                (P5a)
     ├── aiImport/             (P5b)   receipt/ (P5c)   chatImport/ (P5d)
     ├── actionList/  draftMessage/  reminderEligibility/                     (P6)

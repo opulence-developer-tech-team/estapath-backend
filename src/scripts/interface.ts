@@ -101,6 +101,7 @@ export interface IResetCounts {
   units: number;
   paymentPlans: number;
   propertyInfoVersions: number;
+  aiSuggestions: number;
   invitations: number;
   supportGrants: number;
   sessions: number;

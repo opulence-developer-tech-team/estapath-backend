@@ -13,6 +13,7 @@ import { Estate } from "../estate/entity";
 import { Unit } from "../unit/entity";
 import { PaymentPlan } from "../paymentPlan/entity";
 import { PropertyInfoVersion } from "../propertyInfo/entity";
+import { AiSuggestion } from "../aiSuggestion/entity";
 import { Buyer } from "../buyer/entity";
 import { BuyerContact } from "../buyerContact/entity";
 import { TimelineEvent } from "../timeline/entity";
@@ -177,8 +178,9 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
   const users = await find(User, { ...inOrgs, email: { $regex: WALKTHROUGH_RESET.emailPrefix, $nin: keys.emails } });
   const links = await find(TrackedLink, { ...inOrgs, campaignId: { $in: campaigns } });
   const inspections = await find(Inspection, { ...inOrgs, $or: [{ buyerId: { $in: buyers } }, { estateId: { $in: estates } }] });
+  const suggestions = await find(AiSuggestion, { ...inOrgs, subjectId: { $in: estates } });
   const money = await removeWalkthroughMoney(inOrgs, buyers, estates, users);
-  const removedIds = [...buyers, ...campaigns, ...estates, ...users, ...links, ...inspections, ...money.removedIds];
+  const removedIds = [...buyers, ...campaigns, ...estates, ...users, ...links, ...inspections, ...suggestions, ...money.removedIds];
 
   const counts: IResetCounts = {
     buyers: buyers.length,
@@ -194,6 +196,9 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
     units: await remove(Unit, { ...inOrgs, estateId: { $in: estates } }),
     paymentPlans: await remove(PaymentPlan, { ...inOrgs, estateId: { $in: estates } }),
     propertyInfoVersions: await remove(PropertyInfoVersion, { ...inOrgs, estateId: { $in: estates } }),
+    // Phase 5a: a QA estate's Estapath AI suggestions. Its AI runs stay:
+    // airuns is append-only (the month's spend), and they expire on their own.
+    aiSuggestions: await remove(AiSuggestion, { _id: { $in: suggestions } }),
     invitations: await remove(Invitation, { ...inOrgs, email: { $regex: WALKTHROUGH_RESET.emailPrefix, $nin: keys.emails } }),
     supportGrants: await remove(SupportAccessGrant, { ...inOrgs, reason: startsWithQa }),
     sessions: await remove(Session, { principalId: { $in: users } }),

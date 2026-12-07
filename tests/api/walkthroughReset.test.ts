@@ -37,6 +37,8 @@ import { equalTerms, naira } from "../helpers/ledger";
 import { StoredFile } from "../../src/storedFile/entity";
 import { storedFileService } from "../../src/storedFile/service";
 import { storageUtil } from "../../src/utils/storage";
+import { AiSuggestion } from "../../src/aiSuggestion/entity";
+import { activeEstate, suggest } from "../helpers/ai";
 
 // P3-FIX A3: npm run walkthrough:reset clears only walkthrough records
 // ("QA …", qa+ emails) in the seeded demo organisations, never seeded ones
@@ -123,6 +125,24 @@ describe("the walkthrough reset", () => {
     // The seed runs again cleanly afterwards, and a second reset finds nothing.
     await seedDemoData(SEED_PASSWORD);
     expect(await removeWalkthroughRecords(await demoOrganizationIds())).toMatchObject({ buyers: 0, campaigns: 0, estates: 0, auditEvents: 0 });
+  });
+});
+
+// Phase 5a: a QA estate's AI suggestions go with it; a seeded estate's stay.
+describe("the walkthrough reset: Estapath AI", () => {
+  it("removes a QA estate's suggestions and their audit events, and keeps another estate's", async () => {
+    const qa = await activeEstate(demo, "QA AI desktop abc");
+    const kept = await activeEstate(demo, "Kept AI estate");
+    expect((await suggest(demo, qa.estateId)).status).toBe(201);
+    expect((await suggest(demo, kept.estateId)).status).toBe(201);
+    const qaSuggestion = (await demo.get("/api/v1/ai/suggestions").query({ estateId: qa.estateId })).body.data.suggestions[0];
+    expect((await demo.patch(`/api/v1/ai/suggestions/${qaSuggestion.id}/reject`)).status).toBe(200);
+
+    const counts = await removeWalkthroughRecords(await demoOrganizationIds());
+    expect(counts.aiSuggestions).toBe(3);
+    expect(await inOrg(demoOrgId, () => AiSuggestion.countDocuments({ subjectId: new Types.ObjectId(qa.estateId) }))).toBe(0);
+    expect(await inOrg(demoOrgId, () => AiSuggestion.countDocuments({ subjectId: new Types.ObjectId(kept.estateId) }))).toBe(3);
+    expect(await inOrg(demoOrgId, () => AuditEvent.countDocuments({ entityId: new Types.ObjectId(qaSuggestion.id) }))).toBe(0);
   });
 });
 
