@@ -54,7 +54,7 @@
 - **PROJECT_SPEC.md §15 items 10–14 (6 December 2026, approved by the owner):** positioning (Attract → Convert → Close → Collect), the qualifying principle, market insights (an idea for after the pilot), property information required before the AI is switched on (amends item 8; enforced in the API), and the order of setup (amends item 8). Item 13 is marked in §13's 5a row and items 13 and 14 in the Phase 8 row, and in the phase notes.
 - Backend 560 tests; frontend 83 e2e + 40 unit.
 
-**UI-M (the Material-inspired pass) is done on five screens and waits for the owner's design approval.** Nothing else is rolled out, and Phase 5 has not started. See the UI-M section below.
+**UI-M Part 2 is built and verified, waiting for the owner's review (7 December 2026).** Part 1 (five screens) was approved on 6 December 2026. Part 2 is rolled out to every screen. Phase 5 has not started. See the UI-M section below.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -585,7 +585,7 @@ How I read 04 and 07 where they leave room (please check):
   - `process.env` is read only in `src/config/index.ts`.
   - The frontend reads it only in `src/lib/config.ts` (playwright.config.ts excepted).
 
-## UI-M Material-inspired pass (6 December 2026), waiting for design approval
+## UI-M Material-inspired pass (Part 1 approved 6 December 2026; Part 2 waiting for review)
 
 UI-M changes how the app is laid out and how it behaves, not what it does. No API, permission, money rule or audit entry changed. It keeps the brand (P3-UI colours, Inter, the logo, violet only for AI).
 
@@ -614,6 +614,43 @@ The first run found three things:
 
 Phase 1 was run again on its own after one check was scoped to the page: it had matched the closed More sheet's "Activity log".
 
+### UI-M Part 2 (7 December 2026), waiting for review
+
+The details are in [docs/design/ui-m/README.md](docs/design/ui-m/README.md).
+
+| Part | What |
+| --- | --- |
+| A | One Record a sale on a buyer page. The FAB collapses to its icon while scrolling down (M3). |
+| B | Card descriptions, kept in `resources/cards.ts`, on the dashboard, collections, sale, buyer and payment cards; the full list is in the README. "e.g." placeholders on every text field, with labels always visible and none on passwords; contrast 5.6:1. Phone examples come from the market file (`phoneExample`, "0803 555 0100"). |
+| C | Split-screen auth pages: a brand panel from 1024 px, a band from 640 to 1023 px, the logo only on phones. |
+| D | The new logo in the app and every email. |
+| E | UI-M on every screen (`data-ui-m`): skeletons on every page, snackbars instead of in-page notices, FABs on Estates, Campaigns and Payments, 48 px targets and the type scale. Undo only on stage moves. |
+| F | Global search: `GET /api/v1/search`, scoped like each list (14 API tests, 4 e2e tests). |
+| G | Step-by-step sign-in. The email step sends nothing to the API, so it can't reveal whether an account exists; lockout is unchanged. Google sign-in is recorded as a Phase 8 item. |
+
+**Checks:**
+- **Design shots:** every screen (48) on phone, tablet (800 px) and desktop: axe WCAG 2.1 A/AA 0, placeholders 0, amounts cut short 0; on phones, touch targets under 48 px 0 and text under the FAB 0. The auth shots also have axe at 0.
+- **Walkthrough:** phases 1–4, development and production, phone and desktop: 1,756 steps, 0 failed ([docs/qa/phase-4-walkthrough.md](docs/qa/phase-4-walkthrough.md)).
+- **Seeded money:** unchanged (digest `d5698646c2c58b07` before and after).
+- **Tests:** backend 579; frontend 94 e2e and 49 unit; lint and type check clean.
+
+**Bugs found and fixed, each with a test that failed first:**
+- The units table cut prices to "₦15,000," at 800 and 1024 px; the table now starts at 1280 px.
+- Placeholders showed as "E.G. TK-01" and "e . g . 1 2 3".
+- The currency fields had no placeholder.
+- Collections amounts wrapped at 1280 px.
+- Search: the phone dialog lost focus to the browser, and Escape cleared the field instead of closing.
+- Amounts showed "NGN" instead of "₦".
+- An e2e test left a setting on and broke the next one.
+
+Three walkthrough steps still assumed the one-page sign-in or raced a smooth scroll. All three are fixed (see the Phase 4 report).
+
+**Commits:**
+- Frontend: 73addf3, b6ce819, 469e6e2, 340c758, 6f85652, 83e6d9b, 3f50f36, 5fbab75, 104a51e, 473aaed, 13975c1, 6881453, 27db48a.
+- Backend: 3d91859, 952c261, 65f2e28, 0bc2e95, 23f2efb, 10bd542, c1ec1df.
+
+The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft PNGs) along with `src/assets/logo/`. 1ee8035 had untracked them on purpose, so the drafts are in git again; that is for the owner to decide.
+
 ## Known issues
 
 - **Node version.** Local Node is 22.16; the project targets Node 24 (`.nvmrc`, `engines`, Dockerfiles). Tests and builds pass on 22. Run `nvm install 24` to match.
@@ -626,7 +663,7 @@ Phase 1 was run again on its own after one check was scoped to the page: it had 
 
 ## Next
 
-1. The owner's approval of the UI-M design (five screens done; see the UI-M section). After approval: roll UI-M out to the other screens, then Phase 5. Neither starts before approval.
+1. The owner's review of UI-M Part 2 (see the UI-M section). Phase 5 does not start before it.
 2. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
 
 ## Open questions
