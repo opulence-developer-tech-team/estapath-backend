@@ -13,7 +13,9 @@ import { marketConfig } from "../config/market";
 import { platformAdminService } from "./service";
 import { PlatformAdminStatus } from "./enum";
 import {
+  IAiAllowanceInput,
   IListOrganizationsQuery,
+  IPlatformAiHealth,
   IPlatformCreateOrganizationInput,
   IPlatformLoginInput,
   IPlatformOrganizationRow,
@@ -29,6 +31,11 @@ import { Role } from "../user/enum";
 import { ROLE_LABELS } from "../user/constants";
 import { invitationService } from "../invitation/service";
 import { supportAccessService } from "../supportAccess/service";
+import { aiRunService, monthRange } from "../aiRun/service";
+import { aiLimitService, allowanceOf } from "../ai/limits";
+import { usdToMicro } from "../llm/pricing";
+import { AiPlan } from "../organization/enum";
+import { Organization } from "../organization/entity";
 import { healthService } from "../health/service";
 import { auditEventService } from "../auditEvent/service";
 import { authThrottleService } from "../authThrottle/service";
@@ -131,12 +138,14 @@ class PlatformAdminController {
     const page = Math.max(1, Number(query.page) || 1);
     const search = String(query.search ?? "").trim();
     const { organizations, total } = await organizationService.listOrganizations(PAGE_SIZE, (page - 1) * PAGE_SIZE, search);
-    const counts = await userService.countUsersByOrganization(organizations.map((organization) => organization._id));
+    const ids = organizations.map((organization) => organization._id);
+    const [counts, spend] = await Promise.all([userService.countUsersByOrganization(ids), aiRunService.spendByOrganization(ids)]);
     const usersByOrganization = new Map(counts.map((row) => [String(row._id), row.users]));
 
     const rows: IPlatformOrganizationRow[] = organizations.map((organization) => ({
       ...organizationService.toPublic(organization),
       users: usersByOrganization.get(String(organization._id)) ?? 0,
+      ai: { plan: organization.ai?.plan ?? AiPlan.Pilot, allowanceMicroUsd: allowanceOf(organization), spentMicroUsd: spend.get(String(organization._id)) ?? 0 },
     }));
 
     return utils.customResponse({
@@ -253,12 +262,61 @@ class PlatformAdminController {
   }
 
   public async systemHealth(_req: CustomRequest, res: Response) {
+    const [health, limit] = await Promise.all([healthService.report(), aiLimitService.platform()]);
+    const ai: IPlatformAiHealth = {
+      month: monthRange().key,
+      provider: config.ai.provider,
+      spentMicroUsd: limit.spentMicroUsd,
+      capMicroUsd: limit.allowanceMicroUsd,
+      percent: limit.percent,
+      level: limit.level,
+      warnAtPercent: config.ai.warnAtPercent,
+    };
     return utils.customResponse({
       status: 200,
       res,
       message: MessageResponse.Success,
       description: "System health fetched successfully.",
-      data: { health: await healthService.report() },
+      data: { health, ai },
+    });
+  }
+
+  // One organisation's monthly AI allowance (owner's decision: Pilot plan,
+  // USD 25 by default, editable per organisation by a platform admin).
+  public async setAiAllowance(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const { monthlyAllowanceUsd }: IAiAllowanceInput = req.body;
+    const existing = await organizationService.findById(id);
+    if (!existing) throw new AppError(404, "Organisation not found.");
+    const before = allowanceOf(existing);
+    const after = usdToMicro(monthlyAllowanceUsd);
+
+    const organization = await transactionUtil.run(async (session) => {
+      const updated = await Organization.findByIdAndUpdate(existing._id, { $set: { "ai.plan": existing.ai?.plan ?? AiPlan.Pilot, "ai.monthlyAllowanceMicroUsd": after } }, { returnDocument: "after", runValidators: true, session });
+      const details = { fromMicroUsd: before, toMicroUsd: after };
+      await auditEventService.record(
+        {
+          scope: AuditScope.Organization,
+          organizationId: existing._id,
+          actorType: ActorType.PlatformAdmin,
+          actorId: req.platformAdminId,
+          action: AuditAction.OrganizationAiAllowanceChanged,
+          entity: AuditEntity.Organization,
+          entityId: existing._id,
+          details,
+        },
+        session
+      );
+      await this.recordPlatformEvent(req.platformAdminId!, AuditAction.OrganizationAiAllowanceChanged, existing, session, details);
+      return updated!;
+    });
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: `AI allowance set to USD ${monthlyAllowanceUsd.toFixed(2)} a month.`,
+      data: { organization: organizationService.toPublic(organization), ai: { plan: organization.ai?.plan ?? AiPlan.Pilot, allowanceMicroUsd: allowanceOf(organization) } },
     });
   }
 

@@ -90,6 +90,7 @@ const seedEstates = async ({ name, users }: ISeedOrganization) => {
         const content: IPropertyInfoContent = {
           ...seed.info,
           prices: seed.info.prices.map((price) => ({ ...price, currency })),
+          extraFees: seed.info.extraFees.map((fee) => ({ ...fee, currency })),
           paymentPlans: seed.info.paymentPlans.map((line) => ({ paymentPlanId: planIds.get(line.planName)!, summary: line.summary })),
         };
         await propertyInfoService.updateDraft(draft, content, session);

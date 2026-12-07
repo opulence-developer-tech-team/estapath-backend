@@ -1,5 +1,5 @@
 import { DepositType, InstalmentAmountRule, PlanFrequency } from "../paymentPlan/enum";
-import { InfrastructureStatus, TitleDocumentStatus, Weekday } from "../propertyInfo/enum";
+import { FeeTiming, InfrastructureStatus, TitleDocumentStatus, Weekday } from "../propertyInfo/enum";
 import { UnitType } from "../unit/enum";
 import { ISeedEstate } from "./interface";
 
@@ -65,6 +65,11 @@ export const SEED_ESTATES: ISeedEstate[] = [
         { question: "When can I build?", answer: "As soon as you have paid in full and the plot is allocated to you." },
       ],
       locationDescription: "5 minutes from the Lekki-Epe Expressway at Eleko junction; about 20 minutes to the Lekki Free Trade Zone.",
+      // Approved before the AI gate (5a): what's included, the fees and the
+      // market's required questions are missing; the walkthrough adds them.
+      included: [],
+      extraFees: [],
+      noExtraFees: false,
     },
     approve: true,
   },
@@ -96,8 +101,20 @@ export const SEED_ESTATES: ISeedEstate[] = [
       ],
       inspection: { days: [Weekday.Saturday], times: "11am to 2pm", meetingPoint: "Site office on Airport Road", videoAvailable: true },
       approvedOffers: [],
-      faqs: [{ question: "When is handover?", answer: "Completed houses are handed over within 30 days of full payment." }],
+      faqs: [
+        { question: "When is handover?", answer: "Completed houses are handed over within 30 days of full payment." },
+        // The Nigerian market's required questions (config/markets/NG.json): complete, so the AI can be switched on.
+        { key: "government_acquisition", question: "Is any part of the land under government acquisition?", answer: "No. The whole estate is free of government acquisition." },
+        { key: "title", question: "What title does the estate have, and when will I get my documents?", answer: "Right of Occupancy. Your deed of assignment follows full payment." },
+        { key: "extra_fees", question: "Are there fees on top of the price (survey, legal, development, documentation)?", answer: "Only the legal fee listed under extra fees." },
+        { key: "when_to_build", question: "When can I start building, and is there a deadline to build?", answer: "The houses are built for you; there is no deadline." },
+        { key: "allocation", question: "When and how will my plot be allocated?", answer: "Your house number is allocated when the deposit is paid." },
+        { key: "survey", question: "Will I get a survey plan, and is it included in the price?", answer: "Yes, the estate survey covers every house at no extra cost." },
+      ],
       locationDescription: "On Airport Road in Lugbe, 15 minutes to the city centre and 20 minutes to the airport.",
+      included: ["Fitted kitchen", "Estate road and drainage", "Survey"],
+      extraFees: [{ name: "Legal fee", amountMinor: 500_000 * NAIRA, whenPaid: FeeTiming.WithDocuments, note: "Paid to the estate's lawyer" }],
+      noExtraFees: false,
     },
     approve: true,
   },
@@ -118,6 +135,9 @@ export const SEED_ESTATES: ISeedEstate[] = [
       approvedOffers: [],
       faqs: [],
       locationDescription: "",
+      included: [],
+      extraFees: [],
+      noExtraFees: false,
     },
     approve: false,
   },

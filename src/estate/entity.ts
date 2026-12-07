@@ -19,6 +19,14 @@ const estateSchema = new Schema<IEstate>(
     },
     description: { type: String, trim: true, maxlength: 4000 },
     status: { type: String, enum: Object.values(EstateStatus), default: EstateStatus.Active, required: true },
+    // Estapath AI for this estate (5a). On only while its approved property
+    // information is complete (spec §15 item 13); checked again at every AI
+    // action, so "on" alone never lets the AI run.
+    ai: {
+      enabled: { type: Boolean, default: false },
+      changedBy: { type: Schema.Types.ObjectId, ref: "User" },
+      changedAt: { type: Date },
+    },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },
   { timestamps: true }

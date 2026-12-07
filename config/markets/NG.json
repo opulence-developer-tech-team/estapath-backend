@@ -27,5 +27,13 @@
   ],
   "paymentMethods": ["bank_transfer", "cash", "pos", "cheque", "other"],
   "sizeUnits": ["sqm", "plot", "acre", "hectare"],
-  "sms": { "senderIdRegistrationRequired": true, "doNotDisturbRegistry": true }
+  "sms": { "senderIdRegistrationRequired": true, "doNotDisturbRegistry": true },
+  "buyerQuestions": [
+    { "key": "government_acquisition", "question": "Is any part of the land under government acquisition?" },
+    { "key": "title", "question": "What title does the estate have, and when will I get my documents?" },
+    { "key": "extra_fees", "question": "Are there fees on top of the price (survey, legal, development, documentation)?" },
+    { "key": "when_to_build", "question": "When can I start building, and is there a deadline to build?" },
+    { "key": "allocation", "question": "When and how will my plot be allocated?" },
+    { "key": "survey", "question": "Will I get a survey plan, and is it included in the price?" }
+  ]
 }

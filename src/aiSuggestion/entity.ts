@@ -1,0 +1,64 @@
+import mongoose, { Query, Schema } from "mongoose";
+import { IAiSuggestion } from "./interface";
+import { AiEffect, AiSuggestionKind, AiSuggestionStatus } from "./enum";
+import { AiModel } from "../llm/enum";
+import { tenantPlugin } from "../plugins/tenant";
+import { AppError } from "../utils/error";
+
+const questionOutput = new Schema(
+  {
+    question: { type: String, required: true, maxlength: 300 },
+    reason: { type: String, default: "", maxlength: 300 },
+  },
+  { _id: false }
+);
+
+const aiSuggestionSchema = new Schema<IAiSuggestion>(
+  {
+    kind: { type: String, enum: Object.values(AiSuggestionKind), required: true, immutable: true },
+    subjectEntity: { type: String, required: true, maxlength: 40, immutable: true },
+    subjectId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+    aiRunId: { type: Schema.Types.ObjectId, ref: "AiRun", required: true, immutable: true },
+    llmModel: { type: String, enum: Object.values(AiModel), required: true, immutable: true },
+    // What the AI said, kept as said (already checked against its schema).
+    output: { type: questionOutput, required: true, immutable: true },
+    schemaVersion: { type: Number, required: true, min: 1, immutable: true },
+    reasons: { type: [{ type: String, maxlength: 300 }], default: [], validate: { validator: (value: unknown[]) => value.length <= 10, message: "At most 10 reasons." } },
+    status: { type: String, enum: Object.values(AiSuggestionStatus), default: AiSuggestionStatus.Pending, required: true },
+    editedOutput: { type: questionOutput },
+    appliedEffects: {
+      type: [
+        new Schema(
+          {
+            effect: { type: String, enum: Object.values(AiEffect), required: true },
+            entity: { type: String, required: true, maxlength: 40 },
+            entityId: { type: Schema.Types.ObjectId, required: true },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
+    decidedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    decidedAt: { type: Date },
+    expiresAt: { type: Date, required: true },
+  },
+  { timestamps: true }
+);
+
+// Decided suggestions never change: every update must start from pending
+// (the decision itself is a conditional update from pending).
+aiSuggestionSchema.pre(["updateOne", "updateMany", "findOneAndUpdate", "replaceOne", "findOneAndReplace"], function (this: Query<unknown, unknown>) {
+  this.and([{ status: AiSuggestionStatus.Pending }]);
+});
+
+aiSuggestionSchema.pre(["deleteOne", "deleteMany", "findOneAndDelete"], function () {
+  throw new AppError(500, "AI suggestions are never deleted; reject one instead.");
+});
+
+aiSuggestionSchema.plugin(tenantPlugin);
+
+aiSuggestionSchema.index({ organizationId: 1, subjectEntity: 1, subjectId: 1, status: 1, createdAt: -1 });
+aiSuggestionSchema.index({ organizationId: 1, aiRunId: 1 });
+
+export const AiSuggestion = mongoose.model<IAiSuggestion>("AiSuggestion", aiSuggestionSchema);

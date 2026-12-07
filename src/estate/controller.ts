@@ -30,10 +30,10 @@ const checkRegion = (organization: IOrganization, input: IEstateInput) => {
 };
 
 class EstateController {
-  public async list(_req: CustomRequest, res: Response) {
+  public async list(req: CustomRequest, res: Response) {
     const query = utils.input<IListEstatesQuery>(res, RequestSource.Query);
     const estates = await estateService.list(query);
-    const summaries = await estateSummaryService.forEstates(estates.map((estate) => estate._id));
+    const summaries = await estateSummaryService.forEstates(estates, marketConfig.buyerQuestions(req.organization!.country));
 
     return utils.customResponse({
       status: 200,
@@ -46,11 +46,11 @@ class EstateController {
     });
   }
 
-  public async get(_req: CustomRequest, res: Response) {
+  public async get(req: CustomRequest, res: Response) {
     const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     const estate = await estateService.findById(id);
     if (!estate) throw new AppError(404, "Estate not found.");
-    const summaries = await estateSummaryService.forEstates([estate._id]);
+    const summaries = await estateSummaryService.forEstates([estate], marketConfig.buyerQuestions(req.organization!.country));
 
     return utils.customResponse({
       status: 200,

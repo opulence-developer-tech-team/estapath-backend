@@ -1,5 +1,5 @@
 import { Document, Types } from "mongoose";
-import { InfrastructureStatus, PropertyInfoStatus, TitleDocumentStatus, Weekday } from "./enum";
+import { FeeTiming, InfrastructureStatus, PropertyInfoStatus, TitleDocumentStatus, Weekday } from "./enum";
 import { UnitType } from "../unit/enum";
 import { IEstateLocation } from "../estate/interface";
 
@@ -42,8 +42,22 @@ export interface IOfferLine {
   validUntil?: Date | null;
 }
 
+export interface IExtraFeeLine {
+  name: string;
+  amountMinor: number;
+  currency: string;
+  whenPaid: FeeTiming;
+  note?: string;
+}
+
 export interface IFaqLine {
+  // One of the market's required buyer questions (config/markets
+  // buyerQuestions[].key), or absent for the developer's own and
+  // AI-suggested questions.
+  key?: string;
   question: string;
+  // Empty while a draft waits for the developer's answer; every question
+  // is answered before a version is approved.
   answer: string;
 }
 
@@ -57,6 +71,11 @@ export interface IPropertyInfoContent {
   approvedOffers: IOfferLine[];
   faqs: IFaqLine[];
   locationDescription?: string;
+  // What the price includes (5a), the fees on top, and an explicit "no
+  // extra fees" so silence is never read as none.
+  included: string[];
+  extraFees: IExtraFeeLine[];
+  noExtraFees: boolean;
 }
 
 export interface IPropertyInfoVersion extends Document {
@@ -77,7 +96,10 @@ export interface IPropertyInfoVersion extends Document {
 
 // The content as sent by the editor: prices without a currency (the
 // organisation's is stamped on).
-export type IPropertyInfoContentInput = Omit<IPropertyInfoContent, "prices"> & { prices: Omit<IPriceLine, "currency">[] };
+export type IPropertyInfoContentInput = Omit<IPropertyInfoContent, "prices" | "extraFees"> & {
+  prices: Omit<IPriceLine, "currency">[];
+  extraFees: Omit<IExtraFeeLine, "currency">[];
+};
 
 export interface ICreateDraftInput {
   estateId: string;

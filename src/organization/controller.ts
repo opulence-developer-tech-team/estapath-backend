@@ -36,6 +36,7 @@ class OrganizationController {
       regions: market.regions,
       sizeUnits: market.sizeUnits,
       titleDocuments: market.titleDocuments,
+      buyerQuestions: market.buyerQuestions,
       paymentMethods: market.paymentMethods,
     };
     return utils.customResponse({

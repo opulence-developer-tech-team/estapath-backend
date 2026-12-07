@@ -1,0 +1,64 @@
+import { Types } from "mongoose";
+import { propertyInfoService } from "../propertyInfo/service";
+import { IApprovedForAi } from "../propertyInfo/interface";
+import { Buyer } from "../buyer/entity";
+import { PromptSource } from "../llm/enum";
+import { IReferenceBlock, IUntrustedBlock } from "../llm/interface";
+
+// How many recent enquiry notes go into one prompt.
+const MAX_ENQUIRY_NOTES = 20;
+
+export interface ISuggestQuestionsContext {
+  approved: IApprovedForAi;
+  reference: IReferenceBlock[];
+  untrusted: IUntrustedBlock[];
+}
+
+/**
+ * Everything "Suggest buyer questions" sends, and nothing else (03 §E).
+ * Every read runs in the request's organisation (tenant plugin): another
+ * organisation's estate gives null, another organisation's buyers are never
+ * read. Only the latest APPROVED information of an active estate is used;
+ * drafts never are. Buyers' notes are sent without names, phones or emails.
+ */
+class AiContextService {
+  public async suggestQuestions(estateId: Types.ObjectId | string): Promise<ISuggestQuestionsContext | null> {
+    const approved = await propertyInfoService.getApprovedForAi(estateId);
+    if (!approved) return null;
+
+    const buyers = await Buyer.find({ "interests.estateIds": approved.estate.id, "interests.notes": { $nin: [null, ""] } })
+      .select("interests.notes")
+      .sort({ enquiredAt: -1 })
+      .limit(MAX_ENQUIRY_NOTES)
+      .lean<{ _id: Types.ObjectId; interests: { notes?: string } }[]>();
+
+    const { content } = approved;
+    return {
+      approved,
+      reference: [
+        {
+          label: "estate",
+          source: PromptSource.ApprovedPropertyInfo,
+          data: {
+            name: approved.estate.name,
+            location: approved.estate.location,
+            approvedVersion: approved.version,
+            prices: content.prices.map(({ unitType, sizeLabel, note }) => ({ unitType, sizeLabel, note })),
+            paymentPlans: content.paymentPlans.map((plan) => plan.summary),
+            titleDocuments: content.titleDocuments,
+            infrastructure: content.infrastructure,
+            inspection: content.inspection,
+            included: content.included ?? [],
+            extraFees: (content.extraFees ?? []).map(({ name, whenPaid, note }) => ({ name, whenPaid, note })),
+            noExtraFees: Boolean(content.noExtraFees),
+            questionsAlreadyAnswered: content.faqs.map((faq) => faq.question),
+            locationDescription: content.locationDescription,
+          },
+        },
+      ],
+      untrusted: buyers.map((buyer) => ({ source: PromptSource.BuyerEnquiryNote, ref: String(buyer._id), text: buyer.interests.notes! })),
+    };
+  }
+}
+
+export const aiContextService = new AiContextService();

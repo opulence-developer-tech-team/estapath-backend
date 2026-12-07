@@ -24,6 +24,9 @@ export enum AuditEntity {
   // Phase 4
   Sale = "sale",
   Payment = "payment",
+  // Phase 5a: Estapath AI
+  AiSuggestion = "ai_suggestion",
+  AiUsage = "ai_usage",
 }
 
 // entity.verb, one value per action recorded (Phase 1; later phases add theirs).
@@ -116,4 +119,17 @@ export enum AuditAction {
   PaymentVerificationCorrected = "payment.verification_corrected",
   PaymentReversed = "payment.reversed",
   PaymentRefunded = "payment.refunded",
+  // Phase 5a: Estapath AI. Every run is on AiRun (append-only); every
+  // decision about a suggestion is here, with the run and model it came from.
+  EstateAiEnabled = "estate.ai_enabled",
+  EstateAiDisabled = "estate.ai_disabled",
+  // An AI action refused because the estate's information is incomplete:
+  // its buyers stay with a person (spec §15 item 13).
+  EstateAiHandedOver = "estate.ai_handed_over",
+  AiSuggestionAccepted = "ai_suggestion.accepted",
+  AiSuggestionEdited = "ai_suggestion.edited",
+  AiSuggestionRejected = "ai_suggestion.rejected",
+  OrganizationAiAllowanceChanged = "organization.ai_allowance_changed",
+  AiUsageWarning = "ai_usage.warning",
+  AiUsageLimitReached = "ai_usage.limit_reached",
 }

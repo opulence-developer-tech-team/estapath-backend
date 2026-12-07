@@ -61,6 +61,8 @@ export enum UnscopedReason {
   TrackedLinkRedirect = "tracked_link_redirect",
   WebhookRouting = "webhook_routing",
   SchedulerSweep = "scheduler_sweep",
+  // Every organisation's AI spend this month, for the platform cap (5a).
+  PlatformAiSpend = "platform_ai_spend",
 }
 
 export enum CookieName {

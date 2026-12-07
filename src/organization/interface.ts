@@ -1,5 +1,5 @@
 import { Document, Types } from "mongoose";
-import { LeadAssignment, OrganizationCreatedVia, OrganizationStatus } from "./enum";
+import { AiPlan, LeadAssignment, OrganizationCreatedVia, OrganizationStatus } from "./enum";
 
 export interface IOrganizationQuietHours {
   start: string;
@@ -15,6 +15,11 @@ export interface IOrganizationSettings {
   hiddenSources: string[];
 }
 
+export interface IOrganizationAi {
+  plan: AiPlan;
+  monthlyAllowanceMicroUsd?: number;
+}
+
 export interface IOrganization extends Document {
   _id: Types.ObjectId;
   name: string;
@@ -28,6 +33,7 @@ export interface IOrganization extends Document {
   settings: IOrganizationSettings;
   currencyLockedAt?: Date;
   teamVersion: number;
+  ai?: IOrganizationAi;
   suspendedAt?: Date;
   suspendedReason?: string;
   createdAt: Date;

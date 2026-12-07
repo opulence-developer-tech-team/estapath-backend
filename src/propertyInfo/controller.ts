@@ -53,7 +53,16 @@ const checkContent = async (organization: IOrganization, estateId: Types.ObjectI
   if (codes.length && input.titleDocuments.some((document) => !codes.includes(document.type))) {
     throw new AppError(400, "Please choose each title document from the list.");
   }
-  return { ...input, prices: input.prices.map((price) => ({ ...price, currency: organization.currency })) } as IPropertyInfoContent;
+  if (input.noExtraFees && input.extraFees.length) throw new AppError(400, "Remove the extra fees, or untick \"No extra fees\".");
+  const questionKeys = (marketConfig.get(organization.country)?.buyerQuestions ?? []).map((question) => question.key);
+  const keys = input.faqs.flatMap((faq) => (faq.key ? [faq.key] : []));
+  if (keys.some((key) => !questionKeys.includes(key))) throw new AppError(400, "Please choose each required question from the list.");
+  if (new Set(keys).size !== keys.length) throw new AppError(400, "Each required question can be answered once.");
+  return {
+    ...input,
+    prices: input.prices.map((price) => ({ ...price, currency: organization.currency })),
+    extraFees: input.extraFees.map((fee) => ({ ...fee, currency: organization.currency })),
+  } as IPropertyInfoContent;
 };
 
 const isEmpty = (content: IPropertyInfoContent) =>
@@ -66,7 +75,10 @@ const isEmpty = (content: IPropertyInfoContent) =>
   !content.inspection.meetingPoint &&
   !content.approvedOffers.length &&
   !content.faqs.length &&
-  !content.locationDescription;
+  !content.locationDescription &&
+  !content.included?.length &&
+  !content.extraFees?.length &&
+  !content.noExtraFees;
 
 const basedOnNumber = async (version: Pick<IPropertyInfoVersion, "basedOnVersionId">) =>
   version.basedOnVersionId ? (await propertyInfoService.versionNumbers([version.basedOnVersionId])).get(String(version.basedOnVersionId)) : undefined;
@@ -178,6 +190,9 @@ class PropertyInfoController {
       const estate = await loadEstate(existing.estateId, session);
       const content = existing.toObject().content as IPropertyInfoContent;
       if (isEmpty(content)) throw new AppError(400, "Add some information before approving.");
+      // Questions added from suggestions wait for the developer's answer.
+      const unanswered = content.faqs.filter((faq) => !faq.answer?.trim()).length;
+      if (unanswered) throw new AppError(400, `Answer every buyer question before approving (${unanswered} without an answer).`);
       // Plans may have been removed since the draft was saved.
       await checkContent(req.organization!, estate._id, content, session);
       await propertyInfoService.approve(existing, req.userId!, session);

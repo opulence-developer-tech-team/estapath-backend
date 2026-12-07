@@ -18,6 +18,9 @@ const EMPTY_CONTENT = (): IPropertyInfoContent => ({
   inspection: { days: [], videoAvailable: false },
   approvedOffers: [],
   faqs: [],
+  included: [],
+  extraFees: [],
+  noExtraFees: false,
 });
 
 // Every query here runs in the request's organisation (tenant plugin).

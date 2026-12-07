@@ -1,5 +1,6 @@
 import { ClientSession, Document, Types } from "mongoose";
 import { EstateStatus } from "./enum";
+import { EstateAiState } from "../ai/enum";
 
 export interface IEstateLocation {
   // From the market's region list when it has one (Nigeria: the 36 states and the FCT).
@@ -10,6 +11,12 @@ export interface IEstateLocation {
   mapUrl?: string;
 }
 
+export interface IEstateAiSetting {
+  enabled: boolean;
+  changedBy?: Types.ObjectId;
+  changedAt?: Date;
+}
+
 export interface IEstate extends Document {
   _id: Types.ObjectId;
   organizationId: Types.ObjectId;
@@ -17,6 +24,7 @@ export interface IEstate extends Document {
   location: IEstateLocation;
   description?: string;
   status: EstateStatus;
+  ai?: IEstateAiSetting;
   createdBy: Types.ObjectId;
   isDeleted: boolean;
   deletedAt?: Date;
@@ -42,6 +50,8 @@ export interface IEstateSummary {
   units: { total: number; available: number; reserved: number; sold: number; allocated: number };
   paymentPlans: number;
   propertyInfo: { approvedVersion: number | null; hasDraft: boolean };
+  // Estapath AI: "AI ready" / "AI not active: N items missing" (5a).
+  ai: { enabled: boolean; state: EstateAiState; ready: boolean; missingCount: number };
 }
 
 export interface IPublicEstate {

@@ -15,6 +15,13 @@ export interface IMarketSms {
   doNotDisturbRegistry: boolean;
 }
 
+// A question every buyer asks in this market. The property information
+// must answer each one before the AI can be switched on (spec §15 item 13).
+export interface IMarketBuyerQuestion {
+  key: string;
+  question: string;
+}
+
 export interface IMarket {
   country: string;
   name: string;
@@ -32,6 +39,7 @@ export interface IMarket {
   paymentMethods: string[];
   sizeUnits: string[];
   sms: IMarketSms;
+  buyerQuestions: IMarketBuyerQuestion[];
 }
 
 // What sign-up needs to fill the form.
@@ -56,4 +64,5 @@ export interface IOrganizationMarket {
   sizeUnits: string[];
   titleDocuments: IMarketTitleDocument[];
   paymentMethods: string[];
+  buyerQuestions: IMarketBuyerQuestion[];
 }

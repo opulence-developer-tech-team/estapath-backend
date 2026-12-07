@@ -25,3 +25,13 @@ export enum Weekday {
   Saturday = "saturday",
   Sunday = "sunday",
 }
+
+// When an extra fee is paid (spec §15 item 13: "what's included and extra fees").
+export enum FeeTiming {
+  WithDeposit = "with_deposit",
+  BeforeAllocation = "before_allocation",
+  WithDocuments = "with_documents",
+  BeforeBuilding = "before_building",
+  Yearly = "yearly",
+  Other = "other",
+}

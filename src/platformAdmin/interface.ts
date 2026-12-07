@@ -1,3 +1,6 @@
+import { AiPlan } from "../organization/enum";
+import { LlmProviderName } from "../llm/enum";
+import { AiLimitLevel } from "../ai/enum";
 import { Document, Types } from "mongoose";
 import { PlatformAdminRole, PlatformAdminStatus } from "./enum";
 import { IPublicOrganization } from "../organization/interface";
@@ -53,6 +56,24 @@ export interface IPlatformCreateOrganizationInput {
 
 export interface IPlatformOrganizationRow extends IPublicOrganization {
   users: number;
+  // Estapath AI this month (5a): the allowance a platform admin can change.
+  ai: { plan: AiPlan; allowanceMicroUsd: number; spentMicroUsd: number };
+}
+
+export interface IAiAllowanceInput {
+  // US dollars a month, up to two decimals; 0 switches the AI off for the organisation.
+  monthlyAllowanceUsd: number;
+}
+
+// Platform health's AI line: all organisations' spend against the cap.
+export interface IPlatformAiHealth {
+  month: string;
+  provider: LlmProviderName;
+  spentMicroUsd: number;
+  capMicroUsd: number;
+  percent: number;
+  level: AiLimitLevel;
+  warnAtPercent: number;
 }
 
 export interface ISuspendOrganizationInput {

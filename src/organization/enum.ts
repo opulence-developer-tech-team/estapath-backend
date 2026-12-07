@@ -15,3 +15,9 @@ export enum LeadAssignment {
   CampaignThenRoundRobin = "campaign_then_round_robin",
   OwnerOnly = "owner_only",
 }
+
+// The AI plan an organisation is on (5a: one plan; its allowance can be
+// changed per organisation by a platform admin).
+export enum AiPlan {
+  Pilot = "pilot",
+}

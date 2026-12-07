@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:live": "vitest run -c vitest.live.config.mts",
     "seed": "tsx src/scripts/seed.ts",
     "walkthrough:reset": "tsx src/scripts/walkthrough_reset.ts",
     "db:sync-indexes": "tsx src/scripts/sync_indexes.ts",
@@ -26,6 +27,7 @@
   "author": "opulencedeveloper.com",
   "license": "UNLICENSED",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "bcrypt": "^6.0.0",
     "chalk": "^4.1.2",
     "compression": "^1.8.2",
@@ -42,7 +44,8 @@
     "migrate-mongo": "^14.0.7",
     "mongoose": "^9.13.2",
     "nodemailer": "^10.6.3",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",

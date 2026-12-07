@@ -80,6 +80,17 @@ export const getInvitationTemplate = (
   );
 };
 
+// To platform admins when Estapath AI's platform-wide monthly spend reaches
+// the warning level or the cap (spec §15 item 3).
+export const getAiSpendAlertTemplate = (firstName: string, percent: number, spent: string, cap: string, reached: boolean) =>
+  getEstapathEmailTemplate(
+    `<p style="font-size:20px;font-weight:600;color:${BRAND_DARK};">${reached ? "Estapath AI is stopped for this month" : `Estapath AI has used ${percent}% of this month's cap`}</p>
+     <p>Hello ${escapeHtml(firstName)},</p>
+     <p>All organisations together have spent ${escapeHtml(spent)} of the ${escapeHtml(cap)} platform cap this month (${percent}%).</p>
+     <p>${reached ? "Every AI request is now refused with a clear message until next month or until the cap is raised (RUNBOOK: AI_PLATFORM_MONTHLY_CAP_USD). The rest of Estapath works as usual." : "At 100% every AI request will be refused until next month. Raise AI_PLATFORM_MONTHLY_CAP_USD before then if needed (RUNBOOK)."}</p>`,
+    reached ? "Estapath AI is stopped for this month" : `Estapath AI is at ${percent}% of the platform cap`
+  );
+
 // A readable text version of an email for the log transport. Links keep
 // their address ("Accept invitation <https://…>"), so invitation links can
 // be opened from the log like from an inbox.

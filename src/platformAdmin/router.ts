@@ -93,6 +93,19 @@ PlatformAdminRouter.patch(
 );
 
 /**
+ * @route PATCH /api/v1/platform-admin/organizations/:id/ai-allowance
+ * @desc One organisation's monthly Estapath AI allowance, in US dollars
+ * @access Platform admin
+ */
+PlatformAdminRouter.patch(
+  "/organizations/:id/ai-allowance",
+  [platformAdminValidator.aiAllowance],
+  utils.wrapAsync(
+    platformAdminController.setAiAllowance.bind(platformAdminController),
+  ),
+);
+
+/**
  * @route PATCH /api/v1/platform-admin/organizations/:id/reactivate
  * @access Platform admin
  */

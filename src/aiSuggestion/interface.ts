@@ -1,0 +1,61 @@
+import { Document, Types } from "mongoose";
+import { AiEffect, AiSuggestionKind, AiSuggestionStatus } from "./enum";
+import { AiModel } from "../llm/enum";
+
+export interface IBuyerQuestionOutput {
+  question: string;
+  reason: string;
+}
+
+export interface IAppliedEffect {
+  effect: AiEffect;
+  entity: string;
+  entityId: Types.ObjectId;
+}
+
+// One thing the AI proposes (07 §6). It changes nothing until a person
+// accepts it; the decision is made once, from pending.
+export interface IAiSuggestion extends Document {
+  _id: Types.ObjectId;
+  organizationId: Types.ObjectId;
+  kind: AiSuggestionKind;
+  subjectEntity: string;
+  subjectId: Types.ObjectId;
+  aiRunId: Types.ObjectId;
+  llmModel: AiModel;
+  output: IBuyerQuestionOutput;
+  schemaVersion: number;
+  reasons: string[];
+  status: AiSuggestionStatus;
+  editedOutput?: IBuyerQuestionOutput;
+  appliedEffects: IAppliedEffect[];
+  decidedBy?: Types.ObjectId;
+  decidedAt?: Date;
+  expiresAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface IListSuggestionsQuery {
+  estateId: string;
+  status?: AiSuggestionStatus;
+}
+
+export interface IAcceptSuggestionInput {
+  // Present when the person changed the question before accepting.
+  question?: string;
+}
+
+export interface IPublicAiSuggestion {
+  id: string;
+  kind: AiSuggestionKind;
+  estateId: string;
+  model: AiModel;
+  question: string;
+  reason: string;
+  status: AiSuggestionStatus;
+  editedQuestion?: string;
+  decidedAt?: Date;
+  expiresAt: Date;
+  createdAt: Date;
+}

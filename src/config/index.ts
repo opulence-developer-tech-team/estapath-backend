@@ -1,6 +1,7 @@
 import dotenv from "dotenv";
 import path from "path";
 import { LogFormat, LogLevel, MailTransport, StorageDriver } from "../utils/enum";
+import { AiModel, AiTask, LlmProviderName } from "../llm/enum";
 
 export enum AppEnvironment {
   PRODUCTION = "production",
@@ -42,6 +43,8 @@ const env = getEnv("NODE_ENV", "development") as AppEnvironment;
 const isProduction = env === AppEnvironment.PRODUCTION;
 const isTest = env === AppEnvironment.TEST;
 const appUrl = getEnv("APP_URL", "http://localhost:3000");
+const isLocalApp = /^http:\/\/localhost(:\d+)?$/.test(appUrl);
+const anthropicApiKey = getOptionalEnv("ANTHROPIC_API_KEY");
 
 const config = {
   app: {
@@ -165,6 +168,30 @@ const config = {
     // in production. Every seeded account uses it.
     password: getOptionalEnv("SEED_PASSWORD"),
   },
+  ai: {
+    // Tests always use the fake provider (no network, no cost). Elsewhere
+    // the real one when a key is set, else the fake one (local only; see below).
+    provider: (isTest ? LlmProviderName.Fake : getOptionalEnv("AI_PROVIDER") || (anthropicApiKey ? LlmProviderName.Anthropic : LlmProviderName.Fake)) as LlmProviderName,
+    anthropicApiKey,
+    // One model per task (spec §15 item 3): Sonnet by default, Haiku for
+    // short bulk work, Opus only where tests show Sonnet isn't good enough.
+    models: {
+      // Short lists of questions from approved information: Haiku is enough
+      // and costs a twentieth of Sonnet (owner's decision, 7 Dec 2026).
+      [AiTask.SuggestBuyerQuestions]: AiModel.Haiku55,
+    } satisfies Record<AiTask, AiModel>,
+    // A call that takes longer is abandoned (the SDK retries rate limits and
+    // overloads with backoff, honouring retry-after, this many times).
+    timeoutMs: Number(getEnv("AI_TIMEOUT_MS", "30000")),
+    maxRetries: Number(getEnv("AI_MAX_RETRIES", "3")),
+    // Every organisation's monthly allowance on the Pilot plan, in
+    // micro-dollars; a platform admin can change one organisation's.
+    pilotMonthlyAllowanceMicroUsd: Math.round(Number(getEnv("AI_PILOT_MONTHLY_ALLOWANCE_USD", "25")) * 1_000_000),
+    // All organisations together, per calendar month (UTC): an alert at the
+    // warning level, every AI call refused at 100% (RUNBOOK §AI).
+    platformMonthlyCapMicroUsd: Math.round(Number(getEnv("AI_PLATFORM_MONTHLY_CAP_USD", "20")) * 1_000_000),
+    warnAtPercent: 80,
+  },
   testSupport: {
     // Exposes GET /api/v1/test-support/outbox for end-to-end tests. Refused in
     // production below.
@@ -190,6 +217,27 @@ if (isProduction && isEnvPresent("WALKTHROUGH_RESET_MONGODB_URI")) {
   );
 }
 
+if (!Object.values(LlmProviderName).includes(config.ai.provider)) {
+  throw new Error(`AI_PROVIDER must be one of: ${Object.values(LlmProviderName).join(", ")}.`);
+}
+
+if (config.ai.provider === LlmProviderName.Anthropic && !config.ai.anthropicApiKey) {
+  throw new Error("AI_PROVIDER=anthropic needs ANTHROPIC_API_KEY.");
+}
+
+// The fake provider answers with made-up suggestions: never on a real
+// domain (it is allowed for the production-mode walkthrough on localhost).
+if (isProduction && config.ai.provider === LlmProviderName.Fake && !isLocalApp) {
+  throw new Error("The fake AI provider is refused in production except on http://localhost. Set ANTHROPIC_API_KEY.");
+}
+
+for (const [name, value] of [
+  ["AI_PLATFORM_MONTHLY_CAP_USD", config.ai.platformMonthlyCapMicroUsd],
+  ["AI_PILOT_MONTHLY_ALLOWANCE_USD", config.ai.pilotMonthlyAllowanceMicroUsd],
+] as const) {
+  if (!Number.isFinite(value) || value < 0) throw new Error(`${name} must be a number of US dollars, 0 or more.`);
+}
+
 if (!Object.values(StorageDriver).includes(config.storage.driver)) {
   throw new Error(`STORAGE_DRIVER must be one of: ${Object.values(StorageDriver).join(", ")}.`);
 }
@@ -200,7 +248,7 @@ if (isProduction && config.mail.transport === MailTransport.Memory) {
 
 // Logged emails contain sign-in codes. Production mode may log them only on
 // a local machine (the production-mode walkthrough), never on a real domain.
-if (isProduction && config.mail.transport === MailTransport.Log && !/^http:\/\/localhost(:\d+)?$/.test(appUrl)) {
+if (isProduction && config.mail.transport === MailTransport.Log && !isLocalApp) {
   throw new Error("MAIL_TRANSPORT=log is refused in production except on http://localhost.");
 }
 

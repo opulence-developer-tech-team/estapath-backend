@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import mongoose, { Query, Schema, Types } from "mongoose";
 import { IPropertyInfoContent, IPropertyInfoVersion } from "./interface";
-import { InfrastructureStatus, PropertyInfoStatus, TitleDocumentStatus, Weekday } from "./enum";
+import { FeeTiming, InfrastructureStatus, PropertyInfoStatus, TitleDocumentStatus, Weekday } from "./enum";
 import { UnitType } from "../unit/enum";
 import { tenantPlugin } from "../plugins/tenant";
 import { AppError } from "../utils/error";
@@ -59,10 +59,30 @@ const contentSchema = new Schema<IPropertyInfoContent>(
       validate: max(20),
     },
     faqs: {
-      type: [line({ question: { type: String, required: true, maxlength: 300 }, answer: { type: String, required: true, maxlength: 2000 } })],
+      type: [
+        line({
+          key: { type: String, match: /^[a-z_]+$/, maxlength: 40 },
+          question: { type: String, required: true, maxlength: 300 },
+          answer: { type: String, default: "", maxlength: 2000 },
+        }),
+      ],
       validate: max(50),
     },
     locationDescription: { type: String, trim: true, maxlength: 2000 },
+    included: { type: [{ type: String, trim: true, maxlength: 120 }], default: [], validate: max(30) },
+    extraFees: {
+      type: [
+        line({
+          name: { type: String, required: true, trim: true, maxlength: 80 },
+          amountMinor: { type: Number, required: true, validate: moneyUtil.minorValidator },
+          currency: { type: String, required: true, match: /^[A-Z]{3}$/ },
+          whenPaid: { type: String, enum: Object.values(FeeTiming), required: true },
+          note: { type: String, trim: true, maxlength: 300 },
+        }),
+      ],
+      validate: max(20),
+    },
+    noExtraFees: { type: Boolean, default: false },
   },
   { _id: false }
 );

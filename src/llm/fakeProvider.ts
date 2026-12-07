@@ -1,0 +1,59 @@
+import { AiTask, LlmProviderName } from "./enum";
+import { FakeAnswer, ILlmProvider, ILlmRequest, ILlmResponse, LlmError } from "./interface";
+
+// What the fake provider answers when nothing is scripted: a believable,
+// valid answer for each task, so local development and the walkthrough
+// work without a key.
+const DEFAULT_ANSWERS: Record<AiTask, unknown> = {
+  [AiTask.SuggestBuyerQuestions]: {
+    questions: [
+      { question: "Is there a service charge after allocation, and how often is it paid?", reason: "Buyers often ask about running costs." },
+      { question: "Can I visit the estate on a weekday if I can't make the weekend inspection?", reason: "Inspection days are weekends only." },
+      { question: "How long after full payment will I receive my allocation letter?", reason: "Buyers ask when they get their documents." },
+    ],
+  },
+};
+
+// About four characters to a token, as a stand-in for real counts.
+const estimateTokens = (text: string) => Math.max(1, Math.ceil(text.length / 4));
+
+/**
+ * Scripted answers, no network, no cost (Q7: "a fake provider for tests and
+ * development"). Tests queue answers with script(); each call takes the next
+ * one, or the task's default when the queue is empty. An LlmError in the
+ * queue is thrown, as a real provider's failure would be.
+ */
+export class FakeProvider implements ILlmProvider {
+  public readonly name = LlmProviderName.Fake;
+  private queue: FakeAnswer[] = [];
+  public readonly calls: ILlmRequest[] = [];
+
+  public script(...answers: FakeAnswer[]) {
+    this.queue.push(...answers);
+  }
+
+  public reset() {
+    this.queue = [];
+    this.calls.length = 0;
+  }
+
+  public async complete(request: ILlmRequest): Promise<ILlmResponse> {
+    this.calls.push(request);
+    const next = this.queue.shift();
+    const answer = typeof next === "function" ? next(request) : next;
+    if (answer instanceof LlmError) throw answer;
+
+    const text = answer?.text ?? JSON.stringify(DEFAULT_ANSWERS[request.task]);
+    return {
+      text,
+      stopReason: answer?.stopReason ?? "end_turn",
+      requestId: answer?.requestId ?? `fake_${this.calls.length}`,
+      usage: answer?.usage ?? {
+        inputTokens: estimateTokens(request.system + request.content),
+        outputTokens: estimateTokens(text),
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      },
+    };
+  }
+}

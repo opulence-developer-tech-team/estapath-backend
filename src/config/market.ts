@@ -41,6 +41,11 @@ const marketSchema = Joi.object<IMarket>({
     senderIdRegistrationRequired: Joi.boolean().required(),
     doNotDisturbRegistry: Joi.boolean().required(),
   }).required(),
+  buyerQuestions: Joi.array()
+    .items(Joi.object({ key: Joi.string().pattern(/^[a-z_]+$/).required(), question: Joi.string().max(300).required() }))
+    .min(1)
+    .unique("key")
+    .required(),
 });
 
 // Loads and validates every config/markets/*.json once, at startup. A bad
@@ -61,6 +66,11 @@ class MarketConfig {
 
   public get(country: string): IMarket | undefined {
     return this.markets.get(country.toUpperCase());
+  }
+
+  // The questions the AI gate needs answered (none for an unknown market).
+  public buyerQuestions(country: string) {
+    return this.get(country)?.buyerQuestions ?? [];
   }
 
   public countries(): string[] {

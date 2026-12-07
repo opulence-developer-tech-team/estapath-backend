@@ -2,7 +2,7 @@ import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { marketConfig } from "../config/market";
-import { IListOrganizationsQuery, IPlatformCreateOrganizationInput, IPlatformLoginInput, ISuspendOrganizationInput } from "./interface";
+import { IAiAllowanceInput, IListOrganizationsQuery, IPlatformCreateOrganizationInput, IPlatformLoginInput, ISuspendOrganizationInput } from "./interface";
 
 class PlatformAdminValidator {
   public login(req: Request, res: Response, next: NextFunction) {
@@ -50,6 +50,19 @@ class PlatformAdminValidator {
   public suspend(req: Request, res: Response, next: NextFunction) {
     const schema = Joi.object<ISuspendOrganizationInput>({
       reason: Joi.string().trim().min(3).max(500).required().messages({ "any.required": "A reason is required." }),
+    });
+    return commonValidator.validate({ params: commonValidator.idParams("Organisation"), body: schema }, req, res, next);
+  }
+
+  public aiAllowance(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IAiAllowanceInput>({
+      monthlyAllowanceUsd: Joi.number().strict().min(0).max(10_000).precision(2).required().messages({
+        "any.required": "Enter the monthly allowance in US dollars.",
+        "number.base": "Enter the monthly allowance in US dollars.",
+        "number.min": "The allowance can't be negative.",
+        "number.max": "The allowance can be at most USD 10,000 a month.",
+        "number.precision": "Use at most two decimal places.",
+      }),
     });
     return commonValidator.validate({ params: commonValidator.idParams("Organisation"), body: schema }, req, res, next);
   }

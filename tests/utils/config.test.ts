@@ -15,6 +15,9 @@ const loadProduction = async (overrides: Record<string, string | undefined> = {}
     SEED_PASSWORD: "",
     // Not set at all: production refuses even an empty one.
     WALKTHROUGH_RESET_MONGODB_URI: undefined,
+    // A real domain needs the real AI provider (test-only placeholder).
+    ANTHROPIC_API_KEY: "test-only-anthropic-key",
+    AI_PROVIDER: undefined,
     ...overrides,
   };
   for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
@@ -30,6 +33,7 @@ afterEach(() => {
 describe("production startup", () => {
   it("starts with production settings: autoIndex off, Secure cookies, HSTS", async () => {
     const config = await loadProduction();
+    expect(config.ai.provider).toBe("anthropic");
     expect(config.db.autoIndex).toBe(false);
     expect(config.cookies.secure).toBe(true);
     expect(config.app.hsts).toBe(true);
@@ -41,6 +45,12 @@ describe("production startup", () => {
     ["the test outbox", { ENABLE_TEST_OUTBOX: "true" }, "ENABLE_TEST_OUTBOX must never be set in production."],
     ["in-memory email", { MAIL_TRANSPORT: "memory" }, "MAIL_TRANSPORT=memory is for tests only."],
     ["logged email on a real domain", { MAIL_TRANSPORT: "log" }, "MAIL_TRANSPORT=log is refused in production except on http://localhost."],
+    // Phase 5a: made-up AI answers never reach a real customer.
+    ["the fake AI provider on a real domain", { ANTHROPIC_API_KEY: undefined }, "The fake AI provider is refused in production except on http://localhost."],
+    ["the fake AI provider asked for by name", { AI_PROVIDER: "fake" }, "The fake AI provider is refused in production except on http://localhost."],
+    ["the Anthropic provider without a key", { AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "" }, "AI_PROVIDER=anthropic needs ANTHROPIC_API_KEY."],
+    ["an unknown AI provider", { AI_PROVIDER: "openai" }, "AI_PROVIDER must be one of: anthropic, fake."],
+    ["a negative platform cap", { AI_PLATFORM_MONTHLY_CAP_USD: "-5" }, "AI_PLATFORM_MONTHLY_CAP_USD must be a number of US dollars, 0 or more."],
   ])("refuses %s", async (_, overrides, message) => {
     await expect(loadProduction(overrides)).rejects.toThrow(message);
   });
@@ -66,5 +76,10 @@ describe("production startup", () => {
     const config = await loadProduction({ MAIL_TRANSPORT: "log", APP_URL: "http://localhost:3000", API_URL: "http://localhost:4000" });
     expect(config.mail.transport).toBe("log");
     expect(config.app.hsts).toBe(false);
+  });
+
+  it("allows the fake AI provider for a production-mode run on localhost (the walkthrough)", async () => {
+    const config = await loadProduction({ AI_PROVIDER: "fake", ANTHROPIC_API_KEY: undefined, APP_URL: "http://localhost:3000", API_URL: "http://localhost:4000" });
+    expect(config.ai.provider).toBe("fake");
   });
 });

@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import { IOrganization } from "./interface";
-import { LeadAssignment, OrganizationCreatedVia, OrganizationStatus } from "./enum";
+import { AiPlan, LeadAssignment, OrganizationCreatedVia, OrganizationStatus } from "./enum";
 
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const E164 = /^\+[1-9]\d{6,14}$/;
@@ -79,6 +79,13 @@ const organizationSchema = new Schema<IOrganization>(
     teamVersion: {
       type: Number,
       default: 0,
+    },
+    // Estapath AI's monthly allowance (spec §15 item 3). Absent on
+    // organisations made before Phase 5a: they get the Pilot default.
+    ai: {
+      plan: { type: String, enum: Object.values(AiPlan), default: AiPlan.Pilot },
+      // Millionths of a US dollar per calendar month; unset means the plan's default.
+      monthlyAllowanceMicroUsd: { type: Number, min: 0, validate: { validator: Number.isInteger, message: "A whole number." } },
     },
     suspendedAt: {
       type: Date,

@@ -2,7 +2,7 @@ import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { UnitType } from "../unit/enum";
-import { InfrastructureStatus, TitleDocumentStatus, Weekday } from "./enum";
+import { FeeTiming, InfrastructureStatus, TitleDocumentStatus, Weekday } from "./enum";
 import { ICreateDraftInput, IListVersionsQuery, IUpdateDraftInput } from "./interface";
 
 const text = (label: string, limit: number) =>
@@ -84,8 +84,32 @@ const content = Joi.object({
     20,
     "offers"
   ),
-  faqs: list(Joi.object({ question: text("Question", 300).required(), answer: text("Answer", 2000).required() }), 50, "questions"),
+  faqs: list(
+    Joi.object({
+      key: Joi.string().pattern(/^[a-z_]+$/).max(40).messages({ "string.pattern.base": "Please choose a question from the list." }),
+      question: text("Question", 300).required(),
+      // Empty until the developer answers it; approval needs every answer.
+      answer: optionalText("Answer", 2000).default(""),
+    }),
+    50,
+    "questions"
+  ),
   locationDescription: optionalText("Location description", 2000),
+  included: list(text("Included item", 120).required(), 30, "included items"),
+  extraFees: list(
+    Joi.object({
+      name: text("Fee name", 80).required(),
+      amountMinor: commonValidator.minorUnits("Fee amount").min(1).required().messages({ "number.min": "Each fee must be more than zero." }),
+      whenPaid: Joi.string()
+        .valid(...Object.values(FeeTiming))
+        .required()
+        .messages({ "any.only": "Please choose when each fee is paid.", "any.required": "Please choose when each fee is paid." }),
+      note: optionalText("Fee note", 300),
+    }),
+    20,
+    "extra fees"
+  ),
+  noExtraFees: Joi.boolean().strict().default(false),
 });
 
 class PropertyInfoValidator {
