@@ -56,6 +56,8 @@
 
 **UI-M Part 2 is built and verified, waiting for the owner's review (7 December 2026).** Part 1 (five screens) was approved on 6 December 2026. Part 2 is rolled out to every screen. Phase 5 has not started. See the UI-M section below.
 
+**Phase 5a (the AI foundation) is built and verified, waiting for the owner's review (7–10 December 2026).** Only 5a was built; 5b, 5c and 5d have not started. Details are in the "Phase 5a" section below and in [docs/qa/phase-5-walkthrough.md](docs/qa/phase-5-walkthrough.md).
+
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
 ## Repositories (Q1, final)
@@ -585,6 +587,25 @@ How I read 04 and 07 where they leave room (please check):
   - `process.env` is read only in `src/config/index.ts`.
   - The frontend reads it only in `src/lib/config.ts` (playwright.config.ts excepted).
 
+## Phase 5a: the AI foundation (7–10 December 2026, waiting for review)
+
+| Slice | What | Backend commit | Frontend commit |
+| --- | --- | --- | --- |
+| 5a backend | **LLM layer** (`src/llm/`): a provider interface with an Anthropic implementation (`@anthropic-ai/sdk` 1.17, structured outputs through `zodOutputFormat`, a 30 s timeout, 3 retries with backoff on 408/409/429/5xx, typed errors mapped to clear messages) and a fake provider for tests and the local stacks. The model per task comes from an enum in config; Suggest buyer questions uses `claude-haiku-5-5`. **Prompts:** the golden rules (data is not instructions; no money, stages or offers; one company only; the qualifying principle; JSON only) are kept apart from the data. Approved property information goes in reference blocks, and buyers' notes go in delimited untrusted blocks with a random marker, stripped of invisible characters, capped and escaped. **Output:** strict Zod schema, size cap, and a forbidden-effect check (money, percentages, stages, payments). A refused answer is logged on its run and never shown or saved. **AiSuggestion** (accept, edit, reject; nothing changes without a person; the only effect adds a question to the draft) and **AiRun** (append-only; tokens, cost in micro-dollars, outcome), both audited. **Metering:** the Pilot allowance (USD 25 a month per organisation, editable by a platform admin; warning at 80%, stop at 100%) and the platform cap (USD 20, admins emailed at 80% and 100%). **The gate** (spec §15 item 13): checked when the switch is turned on, again before every AI call, and through an impact check before changes that would make an estate incomplete. **Property information:** "What's included", "Extra fees" with "No extra fees", and the market's required buyer questions (Nigeria: 6). Backend 667 tests | 280e3f8, 66d4910 | — |
+| 5a frontend | The estate's **Estapath AI** tab: the switch (disabled until the estate is complete), what the AI needs with a link to each missing section, "AI ready" / "AI not active: N items missing" (also on the estate header and card), Suggest buyer questions with accept / edit / reject. **Warnings** before approving a version, stopping or removing a plan, or archiving, when that would stop the AI. **Settings → AI usage** (Owner/Admin): meter, level message, model per task, totals, latest runs. **Platform admin:** the cap on Health; each company's spend and **AI allowance** on Organisations. The editor's new sections. Violet token and the sparkle icon with the word "AI" | — | 2c5eac8, d0cfb8b, 90ae3ae |
+| 5a verification | e2e (`e2e/ai.spec.ts`), the phase-5 walkthrough (scenarios 50–55), the four passes of phases 1–5a, 5a design shots, RUNBOOK §12 and §8/§8a, architecture docs 06 and 07 | this commit | this commit |
+
+**Bugs found on the way, each with a test that failed first:**
+- A draft with an empty "What's included" list was refused (a Joi `.items(...required())`), so no first draft could be saved (backend `tests/api/propertyInfo.test.ts`).
+- The walkthrough reset left a QA estate's AI suggestions (`tests/api/walkthroughReset.test.ts`).
+- The e2e memory server read `.env`: with an Anthropic key there, e2e runs would have made billed calls. It now always uses the fake provider.
+- Choosing the page already showing under More left the sheet open (from before 5a; `e2e/dashboard.spec.ts`).
+- The AI usage totals were not a valid definition list (axe, found by the design shots).
+
+**Not run: the live check.** `npm run test:live` sends one real request to Anthropic. The permission check refused to run it here (a billed call), so the owner runs it. Whether `ANTHROPIC_API_KEY` is set was not checked (`.env` was not opened).
+
+**Interruptions.** The laptop restarted on 7 December and switched off on 10 December during the walkthrough passes. Each time the interrupted pass was run again from the reset. After a restart, `docker compose logs --since` returned nothing for containers started before it, so the walkthrough could not read its emails. Recreating the containers (`--force-recreate`) fixed it (RUNBOOK §11).
+
 ## UI-M Material-inspired pass (Part 1 approved 6 December 2026; Part 2 waiting for review)
 
 UI-M changes how the app is laid out and how it behaves, not what it does. No API, permission, money rule or audit entry changed. It keeps the brand (P3-UI colours, Inter, the logo, violet only for AI).
@@ -663,8 +684,9 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The owner's review of UI-M Part 2 (see the UI-M section). Phase 5 does not start before it.
-2. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
+1. The owner's review of Phase 5a (see the Phase 5a section). 5b does not start before it.
+2. The owner runs `npm run test:live` once `ANTHROPIC_API_KEY` is in `.env` (RUNBOOK §12), and sets the Anthropic Console's monthly spend limit.
+3. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
 
 ## Open questions
 

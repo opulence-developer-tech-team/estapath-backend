@@ -453,6 +453,7 @@ The API waits at most 5 s for a database server (`DB_SERVER_SELECTION_TIMEOUT_MS
 | Docker: `failed to connect to the docker API` | Start Docker Desktop |
 | Login works but every request returns 401 | The web app and API must be on the same site (both `localhost`, or `app.` and `api.` under `COOKIE_DOMAIN`) |
 | 403 "Requests must come from the Estapath app" | Add the web app's origin to `CORS_ORIGIN` |
+| After a restart, the walkthrough says "No new email arrived" though the API sent it | `docker compose logs --since` returns nothing for a container started before the restart. Recreate the stack's containers: `docker compose up -d --force-recreate api worker web` (or the production three with `--profile production`) |
 | Estapath AI calls fail with "not authorized", or platform health fails (Phase 5a) | The app user's role has no rows for `airuns`, `aispendalerts` and `aisuggestions` yet: add them as in §8a step 1, wait a minute, then restart the API |
 
 ## 12. Estapath AI (Phase 5a)
