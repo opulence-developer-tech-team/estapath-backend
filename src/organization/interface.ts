@@ -57,8 +57,11 @@ export interface IUpdateOrganizationInput {
 }
 
 // The organisation settings an Owner/Admin changes (P4-S3: Q22).
+// One or more settings at a time. salesPhone is the company's WhatsApp
+// number as typed ("" clears it); it is stored in E.164.
 export interface IUpdateOrganizationSettingsInput {
-  requireDifferentVerifier: boolean;
+  requireDifferentVerifier?: boolean;
+  salesPhone?: string;
 }
 
 // What the API returns about an organisation.
@@ -75,5 +78,7 @@ export interface IPublicOrganization {
   currencyLocked: boolean;
   // Q22: a payment is verified by someone other than whoever recorded it.
   requireDifferentVerifier: boolean;
+  // The company's WhatsApp number (estate pages, WhatsApp campaigns).
+  salesPhoneE164: string | null;
   createdAt: Date;
 }

@@ -3,6 +3,10 @@ import { Estate } from "./entity";
 import { EstateStatus } from "./enum";
 import { IEstate, IEstateInput, IEstateSummary, IListEstatesQuery, IPublicEstate } from "./interface";
 import { CASE_INSENSITIVE } from "../utils/collation";
+import config from "../config";
+
+// The buyer-facing address of an estate page.
+export const estatePageUrl = (slug: string) => `${config.app.appUrl.replace(/\/$/, "")}/e/${slug}`;
 
 // Every query here runs in the request's organisation (tenant plugin).
 class EstateService {
@@ -44,7 +48,7 @@ class EstateService {
   }
 
   public toPublic(
-    estate: Pick<IEstate, "_id" | "name" | "location" | "description" | "status" | "createdAt" | "updatedAt">,
+    estate: Pick<IEstate, "_id" | "name" | "location" | "description" | "status" | "page" | "createdAt" | "updatedAt">,
     summary?: IEstateSummary
   ): IPublicEstate {
     return {
@@ -59,6 +63,11 @@ class EstateService {
       },
       description: estate.description,
       status: estate.status,
+      page: {
+        published: Boolean(estate.page?.published),
+        ...(estate.page?.slug && { url: estatePageUrl(estate.page.slug) }),
+        searchEngines: Boolean(estate.page?.searchEngines),
+      },
       summary,
       createdAt: estate.createdAt,
       updatedAt: estate.updatedAt,

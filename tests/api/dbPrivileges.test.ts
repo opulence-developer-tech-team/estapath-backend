@@ -13,8 +13,8 @@ import Logging from "../../src/utils/loggin";
 // app role.
 
 const DATABASE = "estapath-test";
-const APPEND_ONLY = ["auditevents", "timelineevents", "buyerattributions", "linkclicks", "payments", "paymentevents", "ledgerentries", "instalments", "scheduleversions", "airuns"];
-const NEVER_REMOVED = ["sales", "saleaccounts", "paymentstates", "paymentparties"];
+const APPEND_ONLY = ["auditevents", "timelineevents", "buyerattributions", "linkclicks", "payments", "paymentevents", "ledgerentries", "instalments", "scheduleversions", "airuns", "estateshares", "estatepagevisits"];
+const NEVER_REMOVED = ["sales", "saleaccounts", "paymentstates", "paymentparties", "estatephotos"];
 const WRITABLE = ["organizations", "users", "buyers"];
 
 let server: MongoMemoryServer;

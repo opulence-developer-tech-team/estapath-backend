@@ -1,5 +1,6 @@
 import { Document, Types } from "mongoose";
-import { FeeTiming, InfrastructureStatus, PropertyInfoStatus, TitleDocumentStatus, Weekday } from "./enum";
+import { FeeTiming, InfrastructureStatus, PropertyInfoStatus, TitleDocumentStatus, VideoHost, Weekday } from "./enum";
+import { PhotoKind } from "../estatePhoto/enum";
 import { UnitType } from "../unit/enum";
 import { IEstateLocation } from "../estate/interface";
 
@@ -61,6 +62,21 @@ export interface IFaqLine {
   answer: string;
 }
 
+// A photo shown with the information, in the order listed; the first is
+// the cover (Part 1, 10 December).
+export interface IPhotoLine {
+  photoId: Types.ObjectId | string;
+  caption?: string;
+  kind: PhotoKind;
+}
+
+// A link to a video on an allowed site; host is worked out by the API.
+export interface IVideoLine {
+  url: string;
+  title: string;
+  host: VideoHost;
+}
+
 // What buyers and the AI may be told about an estate (07 §3).
 export interface IPropertyInfoContent {
   prices: IPriceLine[];
@@ -76,6 +92,8 @@ export interface IPropertyInfoContent {
   included: string[];
   extraFees: IExtraFeeLine[];
   noExtraFees: boolean;
+  photos: IPhotoLine[];
+  videos: IVideoLine[];
 }
 
 export interface IPropertyInfoVersion extends Document {
@@ -96,9 +114,10 @@ export interface IPropertyInfoVersion extends Document {
 
 // The content as sent by the editor: prices without a currency (the
 // organisation's is stamped on).
-export type IPropertyInfoContentInput = Omit<IPropertyInfoContent, "prices" | "extraFees"> & {
+export type IPropertyInfoContentInput = Omit<IPropertyInfoContent, "prices" | "extraFees" | "videos"> & {
   prices: Omit<IPriceLine, "currency">[];
   extraFees: Omit<IExtraFeeLine, "currency">[];
+  videos: Omit<IVideoLine, "host">[];
 };
 
 export interface ICreateDraftInput {

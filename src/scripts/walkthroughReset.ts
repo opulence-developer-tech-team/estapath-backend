@@ -31,6 +31,8 @@ import { PaymentState } from "../paymentState/entity";
 import { PaymentParty } from "../paymentParty/entity";
 import { LedgerEntry } from "../ledgerEntry/entity";
 import { StoredFile } from "../storedFile/entity";
+import { EstatePhoto } from "../estatePhoto/entity";
+import { EstatePageVisit, EstateShare } from "../estatePage/entity";
 import { StoredFilePurpose } from "../storedFile/enum";
 import { storageUtil } from "../utils/storage";
 import { UnitStatus } from "../unit/enum";
@@ -179,8 +181,15 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
   const links = await find(TrackedLink, { ...inOrgs, campaignId: { $in: campaigns } });
   const inspections = await find(Inspection, { ...inOrgs, $or: [{ buyerId: { $in: buyers } }, { estateId: { $in: estates } }] });
   const suggestions = await find(AiSuggestion, { ...inOrgs, subjectId: { $in: estates } });
+  // 10 December: a QA estate's photos (records and every size's file), and
+  // the shares and page visits of QA estates or made by QA people.
+  const photos = (await native(EstatePhoto)
+    .find({ ...inOrgs, estateId: { $in: estates } }, { projection: { _id: 1, variants: 1 } })
+    .toArray()) as { _id: Types.ObjectId; variants: { storageKey: string }[] }[];
+  const shares = await find(EstateShare, { ...inOrgs, $or: [{ estateIds: { $in: estates } }, { sharedBy: { $in: users } }] });
   const money = await removeWalkthroughMoney(inOrgs, buyers, estates, users);
-  const removedIds = [...buyers, ...campaigns, ...estates, ...users, ...links, ...inspections, ...suggestions, ...money.removedIds];
+  const removedIds = [...buyers, ...campaigns, ...estates, ...users, ...links, ...inspections, ...suggestions, ...ids(photos), ...money.removedIds];
+  for (const photo of photos) for (const variant of photo.variants) await storageUtil.remove(variant.storageKey);
 
   const counts: IResetCounts = {
     buyers: buyers.length,
@@ -199,6 +208,12 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
     // Phase 5a: a QA estate's Estapath AI suggestions. Its AI runs stay:
     // airuns is append-only (the month's spend), and they expire on their own.
     aiSuggestions: await remove(AiSuggestion, { _id: { $in: suggestions } }),
+    estatePhotos: await remove(EstatePhoto, { _id: { $in: ids(photos) } }),
+    estatePageVisits: await remove(EstatePageVisit, {
+      ...inOrgs,
+      $or: [{ estateId: { $in: estates } }, { shareId: { $in: shares } }, { campaignId: { $in: campaigns } }, { sharedBy: { $in: users } }],
+    }),
+    estateShares: await remove(EstateShare, { _id: { $in: shares } }),
     invitations: await remove(Invitation, { ...inOrgs, email: { $regex: WALKTHROUGH_RESET.emailPrefix, $nin: keys.emails } }),
     supportGrants: await remove(SupportAccessGrant, { ...inOrgs, reason: startsWithQa }),
     sessions: await remove(Session, { principalId: { $in: users } }),

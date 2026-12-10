@@ -17,6 +17,14 @@ export interface IEstateAiSetting {
   changedAt?: Date;
 }
 
+export interface IEstatePageSetting {
+  published: boolean;
+  slug?: string;
+  searchEngines: boolean;
+  changedBy?: Types.ObjectId;
+  changedAt?: Date;
+}
+
 export interface IEstate extends Document {
   _id: Types.ObjectId;
   organizationId: Types.ObjectId;
@@ -25,6 +33,7 @@ export interface IEstate extends Document {
   description?: string;
   status: EstateStatus;
   ai?: IEstateAiSetting;
+  page?: IEstatePageSetting;
   createdBy: Types.ObjectId;
   isDeleted: boolean;
   deletedAt?: Date;
@@ -54,12 +63,25 @@ export interface IEstateSummary {
   ai: { enabled: boolean; state: EstateAiState; ready: boolean; missingCount: number };
 }
 
+export interface IEstatePageInput {
+  published: boolean;
+  searchEngines?: boolean;
+}
+
+// The page's state as the app shows it (every role: reps share the address).
+export interface IPublicEstatePage {
+  published: boolean;
+  url?: string;
+  searchEngines: boolean;
+}
+
 export interface IPublicEstate {
   id: string;
   name: string;
   location: IEstateLocation;
   description?: string;
   status: EstateStatus;
+  page: IPublicEstatePage;
   summary?: IEstateSummary;
   createdAt: Date;
   updatedAt: Date;

@@ -35,3 +35,12 @@ export enum FeeTiming {
   Yearly = "yearly",
   Other = "other",
 }
+
+// The video sites an estate's links may point to (Part 1, 10 December).
+export enum VideoHost {
+  YouTube = "youtube",
+  Instagram = "instagram",
+  TikTok = "tiktok",
+  Facebook = "facebook",
+  GoogleDrive = "google_drive",
+}

@@ -13,6 +13,8 @@ import { Role } from "../user/enum";
 import { estateService } from "../estate/service";
 import { EstateStatus } from "../estate/enum";
 import { PaymentPlan } from "../paymentPlan/entity";
+import { estatePhotoService } from "../estatePhoto/service";
+import { VIDEO_LINK_REFUSED, normalVideoUrl, videoHostOf } from "./media";
 import { propertyInfoService } from "./service";
 import { PropertyInfoStatus } from "./enum";
 import { ICreateDraftInput, IListVersionsQuery, IPropertyInfoContent, IPropertyInfoContentInput, IPropertyInfoVersion } from "./interface";
@@ -58,8 +60,23 @@ const checkContent = async (organization: IOrganization, estateId: Types.ObjectI
   const keys = input.faqs.flatMap((faq) => (faq.key ? [faq.key] : []));
   if (keys.some((key) => !questionKeys.includes(key))) throw new AppError(400, "Please choose each required question from the list.");
   if (new Set(keys).size !== keys.length) throw new AppError(400, "Each required question can be answered once.");
+  // Photos: this estate's own uploads, each listed once.
+  const photos = input.photos ?? [];
+  const photoIds = [...new Set(photos.map((photo) => String(photo.photoId)))];
+  if (photoIds.length !== photos.length) throw new AppError(400, "Each photo can be listed once.");
+  if (photoIds.length && (await estatePhotoService.countOwn(estateId, photoIds)) !== photoIds.length) {
+    throw new AppError(400, "Photos must be this estate's own uploads.");
+  }
+  // Videos: the site is worked out here, never taken from the request.
+  const videos = (input.videos ?? []).map((video) => {
+    const host = videoHostOf(video.url);
+    if (!host) throw new AppError(400, VIDEO_LINK_REFUSED);
+    return { url: normalVideoUrl(video.url), title: video.title, host };
+  });
   return {
     ...input,
+    photos,
+    videos,
     prices: input.prices.map((price) => ({ ...price, currency: organization.currency })),
     extraFees: input.extraFees.map((fee) => ({ ...fee, currency: organization.currency })),
   } as IPropertyInfoContent;
@@ -78,7 +95,9 @@ const isEmpty = (content: IPropertyInfoContent) =>
   !content.locationDescription &&
   !content.included?.length &&
   !content.extraFees?.length &&
-  !content.noExtraFees;
+  !content.noExtraFees &&
+  !content.photos?.length &&
+  !content.videos?.length;
 
 const basedOnNumber = async (version: Pick<IPropertyInfoVersion, "basedOnVersionId">) =>
   version.basedOnVersionId ? (await propertyInfoService.versionNumbers([version.basedOnVersionId])).get(String(version.basedOnVersionId)) : undefined;

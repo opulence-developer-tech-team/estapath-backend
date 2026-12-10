@@ -41,6 +41,7 @@ const toFields = async (input: ICampaignInput, organization: IOrganization, sess
     throw new AppError(400, channel === DestinationChannel.Messenger ? "Please enter the Facebook page." : "Please enter the Instagram account.");
   }
   if (channel === DestinationChannel.ExternalLink && !blank(input.destinationUrl)) throw new AppError(400, "Please enter the web address.");
+  if (channel === DestinationChannel.EstatePage && !input.estateId) throw new AppError(400, "Please choose the estate whose page the link opens.");
   if (input.startDate && input.endDate && input.endDate < input.startDate) throw new AppError(400, "The end date is before the start date.");
 
   const estateId = input.estateId ? new Types.ObjectId(input.estateId) : undefined;

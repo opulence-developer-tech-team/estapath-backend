@@ -132,4 +132,9 @@ export enum AuditAction {
   OrganizationAiAllowanceChanged = "organization.ai_allowance_changed",
   AiUsageWarning = "ai_usage.warning",
   AiUsageLimitReached = "ai_usage.limit_reached",
+  // Estate photos and the public estate page (10 December).
+  EstatePhotoUploaded = "estate.photo_uploaded",
+  EstatePagePublished = "estate.page_published",
+  EstatePageUnpublished = "estate.page_unpublished",
+  EstatePageSearchEnginesChanged = "estate.page_search_engines_changed",
 }

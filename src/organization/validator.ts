@@ -29,11 +29,14 @@ class OrganizationValidator {
 
   public updateSettings(req: Request, res: Response, next: NextFunction) {
     const schema = Joi.object<IUpdateOrganizationSettingsInput>({
-      requireDifferentVerifier: Joi.boolean().strict().required().messages({
-        "any.required": "Say whether a different person must verify payments.",
+      requireDifferentVerifier: Joi.boolean().strict().messages({
         "boolean.base": "Say whether a different person must verify payments.",
       }),
-    });
+      // The company's WhatsApp number (estate pages' WhatsApp button, Q43).
+      salesPhone: Joi.string().trim().max(30).allow("").messages({ "string.max": "Please enter a valid phone number." }),
+    })
+      .or("requireDifferentVerifier", "salesPhone")
+      .messages({ "object.missing": "Say which setting to change." });
     return commonValidator.validate({ body: schema }, req, res, next);
   }
 }

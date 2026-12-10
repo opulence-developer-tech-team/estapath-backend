@@ -33,6 +33,8 @@ import { SaleRouter } from "./sale/router";
 import { PaymentRouter } from "./payment/router";
 import { StoredFileRouter } from "./storedFile/router";
 import { AiRouter } from "./ai/router";
+import { EstatePhotoRouter } from "./estatePhoto/router";
+import { PublicEstatePageRouter } from "./estatePage/router";
 import { RedirectRouter } from "./trackedLink/router";
 import { TestSupportRouter } from "./testSupport/router";
 
@@ -121,6 +123,8 @@ app.use("/api/v1/sales", SaleRouter);
 app.use("/api/v1/payments", PaymentRouter);
 app.use("/api/v1/files", StoredFileRouter);
 app.use("/api/v1/ai", AiRouter);
+app.use("/api/v1/estate-photos", EstatePhotoRouter);
+app.use("/api/v1/public/estate-pages", PublicEstatePageRouter);
 // The short links: SHORT_LINK_URL's path ("/l" here, "/" on go.<domain>).
 app.use(new URL(config.app.shortLinkUrl).pathname.replace(/\/$/, "") || "/", RedirectRouter);
 

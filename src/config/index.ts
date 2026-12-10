@@ -162,6 +162,8 @@ const config = {
     localDir: path.resolve(process.cwd(), getEnv("STORAGE_LOCAL_DIR", ".data/uploads")),
     // A receipt photo; larger uploads are refused (413).
     receiptMaxBytes: Number(getEnv("RECEIPT_MAX_BYTES", String(5 * 1024 * 1024))),
+    // An estate photo as uploaded (phones take 3-8 MB); larger is refused (413).
+    photoMaxBytes: Number(getEnv("PHOTO_MAX_BYTES", String(12 * 1024 * 1024))),
   },
   seed: {
     // Demo data (npm run seed) is created only when this is set, and never

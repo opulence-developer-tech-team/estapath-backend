@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
 import mongoose, { Query, Schema, Types } from "mongoose";
 import { IPropertyInfoContent, IPropertyInfoVersion } from "./interface";
-import { FeeTiming, InfrastructureStatus, PropertyInfoStatus, TitleDocumentStatus, Weekday } from "./enum";
+import { FeeTiming, InfrastructureStatus, PropertyInfoStatus, TitleDocumentStatus, VideoHost, Weekday } from "./enum";
+import { PhotoKind } from "../estatePhoto/enum";
+import { VIDEO_URL_MAX } from "./media";
 import { UnitType } from "../unit/enum";
 import { tenantPlugin } from "../plugins/tenant";
 import { AppError } from "../utils/error";
@@ -83,6 +85,28 @@ const contentSchema = new Schema<IPropertyInfoContent>(
       validate: max(20),
     },
     noExtraFees: { type: Boolean, default: false },
+    photos: {
+      type: [
+        line({
+          photoId: { type: Schema.Types.ObjectId, ref: "EstatePhoto", required: true },
+          caption: { type: String, trim: true, maxlength: 140 },
+          kind: { type: String, enum: Object.values(PhotoKind), required: true },
+        }),
+      ],
+      default: [],
+      validate: max(20),
+    },
+    videos: {
+      type: [
+        line({
+          url: { type: String, required: true, trim: true, maxlength: VIDEO_URL_MAX, match: /^https:\/\/\S+$/ },
+          title: { type: String, required: true, trim: true, maxlength: 120 },
+          host: { type: String, enum: Object.values(VideoHost), required: true },
+        }),
+      ],
+      default: [],
+      validate: max(10),
+    },
   },
   { _id: false }
 );

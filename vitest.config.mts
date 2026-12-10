@@ -27,6 +27,7 @@ export default defineConfig({
       // Receipts written by tests (git-ignored).
       STORAGE_LOCAL_DIR: ".data/test-uploads",
       RECEIPT_MAX_BYTES: "1048576",
+      PHOTO_MAX_BYTES: "1048576",
     },
   },
 });

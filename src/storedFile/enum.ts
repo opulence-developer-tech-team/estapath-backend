@@ -8,6 +8,8 @@ export enum StoredFilePurpose {
   CallRecording = "call_recording",
   Transcript = "transcript",
   Attachment = "attachment",
+  // Estate photos (Part 1 of 10 December): the storage path of each size.
+  EstatePhoto = "estate_photo",
 }
 
 export enum ScanStatus {

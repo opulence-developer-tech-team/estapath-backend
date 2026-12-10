@@ -10,6 +10,7 @@ import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { marketConfig } from "../config/market";
 import { AppError } from "../utils/error";
+import { phoneUtil } from "../utils/phone";
 import { IOrganizationMarket } from "../market/interface";
 
 class OrganizationController {
@@ -96,10 +97,21 @@ class OrganizationController {
   public async updateSettings(req: CustomRequest, res: Response) {
     const body: IUpdateOrganizationSettingsInput = req.body;
     const organization = req.organization!;
+    let salesPhoneE164: string | null | undefined;
+    if (body.salesPhone !== undefined) {
+      salesPhoneE164 = body.salesPhone ? phoneUtil.toE164(body.salesPhone, organization.country) : null;
+      if (body.salesPhone && !salesPhoneE164) throw new AppError(400, "Please enter a valid phone number.");
+    }
+    const changes = { requireDifferentVerifier: body.requireDifferentVerifier, salesPhoneE164 };
     const updated = await transactionUtil.run(async (session) => {
-      const result = await organizationService.updateSettings(organization._id, body, session);
+      const result = await organizationService.updateSettings(organization._id, changes, session);
       await auditEventService.record(
-        { action: AuditAction.OrganizationSettingsUpdated, entity: AuditEntity.Organization, entityId: organization._id, details: { ...body } },
+        {
+          action: AuditAction.OrganizationSettingsUpdated,
+          entity: AuditEntity.Organization,
+          entityId: organization._id,
+          details: Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)),
+        },
         session
       );
       return result;

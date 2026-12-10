@@ -44,6 +44,7 @@ campaignSchema.pre("validate", function (this: ICampaign) {
     [DestinationChannel.Messenger]: ["destinationPageId", "A Messenger campaign needs the Facebook page."],
     [DestinationChannel.Instagram]: ["destinationPageId", "An Instagram campaign needs the Instagram account."],
     [DestinationChannel.ExternalLink]: ["destinationUrl", "A link campaign needs the web address."],
+    [DestinationChannel.EstatePage]: ["estateId", "An estate page campaign needs the estate."],
   };
   const [field, message] = need[this.destinationChannel] ?? [];
   if (field && !this[field]) this.invalidate(field, message);

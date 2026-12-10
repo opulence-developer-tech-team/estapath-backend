@@ -35,9 +35,12 @@ class OrganizationService {
   }
 
   // Settings live under settings.*: only the named ones change.
-  public async updateSettings(id: Types.ObjectId, update: IUpdateOrganizationSettingsInput, session?: ClientSession) {
-    const set = Object.fromEntries(Object.entries(update).map(([key, value]) => [`settings.${key}`, value]));
-    return Organization.findByIdAndUpdate(id, { $set: set }, { returnDocument: "after", runValidators: true, session });
+  // Values left undefined are not changed; null removes the setting.
+  public async updateSettings(id: Types.ObjectId, update: Partial<Record<keyof IOrganizationSettings, unknown>>, session?: ClientSession) {
+    const entries = Object.entries(update).filter(([, value]) => value !== undefined);
+    const set = Object.fromEntries(entries.filter(([, value]) => value !== null).map(([key, value]) => [`settings.${key}`, value]));
+    const unset = Object.fromEntries(entries.filter(([, value]) => value === null).map(([key]) => [`settings.${key}`, 1]));
+    return Organization.findByIdAndUpdate(id, { ...(Object.keys(set).length && { $set: set }), ...(Object.keys(unset).length && { $unset: unset }) }, { returnDocument: "after", runValidators: true, session });
   }
 
   public async setStatus(id: Types.ObjectId, status: OrganizationStatus, reason: string | undefined, session?: ClientSession) {
@@ -76,6 +79,7 @@ class OrganizationService {
       status: organization.status,
       currencyLocked: Boolean(organization.currencyLockedAt),
       requireDifferentVerifier: Boolean(organization.settings?.requireDifferentVerifier),
+      salesPhoneE164: organization.settings?.salesPhoneE164 ?? null,
       createdAt: organization.createdAt,
     };
   }

@@ -63,6 +63,8 @@ export enum UnscopedReason {
   SchedulerSweep = "scheduler_sweep",
   // Every organisation's AI spend this month, for the platform cap (5a).
   PlatformAiSpend = "platform_ai_spend",
+  // The public estate page: found by its address before any organisation is known.
+  EstatePage = "estate_page",
 }
 
 export enum CookieName {

@@ -1,0 +1,40 @@
+import express, { NextFunction, Request, Response, Router } from "express";
+import config from "../config";
+import { utils } from "../utils";
+import { MessageResponse } from "../utils/enum";
+import { isAuth } from "../middleware/is_auth";
+import { isVerified } from "../middleware/is_verified";
+import { requireRole } from "../middleware/require_role";
+import { Role } from "../user/enum";
+import { estatePhotoController } from "./controller";
+import { estatePhotoValidator } from "./validator";
+
+export const EstatePhotoRouter = Router();
+
+const handle = (fn: Function) => utils.wrapAsync(fn.bind(estatePhotoController));
+
+// The raw bytes of any content type, up to the cap; too large is 413 in words.
+const rawPhoto = (req: Request, res: Response, next: NextFunction) =>
+  express.raw({ type: () => true, limit: config.storage.photoMaxBytes })(req, res, (error?: { type?: string }) => {
+    if (error?.type === "entity.too.large") {
+      const megabytes = Math.round(config.storage.photoMaxBytes / (1024 * 1024));
+      return utils.customResponse({ status: 413, res, message: MessageResponse.Error, description: `A photo can be at most ${megabytes} MB.`, data: null });
+    }
+    next(error);
+  });
+
+EstatePhotoRouter.use(isAuth, isVerified);
+
+/**
+ * @route POST /api/v1/estate-photos?estateId=
+ * @desc Upload an estate photo (the body is the file): type sniffed, metadata removed, phone/full/share sizes made
+ * @access Owner/Admin
+ */
+EstatePhotoRouter.post("/", [requireRole(Role.OwnerAdmin), rawPhoto, estatePhotoValidator.upload], handle(estatePhotoController.upload));
+
+/**
+ * @route GET /api/v1/estate-photos/:id/:size
+ * @desc One size of an estate photo
+ * @access Owner/Admin; sales reps for photos in an approved version
+ */
+EstatePhotoRouter.get("/:id/:size", [estatePhotoValidator.read], handle(estatePhotoController.read));

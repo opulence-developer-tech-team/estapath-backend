@@ -37,7 +37,8 @@ export interface ISeedEstate {
   estate: IEstateInput;
   units: IUnitInput[];
   plans: IPaymentPlanInput[];
-  info: Omit<IPropertyInfoContentInput, "paymentPlans"> & { paymentPlans: { planName: string; summary: string }[] };
+  // Seeded estates have no photos or videos (those come from real uploads).
+  info: Omit<IPropertyInfoContentInput, "paymentPlans" | "photos" | "videos"> & { paymentPlans: { planName: string; summary: string }[] };
   approve: boolean;
 }
 
@@ -102,6 +103,9 @@ export interface IResetCounts {
   paymentPlans: number;
   propertyInfoVersions: number;
   aiSuggestions: number;
+  estatePhotos: number;
+  estatePageVisits: number;
+  estateShares: number;
   invitations: number;
   supportGrants: number;
   sessions: number;

@@ -27,6 +27,16 @@ const estateSchema = new Schema<IEstate>(
       changedBy: { type: Schema.Types.ObjectId, ref: "User" },
       changedAt: { type: Date },
     },
+    // The public estate page (Part 1, 10 December): shown only while
+    // published, active and with an approved version. The address is made
+    // at the first publish and then kept, so shared links keep working.
+    page: {
+      published: { type: Boolean, default: false },
+      slug: { type: String, match: /^[a-z0-9-]{3,60}$/ },
+      searchEngines: { type: Boolean, default: false },
+      changedBy: { type: Schema.Types.ObjectId, ref: "User" },
+      changedAt: { type: Date },
+    },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },
   { timestamps: true }
@@ -43,5 +53,7 @@ estateSchema.index(
   { name: "estate_name_unique_ci", unique: true, partialFilterExpression: { isDeleted: false }, collation: CASE_INSENSITIVE }
 );
 estateSchema.index({ organizationId: 1, status: 1 });
+// A page address is unique across every organisation: the page is found by it alone.
+estateSchema.index({ "page.slug": 1 }, { name: "estate_page_slug_unique", unique: true, partialFilterExpression: { "page.slug": { $type: "string" } } });
 
 export const Estate = mongoose.model<IEstate>("Estate", estateSchema);

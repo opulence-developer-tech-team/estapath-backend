@@ -3,6 +3,8 @@ import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { UnitType } from "../unit/enum";
 import { FeeTiming, InfrastructureStatus, TitleDocumentStatus, Weekday } from "./enum";
+import { PhotoKind } from "../estatePhoto/enum";
+import { VIDEO_LINK_REFUSED, VIDEO_URL_MAX, videoHostOf } from "./media";
 import { ICreateDraftInput, IListVersionsQuery, IUpdateDraftInput } from "./interface";
 
 const text = (label: string, limit: number) =>
@@ -112,6 +114,32 @@ const content = Joi.object({
     "extra fees"
   ),
   noExtraFees: Joi.boolean().strict().default(false),
+  // In the order shown; the first is the cover.
+  photos: list(
+    Joi.object({
+      photoId: commonValidator.id("Photo").required(),
+      caption: optionalText("Caption", 140),
+      kind: Joi.string()
+        .valid(...Object.values(PhotoKind))
+        .required()
+        .messages({ "any.only": "Please choose what each photo shows.", "any.required": "Please choose what each photo shows." }),
+    }),
+    20,
+    "photos"
+  ),
+  videos: list(
+    Joi.object({
+      url: Joi.string()
+        .trim()
+        .max(VIDEO_URL_MAX)
+        .required()
+        .custom((value: string, helpers) => (videoHostOf(value) ? value : helpers.error("video.host")))
+        .messages({ "video.host": VIDEO_LINK_REFUSED, "string.max": VIDEO_LINK_REFUSED, "any.required": "Video link is required.", "string.empty": "Video link is required." }),
+      title: text("Video title", 120).required(),
+    }),
+    10,
+    "video links"
+  ),
 });
 
 class PropertyInfoValidator {

@@ -53,6 +53,9 @@ class AiContextService {
             noExtraFees: Boolean(content.noExtraFees),
             questionsAlreadyAnswered: content.faqs.map((faq) => faq.question),
             locationDescription: content.locationDescription,
+            // What the approved photos and videos show (never their files).
+            photos: (content.photos ?? []).map(({ kind, caption }) => ({ kind, caption })),
+            videos: (content.videos ?? []).map(({ title, host }) => ({ title, host })),
           },
         },
       ],

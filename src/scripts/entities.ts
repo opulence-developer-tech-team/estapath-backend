@@ -35,3 +35,6 @@ import "../storedFile/entity";
 import "../aiRun/entity";
 import "../aiSuggestion/entity";
 import "../ai/alertEntity";
+// 10 December: estate photos and the public estate page.
+import "../estatePhoto/entity";
+import "../estatePage/entity";

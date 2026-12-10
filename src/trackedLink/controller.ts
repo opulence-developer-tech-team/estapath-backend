@@ -17,6 +17,11 @@ import { DestinationChannel } from "../campaign/enum";
 import { ICampaign } from "../campaign/interface";
 import { prefillWithRef } from "../campaign/constants";
 import { phoneUtil } from "../utils/phone";
+import { UnscopedReason } from "../utils/enum";
+import { Estate } from "../estate/entity";
+import { EstateStatus } from "../estate/enum";
+import { IEstate } from "../estate/interface";
+import { estatePageUrl } from "../estate/service";
 import { shortUrl, trackedLinkService } from "./service";
 import { TrackedLinkStatus } from "./enum";
 import { LINK_GONE_HTML, LINK_LIMITS } from "./constants";
@@ -44,6 +49,16 @@ export const destinationFor = (campaign: ICampaign): string | null => {
     default:
       return null;
   }
+};
+
+// An estate page campaign: its estate's published page, with the link's
+// slug so the page's visits and WhatsApp taps count for the campaign.
+const estatePageDestination = async (link: ITrackedLink, campaign: ICampaign) => {
+  if (!campaign.estateId) return null;
+  const estate = await Estate.findOne({ _id: campaign.estateId, organizationId: link.organizationId, status: EstateStatus.Active, "page.published": true })
+    .setOptions({ unscoped: UnscopedReason.TrackedLinkRedirect })
+    .lean<IEstate>();
+  return estate?.page?.slug ? `${estatePageUrl(estate.page.slug)}?l=${link.slug}` : null;
 };
 
 const notActive = (res: Response, status: number) => res.status(status).type("html").set("Cache-Control", "no-store").send(LINK_GONE_HTML);
@@ -168,7 +183,8 @@ class TrackedLinkController {
     if (!found) return notActive(res, 404);
     const { link, campaign } = found;
     const organization = await organizationService.findById(link.organizationId);
-    const destination = destinationFor(campaign);
+    const destination =
+      campaign.destinationChannel === DestinationChannel.EstatePage ? await estatePageDestination(link, campaign) : destinationFor(campaign);
     const live =
       link.status === TrackedLinkStatus.Active && campaignService.isLive(campaign) && organization?.status === OrganizationStatus.Active && destination;
     if (!live) return notActive(res, 410);

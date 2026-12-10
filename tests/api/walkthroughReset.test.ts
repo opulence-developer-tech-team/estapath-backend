@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import TestAgent from "supertest/lib/agent";
 import { Types } from "mongoose";
+import sharp from "sharp";
 import { login, newAgent, signUpVerified } from "../helpers/api";
 import { seedDemoData } from "../../src/scripts/seedDemo";
 import { SEED_BUYERS, SEED_CAMPAIGNS } from "../../src/scripts/seedPipeline.data";
@@ -38,7 +39,9 @@ import { StoredFile } from "../../src/storedFile/entity";
 import { storedFileService } from "../../src/storedFile/service";
 import { storageUtil } from "../../src/utils/storage";
 import { AiSuggestion } from "../../src/aiSuggestion/entity";
-import { activeEstate, suggest } from "../helpers/ai";
+import { activeEstate, estateWithInfo, suggest } from "../helpers/ai";
+import { EstatePhoto } from "../../src/estatePhoto/entity";
+import { EstatePageVisit, EstateShare } from "../../src/estatePage/entity";
 
 // P3-FIX A3: npm run walkthrough:reset clears only walkthrough records
 // ("QA …", qa+ emails) in the seeded demo organisations, never seeded ones
@@ -143,6 +146,45 @@ describe("the walkthrough reset: Estapath AI", () => {
     expect(await inOrg(demoOrgId, () => AiSuggestion.countDocuments({ subjectId: new Types.ObjectId(qa.estateId) }))).toBe(0);
     expect(await inOrg(demoOrgId, () => AiSuggestion.countDocuments({ subjectId: new Types.ObjectId(kept.estateId) }))).toBe(3);
     expect(await inOrg(demoOrgId, () => AuditEvent.countDocuments({ entityId: new Types.ObjectId(qaSuggestion.id) }))).toBe(0);
+  });
+});
+
+// 10 December: a QA estate's photos (records and files), its page's visits
+// and the shares that linked it go; another estate's stay.
+describe("the walkthrough reset: estate photos and pages", () => {
+  const image = (shade: number) => sharp({ create: { width: 400, height: 300, channels: 3, background: { r: shade, g: 90, b: 60 } } }).jpeg().toBuffer();
+  const pageOf = async (name: string, shade: number) => {
+    const estate = await estateWithInfo(demo, name);
+    const photo = await demo.post("/api/v1/estate-photos").query({ estateId: estate.estateId }).set("Content-Type", "image/jpeg").send(await image(shade));
+    expect(photo.status, photo.body.description).toBe(201);
+    const published = await demo.patch(`/api/v1/estates/${estate.estateId}/page`).send({ published: true });
+    expect(published.status, published.body.description).toBe(200);
+    const slug = published.body.data.estate.page.url.split("/e/")[1];
+    const share = await demo.post("/api/v1/estates/shares").send({ estateIds: [estate.estateId] });
+    expect(share.status, share.body.description).toBe(201);
+    const visit = await newAgent().post(`/api/v1/public/estate-pages/${slug}/visits`).set("Origin", "http://localhost:3000").send({ s: share.body.data.share.code });
+    expect(visit.status).toBe(204);
+    return { estateId: new Types.ObjectId(estate.estateId), photoId: photo.body.data.photo.id as string };
+  };
+
+  it("removes a QA estate's photos with their files, its page visits and shares; keeps another estate's", async () => {
+    const qa = await pageOf("QA Page phone abc", 10);
+    const kept = await pageOf("Kept page estate", 20);
+    const qaPhoto = await inOrg(demoOrgId, () => EstatePhoto.findById(qa.photoId).lean());
+    const keptPhoto = await inOrg(demoOrgId, () => EstatePhoto.findById(kept.photoId).lean());
+
+    const counts = await removeWalkthroughRecords(await demoOrganizationIds());
+    expect(counts).toMatchObject({ estatePhotos: 1, estatePageVisits: 1, estateShares: 1 });
+    expect(await inOrg(demoOrgId, () => EstatePhoto.countDocuments({ estateId: qa.estateId }))).toBe(0);
+    for (const variant of qaPhoto!.variants) expect(await storageUtil.get(variant.storageKey)).toBeNull();
+    expect(await inOrg(demoOrgId, () => EstatePageVisit.countDocuments({ estateId: qa.estateId }))).toBe(0);
+    expect(await inOrg(demoOrgId, () => EstateShare.countDocuments({ estateIds: qa.estateId }))).toBe(0);
+    expect(await inOrg(demoOrgId, () => AuditEvent.countDocuments({ entityId: new Types.ObjectId(qa.photoId) }))).toBe(0);
+
+    expect(await inOrg(demoOrgId, () => EstatePhoto.countDocuments({ estateId: kept.estateId }))).toBe(1);
+    for (const variant of keptPhoto!.variants) expect(await storageUtil.get(variant.storageKey)).not.toBeNull();
+    expect(await inOrg(demoOrgId, () => EstatePageVisit.countDocuments({ estateId: kept.estateId }))).toBe(1);
+    expect(await inOrg(demoOrgId, () => EstateShare.countDocuments({ estateIds: kept.estateId }))).toBe(1);
   });
 });
 

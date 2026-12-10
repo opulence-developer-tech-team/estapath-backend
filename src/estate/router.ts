@@ -6,6 +6,8 @@ import { requireRole } from "../middleware/require_role";
 import { Role } from "../user/enum";
 import { estateController } from "./controller";
 import { estateValidator } from "./validator";
+import { estatePageController } from "../estatePage/controller";
+import { estatePageValidator } from "../estatePage/validator";
 
 export const EstateRouter = Router();
 
@@ -19,6 +21,13 @@ EstateRouter.use(isAuth, isVerified);
  * @access Signed-in users (sales reps read only)
  */
 EstateRouter.get("/", [estateValidator.list], utils.wrapAsync(estateController.list.bind(estateController)));
+
+/**
+ * @route POST /api/v1/estates/shares
+ * @desc Make share links for up to 10 published estates (visits then name who shared)
+ * @access Signed-in users
+ */
+EstateRouter.post("/shares", [estatePageValidator.share], utils.wrapAsync(estatePageController.share.bind(estatePageController)));
 
 /**
  * @route POST /api/v1/estates
@@ -54,3 +63,17 @@ EstateRouter.patch("/:id/archive", [owner, estateValidator.estateId], utils.wrap
  * @access Owner/Admin
  */
 EstateRouter.patch("/:id/restore", [owner, estateValidator.estateId], utils.wrapAsync(estateController.restore.bind(estateController)));
+
+/**
+ * @route PATCH /api/v1/estates/:id/page
+ * @desc Publish or unpublish the estate's public page; let search engines list it or not
+ * @access Owner/Admin
+ */
+EstateRouter.patch("/:id/page", [owner, estatePageValidator.setPage], utils.wrapAsync(estatePageController.setPage.bind(estatePageController)));
+
+/**
+ * @route GET /api/v1/estates/:id/page-stats?days=
+ * @desc Page visits and WhatsApp taps by campaign, by who shared, and direct
+ * @access Owner/Admin
+ */
+EstateRouter.get("/:id/page-stats", [owner, estatePageValidator.stats], utils.wrapAsync(estatePageController.stats.bind(estatePageController)));
