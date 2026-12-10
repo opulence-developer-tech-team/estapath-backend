@@ -88,6 +88,8 @@ export interface IEstatePageView {
   offers: { description: string; validUntil?: Date | null }[];
   faqs: { question: string; answer: string }[];
   company: { name: string };
+  // For money and dates on the page (the organisation's own).
+  locale: string;
   hasWhatsApp: boolean;
   searchEngines: boolean;
   version: number;

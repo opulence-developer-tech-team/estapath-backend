@@ -448,6 +448,7 @@ describe("publishing the estate page", () => {
         "included",
         "infrastructure",
         "inspection",
+        "locale",
         "location",
         "name",
         "noExtraFees",

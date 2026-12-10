@@ -132,6 +132,7 @@ class EstatePageService {
         .map(({ description, validUntil }) => ({ description, validUntil })),
       faqs: content.faqs.filter((faq) => faq.answer?.trim()).map(({ question, answer }) => ({ question, answer })),
       company: { name: organization.name },
+      locale: organization.locale,
       hasWhatsApp: Boolean(organization.settings?.salesPhoneE164),
       searchEngines: Boolean(estate.page?.searchEngines),
       version: approved.version,

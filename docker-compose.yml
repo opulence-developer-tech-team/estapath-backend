@@ -74,6 +74,9 @@ services:
         NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:4000}
     environment:
       NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:4000}
+      # The public estate page is rendered on the web server, which reaches
+      # the API inside the Docker network (localhost there is itself).
+      API_INTERNAL_URL: http://api:4000
     ports:
       - "3000:3000"
     depends_on:
@@ -150,6 +153,7 @@ services:
         NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:4000}
     environment:
       NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:4000}
+      API_INTERNAL_URL: http://api-production:4000
     ports:
       - "3000:3000"
     depends_on:
