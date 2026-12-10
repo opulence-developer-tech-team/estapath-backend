@@ -84,6 +84,7 @@ What it does:
 
    - Phase 4: sales for a QA buyer or on a QA estate's unit, and payments ever matched to a QA buyer or sale, recorded by a QA person, or with a `QA …` sender name or reference. The seed's payments (references `SEED-…`) are never removed.
    - Phase 4 receipts: every receipt in the demo companies that no remaining payment carries (a QA payment's receipt, or one uploaded and never used), the record and the file in `.data/uploads` both. Receipts on the seed's payments stay.
+   - 10 December: a QA estate's photos (the record and every size's file in `.data/uploads`), and the estate-page shares and visits of QA estates or made by QA people.
 
    With them goes everything that hangs off them: a buyer's timeline, contacts, campaign touches and inspections; a campaign's tracked links and clicks; an estate's units, payment plans and property information; the people's sessions; a sale's schedule, instalments and cached figures; a payment's events, ledger lines, cached state and sender details; and the audit entries about any of these records. A unit a QA sale sold is available again. If a QA payment was recorded on a seeded sale, the seeded sale's cached figures are rebuilt from its remaining ledger lines, so they are exactly what they were before. **Seeded records are never removed**: anything whose key is in the seed data (the seed's emails, estate names, campaign codes and buyer phone numbers) is kept even if it was renamed `QA …`. Everything else stays as it is, including the Activity log's sign-in and export entries.
 3. **Reruns the idempotent seed** (§5), which adds back anything seeded that is missing.
@@ -232,12 +233,14 @@ const appendOnly = [
   /* Phase 3 */ "timelineevents", "buyerattributions", "linkclicks",
   /* Phase 4: financial history */ "payments", "paymentevents", "ledgerentries", "instalments", "scheduleversions",
   /* Phase 5a: AI runs (tokens and cost) and spend alerts (one per level a month) */ "airuns", "aispendalerts",
+  /* 10 December: estate-page shares (who shared which estates) and visits (expire after 400 days) */ "estateshares", "estatepagevisits",
 ];
 // Updated but never removed (Phase 4): the sale (soft delete only), the two
 // ledger caches (rebuilt, never deleted) and the sender details (anonymised).
 // Receipts' records (storedfiles) stay when retention purges the file.
 // Phase 5a: AI suggestions are accepted, edited or rejected, never removed.
-const neverRemoved = ["sales", "saleaccounts", "paymentstates", "paymentparties", "storedfiles", "aisuggestions"];
+// 10 December: estate photos (an approved version may point at them).
+const neverRemoved = ["sales", "saleaccounts", "paymentstates", "paymentparties", "storedfiles", "aisuggestions", "estatephotos"];
 const writable = [
   "organizations", "users", "sessions", "invitations", "platformadmins", "supportaccessgrants", "auththrottles",
   // Phase 2 (soft delete; never removed by the app, but the role may update them)
@@ -280,7 +283,8 @@ Atlas manages users and roles in its web console (mongosh `createUser` is refuse
 | Phase 4: `idempotencyrecords` (keys of money requests; expire after 48 hours, and a failed request's key is removed so it can be retried) | `find`, `insert`, `update`, `remove` |
 | Phase 4, updated but never removed: `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles` (receipts' records: retention purges the file and keeps the record) | `find`, `insert`, `update` (no `remove`) |
 | Phase 5a, updated but never removed: `aisuggestions` (accepted, edited or rejected by a person) | `find`, `insert`, `update` (no `remove`) |
-| Append-only: `auditevents`; Phase 3: `timelineevents`, `buyerattributions`, `linkclicks`; Phase 4: `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`; Phase 5a: `airuns`, `aispendalerts` | `find`, `insert` only (no `update`, no `remove`) |
+| 10 December, updated but never removed: `estatephotos` (an approved version may show them) | `find`, `insert`, `update` (no `remove`) |
+| Append-only: `auditevents`; Phase 3: `timelineevents`, `buyerattributions`, `linkclicks`; Phase 4: `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`; Phase 5a: `airuns`, `aispendalerts`; 10 December: `estateshares`, `estatepagevisits` | `find`, `insert` only (no `update`, no `remove`) |
 
 Add nothing else: no `createIndex`, `dropCollection` or any database-wide action. The Phase 4 collections (the nine of the ledger, `idempotencyrecords`, and from P4-S3 `storedfiles`) match the production role in §8 exactly. Later phases add their collections to this table and to §8 together.
 
@@ -339,8 +343,8 @@ The demo seed (`SEED_PASSWORD`) runs as `estapath_app` when the API starts, and 
 
 1. **Custom Roles → `estapathTestApp` → Edit.** Compare it row by row with the table in step 1:
    - [ ] every collection in the table has a row on database `estapath-test`;
-   - [ ] the 11 append-only collections (`auditevents`, `timelineevents`, `buyerattributions`, `linkclicks`, `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`, and from Phase 5a `airuns`, `aispendalerts`) have `find` and `insert` only;
-   - [ ] `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles`, and from Phase 5a `aisuggestions`, have `find`, `insert` and `update`, with no `remove`;
+   - [ ] the 13 append-only collections (`auditevents`, `timelineevents`, `buyerattributions`, `linkclicks`, `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`, from Phase 5a `airuns`, `aispendalerts`, and from 10 December `estateshares`, `estatepagevisits`) have `find` and `insert` only;
+   - [ ] `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles`, from Phase 5a `aisuggestions`, and from 10 December `estatephotos`, have `find`, `insert` and `update`, with no `remove`;
    - [ ] the other collections (including `idempotencyrecords`) have `find`, `insert`, `update` and `remove`;
    - [ ] there is no row for the whole database (collection left empty) and no database or cluster action (`createIndex`, `dropCollection`, `dropDatabase`, …).
 2. **Database Users → `estapath_app` → Edit.**
@@ -475,3 +479,26 @@ The API waits at most 5 s for a database server (`DB_SERVER_SELECTION_TIMEOUT_MS
 **When Anthropic is down.** Each call times out after 30 s and is retried up to 3 times with backoff (on 408, 409, 429 and 5xx, including 529 overloaded). Then the user sees "Estapath AI is unavailable right now. Nothing was changed…", and the run is recorded with outcome `error`.
 
 **The property-information gate.** The AI works on an estate only when its **approved** information has everything in spec §15 item 13. That covers prices and an offered plan, location and directions, title documents, what's included and extra fees (or "No extra fees"), inspection days and times, and an answer to each of the market's required buyer questions. The API checks this when the switch is turned on and again before every AI call. An estate that loses an item stays switched on but is **inactive** until the information is complete again. Accepting, editing or rejecting a suggestion is a person's decision and is not gated.
+
+## 13. Estate photos and the estate page (10 December)
+
+**Where photos are stored.** Through the same storage adapter as receipts (`STORAGE_DRIVER`; locally `STORAGE_LOCAL_DIR`, default `.data/uploads`, which Docker mounts into the containers), purpose `estate_photo`. An upload is never kept as sent: the bytes are sniffed (JPEG, PNG or WebP only, and the decoder must agree), decoded with a pixel limit, turned upright, and re-encoded into three sizes, which drops every EXIF, GPS, XMP and IPTC field:
+
+| Size | Format | Used for |
+| --- | --- | --- |
+| `phone` | WebP, at most 800 px wide or high, quality 72 | the public page and the app's lists (slow 3G) |
+| `full` | WebP, at most 1920 px, quality 80 | the larger photo on tablets and desktops |
+| `share` | JPEG, 1200×630 cropped, quality 80 | the link preview (`og:image`) in WhatsApp and social apps |
+
+Each size is a file under `org/<organisation>/estate_photo/<random id>`; the `estatephotos` record holds the three storage keys with their type, bytes and dimensions, and a SHA-256 of the original (the same photo uploaded twice on one estate is kept once). Limits: `PHOTO_MAX_BYTES` (default 12 MB) per upload, 60 uploads per estate, 20 photos and 10 video links in a version. Photos are never removed by the app (an approved version may show them); the walkthrough reset removes QA estates' photos and their files.
+
+**Who sees a photo.** Owner/Admin upload. In the app, a photo is served only to its own company, and to reps only once an approved version lists it. On the public page, only photos in the estate's latest approved version, and only while the page is published; anything else answers 404.
+
+**The estate page.** `<APP_URL>/e/<slug>`, read-only, made on the server from the approved version (no draft, no buyer, no note, no person's name). The slug is made at the first publish and kept. Unpublished, archived or unknown pages show the branded "Estate page not available" page. Pages are `noindex` unless the Owner ticks "Let search engines list this page". Because Next streams pages, that page answers 200 with a `noindex` tag, not 404.
+
+**Visits and enquiries.** A visit is counted by the page's own script (robots and link previews aren't), and a WhatsApp tap by `GET /api/v1/public/estate-pages/<slug>/whatsapp`, which records it and redirects to `wa.me/<company number>`. Each is tagged with the campaign's tracked link (`?l=`) or the team member's share (`?s=`); IP and browser are stored only as keyed hashes. Visits expire after 400 days. The company's WhatsApp number is set under Company settings; without it the page has no WhatsApp button.
+
+**Docker.** The web container renders the page on the server and reaches the API at `API_INTERNAL_URL` (`http://api:4000`, or `http://api-production:4000` in production mode); browsers keep using `NEXT_PUBLIC_API_URL`. The CSP allows images from the API's origin.
+
+**Atlas (you).** Add `estatephotos` (`find`, `insert`, `update`) and `estateshares`, `estatepagevisits` (`find`, `insert`) to the `estapathTestApp` role (§8a). Until then the app works only because its current user is wider than §8 allows; the privilege check at start-up says so.
+

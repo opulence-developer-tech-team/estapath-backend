@@ -15,7 +15,8 @@ The whole design is fixed now; each phase creates only its own models, and later
 | 3 Buyers & pipeline | `Buyer`, `BuyerContact`, `BuyerAttribution`, `Campaign`, `TrackedLink`, `LinkClick`, `TimelineEvent` (kinds `internal_note`, `system_event`, `call` manual), `Inspection`, `Counter` | — |
 | 4 Sales & payments | `Sale`, `ScheduleVersion`, `Instalment`, `SaleAccount`, `Payment`, `PaymentParty`, `PaymentEvent`, `PaymentState`, `LedgerEntry`, `StoredFile`, `IdempotencyRecord` | `Organization.currencyLockedAt`; `Unit.currentSaleId` |
 | 5a AI foundation | `AiSuggestion`, `AiRun`, `AiSpendAlert` | `Organization.ai { plan, monthlyAllowanceMicroUsd }`; `Estate.ai { enabled, changedBy, changedAt }`; `PropertyInfoVersion.content.included`, `.extraFees`, `.noExtraFees`, `faqs[].key` (all defaulted, no migration needed) |
-| 5b AI import | `ImportBatch`, `ImportRow` | — |
+| 10 Dec: estate photos and page | `EstatePhoto`, `EstateShare`, `EstatePageVisit` | `Estate.page { published, slug, searchEngines, changedBy, changedAt }`; `PropertyInfoVersion.content.photos`, `.videos`; `Organization.settings.salesPhone`; `Campaign.destinationChannel` `estate_page` (all defaulted, no migration needed) |
+| 5b AI import | `ImportBatch`, `ImportRow` (design: 09-import-design.md) | `importBatchId`, `importRef` on `Buyer`, `Unit`, `Sale`, `Payment` |
 | 5c Receipts | — (uses `Payment`, `StoredFile`, `AiSuggestion`) | — |
 | 5d Chat AI | `ChatImport`; `TimelineEvent` kind `imported_message` | `Buyer.aiSummary` |
 | 6 Daily list | `TimelineEvent` kind `conversation_message` (outbound, `logged_by_rep`) | — |
@@ -32,7 +33,7 @@ The whole design is fixed now; each phase creates only its own models, and later
 | Plugin | Applied to | Behaviour |
 | --- | --- | --- |
 | `tenant` | Every collection except platform-level ones (marked **platform** below) | Adds `organizationId: ObjectId, ref Organization, required, immutable` and enforces the organisation from the **request context** (below). Details in §1a |
-| `appendOnly` | `Payment`, `PaymentEvent`, `LedgerEntry`, `ScheduleVersion`, `Instalment`, `AuditEvent`, `BuyerAttribution`, `ConsentEvent`, `MessageCostEntry`, `AiRun`, `BuyerMerge` (5a: `AiSpendAlert` is only ever inserted, and the app role gets `find` + `insert` on it too) | Every update/delete/replace hook throws; `save()` on an existing document throws. Production DB user gets `find` + `insert` only on these collections |
+| `appendOnly` | `Payment`, `PaymentEvent`, `LedgerEntry`, `ScheduleVersion`, `Instalment`, `AuditEvent`, `BuyerAttribution`, `ConsentEvent`, `MessageCostEntry`, `AiRun`, `BuyerMerge`, `EstateShare`, `EstatePageVisit` (5a: `AiSpendAlert` is only ever inserted, and the app role gets `find` + `insert` on it too) | Every update/delete/replace hook throws; `save()` on an existing document throws. Production DB user gets `find` + `insert` only on these collections |
 | `softDelete` | `Estate`, `Unit`, `PaymentPlan`, `Buyer`, `Campaign`, `Inspection`, `Sale` (only if it has no ledger entries) | `isDeleted: Boolean (default false)`, `deletedAt`, `deletedBy`; default filter `isDeleted: false`; partial unique indexes use `isDeleted: false` |
 
 ### 1a. Tenant isolation: request context, the plugin, and its limits
@@ -495,7 +496,23 @@ Indexes: `{ organizationId: 1, status: 1, kind: 1, createdAt: -1 }`; `{ organiza
 
 `scope` (`organization`, `platform`), `organizationId` (organisation scope only), `month` (`YYYY-MM`), `level` (`warning` at 80%, `reached` at 100%), `spentMicroUsd`, `limitMicroUsd`. Unique `{ scope, organizationId, month, level }`, so each alert is raised once a month however many runs cross the line. Raising one writes an audit event; a platform alert also emails every active platform admin.
 
+### EstatePhoto (10 December), never removed
+
+`organizationId`, `estateId`, `sha256` (of the original, to keep one copy per estate), `width`, `height`, `variants [{ size (phone, full, share), storageKey (unique), mimeType, sizeBytes, width, height }]`, `uploadedBy`; all immutable. Indexes `{ organizationId, estateId, createdAt: -1 }`, `{ organizationId, estateId, sha256 }`, `{ variants.storageKey }` unique. The files are stored through the storage adapter under `org/<id>/estate_photo/…`, with no `StoredFile` record. Photos are shown through `PropertyInfoVersion.content.photos [{ photoId, caption, kind }]` (max 20), so buyers and the AI see only those in an approved version. Videos are `content.videos [{ url, title, host }]` (max 10, https, host from an exact allowlist, stamped by the API).
+
+### EstateShare (10 December), append-only
+
+`organizationId`, `code` (10 characters, unique across organisations), `estateIds` (max 10, published active estates of the organisation), `sharedBy`. The `?s=<code>` on a shared link; the page and its visits read it with an unscoped lookup by code, then run in its organisation.
+
+### EstatePageVisit (10 December), append-only, TTL 400 days
+
+`organizationId`, `estateId`, `kind` (`view`, `whatsapp`), `campaignId`, `trackedLinkId`, `shareId`, `sharedBy`, `visitedAt`, `ipHash`, `userAgentHash` (keyed hashes). Indexes `{ organizationId, estateId, visitedAt: -1 }` and the TTL. The Estate page tab groups them by campaign, sharer or direct.
+
+`Estate.page.slug` has a global unique partial index; `GET /public/estate-pages/:slug` finds the estate with `UnscopedReason.EstatePage`, then runs in its organisation and builds the view field by field (approved version only; no buyer, note, person or other organisation).
+
 ### ImportBatch (5b)
+
+> **10 December 2026:** the 5b design in 09-import-design.md (waiting for approval) replaces this sketch.
 
 `organizationId`, `type` (`spreadsheet`, `ledger_photo`), `storedFileIds` (max 20), `status` (`uploaded`, `extracting`, `ready_for_review`, `committing`, `committed`, `failed`, `cancelled`), `columnMapping` (spreadsheets), `counts { rows, accepted, edited, rejected, duplicates }`, `createdBy`, `committedAt`. Index `{ organizationId: 1, createdAt: -1 }`.
 
@@ -592,11 +609,11 @@ Each line is one `transactionUtil.run` call; every one also writes its `AuditEve
 
 | Policy | Collections |
 | --- | --- |
-| Never deleted or edited | Payment, PaymentEvent, LedgerEntry, ScheduleVersion, Instalment, AuditEvent, BuyerAttribution, ConsentEvent, MessageCostEntry, BuyerMerge, approved PropertyInfoVersion |
+| Never deleted or edited | Payment, PaymentEvent, LedgerEntry, ScheduleVersion, Instalment, AuditEvent, BuyerAttribution, ConsentEvent, MessageCostEntry, BuyerMerge, approved PropertyInfoVersion, EstateShare, EstatePhoto |
 | Never deleted; cache rebuilt from history | SaleAccount, PaymentState |
 | Soft delete | Estate, Unit, PaymentPlan, Buyer, Campaign, Inspection, Sale (only without ledger entries) |
 | Deactivate / status | Organization, User, PlatformAdmin, Invitation, SupportAccessGrant, ChannelConnection, LeadSourceConnection, MessageTemplate, TrackedLink |
-| TTL | Session, IdempotencyRecord, LinkClick (400 d), AiRun (400 d), WebhookEvent (30 d) |
+| TTL | Session, IdempotencyRecord, LinkClick (400 d), AiRun (400 d), EstatePageVisit (400 d), WebhookEvent (30 d) |
 | Anonymise on request | Buyer, BuyerContact, PaymentParty, TimelineEvent bodies, User |
 | File purge by retention (record kept) | StoredFile (receipts kept as long as the payment; chat exports 30 days after review) |
 

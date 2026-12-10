@@ -93,7 +93,10 @@ estapath-backend/
     ├── ai/                   (P5a) the gate (readiness), limits and spend alerts, context, the runner,
     │                              and the /ai routes (estate switch, impact, suggest, suggestions, usage)
     ├── aiSuggestion/  aiRun/                                                (P5a)
-    ├── aiImport/             (P5b)   receipt/ (P5c)   chatImport/ (P5d)
+    ├── estatePhoto/          (10 Dec) photo upload (sniff, strip metadata, phone/full/share sizes), read
+    ├── estatePage/           (10 Dec) the public estate page view, visits, WhatsApp taps, shares, stats;
+    │                              /public/estate-pages routes; propertyInfo/media.ts holds the video host allowlist
+    ├── aiImport/             (P5b, design in 09-import-design.md)   receipt/ (P5c)   chatImport/ (P5d)
     ├── actionList/  draftMessage/  reminderEligibility/                     (P6)
     ├── dashboard/  metrics/  baseline/                                      (P7, one aggregation module)
     ├── channel/              (P9) messaging adapter interface
