@@ -141,6 +141,22 @@ describe("suggest, then accept, edit or reject", () => {
     expect(pending.map((item: ISuggestionBody) => item.id)).toEqual([second.id]);
   });
 
+  // Found in the 11 December walkthrough: the screen no longer waits for one
+  // decision before sending the next, so two accepts can reach the API at
+  // once. Both must land in the one open draft.
+  it("two suggestions accepted at the same moment both go into the one draft", async () => {
+    const { estateId } = await activeEstate(owner, "Both At Once Estate");
+    fakeProvider.script({ text: questionsAnswer("Is the estate gated with a security post?", "Is there a borehole on each plot?", "Who maintains the estate roads?") });
+    const suggestions: ISuggestionBody[] = (await suggest(owner, estateId)).body.data.suggestions;
+    const both = await Promise.all(suggestions.slice(0, 2).map((suggestion) => owner.patch(`/api/v1/ai/suggestions/${suggestion.id}/accept`).send({})));
+    expect(both.map((res) => res.status)).toEqual([200, 200]);
+    const versions = (await owner.get(`/api/v1/property-info?estateId=${estateId}`)).body.data.versions as { status: string }[];
+    expect(versions.filter((version) => version.status === "draft")).toHaveLength(1);
+    const draft = await draftOf(estateId);
+    const asked = draft.content.faqs.map((faq: { question: string }) => faq.question);
+    expect(asked).toEqual(expect.arrayContaining(["Is the estate gated with a security post?", "Is there a borehole on each plot?"]));
+  });
+
   it("an expired suggestion can't be accepted", async () => {
     const { estateId } = await activeEstate(owner, "Expiry Estate");
     fakeProvider.script({ text: questionsAnswer("Can I resell my plot before I build?") });
