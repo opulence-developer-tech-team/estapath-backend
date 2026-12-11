@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (6 December 2026)
+## Current state (11 December 2026)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -56,7 +56,9 @@
 
 **UI-M Part 2 is built and verified, waiting for the owner's review (7 December 2026).** Part 1 (five screens) was approved on 6 December 2026. Part 2 is rolled out to every screen. Phase 5 has not started. See the UI-M section below.
 
-**Phase 5a (the AI foundation) is built and verified, waiting for the owner's review (7–10 December 2026).** Only 5a was built; 5b, 5c and 5d have not started. Details are in the "Phase 5a" section below and in [docs/qa/phase-5-walkthrough.md](docs/qa/phase-5-walkthrough.md).
+**Phase 5a (the AI foundation) was approved on 10 December 2026.**
+
+**10 December, Part 1 (estate photos, video links and the shareable estate page) is built and verified, waiting for review; Part 2 (the 5b import design) is written, waiting for decisions.** 5b is not built. See the section "Estate photos and the estate page" below, [docs/qa/phase-5-walkthrough.md](docs/qa/phase-5-walkthrough.md) and [docs/architecture/09-import-design.md](docs/architecture/09-import-design.md).
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -587,7 +589,28 @@ How I read 04 and 07 where they leave room (please check):
   - `process.env` is read only in `src/config/index.ts`.
   - The frontend reads it only in `src/lib/config.ts` (playwright.config.ts excepted).
 
-## Phase 5a: the AI foundation (7–10 December 2026, waiting for review)
+## Estate photos and the estate page (10–11 December 2026, waiting for review)
+
+| Slice | What | Backend commit | Frontend commit |
+| --- | --- | --- | --- |
+| Backend | **Photos** (`src/estatePhoto/`): Owner/Admin upload per estate (raw body, `PHOTO_MAX_BYTES`, 60 per estate); the type is sniffed from the bytes and the decoder must agree (JPEG/PNG/WebP); a pixel limit; re-encoded with sharp into phone (WebP 800), full (WebP 1920) and link-preview (JPEG 1200×630) sizes, which drops all EXIF/GPS/XMP; the same file twice is kept once. Photos (max 20, caption, kind: site photo, layout plan, estate map; the first is the cover) and **video links** (max 10; https only, exact host allowlist for YouTube, Instagram, TikTok, Facebook, Google Drive; title; the host stamped by the API) are part of the property-information version, so buyers and the AI see them only once approved. **The estate page** (`src/estatePage/`): `Estate.page` (published, slug kept from the first publish, search engines off by default); `GET /public/estate-pages/:slug` builds the view field by field from the latest approved version (no buyer, note, draft, person or other company); photos served only while published and listed; visits counted by the page (`POST …/visits`) and WhatsApp taps by `GET …/whatsapp` (302 to `wa.me/<company number>` with the estate's name, plus `[ref CODE]` from a campaign link); `EstateShare` codes (`?s=`) for team members' shares; visits by source for the owner. **Campaigns** gain the destination "The estate's page" (410 when unpublished). **Company WhatsApp number** (`PATCH /organizations/current/settings` partial, E.164). Reset, entities, roles and docs. Backend 690 tests (21 new in `tests/api/estatePages.test.ts`) | 2ab84df, c2be768, f685b0f | — |
+| Frontend | Photo editor (upload with progress, refusal messages, kind, caption, move up/down, cover badge) and video rows in the property-information editor; photos and video links in the approved view; the **Estate page** tab (status, address, Copy link, Open page, Share, Publish/Unpublish with a warning, search engines, the note when no WhatsApp number, visits by source for owners); the public **`/e/<slug>`** page (server-rendered, phone-sized cover with srcset, lazy photos, video links not players, WhatsApp bar on phones, Open Graph, noindex unless allowed) and the branded not-available page; the estates list's **area filter and multi-select share** in one WhatsApp message; Company WhatsApp number setting; the campaign form's estate-page hint. Frontend 102 e2e + 68 unit | — | 689b100, d524ebf, 2f15d4f |
+| Verification | e2e `e2e/estatePage.spec.ts`; walkthrough scenarios 56–61; four passes of phases 1–5 from the reset (2,064 steps, 0 failed); design set `estate-page` (all checks 0); seeded money unchanged; RUNBOOK §13 and §8/§8a; architecture 06/07 | this commit | — |
+
+**Security tests** (`tests/api/estatePages.test.ts` and e2e): a wrong type, a file over the limit, a spoofed type (bytes not matching), GPS and camera EXIF removed from every stored size; only approved content on the page (a newer draft never shows); unpublished, archived, unknown and another company's pages give the not-available answer; no buyer data at API and page level (field allowlist, no names, phones, notes or ids); the video host allowlist (http, credentials, ports, look-alike hosts, javascript: refused); script in captions and titles shown as text; reps share but can't upload, publish or read visits (403); tracked visits recorded with campaign, link and sharer.
+
+**Bugs found on the way, each fixed:**
+- The company's WhatsApp number (`settings.salesPhoneE164`) existed but nothing could set it; it is now in the API and Company settings (tests in `estatePages.test.ts`).
+- Two WhatsApp buttons showed on phones (a class conflict; `cn()` now merges them; e2e).
+- A failed photo upload on a dropped connection showed nothing (the upload now reports network errors; e2e).
+- The design shots: the photo list wasn't a valid list (axe), caption fields had no "e.g." placeholder, "Open page" was smaller than "Copy link", and "Direct" showed twice in the visits table.
+
+**Known limits:**
+- Under Next's streaming (cacheComponents) the not-available page answers HTTP 200 with `noindex`, not 404 (a 404 would need a lookup before streaming starts).
+- A team member's share is counted per person, but WhatsApp messages from it carry no ref code (only campaign links do).
+- **Atlas (owner):** add `estatephotos` (`find`, `insert`, `update`) and `estateshares`, `estatepagevisits` (`find`, `insert`) to the test app role (RUNBOOK §8a). It works today only because the app user is wider than §8.
+
+## Phase 5a: the AI foundation (7–10 December 2026, approved 10 December)
 
 | Slice | What | Backend commit | Frontend commit |
 | --- | --- | --- | --- |
@@ -684,7 +707,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The owner's review of Phase 5a (see the Phase 5a section). 5b does not start before it.
+1. The owner's review of the estate photos and estate page (Part 1), and decisions D1–D11 on the 5b import design (`docs/architecture/09-import-design.md`). 5b is not built before the design is approved.
 2. The owner runs `npm run test:live` once `ANTHROPIC_API_KEY` is in `.env` (RUNBOOK §12), and sets the Anthropic Console's monthly spend limit.
 3. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
 

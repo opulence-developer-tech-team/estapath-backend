@@ -1,6 +1,6 @@
 **File: `docs/qa/phase-5-walkthrough.md`**
 
-# Phase 5 walkthrough (5a: the AI foundation)
+# Phase 5 walkthrough (5a: the AI foundation; 10 December: the estate page)
 
 A real user's run through Estapath AI's foundation. The Owner/Admin, a sales rep and another company each take part, on a phone (390×844, slow 3G) and a desktop (1280×800). The scenarios are in `estapath-frontend/e2e/walkthrough/phase-5.spec.ts`, numbered 50–55 after Phase 4.
 
@@ -73,14 +73,66 @@ In total, 1,900 steps passed and none failed.
 
 Every check is at 0 on all three sizes: axe WCAG 2.1 A/AA, "e.g." placeholders and clipped figures; on the phone also 48 px touch targets and nothing under the FAB. The check files are `axe.json`, `placeholders.json`, `clipped.json`, `touchTargets.json` and `underFab.json`. The first run found one problem: the AI usage totals were not a valid definition list. It was fixed (fe d0cfb8b).
 
+## 10 December: estate photos, video links and the estate page
+
+Scenarios 56–61 follow 55 in `phase-5.spec.ts`. Each device works on its own QA estate ("QA Page <device> <run>") and QA campaign; the walkthrough reset removes them with their photos (records and files), shares and visits. The company's WhatsApp number is set on the seeded company (a setting, not money). **Buyers are fresh phone browsers (390×844, touch) on slow 3G with no session, in every pass, desktop included.** WhatsApp points at this machine, so the steps read where the redirect sent the phone; nothing reaches wa.me.
+
+| # | Scenario | Who |
+| --- | --- | --- |
+| 56 | Save the company's WhatsApp number. Add a QA estate in Lekki and write its information. A text file named `.jpg` is refused ("must be a JPEG, PNG or WebP image"). Upload a site photo **carrying GPS location and camera EXIF** (checked in the file first), the layout plan (PNG) and the estate map (WebP); the first is the Cover. Captions (one is `<img src=x onerror=alert(1)> Main gate`), kinds, move up and back. A Vimeo link is refused in the editor; a look-alike host (`youtube.com.evil.example`) is refused by the API (400). A YouTube link is kept. The stored phone, full and link-preview sizes are downloaded: **no EXIF, no GPS, no XMP in any of them**. Approve version 1, then start version 2 with wording that must never appear on the page | Owner/Admin |
+| 57 | Publish; the address is `/e/<slug>`. A buyer opens it on a phone on slow 3G: name, area, cover, price; **name shown after 1.3 s, first paint 1.3–1.4 s**; only phone-sized photos requested, those below the first lazy; scripts 232 KB, styles 62 KB, fonts 94 KB. The caption shows as text (no script ran), the video is a link (no player). Neither version 2's wording nor any buyer, team member or email appears, on the page or in the public API (only the documented fields). Link preview: og:title, a JPEG og:image; robots `noindex, nofollow`. Chat on WhatsApp goes to `wa.me/2348035550101` with "Hi, I'm interested in <estate>" | Owner/Admin, buyer |
+| 58 | An Instagram campaign sends buyers to the estate's page (IG code), with a link for the bio. A buyer opens the short link on slow 3G and lands on `/e/<slug>?l=<link>` (2.5–2.8 s); the visit is counted; WhatsApp opens with "… [ref IG-02]". The campaign shows 1 click and the page's visits show the campaign with 1 visit and 1 enquiry | Owner/Admin, buyer |
+| 59 | A rep filters estates by Lekki, selects the QA estate and shares it: WhatsApp opens with the estate, "Lekki, Lagos" and a link ending `?s=<share code>`. The Estate page tab shows the address and Share, no Publish and no visits; Property information has no editing and no upload. Upload, publish and visits through the API: 403 each. A buyer opens the rep's link and taps WhatsApp | Sales rep, buyer |
+| 60 | The owner's visits by source: Direct 1/1, the campaign 1/1, Tunde Bello's share 1/1, total 3/3. Unpublish (warned first). The page's address, the rep's link: "Estate page not available" with the logo and noindex, nothing of the estate. The campaign's short link answers 410; the page API and a photo 404 | Owner/Admin, buyer |
+| 61 | Second Homes' owner: the estate's page tab shows no Publish and no address. Publish, visits, share, read a photo and upload a photo through the API: 404 every time. The public address: not available | Another company's owner |
+
+### Verification (10–11 December 2026)
+
+`npm run walkthrough` ran phases 1–5 (5a and scenarios 56–61) four times against `estapath-test`, each from the reset: the development stack and the production stack (`WALKTHROUGH_MODE=production`), each on a phone (slow 3G) and a desktop. The code is backend f685b0f and frontend 2f15d4f. Counts come from `walkthrough-results/*.json`.
+
+| Phase | Mode | Device | Steps | Passed | Failed | Slowest step |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Development | Phone | 127 | 127 | 0 | 2.2: 44.7 s |
+| 2 | Development | Phone | 76 | 76 | 0 | 14.1: 19.6 s |
+| 3 | Development | Phone | 113 | 113 | 0 | 25.1: 30.4 s |
+| 4 | Development | Phone | 123 | 123 | 0 | 36.2: 92.5 s |
+| 5a + page | Development | Phone | 77 | 77 | 0 | 54.1: 18.9 s |
+| 1 | Development | Desktop | 127 | 127 | 0 | 1b.1 (the 10-minute wait): 246.4 s |
+| 2 | Development | Desktop | 76 | 76 | 0 | 17.2: 6.0 s |
+| 3 | Development | Desktop | 113 | 113 | 0 | 30.1: 10.7 s |
+| 4 | Development | Desktop | 123 | 123 | 0 | 36.2: 76.7 s |
+| 5a + page | Development | Desktop | 77 | 77 | 0 | 59.6: 11.9 s |
+| 1 | Production | Phone | 127 | 127 | 0 | 2.2: 44.9 s |
+| 2 | Production | Phone | 76 | 76 | 0 | 14.1: 19.6 s |
+| 3 | Production | Phone | 113 | 113 | 0 | 25.1: 30.6 s |
+| 4 | Production | Phone | 123 | 123 | 0 | 36.2: 84.6 s |
+| 5a + page | Production | Phone | 77 | 77 | 0 | 54.1: 19.0 s |
+| 1 | Production | Desktop | 127 | 127 | 0 | 1b.1: 244.8 s |
+| 2 | Production | Desktop | 76 | 76 | 0 | 17.2: 7.0 s |
+| 3 | Production | Desktop | 113 | 113 | 0 | 30.1: 10.7 s |
+| 4 | Production | Desktop | 123 | 123 | 0 | 36.2: 76.7 s |
+| 5a + page | Production | Desktop | 77 | 77 | 0 | 58.3: 11.7 s |
+
+In total, 2,064 steps passed and none failed (scenarios 56–61: 41 steps on each of the four passes).
+
+**Runs that don't count.** On 10 December the network here dropped packets and the test database disconnected mid-run; a development pass and a rerun of phase 4 failed in screens this work never touched (sign-in, inspections, money saves past the 30 s limit; money saves had a median of 9.3 s). After moving to a better network on 11 December, the stack was recreated and all four passes above ran in full from the reset. The table has only those.
+
+**Failures found on the way (not app bugs):** the phase 2 step listing the estate's sections now expects six ("Estate page"); scenario 56 first read photo ids from upload responses Chromium had already dropped (it now reads the saved draft); Playwright's `route()` doesn't catch a redirect's target, so the WhatsApp tap reads where the 302 points; the page timing first measured the browser's load event (9.2 s) instead of when the name appears (1.3 s).
+
+**The seeded money is unchanged.** The same read-only snapshot as 5a, before the runs (10 December) and after all of them (11 December): digest `d5698646c2c58b07` both times, files byte-identical. No ledger entry on a seeded sale came from a non-seeded payment.
+
+### Design shots (estate page)
+
+`DESIGN_SET=estate-page DESIGN_SHOTS=after npx playwright test -c e2e/design/design.config.ts`, in [docs/design/estate-page/after/](../design/estate-page/after/), phone, tablet and desktop: 1 the buyer's page, 2 the Estate page tab with visits, 3 approved information with photos and videos, 4 the editor's photos and video links, 5 the estates list filtered by area with one selected to share, 6 Company settings with the WhatsApp number, 7 the not-available page. Every check is at 0 (axe WCAG 2.1 A/AA, "e.g." placeholders, clipped figures; on the phone 48 px targets and nothing under the FAB). The first run found two problems, both fixed (fe d524ebf): the photo list's items carried their own role, so it wasn't a valid list (axe), and the caption fields had no "e.g." placeholder. Looking at the shots found two more: "Open page" was smaller than "Copy link", and the visits table said "Direct" twice.
+
 ## Results
 
 <!-- results:start -->
-_Generated by `npm run walkthrough` on 2026-12-07 10:55 UTC._
+_Generated by `npm run walkthrough` on 2026-12-11 01:10 UTC._
 
 ### Phone (390×844, slow 3G)
 
-36 steps: 36 passed, 0 failed, 0 with no screen.
+77 steps: 77 passed, 0 failed, 0 with no screen.
 
 #### 50. Estapath AI can't be switched on while information is missing (Owner/Admin)
 
@@ -91,7 +143,7 @@ _Generated by `npm run walkthrough` on 2026-12-07 10:55 UTC._
 | 50.3 | Write and approve the first version: price, plan, title, inspection, location | Approved version 1 | As expected. | ✅ pass |
 | 50.4 | Open the estate's Estapath AI tab | Switch off and disabled; AI not active: 8 items missing (2 for what's included and fees, 6 questions) | As expected. | ✅ pass |
 | 50.5 | Read what the AI needs | What's included and fees, and the six buyer questions, marked Missing with links | As expected. | ✅ pass |
-| 50.6 | Ask the API to switch it on anyway | Refused (409) with the same missing items | 409: Estapath AI can't be switched on for QA AI phone mxd3vdog yet: 8 items are missing from its approved property information. | ✅ pass |
+| 50.6 | Ask the API to switch it on anyway | Refused (409) with the same missing items | 409: Estapath AI can't be switched on for QA AI phone mxia4ecf yet: 8 items are missing from its approved property information. | ✅ pass |
 
 [Screenshot 50.6](screenshots/phase-5/phone/50-ai-refused.png)
 
@@ -131,7 +183,7 @@ _Generated by `npm run walkthrough` on 2026-12-07 10:55 UTC._
 | 53.1 | Sign in and open the estate's payment plans | The plan is on offer | As expected. | ✅ pass |
 | 53.2 | Stop offering it | A warning says the AI would stop; after it, Not offered | Warning: Estapath AI would stop working on this estate: "QA Outright" is listed in its approved information, so it would be missing price and payment plans. Continue? | ✅ pass |
 | 53.3 | Open the AI tab | On but not active: 1 item missing, with the notice | As expected. | ✅ pass |
-| 53.4 | Ask the API for suggestions anyway | Refused (409); nothing sent to the AI | 409: Estapath AI isn't active for QA AI phone mxd3vdog: 1 item missing. A person handles it until the information is complete. | ✅ pass |
+| 53.4 | Ask the API for suggestions anyway | Refused (409); nothing sent to the AI | 409: Estapath AI isn't active for QA AI phone mxia4ecf: 1 item missing. A person handles it until the information is complete. | ✅ pass |
 | 53.5 | Estates list | The estate's card shows AI not active | As expected. | ✅ pass |
 
 [Screenshot 53.5](screenshots/phase-5/phone/53-ai-inactive.png)
@@ -160,9 +212,90 @@ _Generated by `npm run walkthrough` on 2026-12-07 10:55 UTC._
 
 [Screenshot 55.5](screenshots/phase-5/phone/55-other-company-ai.png)
 
+#### 56. Upload estate photos and add video links; location removed, wrong files and sites refused (Owner/Admin)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 56.1 | Sign in and save the company's WhatsApp number | WhatsApp number saved. | As expected. | ✅ pass |
+| 56.2 | Add a QA estate in Lekki | The new estate's page | As expected. | ✅ pass |
+| 56.3 | Write the information: price, title, inspection, location, what's included | Draft version 1 open with the Photos and Video links sections | As expected. | ✅ pass |
+| 56.4 | Upload a file that only says it is a JPEG | Refused: A photo must be a JPEG, PNG or WebP image. | As expected. | ✅ pass |
+| 56.5 | Upload a site photo with GPS location, the layout plan and the estate map | Three photos; the first is the Cover | As expected. | ✅ pass |
+| 56.6 | Set what each photo shows and a caption with markup in it | Saved as typed | As expected. | ✅ pass |
+| 56.7 | Move the layout plan up, then back | The cover follows the first photo | As expected. | ✅ pass |
+| 56.8 | Add a video link from a site that isn't allowed (Vimeo) | Refused: use an https:// link from YouTube, Instagram, TikTok, Facebook or Google Drive | Message: Video 1: use an https:// link from YouTube, Instagram, TikTok, Facebook or Google Drive. | ✅ pass |
+| 56.9 | Ask the API to take a look-alike site anyway | Refused (400) | 400: Video links must start with https:// and come from YouTube, Instagram, TikTok, Facebook or Google Drive. | ✅ pass |
+| 56.10 | Use a YouTube link instead and save | Draft version 1 saved with three photos and one video | As expected. | ✅ pass |
+| 56.11 | Download the site photo as stored | No EXIF, no GPS, no XMP in the phone, full or link-preview sizes | Original had GPS; stored: phone image/webp 5 KB, full image/webp 13 KB, share image/jpeg 15 KB, none with location or camera details. | ✅ pass |
+| 56.12 | Review and approve version 1 | Approved version 1 shows the photos and the video link | As expected. | ✅ pass |
+| 56.13 | Start version 2 with new location wording; don't approve it | Draft version 2 saved | As expected. | ✅ pass |
+
+[Screenshot 56.10](screenshots/phase-5/phone/56-estate-photos-draft.png)
+
+#### 57. Publish the estate page; a buyer opens it on a phone on slow 3G and sees only approved information
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 57.1 | Sign in and open the Estate page tab | Not published, with a Publish page button | As expected. | ✅ pass |
+| 57.2 | Publish it | Published, with its address and Copy link | http://localhost:3000/e/qa-page-phone-mxia4ecf-jzyjf | ✅ pass |
+| 57.3 | A buyer opens the address on a phone, slow 3G | The estate's name, area, cover photo and price; the visit is counted | Name shown after 1.3 s on slow 3G. | ✅ pass |
+| 57.4 | Look at what the phone downloaded | Phone-sized photos only; photos below the first load lazily | 3 photo request(s), all phone size; 2 below the fold lazy. First paint 1.3 s; downloaded: page 9 KB, scripts 232 KB, styles 62 KB, fonts 94 KB, images 0 KB. | ✅ pass |
+| 57.5 | Read the photos, video link and inspection times | Caption shown as text (no script ran); video as a link to YouTube, no player | As expected. | ✅ pass |
+| 57.6 | Look for the draft's wording, buyers and team | None of it: only approved version 1 | As expected. | ✅ pass |
+| 57.7 | Read the page through the public API | Only the page's documented fields; no ids of people, buyers or notes | As expected. | ✅ pass |
+| 57.8 | Read the link preview and search settings | og:title, og:image (a 1200×630 JPEG); robots noindex | og:image image/jpeg, 15 KB | ✅ pass |
+| 57.9 | Tap Chat on WhatsApp | WhatsApp opens to the company's number with the estate's name | Message: Hi, I'm interested in QA Page phone mxia4ecf | ✅ pass |
+
+[Screenshot 57.2](screenshots/phase-5/phone/57-estate-page-published.png) · [Screenshot 57.8](screenshots/phase-5/phone/57-estate-page-buyer.png)
+
+#### 58. A campaign's tracked link opens the estate page; the visit and the WhatsApp enquiry count for the campaign (Owner/Admin)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 58.1 | Sign in and add an Instagram campaign that sends buyers to the estate's page | Saved with an IG code | Code IG-02. | ✅ pass |
+| 58.2 | Add a link for the Instagram bio | A short link | http://localhost:4000/l/h4Bz8lT | ✅ pass |
+| 58.3 | A buyer opens the short link on a phone, slow 3G | The estate page with the link's code in the address; the visit is counted | Landed on /e/qa-page-phone-mxia4ecf-jzyjf after 2.6 s. | ✅ pass |
+| 58.4 | The buyer taps Chat on WhatsApp | The message carries the campaign's code | Message: Hi, I'm interested in QA Page phone mxia4ecf [ref IG-02] | ✅ pass |
+| 58.5 | Back in the app: the campaign and the estate page's visits | The campaign has 1 click; the page's visits show the campaign with 1 visit and 1 enquiry | As expected. | ✅ pass |
+
+[Screenshot 58.5](screenshots/phase-5/phone/58-estate-page-visits.png)
+
+#### 59. A sales rep shares the estate page on WhatsApp; their share is counted; they can't upload photos or publish
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 59.1 | Sign in as a rep, filter estates by Lekki and select the QA estate | Share 1 estate | As expected. | ✅ pass |
+| 59.2 | Share it | WhatsApp opens with the estate, its place and a link naming the rep's share | Message: QA Page phone mxia4ecf (Lekki, Lagos): photos, prices and payment plans / http://localhost:3000/e/qa-page-phone-mxia4ecf-jzyjf?s=DDbnKfJPNQ | ✅ pass |
+| 59.3 | Open the Estate page tab | The address, Copy link and Share; no Publish, no visits table | As expected. | ✅ pass |
+| 59.4 | Open Property information | Approved version 1, with no editing and no photo upload | As expected. | ✅ pass |
+| 59.5 | Upload a photo, publish or unpublish, and read visits through the API | Refused (403) each time | As expected. | ✅ pass |
+| 59.6 | A buyer opens the rep's link and taps WhatsApp | The page opens; the visit is counted; the enquiry goes to the company | As expected. | ✅ pass |
+
+[Screenshot 59.3](screenshots/phase-5/phone/59-rep-estate-page.png)
+
+#### 60. The page's visits by source, then unpublish: buyers see the not-available page (Owner/Admin)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 60.1 | Sign in and open the Estate page tab | Visits: direct 1/1, the campaign 1/1, Tunde Bello's share 1/1 | As expected. | ✅ pass |
+| 60.2 | Unpublish the page | A warning first; then Not published | Warning: Unpublish this page? Anyone who opens a shared link will see that it isn't available. | ✅ pass |
+| 60.3 | A buyer opens the page's address | Estate page not available, with the Estapath logo and noindex; nothing of the estate | As expected. | ✅ pass |
+| 60.4 | The buyer opens the rep's link and the campaign's short link | Not available, and the short link answers 410 | Short link 410; page API 404; photo 404. | ✅ pass |
+
+[Screenshot 60.2](screenshots/phase-5/phone/60-estate-page-unpublished.png) · [Screenshot 60.3](screenshots/phase-5/phone/60-estate-page-not-available.png)
+
+#### 61. Another company's owner can't see, publish or share this estate's page or photos
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 61.1 | Sign in as Second Homes' owner | Their dashboard | As expected. | ✅ pass |
+| 61.2 | Open the estate's page tab by its address | Not found: no Publish, no address | As expected. | ✅ pass |
+| 61.3 | Publish it, read its visits, share it, read and add its photos through the API | 404 or refused every time | {"publish":404,"stats":404,"share":404,"photo":404,"upload":404} | ✅ pass |
+| 61.4 | Open the estate's public address | Still not available (the page stayed unpublished) | As expected. | ✅ pass |
+
 ### Desktop (1280×800)
 
-36 steps: 36 passed, 0 failed, 0 with no screen.
+77 steps: 77 passed, 0 failed, 0 with no screen.
 
 #### 50. Estapath AI can't be switched on while information is missing (Owner/Admin)
 
@@ -173,7 +306,7 @@ _Generated by `npm run walkthrough` on 2026-12-07 10:55 UTC._
 | 50.3 | Write and approve the first version: price, plan, title, inspection, location | Approved version 1 | As expected. | ✅ pass |
 | 50.4 | Open the estate's Estapath AI tab | Switch off and disabled; AI not active: 8 items missing (2 for what's included and fees, 6 questions) | As expected. | ✅ pass |
 | 50.5 | Read what the AI needs | What's included and fees, and the six buyer questions, marked Missing with links | As expected. | ✅ pass |
-| 50.6 | Ask the API to switch it on anyway | Refused (409) with the same missing items | 409: Estapath AI can't be switched on for QA AI desktop mxd5kdwq yet: 8 items are missing from its approved property information. | ✅ pass |
+| 50.6 | Ask the API to switch it on anyway | Refused (409) with the same missing items | 409: Estapath AI can't be switched on for QA AI desktop mxiacim0 yet: 8 items are missing from its approved property information. | ✅ pass |
 
 [Screenshot 50.6](screenshots/phase-5/desktop/50-ai-refused.png)
 
@@ -213,7 +346,7 @@ _Generated by `npm run walkthrough` on 2026-12-07 10:55 UTC._
 | 53.1 | Sign in and open the estate's payment plans | The plan is on offer | As expected. | ✅ pass |
 | 53.2 | Stop offering it | A warning says the AI would stop; after it, Not offered | Warning: Estapath AI would stop working on this estate: "QA Outright" is listed in its approved information, so it would be missing price and payment plans. Continue? | ✅ pass |
 | 53.3 | Open the AI tab | On but not active: 1 item missing, with the notice | As expected. | ✅ pass |
-| 53.4 | Ask the API for suggestions anyway | Refused (409); nothing sent to the AI | 409: Estapath AI isn't active for QA AI desktop mxd5kdwq: 1 item missing. A person handles it until the information is complete. | ✅ pass |
+| 53.4 | Ask the API for suggestions anyway | Refused (409); nothing sent to the AI | 409: Estapath AI isn't active for QA AI desktop mxiacim0: 1 item missing. A person handles it until the information is complete. | ✅ pass |
 | 53.5 | Estates list | The estate's card shows AI not active | As expected. | ✅ pass |
 
 [Screenshot 53.5](screenshots/phase-5/desktop/53-ai-inactive.png)
@@ -242,6 +375,87 @@ _Generated by `npm run walkthrough` on 2026-12-07 10:55 UTC._
 
 [Screenshot 55.5](screenshots/phase-5/desktop/55-other-company-ai.png)
 
+#### 56. Upload estate photos and add video links; location removed, wrong files and sites refused (Owner/Admin)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 56.1 | Sign in and save the company's WhatsApp number | WhatsApp number saved. | As expected. | ✅ pass |
+| 56.2 | Add a QA estate in Lekki | The new estate's page | As expected. | ✅ pass |
+| 56.3 | Write the information: price, title, inspection, location, what's included | Draft version 1 open with the Photos and Video links sections | As expected. | ✅ pass |
+| 56.4 | Upload a file that only says it is a JPEG | Refused: A photo must be a JPEG, PNG or WebP image. | As expected. | ✅ pass |
+| 56.5 | Upload a site photo with GPS location, the layout plan and the estate map | Three photos; the first is the Cover | As expected. | ✅ pass |
+| 56.6 | Set what each photo shows and a caption with markup in it | Saved as typed | As expected. | ✅ pass |
+| 56.7 | Move the layout plan up, then back | The cover follows the first photo | As expected. | ✅ pass |
+| 56.8 | Add a video link from a site that isn't allowed (Vimeo) | Refused: use an https:// link from YouTube, Instagram, TikTok, Facebook or Google Drive | Message: Video 1: use an https:// link from YouTube, Instagram, TikTok, Facebook or Google Drive. | ✅ pass |
+| 56.9 | Ask the API to take a look-alike site anyway | Refused (400) | 400: Video links must start with https:// and come from YouTube, Instagram, TikTok, Facebook or Google Drive. | ✅ pass |
+| 56.10 | Use a YouTube link instead and save | Draft version 1 saved with three photos and one video | As expected. | ✅ pass |
+| 56.11 | Download the site photo as stored | No EXIF, no GPS, no XMP in the phone, full or link-preview sizes | Original had GPS; stored: phone image/webp 5 KB, full image/webp 13 KB, share image/jpeg 15 KB, none with location or camera details. | ✅ pass |
+| 56.12 | Review and approve version 1 | Approved version 1 shows the photos and the video link | As expected. | ✅ pass |
+| 56.13 | Start version 2 with new location wording; don't approve it | Draft version 2 saved | As expected. | ✅ pass |
+
+[Screenshot 56.10](screenshots/phase-5/desktop/56-estate-photos-draft.png)
+
+#### 57. Publish the estate page; a buyer opens it on a phone on slow 3G and sees only approved information
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 57.1 | Sign in and open the Estate page tab | Not published, with a Publish page button | As expected. | ✅ pass |
+| 57.2 | Publish it | Published, with its address and Copy link | http://localhost:3000/e/qa-page-desktop-mxiacim0-syd7m | ✅ pass |
+| 57.3 | A buyer opens the address on a phone, slow 3G | The estate's name, area, cover photo and price; the visit is counted | Name shown after 1.3 s on slow 3G. | ✅ pass |
+| 57.4 | Look at what the phone downloaded | Phone-sized photos only; photos below the first load lazily | 3 photo request(s), all phone size; 2 below the fold lazy. First paint 1.4 s; downloaded: page 9 KB, scripts 232 KB, styles 62 KB, fonts 94 KB, images 0 KB. | ✅ pass |
+| 57.5 | Read the photos, video link and inspection times | Caption shown as text (no script ran); video as a link to YouTube, no player | As expected. | ✅ pass |
+| 57.6 | Look for the draft's wording, buyers and team | None of it: only approved version 1 | As expected. | ✅ pass |
+| 57.7 | Read the page through the public API | Only the page's documented fields; no ids of people, buyers or notes | As expected. | ✅ pass |
+| 57.8 | Read the link preview and search settings | og:title, og:image (a 1200×630 JPEG); robots noindex | og:image image/jpeg, 15 KB | ✅ pass |
+| 57.9 | Tap Chat on WhatsApp | WhatsApp opens to the company's number with the estate's name | Message: Hi, I'm interested in QA Page desktop mxiacim0 | ✅ pass |
+
+[Screenshot 57.2](screenshots/phase-5/desktop/57-estate-page-published.png) · [Screenshot 57.8](screenshots/phase-5/desktop/57-estate-page-buyer.png)
+
+#### 58. A campaign's tracked link opens the estate page; the visit and the WhatsApp enquiry count for the campaign (Owner/Admin)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 58.1 | Sign in and add an Instagram campaign that sends buyers to the estate's page | Saved with an IG code | Code IG-03. | ✅ pass |
+| 58.2 | Add a link for the Instagram bio | A short link | http://localhost:4000/l/MDbVBcT | ✅ pass |
+| 58.3 | A buyer opens the short link on a phone, slow 3G | The estate page with the link's code in the address; the visit is counted | Landed on /e/qa-page-desktop-mxiacim0-syd7m after 2.6 s. | ✅ pass |
+| 58.4 | The buyer taps Chat on WhatsApp | The message carries the campaign's code | Message: Hi, I'm interested in QA Page desktop mxiacim0 [ref IG-03] | ✅ pass |
+| 58.5 | Back in the app: the campaign and the estate page's visits | The campaign has 1 click; the page's visits show the campaign with 1 visit and 1 enquiry | As expected. | ✅ pass |
+
+[Screenshot 58.5](screenshots/phase-5/desktop/58-estate-page-visits.png)
+
+#### 59. A sales rep shares the estate page on WhatsApp; their share is counted; they can't upload photos or publish
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 59.1 | Sign in as a rep, filter estates by Lekki and select the QA estate | Share 1 estate | As expected. | ✅ pass |
+| 59.2 | Share it | WhatsApp opens with the estate, its place and a link naming the rep's share | Message: QA Page desktop mxiacim0 (Lekki, Lagos): photos, prices and payment plans / http://localhost:3000/e/qa-page-desktop-mxiacim0-syd7m?s=ETxTauKsjq | ✅ pass |
+| 59.3 | Open the Estate page tab | The address, Copy link and Share; no Publish, no visits table | As expected. | ✅ pass |
+| 59.4 | Open Property information | Approved version 1, with no editing and no photo upload | As expected. | ✅ pass |
+| 59.5 | Upload a photo, publish or unpublish, and read visits through the API | Refused (403) each time | As expected. | ✅ pass |
+| 59.6 | A buyer opens the rep's link and taps WhatsApp | The page opens; the visit is counted; the enquiry goes to the company | As expected. | ✅ pass |
+
+[Screenshot 59.3](screenshots/phase-5/desktop/59-rep-estate-page.png)
+
+#### 60. The page's visits by source, then unpublish: buyers see the not-available page (Owner/Admin)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 60.1 | Sign in and open the Estate page tab | Visits: direct 1/1, the campaign 1/1, Tunde Bello's share 1/1 | As expected. | ✅ pass |
+| 60.2 | Unpublish the page | A warning first; then Not published | Warning: Unpublish this page? Anyone who opens a shared link will see that it isn't available. | ✅ pass |
+| 60.3 | A buyer opens the page's address | Estate page not available, with the Estapath logo and noindex; nothing of the estate | As expected. | ✅ pass |
+| 60.4 | The buyer opens the rep's link and the campaign's short link | Not available, and the short link answers 410 | Short link 410; page API 404; photo 404. | ✅ pass |
+
+[Screenshot 60.2](screenshots/phase-5/desktop/60-estate-page-unpublished.png) · [Screenshot 60.3](screenshots/phase-5/desktop/60-estate-page-not-available.png)
+
+#### 61. Another company's owner can't see, publish or share this estate's page or photos
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 61.1 | Sign in as Second Homes' owner | Their dashboard | As expected. | ✅ pass |
+| 61.2 | Open the estate's page tab by its address | Not found: no Publish, no address | As expected. | ✅ pass |
+| 61.3 | Publish it, read its visits, share it, read and add its photos through the API | 404 or refused every time | {"publish":404,"stats":404,"share":404,"photo":404,"upload":404} | ✅ pass |
+| 61.4 | Open the estate's public address | Still not available (the page stayed unpublished) | As expected. | ✅ pass |
+
 <!-- results:end -->
 
 ## Bugs found
@@ -250,11 +464,11 @@ _Generated by `npm run walkthrough` on 2026-12-07 10:55 UTC._
 
 
 <!-- results-production:start -->
-_Generated by `WALKTHROUGH_MODE=production npm run walkthrough` on 2026-12-10 16:11 UTC._
+_Generated by `WALKTHROUGH_MODE=production npm run walkthrough` on 2026-12-11 03:04 UTC._
 
 ### Phone (390×844, slow 3G), production mode
 
-36 steps: 36 passed, 0 failed, 0 with no screen.
+77 steps: 77 passed, 0 failed, 0 with no screen.
 
 #### 50. Estapath AI can't be switched on while information is missing (Owner/Admin)
 
@@ -265,7 +479,7 @@ _Generated by `WALKTHROUGH_MODE=production npm run walkthrough` on 2026-12-10 16
 | 50.3 | Write and approve the first version: price, plan, title, inspection, location | Approved version 1 | As expected. | ✅ pass |
 | 50.4 | Open the estate's Estapath AI tab | Switch off and disabled; AI not active: 8 items missing (2 for what's included and fees, 6 questions) | As expected. | ✅ pass |
 | 50.5 | Read what the AI needs | What's included and fees, and the six buyer questions, marked Missing with links | As expected. | ✅ pass |
-| 50.6 | Ask the API to switch it on anyway | Refused (409) with the same missing items | 409: Estapath AI can't be switched on for QA AI phone-production mxd7seoq yet: 8 items are missing from its approved property information. | ✅ pass |
+| 50.6 | Ask the API to switch it on anyway | Refused (409) with the same missing items | 409: Estapath AI can't be switched on for QA AI phone-production mxie73ih yet: 8 items are missing from its approved property information. | ✅ pass |
 
 [Screenshot 50.6](screenshots/phase-5/phone-production/50-ai-refused.png)
 
@@ -305,7 +519,7 @@ _Generated by `WALKTHROUGH_MODE=production npm run walkthrough` on 2026-12-10 16
 | 53.1 | Sign in and open the estate's payment plans | The plan is on offer | As expected. | ✅ pass |
 | 53.2 | Stop offering it | A warning says the AI would stop; after it, Not offered | Warning: Estapath AI would stop working on this estate: "QA Outright" is listed in its approved information, so it would be missing price and payment plans. Continue? | ✅ pass |
 | 53.3 | Open the AI tab | On but not active: 1 item missing, with the notice | As expected. | ✅ pass |
-| 53.4 | Ask the API for suggestions anyway | Refused (409); nothing sent to the AI | 409: Estapath AI isn't active for QA AI phone-production mxd7seoq: 1 item missing. A person handles it until the information is complete. | ✅ pass |
+| 53.4 | Ask the API for suggestions anyway | Refused (409); nothing sent to the AI | 409: Estapath AI isn't active for QA AI phone-production mxie73ih: 1 item missing. A person handles it until the information is complete. | ✅ pass |
 | 53.5 | Estates list | The estate's card shows AI not active | As expected. | ✅ pass |
 
 [Screenshot 53.5](screenshots/phase-5/phone-production/53-ai-inactive.png)
@@ -334,9 +548,90 @@ _Generated by `WALKTHROUGH_MODE=production npm run walkthrough` on 2026-12-10 16
 
 [Screenshot 55.5](screenshots/phase-5/phone-production/55-other-company-ai.png)
 
+#### 56. Upload estate photos and add video links; location removed, wrong files and sites refused (Owner/Admin)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 56.1 | Sign in and save the company's WhatsApp number | WhatsApp number saved. | As expected. | ✅ pass |
+| 56.2 | Add a QA estate in Lekki | The new estate's page | As expected. | ✅ pass |
+| 56.3 | Write the information: price, title, inspection, location, what's included | Draft version 1 open with the Photos and Video links sections | As expected. | ✅ pass |
+| 56.4 | Upload a file that only says it is a JPEG | Refused: A photo must be a JPEG, PNG or WebP image. | As expected. | ✅ pass |
+| 56.5 | Upload a site photo with GPS location, the layout plan and the estate map | Three photos; the first is the Cover | As expected. | ✅ pass |
+| 56.6 | Set what each photo shows and a caption with markup in it | Saved as typed | As expected. | ✅ pass |
+| 56.7 | Move the layout plan up, then back | The cover follows the first photo | As expected. | ✅ pass |
+| 56.8 | Add a video link from a site that isn't allowed (Vimeo) | Refused: use an https:// link from YouTube, Instagram, TikTok, Facebook or Google Drive | Message: Video 1: use an https:// link from YouTube, Instagram, TikTok, Facebook or Google Drive. | ✅ pass |
+| 56.9 | Ask the API to take a look-alike site anyway | Refused (400) | 400: Video links must start with https:// and come from YouTube, Instagram, TikTok, Facebook or Google Drive. | ✅ pass |
+| 56.10 | Use a YouTube link instead and save | Draft version 1 saved with three photos and one video | As expected. | ✅ pass |
+| 56.11 | Download the site photo as stored | No EXIF, no GPS, no XMP in the phone, full or link-preview sizes | Original had GPS; stored: phone image/webp 5 KB, full image/webp 13 KB, share image/jpeg 15 KB, none with location or camera details. | ✅ pass |
+| 56.12 | Review and approve version 1 | Approved version 1 shows the photos and the video link | As expected. | ✅ pass |
+| 56.13 | Start version 2 with new location wording; don't approve it | Draft version 2 saved | As expected. | ✅ pass |
+
+[Screenshot 56.10](screenshots/phase-5/phone-production/56-estate-photos-draft.png)
+
+#### 57. Publish the estate page; a buyer opens it on a phone on slow 3G and sees only approved information
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 57.1 | Sign in and open the Estate page tab | Not published, with a Publish page button | As expected. | ✅ pass |
+| 57.2 | Publish it | Published, with its address and Copy link | http://localhost:3000/e/qa-page-phone-production-mxie73ih-mbcdq | ✅ pass |
+| 57.3 | A buyer opens the address on a phone, slow 3G | The estate's name, area, cover photo and price; the visit is counted | Name shown after 1.3 s on slow 3G. | ✅ pass |
+| 57.4 | Look at what the phone downloaded | Phone-sized photos only; photos below the first load lazily | 3 photo request(s), all phone size; 2 below the fold lazy. First paint 1.4 s; downloaded: page 9 KB, scripts 232 KB, styles 62 KB, fonts 94 KB, images 0 KB. | ✅ pass |
+| 57.5 | Read the photos, video link and inspection times | Caption shown as text (no script ran); video as a link to YouTube, no player | As expected. | ✅ pass |
+| 57.6 | Look for the draft's wording, buyers and team | None of it: only approved version 1 | As expected. | ✅ pass |
+| 57.7 | Read the page through the public API | Only the page's documented fields; no ids of people, buyers or notes | As expected. | ✅ pass |
+| 57.8 | Read the link preview and search settings | og:title, og:image (a 1200×630 JPEG); robots noindex | og:image image/jpeg, 15 KB | ✅ pass |
+| 57.9 | Tap Chat on WhatsApp | WhatsApp opens to the company's number with the estate's name | Message: Hi, I'm interested in QA Page phone-production mxie73ih | ✅ pass |
+
+[Screenshot 57.2](screenshots/phase-5/phone-production/57-estate-page-published.png) · [Screenshot 57.8](screenshots/phase-5/phone-production/57-estate-page-buyer.png)
+
+#### 58. A campaign's tracked link opens the estate page; the visit and the WhatsApp enquiry count for the campaign (Owner/Admin)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 58.1 | Sign in and add an Instagram campaign that sends buyers to the estate's page | Saved with an IG code | Code IG-02. | ✅ pass |
+| 58.2 | Add a link for the Instagram bio | A short link | http://localhost:4000/l/MSeNP5Q | ✅ pass |
+| 58.3 | A buyer opens the short link on a phone, slow 3G | The estate page with the link's code in the address; the visit is counted | Landed on /e/qa-page-phone-production-mxie73ih-mbcdq after 2.8 s. | ✅ pass |
+| 58.4 | The buyer taps Chat on WhatsApp | The message carries the campaign's code | Message: Hi, I'm interested in QA Page phone-production mxie73ih [ref IG-02] | ✅ pass |
+| 58.5 | Back in the app: the campaign and the estate page's visits | The campaign has 1 click; the page's visits show the campaign with 1 visit and 1 enquiry | As expected. | ✅ pass |
+
+[Screenshot 58.5](screenshots/phase-5/phone-production/58-estate-page-visits.png)
+
+#### 59. A sales rep shares the estate page on WhatsApp; their share is counted; they can't upload photos or publish
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 59.1 | Sign in as a rep, filter estates by Lekki and select the QA estate | Share 1 estate | As expected. | ✅ pass |
+| 59.2 | Share it | WhatsApp opens with the estate, its place and a link naming the rep's share | Message: QA Page phone-production mxie73ih (Lekki, Lagos): photos, prices and payment plans / http://localhost:3000/e/qa-page-phone-production-mxie73ih-mbcdq?s=ohkdjsFcq4 | ✅ pass |
+| 59.3 | Open the Estate page tab | The address, Copy link and Share; no Publish, no visits table | As expected. | ✅ pass |
+| 59.4 | Open Property information | Approved version 1, with no editing and no photo upload | As expected. | ✅ pass |
+| 59.5 | Upload a photo, publish or unpublish, and read visits through the API | Refused (403) each time | As expected. | ✅ pass |
+| 59.6 | A buyer opens the rep's link and taps WhatsApp | The page opens; the visit is counted; the enquiry goes to the company | As expected. | ✅ pass |
+
+[Screenshot 59.3](screenshots/phase-5/phone-production/59-rep-estate-page.png)
+
+#### 60. The page's visits by source, then unpublish: buyers see the not-available page (Owner/Admin)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 60.1 | Sign in and open the Estate page tab | Visits: direct 1/1, the campaign 1/1, Tunde Bello's share 1/1 | As expected. | ✅ pass |
+| 60.2 | Unpublish the page | A warning first; then Not published | Warning: Unpublish this page? Anyone who opens a shared link will see that it isn't available. | ✅ pass |
+| 60.3 | A buyer opens the page's address | Estate page not available, with the Estapath logo and noindex; nothing of the estate | As expected. | ✅ pass |
+| 60.4 | The buyer opens the rep's link and the campaign's short link | Not available, and the short link answers 410 | Short link 410; page API 404; photo 404. | ✅ pass |
+
+[Screenshot 60.2](screenshots/phase-5/phone-production/60-estate-page-unpublished.png) · [Screenshot 60.3](screenshots/phase-5/phone-production/60-estate-page-not-available.png)
+
+#### 61. Another company's owner can't see, publish or share this estate's page or photos
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 61.1 | Sign in as Second Homes' owner | Their dashboard | As expected. | ✅ pass |
+| 61.2 | Open the estate's page tab by its address | Not found: no Publish, no address | As expected. | ✅ pass |
+| 61.3 | Publish it, read its visits, share it, read and add its photos through the API | 404 or refused every time | {"publish":404,"stats":404,"share":404,"photo":404,"upload":404} | ✅ pass |
+| 61.4 | Open the estate's public address | Still not available (the page stayed unpublished) | As expected. | ✅ pass |
+
 ### Desktop (1280×800), production mode
 
-36 steps: 36 passed, 0 failed, 0 with no screen.
+77 steps: 77 passed, 0 failed, 0 with no screen.
 
 #### 50. Estapath AI can't be switched on while information is missing (Owner/Admin)
 
@@ -347,7 +642,7 @@ _Generated by `WALKTHROUGH_MODE=production npm run walkthrough` on 2026-12-10 16
 | 50.3 | Write and approve the first version: price, plan, title, inspection, location | Approved version 1 | As expected. | ✅ pass |
 | 50.4 | Open the estate's Estapath AI tab | Switch off and disabled; AI not active: 8 items missing (2 for what's included and fees, 6 questions) | As expected. | ✅ pass |
 | 50.5 | Read what the AI needs | What's included and fees, and the six buyer questions, marked Missing with links | As expected. | ✅ pass |
-| 50.6 | Ask the API to switch it on anyway | Refused (409) with the same missing items | 409: Estapath AI can't be switched on for QA AI desktop-production mxhr5lov yet: 8 items are missing from its approved property information. | ✅ pass |
+| 50.6 | Ask the API to switch it on anyway | Refused (409) with the same missing items | 409: Estapath AI can't be switched on for QA AI desktop-production mxiefjc0 yet: 8 items are missing from its approved property information. | ✅ pass |
 
 [Screenshot 50.6](screenshots/phase-5/desktop-production/50-ai-refused.png)
 
@@ -387,7 +682,7 @@ _Generated by `WALKTHROUGH_MODE=production npm run walkthrough` on 2026-12-10 16
 | 53.1 | Sign in and open the estate's payment plans | The plan is on offer | As expected. | ✅ pass |
 | 53.2 | Stop offering it | A warning says the AI would stop; after it, Not offered | Warning: Estapath AI would stop working on this estate: "QA Outright" is listed in its approved information, so it would be missing price and payment plans. Continue? | ✅ pass |
 | 53.3 | Open the AI tab | On but not active: 1 item missing, with the notice | As expected. | ✅ pass |
-| 53.4 | Ask the API for suggestions anyway | Refused (409); nothing sent to the AI | 409: Estapath AI isn't active for QA AI desktop-production mxhr5lov: 1 item missing. A person handles it until the information is complete. | ✅ pass |
+| 53.4 | Ask the API for suggestions anyway | Refused (409); nothing sent to the AI | 409: Estapath AI isn't active for QA AI desktop-production mxiefjc0: 1 item missing. A person handles it until the information is complete. | ✅ pass |
 | 53.5 | Estates list | The estate's card shows AI not active | As expected. | ✅ pass |
 
 [Screenshot 53.5](screenshots/phase-5/desktop-production/53-ai-inactive.png)
@@ -415,5 +710,86 @@ _Generated by `WALKTHROUGH_MODE=production npm run walkthrough` on 2026-12-10 16
 | 55.5 | Open their own AI usage | Their own allowance; no run on the QA estate | As expected. | ✅ pass |
 
 [Screenshot 55.5](screenshots/phase-5/desktop-production/55-other-company-ai.png)
+
+#### 56. Upload estate photos and add video links; location removed, wrong files and sites refused (Owner/Admin)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 56.1 | Sign in and save the company's WhatsApp number | WhatsApp number saved. | As expected. | ✅ pass |
+| 56.2 | Add a QA estate in Lekki | The new estate's page | As expected. | ✅ pass |
+| 56.3 | Write the information: price, title, inspection, location, what's included | Draft version 1 open with the Photos and Video links sections | As expected. | ✅ pass |
+| 56.4 | Upload a file that only says it is a JPEG | Refused: A photo must be a JPEG, PNG or WebP image. | As expected. | ✅ pass |
+| 56.5 | Upload a site photo with GPS location, the layout plan and the estate map | Three photos; the first is the Cover | As expected. | ✅ pass |
+| 56.6 | Set what each photo shows and a caption with markup in it | Saved as typed | As expected. | ✅ pass |
+| 56.7 | Move the layout plan up, then back | The cover follows the first photo | As expected. | ✅ pass |
+| 56.8 | Add a video link from a site that isn't allowed (Vimeo) | Refused: use an https:// link from YouTube, Instagram, TikTok, Facebook or Google Drive | Message: Video 1: use an https:// link from YouTube, Instagram, TikTok, Facebook or Google Drive. | ✅ pass |
+| 56.9 | Ask the API to take a look-alike site anyway | Refused (400) | 400: Video links must start with https:// and come from YouTube, Instagram, TikTok, Facebook or Google Drive. | ✅ pass |
+| 56.10 | Use a YouTube link instead and save | Draft version 1 saved with three photos and one video | As expected. | ✅ pass |
+| 56.11 | Download the site photo as stored | No EXIF, no GPS, no XMP in the phone, full or link-preview sizes | Original had GPS; stored: phone image/webp 5 KB, full image/webp 13 KB, share image/jpeg 15 KB, none with location or camera details. | ✅ pass |
+| 56.12 | Review and approve version 1 | Approved version 1 shows the photos and the video link | As expected. | ✅ pass |
+| 56.13 | Start version 2 with new location wording; don't approve it | Draft version 2 saved | As expected. | ✅ pass |
+
+[Screenshot 56.10](screenshots/phase-5/desktop-production/56-estate-photos-draft.png)
+
+#### 57. Publish the estate page; a buyer opens it on a phone on slow 3G and sees only approved information
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 57.1 | Sign in and open the Estate page tab | Not published, with a Publish page button | As expected. | ✅ pass |
+| 57.2 | Publish it | Published, with its address and Copy link | http://localhost:3000/e/qa-page-desktop-production-mxiefjc0-58z7d | ✅ pass |
+| 57.3 | A buyer opens the address on a phone, slow 3G | The estate's name, area, cover photo and price; the visit is counted | Name shown after 1.3 s on slow 3G. | ✅ pass |
+| 57.4 | Look at what the phone downloaded | Phone-sized photos only; photos below the first load lazily | 3 photo request(s), all phone size; 2 below the fold lazy. First paint 1.4 s; downloaded: page 9 KB, scripts 232 KB, styles 62 KB, fonts 94 KB, images 0 KB. | ✅ pass |
+| 57.5 | Read the photos, video link and inspection times | Caption shown as text (no script ran); video as a link to YouTube, no player | As expected. | ✅ pass |
+| 57.6 | Look for the draft's wording, buyers and team | None of it: only approved version 1 | As expected. | ✅ pass |
+| 57.7 | Read the page through the public API | Only the page's documented fields; no ids of people, buyers or notes | As expected. | ✅ pass |
+| 57.8 | Read the link preview and search settings | og:title, og:image (a 1200×630 JPEG); robots noindex | og:image image/jpeg, 15 KB | ✅ pass |
+| 57.9 | Tap Chat on WhatsApp | WhatsApp opens to the company's number with the estate's name | Message: Hi, I'm interested in QA Page desktop-production mxiefjc0 | ✅ pass |
+
+[Screenshot 57.2](screenshots/phase-5/desktop-production/57-estate-page-published.png) · [Screenshot 57.8](screenshots/phase-5/desktop-production/57-estate-page-buyer.png)
+
+#### 58. A campaign's tracked link opens the estate page; the visit and the WhatsApp enquiry count for the campaign (Owner/Admin)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 58.1 | Sign in and add an Instagram campaign that sends buyers to the estate's page | Saved with an IG code | Code IG-03. | ✅ pass |
+| 58.2 | Add a link for the Instagram bio | A short link | http://localhost:4000/l/BcYE355 | ✅ pass |
+| 58.3 | A buyer opens the short link on a phone, slow 3G | The estate page with the link's code in the address; the visit is counted | Landed on /e/qa-page-desktop-production-mxiefjc0-58z7d after 2.5 s. | ✅ pass |
+| 58.4 | The buyer taps Chat on WhatsApp | The message carries the campaign's code | Message: Hi, I'm interested in QA Page desktop-production mxiefjc0 [ref IG-03] | ✅ pass |
+| 58.5 | Back in the app: the campaign and the estate page's visits | The campaign has 1 click; the page's visits show the campaign with 1 visit and 1 enquiry | As expected. | ✅ pass |
+
+[Screenshot 58.5](screenshots/phase-5/desktop-production/58-estate-page-visits.png)
+
+#### 59. A sales rep shares the estate page on WhatsApp; their share is counted; they can't upload photos or publish
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 59.1 | Sign in as a rep, filter estates by Lekki and select the QA estate | Share 1 estate | As expected. | ✅ pass |
+| 59.2 | Share it | WhatsApp opens with the estate, its place and a link naming the rep's share | Message: QA Page desktop-production mxiefjc0 (Lekki, Lagos): photos, prices and payment plans / http://localhost:3000/e/qa-page-desktop-production-mxiefjc0-58z7d?s=BxQR7ELLNg | ✅ pass |
+| 59.3 | Open the Estate page tab | The address, Copy link and Share; no Publish, no visits table | As expected. | ✅ pass |
+| 59.4 | Open Property information | Approved version 1, with no editing and no photo upload | As expected. | ✅ pass |
+| 59.5 | Upload a photo, publish or unpublish, and read visits through the API | Refused (403) each time | As expected. | ✅ pass |
+| 59.6 | A buyer opens the rep's link and taps WhatsApp | The page opens; the visit is counted; the enquiry goes to the company | As expected. | ✅ pass |
+
+[Screenshot 59.3](screenshots/phase-5/desktop-production/59-rep-estate-page.png)
+
+#### 60. The page's visits by source, then unpublish: buyers see the not-available page (Owner/Admin)
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 60.1 | Sign in and open the Estate page tab | Visits: direct 1/1, the campaign 1/1, Tunde Bello's share 1/1 | As expected. | ✅ pass |
+| 60.2 | Unpublish the page | A warning first; then Not published | Warning: Unpublish this page? Anyone who opens a shared link will see that it isn't available. | ✅ pass |
+| 60.3 | A buyer opens the page's address | Estate page not available, with the Estapath logo and noindex; nothing of the estate | As expected. | ✅ pass |
+| 60.4 | The buyer opens the rep's link and the campaign's short link | Not available, and the short link answers 410 | Short link 410; page API 404; photo 404. | ✅ pass |
+
+[Screenshot 60.2](screenshots/phase-5/desktop-production/60-estate-page-unpublished.png) · [Screenshot 60.3](screenshots/phase-5/desktop-production/60-estate-page-not-available.png)
+
+#### 61. Another company's owner can't see, publish or share this estate's page or photos
+
+| Step | What | Expected | Actual | Result |
+| --- | --- | --- | --- | --- |
+| 61.1 | Sign in as Second Homes' owner | Their dashboard | As expected. | ✅ pass |
+| 61.2 | Open the estate's page tab by its address | Not found: no Publish, no address | As expected. | ✅ pass |
+| 61.3 | Publish it, read its visits, share it, read and add its photos through the API | 404 or refused every time | {"publish":404,"stats":404,"share":404,"photo":404,"upload":404} | ✅ pass |
+| 61.4 | Open the estate's public address | Still not available (the page stayed unpublished) | As expected. | ✅ pass |
 
 <!-- results-production:end -->
