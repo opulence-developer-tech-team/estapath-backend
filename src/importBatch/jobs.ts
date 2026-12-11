@@ -50,7 +50,8 @@ const reason = (error: unknown) => (error instanceof AppError ? error.message : 
 class ImportJobs {
   private timer: NodeJS.Timeout | null = null;
   private sweepTimer: NodeJS.Timeout | null = null;
-  private busy = false;
+  private claiming = false;
+  private running = 0;
 
   public async enqueue(batch: IImportBatch, kind: ImportJobKind, by?: Types.ObjectId) {
     const actor = by ?? requestContext.get()?.actorId ?? batch.createdBy;
@@ -80,15 +81,28 @@ class ImportJobs {
     for (let batch = await this.claim(); batch; batch = await this.claim()) await this.process(batch);
   }
 
+  // Up to config.import.jobConcurrency jobs side by side, so one company's
+  // large import doesn't hold up everyone else's. Each claim is atomic, so
+  // a job runs once however many workers poll.
   private async tick() {
-    if (this.busy) return;
-    this.busy = true;
+    if (this.claiming) return;
+    this.claiming = true;
     try {
-      for (let batch = await this.claim(); batch; batch = await this.claim()) await this.process(batch);
+      while (this.running < config.import.jobConcurrency) {
+        const batch = await this.claim();
+        if (!batch) break;
+        this.running += 1;
+        void this.process(batch)
+          .catch((error) => Logging.error(`Import job stopped: ${(error as Error).message}`))
+          .finally(() => {
+            this.running -= 1;
+            if (this.timer) setImmediate(() => void this.tick());
+          });
+      }
     } catch (error) {
       Logging.error(`Import jobs stopped: ${(error as Error).message}`);
     } finally {
-      this.busy = false;
+      this.claiming = false;
     }
   }
 

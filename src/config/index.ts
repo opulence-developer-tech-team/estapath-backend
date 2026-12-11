@@ -221,6 +221,8 @@ const config = {
     // API process instead (the e2e server, which has no worker).
     jobsInApi: getBoolEnv("IMPORT_JOBS_IN_API", false),
     pollMs: 1000,
+    // Import jobs one worker runs at once (a large import doesn't hold up others).
+    jobConcurrency: 3,
     // A running job not heard from for this long is taken over.
     leaseMs: 5 * 60 * 1000,
   },

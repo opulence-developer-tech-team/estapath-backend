@@ -607,6 +607,38 @@ describe("rows changed while the totals were being checked", () => {
   });
 });
 
+// Walkthrough bug (11 December): the worker ran one import job at a time
+// for every company, so a large import (a quarter of an hour on the remote
+// test database) held up everyone else's, even reading a 19-row sheet.
+describe("the worker runs a few imports at once", () => {
+  it("reads another import's file while a long check is running", { timeout: 60_000 }, async () => {
+    const long = await setUp();
+    const other = await setUp();
+    const reviewed = await sheetToReview(long, "ledger-clean.csv");
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const real = importExecutor.dryRun.bind(importExecutor);
+    const spy = vi.spyOn(importExecutor, "dryRun").mockImplementationOnce(async (...args) => {
+      await gate;
+      return real(...args);
+    });
+    try {
+      expect((await long.owner.post(`/api/v1/imports/${reviewed.id}/dry-run`)).status).toBe(202);
+      importJobs.start();
+      await vi.waitFor(async () => expect((await get(long, reviewed.id)).progress?.kind).toBe("dry_run"), { timeout: 15_000, interval: 200 });
+      const res = await upload(other, fixture("ledger-clean.csv"), "ledger-clean.csv");
+      expect(res.status, res.body.description).toBe(201);
+      await vi.waitFor(async () => expect((await get(other, res.body.data.batch.id)).status).toBe("mapping"), { timeout: 15_000, interval: 200 });
+      expect((await get(long, reviewed.id)).status).toBe("review");
+    } finally {
+      release();
+      await vi.waitFor(async () => expect((await get(long, reviewed.id)).status).toBe("dry_run"), { timeout: 30_000, interval: 200 }).catch(() => undefined);
+      importJobs.stop();
+      spy.mockRestore();
+    }
+  });
+});
+
 describe("who may import, and the AI being unavailable", () => {
   let org: IOrg;
 
