@@ -1,17 +1,22 @@
 import { AiTask, LlmProviderName } from "./enum";
 import { FakeAnswer, ILlmProvider, ILlmRequest, ILlmResponse, LlmError } from "./interface";
+import { fakeMapping, fakeReadPhoto, fakeReadRows } from "../importBatch/fakeAnswers";
 
 // What the fake provider answers when nothing is scripted: a believable,
 // valid answer for each task, so local development and the walkthrough
 // work without a key.
-const DEFAULT_ANSWERS: Record<AiTask, unknown> = {
-  [AiTask.SuggestBuyerQuestions]: {
+const DEFAULT_ANSWERS: Record<AiTask, (request: ILlmRequest) => unknown> = {
+  [AiTask.SuggestBuyerQuestions]: () => ({
     questions: [
       { question: "Is there a service charge after allocation, and how often is it paid?", reason: "Buyers often ask about running costs." },
       { question: "Can I visit the estate on a weekday if I can't make the weekend inspection?", reason: "Inspection days are weekends only." },
       { question: "How long after full payment will I receive my allocation letter?", reason: "Buyers ask when they get their documents." },
     ],
-  },
+  }),
+  // 5b: computed from the request, so a fake import still reads the file.
+  [AiTask.ImportMapColumns]: fakeMapping,
+  [AiTask.ImportReadRows]: fakeReadRows,
+  [AiTask.ImportReadPhoto]: fakeReadPhoto,
 };
 
 // About four characters to a token, as a stand-in for real counts.
@@ -43,7 +48,7 @@ export class FakeProvider implements ILlmProvider {
     const answer = typeof next === "function" ? next(request) : next;
     if (answer instanceof LlmError) throw answer;
 
-    const text = answer?.text ?? JSON.stringify(DEFAULT_ANSWERS[request.task]);
+    const text = answer?.text ?? JSON.stringify(DEFAULT_ANSWERS[request.task](request));
     return {
       text,
       stopReason: answer?.stopReason ?? "end_turn",

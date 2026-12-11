@@ -27,6 +27,8 @@ export enum AuditEntity {
   // Phase 5a: Estapath AI
   AiSuggestion = "ai_suggestion",
   AiUsage = "ai_usage",
+  // Phase 5b: imports
+  ImportBatch = "import_batch",
 }
 
 // entity.verb, one value per action recorded (Phase 1; later phases add theirs).
@@ -137,4 +139,13 @@ export enum AuditAction {
   EstatePagePublished = "estate.page_published",
   EstatePageUnpublished = "estate.page_unpublished",
   EstatePageSearchEnginesChanged = "estate.page_search_engines_changed",
+  // Phase 5b: imports. Each buyer, sale and payment an import makes is
+  // audited by its own operation; these record the batch's steps.
+  ImportUploaded = "import.uploaded",
+  ImportMappingSaved = "import.mapping_saved",
+  ImportConfirmed = "import.confirmed",
+  ImportCompleted = "import.completed",
+  ImportFailed = "import.failed",
+  ImportUndone = "import.undone",
+  ImportAbandoned = "import.abandoned",
 }

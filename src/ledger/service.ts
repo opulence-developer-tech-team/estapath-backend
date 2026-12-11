@@ -268,6 +268,8 @@ class LedgerService {
             saleDate: input.saleDate,
             currentScheduleVersionId: versionId,
             createdBy: actor._id,
+            importBatchId: input.importBatchId,
+            importRef: input.importRef,
           },
         ],
         { session }
@@ -292,15 +294,18 @@ class LedgerService {
       await Instalment.insertMany(instalments, { session });
       const saleEntry = op.addNewSale(sale, versionId, instalments);
 
-      if (!organization.currencyLockedAt) {
+      // The import's dry run leaves it out: rolled back anyway, and every
+      // rehearsed buyer writing it at once would collide on one document.
+      if (!organization.currencyLockedAt && !transactionUtil.rehearsing()) {
         await Organization.updateOne({ _id: organization._id, currencyLockedAt: { $exists: false } }, { $set: { currencyLockedAt: op.now } }, { session });
       }
 
       const appliedMinor = input.applyUnapplied ? await this.applyUnappliedToSale(op, saleEntry) : 0;
       await op.finish();
 
-      // The first sale turns payment reminders on (spec §8).
-      if (!buyer.hasSale) buyer.set({ paymentReminders: true });
+      // The first sale turns payment reminders on (spec §8), except an
+      // imported one: reminders wait until the Owner turns them on (D2).
+      if (!buyer.hasSale && !input.importBatchId) buyer.set({ paymentReminders: true });
       buyer.set({ hasSale: true });
       await buyer.save({ session });
       await setStageBySale(buyer, this.stageFor([op.saleFigures(saleEntry)]), VIA_LEDGER, session);
@@ -418,6 +423,8 @@ class LedgerService {
             initialSaleId: saleId,
             possibleDuplicateOfIds: duplicates.map((row) => row._id),
             createdBy: actor._id,
+            importBatchId: input.importBatchId,
+            importRef: input.importRef,
           },
         ],
         { session }

@@ -29,6 +29,8 @@ const start = async () => {
   // Always the fake AI provider: an ANTHROPIC_API_KEY in a developer's .env
   // must never turn an e2e run into billed calls.
   process.env.AI_PROVIDER = "fake";
+  // No worker beside this server: import jobs run in it.
+  process.env.IMPORT_JOBS_IN_API = "true";
 
   const { default: config } = await import("../../src/config");
   const { connectDB } = await import("../../src/config/db");
@@ -43,6 +45,8 @@ const start = async () => {
     await model.syncIndexes();
   }
   await seedDemoData(config.seed.password);
+  const { importJobs } = await import("../../src/importBatch/jobs");
+  importJobs.start();
   app.listen(config.app.port, () => console.log(`E2E API listening on port ${config.app.port}; demo accounts use SEED_PASSWORD`));
 
   const stop = async () => {

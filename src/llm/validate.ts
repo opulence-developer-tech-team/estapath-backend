@@ -5,6 +5,17 @@ import { ITaskOutputs, OUTPUT_SCHEMAS } from "./schemas";
 // before it is parsed.
 export const MAX_OUTPUT_CHARS = 8000;
 
+// Per task: the longest answer, and whether figures may appear in its text.
+// The import tasks transcribe figures from the developer's own records; their
+// guard is the check of every value against its source cell (09 §9.3), and
+// their keys are still checked like every other answer's.
+const OUTPUT_POLICY: Record<AiTask, { maxChars: number; figures: boolean }> = {
+  [AiTask.SuggestBuyerQuestions]: { maxChars: MAX_OUTPUT_CHARS, figures: false },
+  [AiTask.ImportMapColumns]: { maxChars: 12_000, figures: true },
+  [AiTask.ImportReadRows]: { maxChars: 16_000, figures: true },
+  [AiTask.ImportReadPhoto]: { maxChars: 40_000, figures: true },
+};
+
 // Keys that would mean the answer is trying to change money, prices or a
 // stage. No output schema has them; an answer that has one is refused
 // whatever else it says (spec §15: the AI never changes money or stages).
@@ -59,14 +70,14 @@ const walk = (value: unknown, visit: (key: string | null, text: string | null) =
 };
 
 // What the answer would do that no AI answer may do, or null.
-export const forbiddenEffect = (value: unknown): string | null =>
+export const forbiddenEffect = (value: unknown, figures = false): string | null =>
   walk(value, (key, text) => {
     if (key !== null) {
       const plain = normalise(key);
       const part = FORBIDDEN_KEY_PARTS.find((forbidden) => plain.includes(forbidden));
       return part ? `key "${key.slice(0, 40)}"` : null;
     }
-    return text !== null && MONEY_OR_PERCENT.test(text) ? "money or a percentage in the text" : null;
+    return !figures && text !== null && MONEY_OR_PERCENT.test(text) ? "money or a percentage in the text" : null;
   });
 
 /**
@@ -75,7 +86,8 @@ export const forbiddenEffect = (value: unknown): string | null =>
  * refused; the caller logs it and shows nothing.
  */
 export const validateOutput = <T extends AiTask>(task: T, text: string): ValidationResult<T> => {
-  if (text.length > MAX_OUTPUT_CHARS) return { ok: false, code: AiErrorCode.TooLong, detail: `${text.length} characters` };
+  const policy = OUTPUT_POLICY[task];
+  if (text.length > policy.maxChars) return { ok: false, code: AiErrorCode.TooLong, detail: `${text.length} characters` };
 
   let raw: unknown;
   try {
@@ -84,7 +96,7 @@ export const validateOutput = <T extends AiTask>(task: T, text: string): Validat
     return { ok: false, code: AiErrorCode.NotJson, detail: "not JSON" };
   }
 
-  const forbidden = forbiddenEffect(raw);
+  const forbidden = forbiddenEffect(raw, policy.figures);
   if (forbidden) return { ok: false, code: AiErrorCode.ForbiddenEffect, detail: forbidden };
 
   const parsed = OUTPUT_SCHEMAS[task].safeParse(raw);

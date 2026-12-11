@@ -42,12 +42,18 @@ const saleSchema = new Schema<ISale>(
     cancelledBy: { type: Schema.Types.ObjectId, ref: "User" },
     cancelReason: { type: String, trim: true, maxlength: LEDGER_LIMITS.reason },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true, immutable: true },
+    // 5b: the import it came from and the original reference (sheet row or
+    // photo line), so an imported record can be traced to its source.
+    importBatchId: { type: Schema.Types.ObjectId, ref: "ImportBatch" },
+    importRef: { type: String, maxlength: 200 },
   },
   { timestamps: true }
 );
 
 saleSchema.plugin(tenantPlugin);
 saleSchema.plugin(softDeletePlugin);
+
+saleSchema.index({ organizationId: 1, importBatchId: 1 }, { partialFilterExpression: { importBatchId: { $exists: true } } });
 
 saleSchema.pre("validate", function (this: ISale) {
   if (this.depositMinor > this.priceMinor) this.invalidate("depositMinor", "The deposit can't be more than the price.");

@@ -63,6 +63,9 @@ services:
     environment:
       <<: *backend-env
     command: ["node", "dist/worker.js"]
+    # Import jobs read the files the API stored (5b): the same folder.
+    volumes:
+      - ./.data/uploads:/app/.data/uploads
     depends_on:
       api:
         condition: service_healthy
@@ -141,6 +144,9 @@ services:
       SEED_PASSWORD: ""
       ENABLE_TEST_OUTBOX: "false"
     command: ["node", "dist/worker.js"]
+    # Import jobs read the files the API stored (5b): the same folder.
+    volumes:
+      - ./.data/uploads:/app/.data/uploads
     depends_on:
       api-production:
         condition: service_healthy

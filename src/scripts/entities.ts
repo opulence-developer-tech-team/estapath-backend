@@ -38,3 +38,6 @@ import "../ai/alertEntity";
 // 10 December: estate photos and the public estate page.
 import "../estatePhoto/entity";
 import "../estatePage/entity";
+// Phase 5b: importing records.
+import "../importBatch/entity";
+import "../importRow/entity";

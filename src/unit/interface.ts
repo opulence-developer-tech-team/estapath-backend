@@ -22,6 +22,8 @@ export interface IUnit extends Document {
   statusChangedAt?: Date;
   currentSaleId?: Types.ObjectId;
   createdBy: Types.ObjectId;
+  importBatchId?: Types.ObjectId;
+  importRef?: string;
   isDeleted: boolean;
   deletedAt?: Date;
   deletedBy?: Types.ObjectId;

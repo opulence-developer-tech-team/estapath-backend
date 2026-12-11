@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import mongoose from "mongoose";
 import TestAgent from "supertest/lib/agent";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -6,6 +8,7 @@ import config from "../../src/config";
 import { dbConnectOptions, watchCommands } from "../../src/config/db";
 import Logging from "../../src/utils/loggin";
 import { zonedTime } from "../../src/utils/zonedTime";
+import { importJobs } from "../../src/importBatch/jobs";
 import { newAgent, signUpVerified } from "../helpers/api";
 
 // Part B (11 December): a query budget per API endpoint used by the main
@@ -54,6 +57,10 @@ const BUDGET: Record<string, number> = {
   "GET /payment-plans": 3,
   "GET /property-info": 3,
   "GET /public/estate-pages/:slug": 5,
+  // 5b: the import screens (polled while a job runs).
+  "GET /imports": 3,
+  "GET /imports/:id": 4,
+  "GET /imports/:id/rows": 4,
 };
 
 const lines: string[] = [];
@@ -179,6 +186,20 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /units", "get", `/api/v1/units?estateId=${estate.id}`);
     await call("GET /payment-plans", "get", `/api/v1/payment-plans?estateId=${estate.id}`);
     await call("GET /property-info", "get", `/api/v1/property-info?estateId=${estate.id}`);
+
+    // An import in review (the clean sample), as its screens read it.
+    const csv = fs.readFileSync(path.resolve(__dirname, "../fixtures/import/ledger-clean.csv"));
+    const uploaded = await owner.post("/api/v1/imports").query({ estateId: estate.id, kind: "sheet", name: "ledger-clean.csv" }).set("Content-Type", "application/octet-stream").send(csv);
+    expect(uploaded.status, uploaded.body.description).toBe(201);
+    const importId = uploaded.body.data.batch.id;
+    await importJobs.drain();
+    const proposed = (await owner.get(`/api/v1/imports/${importId}`)).body.data.batch;
+    const blocks = proposed.mapping.blocks.map((block: { block: number; columns: { column: string; field: string }[] }) => ({ block: block.block, columns: block.columns.map(({ column, field }) => ({ column, field })) }));
+    expect((await owner.put(`/api/v1/imports/${importId}/mapping`).send({ dateOrder: proposed.dateOrder, blocks })).status).toBe(202);
+    await importJobs.drain();
+    await call("GET /imports", "get", "/api/v1/imports");
+    await call("GET /imports/:id", "get", `/api/v1/imports/${importId}`);
+    await call("GET /imports/:id/rows", "get", `/api/v1/imports/${importId}/rows?confidence=check`);
 
     // The public estate page (no sign-in).
     const draft = (await owner.post("/api/v1/property-info").send({ estateId: estate.id })).body.data.version.id;

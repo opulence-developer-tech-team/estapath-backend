@@ -20,7 +20,7 @@ const calendarDate = (label: string) =>
 
 // Custom terms: the payment plan's own rules, with a name of their own
 // optional ("Custom terms").
-const terms = Joi.object<ITermsBody>({
+export const terms = Joi.object<ITermsBody>({
   ...planFields,
   name: Joi.string().trim().min(2).max(80).default(SALE_TEXT.customTermsName).messages({
     "string.min": "The terms' name must be at least 2 characters.",
@@ -33,7 +33,7 @@ const termsFields = {
   paymentPlanId: commonValidator.id("Payment plan"),
   terms,
 };
-const oneTerms = (schema: Joi.ObjectSchema) =>
+export const oneTerms = (schema: Joi.ObjectSchema) =>
   schema.xor("paymentPlanId", "terms").messages({
     "object.missing": "Choose a payment plan or enter custom terms.",
     "object.xor": "Choose a payment plan or enter custom terms, not both.",

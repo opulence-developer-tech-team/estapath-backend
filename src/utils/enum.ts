@@ -113,3 +113,9 @@ export enum MailTransport {
 export enum StorageDriver {
   Local = "local",
 }
+
+// How a transaction ends: saved, or rolled back after running (a dry run).
+export enum TransactionEnd {
+  Commit = "commit",
+  Abort = "abort",
+}

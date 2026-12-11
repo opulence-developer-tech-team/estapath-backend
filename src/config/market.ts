@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import Joi from "joi";
 import { IMarket, IPublicMarket } from "../market/interface";
+import { DateOrder } from "../importBatch/enum";
 
 const MARKETS_DIR = path.resolve(__dirname, "../../config/markets");
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -27,6 +28,10 @@ const marketSchema = Joi.object<IMarket>({
   // A made-up number in the national format, for phone fields' "e.g." placeholder.
   phoneExample: Joi.string().pattern(/^[\d ()-]{6,20}$/).required(),
   dateFormat: Joi.string().required(),
+  // How people write a date with every part 12 or less (5b imports, D8).
+  dateOrder: Joi.string()
+    .valid(...Object.values(DateOrder))
+    .required(),
   dataProtectionLaw: Joi.string().required(),
   quietHours: Joi.object({ start: Joi.string().pattern(TIME).required(), end: Joi.string().pattern(TIME).required() }).required(),
   reminderSendTime: Joi.string().pattern(TIME).required(),

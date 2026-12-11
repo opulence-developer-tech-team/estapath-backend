@@ -47,6 +47,8 @@ export interface IBuyer extends Document {
   hasSale: boolean;
   notes?: string;
   createdBy: Types.ObjectId;
+  importBatchId?: Types.ObjectId;
+  importRef?: string;
   isDeleted: boolean;
   deletedAt?: Date;
   deletedBy?: Types.ObjectId;

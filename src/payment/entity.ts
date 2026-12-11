@@ -27,12 +27,18 @@ const paymentSchema = new Schema<IPayment>(
     aiSuggestionId: { type: Schema.Types.ObjectId },
     importRowId: { type: Schema.Types.ObjectId },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    // 5b: the import it came from and the original reference (sheet row or
+    // photo line), so an imported record can be traced to its source.
+    importBatchId: { type: Schema.Types.ObjectId, ref: "ImportBatch" },
+    importRef: { type: String, maxlength: 200 },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );
 
 paymentSchema.plugin(tenantPlugin);
 paymentSchema.plugin(appendOnlyPlugin);
+
+paymentSchema.index({ organizationId: 1, importBatchId: 1 }, { partialFilterExpression: { importBatchId: { $exists: true } } });
 
 paymentSchema.index({ organizationId: 1, receiptHash: 1 });
 paymentSchema.index({ organizationId: 1, amountMinor: 1, paidAt: 1 });

@@ -1,5 +1,5 @@
 import * as z from "zod/v4";
-import { AiErrorCode, AiModel, AiTask, LlmProviderName, PromptSource } from "./enum";
+import { AiErrorCode, AiModel, AiTask, LlmImageType, LlmProviderName, PromptSource } from "./enum";
 
 export interface ILlmUsage {
   inputTokens: number;
@@ -19,6 +19,13 @@ export interface ILlmRequest {
   // again with Zod whatever the provider says).
   schema: z.ZodType;
   maxTokens: number;
+  // Untrusted images (a ledger page), placed before the text that names them.
+  images?: ILlmImage[];
+}
+
+export interface ILlmImage {
+  mediaType: LlmImageType;
+  base64: string;
 }
 
 export interface ILlmResponse {

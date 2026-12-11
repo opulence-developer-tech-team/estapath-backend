@@ -223,7 +223,8 @@ describe("metering and the organisation's allowance", () => {
     let usage = (await owner.get("/api/v1/ai/usage")).body.data.usage;
     expect(usage.organization).toMatchObject({ allowanceMicroUsd: 10_000, spentMicroUsd: 8000, percent: 80, level: "warning" });
     expect(usage.plan).toBe("pilot");
-    expect(usage.models).toEqual({ suggest_buyer_questions: "claude-haiku-5-5" });
+    // 5b (D4): Sonnet maps columns, Haiku reads cells, Opus reads ledger photos.
+    expect(usage.models).toEqual({ suggest_buyer_questions: "claude-haiku-5-5", import_map_columns: "claude-sonnet-5-5", import_read_rows: "claude-haiku-5-5", import_read_photo: "claude-opus-5-5" });
     expect(usage.runs[0]).toMatchObject({ task: "suggest_buyer_questions", model: "claude-haiku-5-5", outcome: "ok", estate: { id: estateId, name: "Metered Estate" } });
     expect(usage.runs[0].requestedBy.name).toBe("Ada Obi");
     expect(usage.totals[0].task).toBe("suggest_buyer_questions");

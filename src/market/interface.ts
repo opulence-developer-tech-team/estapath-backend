@@ -1,3 +1,5 @@
+import { DateOrder } from "../importBatch/enum";
+
 // One market file in config/markets/<COUNTRY>.json (spec §2a). Everything
 // country-specific comes from here or from organisation settings, never code.
 export interface IMarketTitleDocument {
@@ -31,6 +33,7 @@ export interface IMarket {
   phoneCountryCode: string;
   phoneExample: string;
   dateFormat: string;
+  dateOrder: DateOrder;
   dataProtectionLaw: string;
   quietHours: IMarketQuietHours;
   reminderSendTime: string;
@@ -60,6 +63,7 @@ export interface IOrganizationMarket {
   currency: string;
   locale: string;
   phoneExample: string;
+  dateOrder: DateOrder;
   regions: string[];
   sizeUnits: string[];
   titleDocuments: IMarketTitleDocument[];

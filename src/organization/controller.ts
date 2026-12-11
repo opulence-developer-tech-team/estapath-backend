@@ -34,6 +34,7 @@ class OrganizationController {
       currency: market.currency,
       locale: market.locale,
       phoneExample: market.phoneExample,
+      dateOrder: market.dateOrder,
       regions: market.regions,
       sizeUnits: market.sizeUnits,
       titleDocuments: market.titleDocuments,

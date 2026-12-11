@@ -7,6 +7,7 @@
   "phoneCountryCode": "234",
   "phoneExample": "0803 555 0100",
   "dateFormat": "dd MMM yyyy",
+  "dateOrder": "day_first",
   "dataProtectionLaw": "Nigeria Data Protection Act 2023",
   "quietHours": { "start": "21:00", "end": "08:00" },
   "reminderSendTime": "09:00",

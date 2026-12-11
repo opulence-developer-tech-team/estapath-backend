@@ -55,12 +55,18 @@ const buyerSchema = new Schema<IBuyer>(
     hasSale: { type: Boolean, default: false, required: true },
     notes: { type: String, trim: true, maxlength: BUYER_LIMITS.notes },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    // 5b: the import it came from and the original reference (sheet row or
+    // photo line), so an imported record can be traced to its source.
+    importBatchId: { type: Schema.Types.ObjectId, ref: "ImportBatch" },
+    importRef: { type: String, maxlength: 200 },
   },
   { timestamps: true }
 );
 
 buyerSchema.plugin(tenantPlugin);
 buyerSchema.plugin(softDeletePlugin);
+
+buyerSchema.index({ organizationId: 1, importBatchId: 1 }, { partialFilterExpression: { importBatchId: { $exists: true } } });
 
 // Lost needs a reason; other stages carry none.
 buyerSchema.pre("validate", function (this: IBuyer) {

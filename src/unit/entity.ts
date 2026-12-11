@@ -26,12 +26,18 @@ const unitSchema = new Schema<IUnit>(
     // The active sale of a sold unit (Phase 4); cleared when it is cancelled.
     currentSaleId: { type: Schema.Types.ObjectId, ref: "Sale" },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    // 5b: the import it came from and the original reference (sheet row or
+    // photo line), so an imported record can be traced to its source.
+    importBatchId: { type: Schema.Types.ObjectId, ref: "ImportBatch" },
+    importRef: { type: String, maxlength: 200 },
   },
   { timestamps: true }
 );
 
 unitSchema.plugin(tenantPlugin);
 unitSchema.plugin(softDeletePlugin);
+
+unitSchema.index({ organizationId: 1, importBatchId: 1 }, { partialFilterExpression: { importBatchId: { $exists: true } } });
 
 // One label per estate among units that are not deleted, ignoring letter
 // case ("A-12" and "a-12" are the same plot).

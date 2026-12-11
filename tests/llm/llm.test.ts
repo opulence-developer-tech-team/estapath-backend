@@ -35,7 +35,12 @@ describe("pricing (Anthropic pricing page, 7 Dec 2026)", () => {
   });
 
   it("the model for each task comes from config, never a free string", () => {
-    expect(config.ai.models).toEqual({ [AiTask.SuggestBuyerQuestions]: AiModel.Haiku55 });
+    expect(config.ai.models).toEqual({
+      [AiTask.SuggestBuyerQuestions]: AiModel.Haiku55,
+      [AiTask.ImportMapColumns]: AiModel.Sonnet55,
+      [AiTask.ImportReadRows]: AiModel.Haiku55,
+      [AiTask.ImportReadPhoto]: AiModel.Opus55,
+    });
     for (const model of Object.values(config.ai.models)) expect(Object.values(AiModel)).toContain(model);
   });
 });

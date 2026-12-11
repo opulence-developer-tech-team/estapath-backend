@@ -4,6 +4,16 @@ export enum AiTask {
   // Phase 5a: suggest extra questions buyers ask about an estate, for the
   // developer to answer in the property information draft.
   SuggestBuyerQuestions = "suggest_buyer_questions",
+  // Phase 5b: importing a developer's records (09 §9.2). Which column of a
+  // sheet is which field; cells code couldn't read; a photographed ledger page.
+  ImportMapColumns = "import_map_columns",
+  ImportReadRows = "import_read_rows",
+  ImportReadPhoto = "import_read_photo",
+}
+
+// The image types a model is sent (a ledger page, after our own re-encode).
+export enum LlmImageType {
+  Jpeg = "image/jpeg",
 }
 
 export enum LlmProviderName {
@@ -57,4 +67,6 @@ export enum PromptSource {
   // What a buyer said they want, as typed into their record.
   BuyerEnquiryNote = "buyer_enquiry_note",
   ImportedText = "imported_text",
+  // A photographed ledger page, sent as an image with its own untrusted block.
+  ImportedImage = "imported_image",
 }

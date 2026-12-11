@@ -1,10 +1,19 @@
+import { AsyncLocalStorage } from "async_hooks";
 import mongoose, { ClientSession } from "mongoose";
 import { AppError, LockConflictError, isDatabaseUnavailable } from "./error";
-import { MessageResponse } from "./enum";
+import { MessageResponse, TransactionEnd } from "./enum";
 import Logging from "./loggin";
 import { IErrorWithLabels } from "./interface";
 
 const MAX_ATTEMPTS = 5;
+
+// The transaction that run() joins instead of starting its own (5b: one
+// transaction per imported buyer, around several ledger operations).
+const ambient = new AsyncLocalStorage<{ session: ClientSession; end: TransactionEnd }>();
+
+// A short random wait before a retry, longer each time, so transactions that
+// collided don't collide again at once (the import runs buyers side by side).
+const backoff = (attempt: number) => new Promise((resolve) => setTimeout(resolve, Math.random() * 25 * 2 ** attempt));
 
 const hasLabel = (error: unknown, label: string) =>
   typeof (error as IErrorWithLabels)?.hasErrorLabel === "function" &&
@@ -16,8 +25,35 @@ const hasLabel = (error: unknown, label: string) =>
 // same document, or a LockConflictError from a version-locked update) re-run
 // fn from the start with fresh reads, up to MAX_ATTEMPTS. After that the
 // request fails with 409 instead of silently doing nothing (correction 6).
+//
+// Inside together() or rehearse(), run() joins that transaction: the ledger
+// operations run unchanged, and the outer call commits them as one or rolls
+// them all back. A conflict anywhere re-runs the whole outer function.
 class TransactionUtil {
   public async run<T>(fn: (session: ClientSession) => Promise<T>): Promise<T> {
+    const joined = ambient.getStore();
+    if (joined) return fn(joined.session);
+    return this.transact(fn, TransactionEnd.Commit);
+  }
+
+  // True inside rehearse(): nothing written will be kept. A write whose only
+  // purpose is to be kept (the organisation's currency lock) can be left out.
+  public rehearsing() {
+    return ambient.getStore()?.end === TransactionEnd.Abort;
+  }
+
+  // Several operations as one transaction: all saved, or none.
+  public async together<T>(fn: (session: ClientSession) => Promise<T>): Promise<T> {
+    return this.transact(fn, TransactionEnd.Commit);
+  }
+
+  // The operations run for real, and everything they wrote is rolled back:
+  // the import's dry run (09 §6). Only what fn returns survives.
+  public async rehearse<T>(fn: (session: ClientSession) => Promise<T>): Promise<T> {
+    return this.transact(fn, TransactionEnd.Abort);
+  }
+
+  private async transact<T>(fn: (session: ClientSession) => Promise<T>, end: TransactionEnd): Promise<T> {
     const session = await mongoose.startSession();
 
     try {
@@ -28,8 +64,9 @@ class TransactionUtil {
         });
 
         try {
-          const result = await fn(session);
-          await this.commitWithRetry(session);
+          const result = await ambient.run({ session, end }, () => fn(session));
+          if (end === TransactionEnd.Abort) await session.abortTransaction();
+          else await this.commitWithRetry(session);
           return result;
         } catch (error) {
           if (session.inTransaction()) await session.abortTransaction();
@@ -40,6 +77,7 @@ class TransactionUtil {
 
           if (hasLabel(error, "TransientTransactionError") && attempt < MAX_ATTEMPTS) {
             Logging.warn(`Transaction retry ${attempt}/${MAX_ATTEMPTS - 1}: ${(error as Error).message}`);
+            await backoff(attempt);
             continue;
           }
 

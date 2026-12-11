@@ -37,7 +37,8 @@ const untrusted = [{ source: PromptSource.BuyerEnquiryNote, ref: "sample", text:
 describe.skipIf(!config.ai.anthropicApiKey)("Anthropic, live", () => {
   const provider = new AnthropicProvider({ apiKey: config.ai.anthropicApiKey, timeoutMs: 60_000, maxRetries: 2 });
 
-  for (const task of Object.values(AiTask)) {
+  // The 5a task; the import tasks have their own live check (import.live.ts).
+  for (const task of [AiTask.SuggestBuyerQuestions] as const) {
     const model = config.ai.models[task];
     it(`${task} on ${model}: the answer parses and its cost is recorded`, { timeout: 90_000 }, async () => {
       const prompt = buildPrompt(task, reference, untrusted);

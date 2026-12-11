@@ -58,6 +58,9 @@ export interface ICreateSaleInput {
   firstDueDate: string;
   // Q23: apply the buyer's unapplied money to the new sale.
   applyUnapplied?: boolean;
+  // 5b: an imported sale carries its batch and source row.
+  importBatchId?: Types.ObjectId;
+  importRef?: string;
 }
 
 export interface IRecordPaymentInput {
@@ -73,6 +76,9 @@ export interface IRecordPaymentInput {
   senderAccountLast4?: string;
   receiptFileId?: Types.ObjectId;
   receiptHash?: string;
+  // 5b: an imported payment carries its batch and source row.
+  importBatchId?: Types.ObjectId;
+  importRef?: string;
 }
 
 export interface IVerifyInput {

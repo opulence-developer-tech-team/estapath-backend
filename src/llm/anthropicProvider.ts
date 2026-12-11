@@ -46,7 +46,18 @@ export class AnthropicProvider implements ILlmProvider {
           model: request.model,
           max_tokens: request.maxTokens,
           system: request.system,
-          messages: [{ role: "user", content: request.content }],
+          messages: [
+            {
+              role: "user",
+              // Images first, then the text that frames them (the vision guide's order).
+              content: request.images?.length
+                ? [
+                    ...request.images.map((image) => ({ type: "image" as const, source: { type: "base64" as const, media_type: image.mediaType, data: image.base64 } })),
+                    { type: "text" as const, text: request.content },
+                  ]
+                : request.content,
+            },
+          ],
           // Structured output: the answer is constrained to the schema. We
           // still check it ourselves (lengths aren't enforced by the API).
           output_config: { format: zodOutputFormat(request.schema) },

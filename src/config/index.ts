@@ -181,6 +181,12 @@ const config = {
       // Short lists of questions from approved information: Haiku is enough
       // and costs a twentieth of Sonnet (owner's decision, 7 Dec 2026).
       [AiTask.SuggestBuyerQuestions]: AiModel.Haiku55,
+      // 09 §9.2: one mapping call per sheet, where a wrong guess spoils
+      // every row; short bulk cell reading; handwriting, where every figure
+      // is money (decision D4).
+      [AiTask.ImportMapColumns]: AiModel.Sonnet55,
+      [AiTask.ImportReadRows]: AiModel.Haiku55,
+      [AiTask.ImportReadPhoto]: AiModel.Opus55,
     } satisfies Record<AiTask, AiModel>,
     // A call that takes longer is abandoned (the SDK retries rate limits and
     // overloads with backoff, honouring retry-after, this many times).
@@ -193,6 +199,30 @@ const config = {
     // warning level, every AI call refused at 100% (RUNBOOK §AI).
     platformMonthlyCapMicroUsd: Math.round(Number(getEnv("AI_PLATFORM_MONTHLY_CAP_USD", "20")) * 1_000_000),
     warnAtPercent: 80,
+  },
+  import: {
+    // 09 §4: a sheet up to 5 MB and 5,000 rows (Excel's unpacked size
+    // capped too), or up to 20 ledger photos of 12 MB each.
+    sheetMaxBytes: Number(getEnv("IMPORT_SHEET_MAX_BYTES", String(5 * 1024 * 1024))),
+    sheetMaxUnpackedBytes: 60 * 1024 * 1024,
+    maxRows: 5000,
+    maxColumns: 40,
+    maxPhotos: 20,
+    // The row reader takes 50 cells a call, 4 calls at a time; photo pages
+    // 3 at a time (09 §10).
+    readerBatch: 50,
+    readerConcurrency: 4,
+    photoConcurrency: 3,
+    // Decisions D6 and D11; abandoned batches' rows after 7 days (09 §7.2).
+    undoDays: 30,
+    rowsKeptDays: 90,
+    abandonedDays: 7,
+    // The worker runs import jobs. IMPORT_JOBS_IN_API=true runs them in the
+    // API process instead (the e2e server, which has no worker).
+    jobsInApi: getBoolEnv("IMPORT_JOBS_IN_API", false),
+    pollMs: 1000,
+    // A running job not heard from for this long is taken over.
+    leaseMs: 5 * 60 * 1000,
   },
   testSupport: {
     // Exposes GET /api/v1/test-support/outbox for end-to-end tests. Refused in

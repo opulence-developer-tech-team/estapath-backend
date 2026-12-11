@@ -23,6 +23,8 @@ export interface IPayment extends Document {
   aiSuggestionId?: Types.ObjectId;
   importRowId?: Types.ObjectId;
   createdBy: Types.ObjectId;
+  importBatchId?: Types.ObjectId;
+  importRef?: string;
   createdAt: Date;
 }
 

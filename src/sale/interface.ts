@@ -38,6 +38,8 @@ export interface ISale extends Document {
   cancelledBy?: Types.ObjectId;
   cancelReason?: string;
   createdBy: Types.ObjectId;
+  importBatchId?: Types.ObjectId;
+  importRef?: string;
   isDeleted: boolean;
   createdAt: Date;
   updatedAt: Date;

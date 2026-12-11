@@ -1,15 +1,15 @@
 import { Types } from "mongoose";
 import config from "../config";
 import { AiErrorCode, AiRunOutcome, AiTask } from "../llm/enum";
-import { LlmError } from "../llm/interface";
+import { ILlmImage, IReferenceBlock, IUntrustedBlock, LlmError } from "../llm/interface";
 import { llmProvider } from "../llm/provider";
 import { buildPrompt } from "../llm/promptBuilder";
 import { TASK_PROMPTS } from "../llm/rules";
-import { OUTPUT_SCHEMAS } from "../llm/schemas";
+import { ITaskOutputs, OUTPUT_SCHEMAS } from "../llm/schemas";
 import { validateOutput } from "../llm/validate";
 import { costMicroUsd } from "../llm/pricing";
 import { aiRunService } from "../aiRun/service";
-import { IAiRunInput } from "../aiRun/interface";
+import { IAiInputRef, IAiRun, IAiRunInput } from "../aiRun/interface";
 import { aiSuggestionService } from "../aiSuggestion/service";
 import { aiReadinessService } from "./readiness";
 import { aiLimitService, formatUsd } from "./limits";
@@ -28,8 +28,22 @@ import Logging from "../utils/loggin";
 const UNAVAILABLE = "Estapath AI is unavailable right now. Nothing was changed, and everything else in Estapath works as usual. Please try again in a few minutes.";
 const UNUSABLE = "Estapath AI gave an answer we couldn't use, so nothing was shown or saved. Please try again.";
 
+export type ImportAiTask = AiTask.ImportMapColumns | AiTask.ImportReadRows | AiTask.ImportReadPhoto;
+
+interface IRunDataTask<T extends ImportAiTask> {
+  task: T;
+  organization: IOrganization;
+  requestedBy: Types.ObjectId;
+  inputRef: IAiInputRef;
+  reference: IReferenceBlock[];
+  untrusted: IUntrustedBlock[];
+  images?: ILlmImage[];
+  // What the answer holds, for AiRun.suggestionCount (cells, lines, columns).
+  count: (value: ITaskOutputs[T]) => number;
+}
+
 interface IRunEstateTask {
-  task: AiTask;
+  task: AiTask.SuggestBuyerQuestions;
   organization: IOrganization;
   estateId: string;
   requestedBy: Types.ObjectId;
@@ -120,7 +134,7 @@ class AiRunner {
     const checked =
       response.stopReason === "max_tokens"
         ? ({ ok: false, code: AiErrorCode.TooLong, detail: "stopped at max_tokens" } as const)
-        : validateOutput(task, response.text);
+        : validateOutput(AiTask.SuggestBuyerQuestions, response.text);
     if (!checked.ok) {
       Logging.warn(`AI ${task} answer rejected: ${checked.code} (${checked.detail})`);
       await this.finish(organization, { ...metered, outcome: AiRunOutcome.ValidationFailed, errorCode: checked.code, errorDetail: checked.detail.slice(0, 500) });
@@ -130,6 +144,66 @@ class AiRunner {
     const run = await this.finish(organization, { ...metered, outcome: AiRunOutcome.Ok, suggestionCount: checked.value.questions.length });
     const suggestions = await aiSuggestionService.createBuyerQuestions({ estateId: estate._id, aiRunId: run._id, llmModel, questions: checked.value.questions });
     return { run, suggestions };
+  }
+
+  /**
+   * A task on data the organisation gave us (5b imports): no estate gate,
+   * since no approved information is used, but everything else in the same
+   * order: the limits, one prompt builder with untrusted blocks, the call,
+   * the checks of the answer, and one metered AiRun for every outcome.
+   * Returns the checked answer; the caller still checks each value against
+   * its source.
+   */
+  public async runDataTask<T extends ImportAiTask>(input: IRunDataTask<T>): Promise<{ value: ITaskOutputs[T]; run: IAiRun }> {
+    const { task, organization, requestedBy } = input;
+    const provider = llmProvider();
+    const llmModel = config.ai.models[task];
+    const { version: promptVersion, maxTokens } = TASK_PROMPTS[task];
+    const base: IAiRunInput = {
+      task,
+      provider: provider.name,
+      llmModel,
+      promptVersion,
+      inputRef: input.inputRef,
+      untrustedSections: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      costMicroUsd: 0,
+      latencyMs: 0,
+      outcome: AiRunOutcome.Blocked,
+      suggestionCount: 0,
+      requestedBy,
+    };
+    await this.checkLimits(organization, base);
+
+    const prompt = buildPrompt(task, input.reference, input.untrusted);
+    const ran: IAiRunInput = { ...base, inputDigest: prompt.inputDigest, untrustedSections: prompt.untrustedSections + (input.images?.length ?? 0) };
+    const started = Date.now();
+    let response;
+    try {
+      response = await provider.complete({ task, model: llmModel, system: prompt.system, content: prompt.content, schema: OUTPUT_SCHEMAS[task], maxTokens, images: input.images });
+    } catch (error) {
+      const code = error instanceof LlmError ? error.code : AiErrorCode.Unavailable;
+      Logging.warn(`AI ${task} failed: ${code}`);
+      await aiRunService.record({ ...ran, outcome: AiRunOutcome.Error, errorCode: code, latencyMs: Date.now() - started, providerRequestId: (error as LlmError).requestId });
+      throw new AppError(503, UNAVAILABLE);
+    }
+    const metered: IAiRunInput = { ...ran, ...response.usage, costMicroUsd: costMicroUsd(llmModel, response.usage), latencyMs: Date.now() - started, providerRequestId: response.requestId };
+    if (response.stopReason === "refusal") {
+      await this.finish(organization, { ...metered, outcome: AiRunOutcome.Refused, errorCode: AiErrorCode.ModelRefused });
+      throw new AppError(502, UNUSABLE);
+    }
+    const checked =
+      response.stopReason === "max_tokens" ? ({ ok: false, code: AiErrorCode.TooLong, detail: "stopped at max_tokens" } as const) : validateOutput(task, response.text);
+    if (!checked.ok) {
+      Logging.warn(`AI ${task} answer rejected: ${checked.code} (${checked.detail})`);
+      await this.finish(organization, { ...metered, outcome: AiRunOutcome.ValidationFailed, errorCode: checked.code, errorDetail: checked.detail.slice(0, 500) });
+      throw new AppError(502, UNUSABLE);
+    }
+    const run = await this.finish(organization, { ...metered, outcome: AiRunOutcome.Ok, suggestionCount: input.count(checked.value) });
+    return { value: checked.value, run };
   }
 
   // Recorded, then the alerts checked (never failing the run).
