@@ -16,6 +16,7 @@ import { Buyer } from "../buyer/entity";
 import { Sale } from "../sale/entity";
 import { Unit } from "../unit/entity";
 import { User } from "../user/entity";
+import { ImportBatch } from "../importBatch/entity";
 import { IUser } from "../user/interface";
 import { Permission, Role } from "../user/enum";
 import { userService } from "../user/service";
@@ -68,7 +69,9 @@ class PaymentService {
     if (!payments.length) return { payments: [] as IPublicPayment[], events: [] as IPublicPaymentEvent[] };
     const paymentIds = payments.map((payment) => payment._id);
     const states = known.states ?? (await PaymentState.find({ paymentId: { $in: paymentIds } }).lean<IPaymentState[]>());
-    const [parties, files, duplicates, buyers, sales, users] = await Promise.all([
+    // The import each imported payment came from (09 §12): read only when there is one.
+    const importIds = ids(payments.map((payment) => payment.importBatchId));
+    const [parties, files, duplicates, buyers, sales, users, imports] = await Promise.all([
       PaymentParty.find({ paymentId: { $in: paymentIds } }).lean(),
       StoredFile.find({ _id: { $in: ids(payments.map((payment) => payment.receiptFileId)) } }).lean(),
       Payment.find({ _id: { $in: ids(payments.flatMap((payment) => payment.possibleDuplicateOfIds)) } }).select("amountMinor paidAt reference").lean(),
@@ -78,6 +81,7 @@ class PaymentService {
         .lean(),
       Sale.find({ _id: { $in: ids([...states.map((state) => state.currentSaleId), ...events.map((event) => event.saleId)]) } }).select("unitId isActive").lean(),
       User.find({ _id: { $in: ids([...payments.map((payment) => payment.createdBy), ...events.map((event) => event.actorUserId)]) } }).select("firstName lastName").lean(),
+      importIds.length ? ImportBatch.find({ _id: { $in: importIds } }).select("code").lean() : Promise.resolve([]),
     ]);
     const units = await Unit.find({ _id: { $in: ids(sales.map((sale) => sale.unitId)) } }).setOptions({ withDeleted: true }).select("label").lean();
     const stateOf = new Map(states.map((state) => [String(state.paymentId), state]));
@@ -88,6 +92,7 @@ class PaymentService {
     const saleById = byId(sales);
     const unitById = byId(units);
     const userById = byId(users);
+    const importById = byId(imports);
 
     const publicPayments = payments.map((payment): IPublicPayment => {
       const state = stateOf.get(String(payment._id));
@@ -106,6 +111,7 @@ class PaymentService {
         method: payment.method,
         reference: payment.reference,
         source: payment.source,
+        importCode: payment.importBatchId ? importById.get(String(payment.importBatchId))?.code : undefined,
         createdAt: payment.createdAt,
         recordedBy: { id: String(payment.createdBy), name: recorder ? `${recorder.firstName} ${recorder.lastName}` : "" },
         sender: { name: party?.senderName, bank: party?.senderBank, accountLast4: party?.senderAccountLast4, isAnonymised: Boolean(party?.anonymisedAt) },

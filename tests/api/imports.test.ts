@@ -268,6 +268,22 @@ describe("the clean sample (09 §11.1)", () => {
     });
   });
 
+  // 09 §12 step 4: an imported payment says which import it came from, with
+  // its original date and reference; a payment recorded by hand says nothing.
+  it("shows each imported payment as Imported (IMP-…), with its original date and reference", async () => {
+    const batch = await get(org, batchId);
+    const payment = await inOrg(org.orgId, () => Payment.findOne({ importBatchId: new Types.ObjectId(batchId), reference: "RCT-1001" }).lean());
+    const res = await org.owner.get(`/api/v1/payments/${payment!._id}`);
+    expect(res.status, res.body.description).toBe(200);
+    expect(res.body.data.payment).toMatchObject({ source: "import", importCode: batch.code, reference: "RCT-1001" });
+    expect(String(res.body.data.payment.paidAt)).toBe(new Date(payment!.paidAt).toISOString());
+    const sale = await inOrg(org.orgId, () => Sale.findOne({ importBatchId: new Types.ObjectId(batchId), buyerId: payment!.initialBuyerId }).lean());
+    const list = await org.owner.get(`/api/v1/sales/${sale!._id}/payments`);
+    expect(list.status, list.body.description).toBe(200);
+    expect(list.body.data.payments.length).toBeGreaterThan(0);
+    expect(list.body.data.payments.every((one: any) => one.importCode === batch.code)).toBe(true);
+  });
+
   it("refuses the same file twice, pointing to the batch", async () => {
     const before = await counts(org.orgId);
     const res = await upload(org, fixture("ledger-clean.csv"), "ledger-clean.csv");

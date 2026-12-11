@@ -104,6 +104,8 @@ export interface IPublicPayment {
   method: PaymentMethod;
   reference?: string;
   source: PaymentSource;
+  // IMP-0001 when the payment came from an import.
+  importCode?: string;
   createdAt: Date;
   recordedBy: { id: string; name: string };
   sender: { name?: string; bank?: string; accountLast4?: string; isAnonymised: boolean };
