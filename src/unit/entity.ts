@@ -5,6 +5,7 @@ import { tenantPlugin } from "../plugins/tenant";
 import { softDeletePlugin } from "../plugins/softDelete";
 import { CASE_INSENSITIVE } from "../utils/collation";
 import { moneyUtil } from "../utils/money";
+import { houseSchema } from "./house";
 
 // A plot, house or apartment in an estate (07 §3).
 const unitSchema = new Schema<IUnit>(
@@ -17,6 +18,8 @@ const unitSchema = new Schema<IUnit>(
       unit: { type: String, required: true, trim: true, maxlength: 20 },
     },
     priceMinor: { type: Number, required: true, validate: moneyUtil.minorValidator },
+    // Bedrooms, bathrooms, house type … for houses and apartments (11 December).
+    house: { type: houseSchema },
     currency: { type: String, required: true, match: /^[A-Z]{3}$/ },
     status: { type: String, enum: Object.values(UnitStatus), default: UnitStatus.Available, required: true },
     statusChangedAt: { type: Date },

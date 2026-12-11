@@ -6,6 +6,7 @@ import { IPublicInstalment, IPublicSale, IPublicSaleFigures } from "./interface"
 import { SaleAccount } from "../saleAccount/entity";
 import { ISaleAccount, ISaleAccountInstalment } from "../saleAccount/interface";
 import { Unit } from "../unit/entity";
+import { houseLine } from "../unit/house";
 import { Estate } from "../estate/entity";
 import { Buyer } from "../buyer/entity";
 import { IBuyer } from "../buyer/interface";
@@ -97,7 +98,7 @@ class SaleService {
     const ids = sales.map((sale) => sale._id);
     const [accounts, units, estates, buyers] = await Promise.all([
       SaleAccount.find({ saleId: { $in: ids } }).lean<ISaleAccount[]>(),
-      Unit.find({ _id: { $in: sales.map((sale) => sale.unitId) } }).setOptions({ withDeleted: true }).select("label").lean(),
+      Unit.find({ _id: { $in: sales.map((sale) => sale.unitId) } }).setOptions({ withDeleted: true }).select("label house").lean(),
       Estate.find({ _id: { $in: sales.map((sale) => sale.estateId) } }).setOptions({ withDeleted: true }).select("name").lean(),
       Buyer.find({ _id: { $in: sales.map((sale) => sale.buyerId) } }).setOptions({ withDeleted: true }).select("name").lean(),
     ]);
@@ -114,7 +115,7 @@ class SaleService {
       return {
         id: String(sale._id),
         buyer: { id: String(sale.buyerId), name: buyerById.get(String(sale.buyerId))?.name ?? "" },
-        unit: { id: String(sale.unitId), label: unitById.get(String(sale.unitId))?.label ?? "" },
+        unit: { id: String(sale.unitId), label: unitById.get(String(sale.unitId))?.label ?? "", details: houseLine(unitById.get(String(sale.unitId))?.house) || undefined },
         estate: { id: String(sale.estateId), name: estateById.get(String(sale.estateId))?.name ?? "" },
         priceMinor: sale.priceMinor,
         depositMinor: sale.depositMinor,

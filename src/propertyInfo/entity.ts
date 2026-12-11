@@ -8,6 +8,7 @@ import { UnitType } from "../unit/enum";
 import { tenantPlugin } from "../plugins/tenant";
 import { AppError } from "../utils/error";
 import { moneyUtil } from "../utils/money";
+import { houseSchema } from "../unit/house";
 
 const line = (fields: Record<string, unknown>) => new Schema(fields, { _id: false });
 const max = (limit: number) => ({ validator: (value: unknown[]) => value.length <= limit, message: `At most ${limit} entries.` });
@@ -19,6 +20,7 @@ const contentSchema = new Schema<IPropertyInfoContent>(
         line({
           unitType: { type: String, enum: Object.values(UnitType), required: true },
           sizeLabel: { type: String, trim: true, maxlength: 60 },
+          house: { type: houseSchema },
           priceMinor: { type: Number, required: true, validate: moneyUtil.minorValidator },
           currency: { type: String, required: true, match: /^[A-Z]{3}$/ },
           note: { type: String, trim: true, maxlength: 300 },

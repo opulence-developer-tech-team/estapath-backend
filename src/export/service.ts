@@ -222,6 +222,7 @@ class ExportService {
         sale.buyer.name,
         buyer?.phoneE164,
         sale.unit.label,
+        sale.unit.details,
         sale.estate.name,
         buyer?.assignedUserId ? team.get(String(buyer.assignedUserId)) : "",
         sale.saleDate,

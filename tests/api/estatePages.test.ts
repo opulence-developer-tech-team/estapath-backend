@@ -9,6 +9,7 @@ import { PHOTO_LIMITS } from "../../src/estatePhoto/constants";
 import { EstatePageVisit, EstateShare } from "../../src/estatePage/entity";
 import { AuditEvent } from "../../src/auditEvent/entity";
 import { AuditAction } from "../../src/auditEvent/enum";
+import { aiContextService } from "../../src/ai/context";
 
 // 10 December, Part 1: estate photos, video links and the public estate
 // page. Photos are sniffed, stripped of metadata and resized; photos and
@@ -617,5 +618,32 @@ describe("estate page visits: campaigns, shares and WhatsApp taps", () => {
     expect((await publicPage(slug)).body.data.page.hasWhatsApp).toBe(true);
     expect((await other.agent.patch("/api/v1/organizations/current/settings").send({ salesPhone: "" })).body.data.organization.salesPhoneE164).toBeNull();
     expect((await other.agent.patch("/api/v1/organizations/current/settings").send({})).status).toBe(400);
+  });
+});
+
+// 11 December: house details on a price line are shown, and given to the AI,
+// only once approved; the AI never gets a draft's.
+describe("house details on the estate page", () => {
+  it("appear on the page and in the AI's reference only from the approved version", async () => {
+    const house = { bedrooms: 4, bathrooms: 5, houseType: "terrace", finishing: "fully_finished", offPlan: true, expectedCompletion: "2027-06-30" };
+    const { estateId, slug } = await publishedEstate(a.owner, "House Details Estate", {
+      prices: [{ unitType: "house", sizeLabel: "4-bedroom terrace", house, priceMinor: 8_500_000_000 }],
+    });
+    expect((await publicPage(slug)).body.data.page.prices[0]).toMatchObject({ unitType: "house", house });
+
+    const draft = await draftFor(a.owner, estateId);
+    const drafted = { bedrooms: 9, bathrooms: 9, houseType: "detached" };
+    const saved = await save(a.owner, draft, { ...CONTENT, prices: [{ unitType: "house", sizeLabel: "Draft", house: drafted, priceMinor: 9_000_000_000 }] });
+    expect(saved.status, saved.body.description).toBe(200);
+    expect((await publicPage(slug)).body.data.page.prices[0].house).toEqual(house);
+
+    const context = await requestContext.runInOrganization(new Types.ObjectId(a.orgId), () => aiContextService.suggestQuestions(estateId));
+    const reference = JSON.stringify(context?.reference);
+    expect(reference).toContain('"bedrooms":4');
+    expect(reference).not.toContain('"bedrooms":9');
+    expect(reference).not.toContain("8500000000");
+
+    // A plot line can't carry them.
+    expect((await save(a.owner, draft, { ...CONTENT, prices: [{ unitType: "plot", house: { bedrooms: 2 }, priceMinor: 100 }] })).status).toBe(400);
   });
 });

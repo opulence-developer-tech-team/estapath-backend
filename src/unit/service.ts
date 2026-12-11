@@ -1,5 +1,6 @@
 import { ClientSession, Types } from "mongoose";
 import { Unit } from "./entity";
+import { publicHouse } from "./house";
 import { UnitStatus } from "./enum";
 import { IListUnitsQuery, IPublicUnit, IUnit, IUnitCounts, IUnitInput } from "./interface";
 import { CASE_INSENSITIVE } from "../utils/collation";
@@ -36,7 +37,7 @@ class UnitService {
   }
 
   public async update(unit: IUnit, input: IUnitInput, session?: ClientSession) {
-    unit.set({ label: input.label, type: input.type, size: input.size, priceMinor: input.priceMinor });
+    unit.set({ label: input.label, type: input.type, size: input.size, priceMinor: input.priceMinor, house: input.house ?? undefined });
     return unit.save({ session });
   }
 
@@ -70,7 +71,7 @@ class UnitService {
 
   public emptyCounts = emptyCounts;
 
-  public toPublic(unit: Pick<IUnit, "_id" | "estateId" | "label" | "type" | "size" | "priceMinor" | "currency" | "status" | "statusChangedAt" | "createdAt" | "updatedAt">): IPublicUnit {
+  public toPublic(unit: Pick<IUnit, "_id" | "estateId" | "label" | "type" | "size" | "priceMinor" | "house" | "currency" | "status" | "statusChangedAt" | "createdAt" | "updatedAt">): IPublicUnit {
     return {
       id: String(unit._id),
       estateId: String(unit.estateId),
@@ -78,6 +79,7 @@ class UnitService {
       type: unit.type,
       size: { value: unit.size.value, unit: unit.size.unit },
       priceMinor: unit.priceMinor,
+      house: publicHouse(unit.house),
       currency: unit.currency,
       status: unit.status,
       statusChangedAt: unit.statusChangedAt,

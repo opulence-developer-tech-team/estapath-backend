@@ -354,3 +354,31 @@ describe("the sales file", () => {
     expect((await owner.get(url())).status).toBe(400);
   });
 });
+
+// 11 December: a house's details are in the sale and in its export row.
+describe("house details in the sales file", () => {
+  it("shows the unit's bedrooms, bathrooms and type next to its number", async () => {
+    const buyerId = await addBuyer({ name: "House Export Buyer" });
+    const unit = await owner.post("/api/v1/units").send({
+      estateId,
+      label: "HX-1",
+      type: "house",
+      size: { value: 1, unit: "plot" },
+      priceMinor: PRICE,
+      house: { bedrooms: 3, bathrooms: 4, houseType: "duplex", finishing: "semi_finished" },
+    });
+    expect(unit.status, unit.body.description).toBe(201);
+    const sale = await post(owner, "/api/v1/sales", {
+      buyerId,
+      unitId: unit.body.data.unit.id,
+      saleDate: today(),
+      firstDueDate: inDays(30),
+      terms: { depositType: "fixed", depositMinor: 0, instalmentCount: 2, instalmentAmountRule: "equal_split" },
+    });
+    expect(sale.status, sale.body.description).toBe(201);
+    expect(sale.body.data.sale.unit).toMatchObject({ label: "HX-1", details: "3 bed · 4 bath · duplex · semi-finished" });
+
+    const row = csvRecords((await downloadCsv(owner, "/api/v1/exports/sales")).body).find((line) => line.Buyer === "House Export Buyer");
+    expect(row).toMatchObject({ Unit: "HX-1", "Unit details": "3 bed · 4 bath · duplex · semi-finished" });
+  });
+});

@@ -1,4 +1,5 @@
 import { Document, Types } from "mongoose";
+import { IHouseDetails } from "../unit/house";
 import { PageVisitKind, PageVisitSource } from "./enum";
 import { FeeTiming, InfrastructureStatus, TitleDocumentStatus, VideoHost, Weekday } from "../propertyInfo/enum";
 import { PhotoKind } from "../estatePhoto/enum";
@@ -77,7 +78,7 @@ export interface IEstatePageView {
   photos: { id: string; caption?: string; kind: PhotoKind; width: number; height: number }[];
   videos: { url: string; title: string; host: VideoHost }[];
   availableUnits: { unitType: UnitType; size?: string; count: number }[];
-  prices: { unitType: UnitType; sizeLabel?: string; priceMinor: number; currency: string; note?: string }[];
+  prices: { unitType: UnitType; sizeLabel?: string; house?: IHouseDetails; priceMinor: number; currency: string; note?: string }[];
   paymentPlans: string[];
   included: string[];
   extraFees: { name: string; amountMinor: number; currency: string; whenPaid: FeeTiming; note?: string }[];

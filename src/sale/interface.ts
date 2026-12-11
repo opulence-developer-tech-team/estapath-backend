@@ -75,7 +75,8 @@ export interface IPublicInstalment {
 export interface IPublicSale {
   id: string;
   buyer: { id: string; name: string };
-  unit: { id: string; label: string };
+  // details: "4 bed · 5 bath · terrace …" for a house or apartment.
+  unit: { id: string; label: string; details?: string };
   estate: { id: string; name: string };
   priceMinor: number;
   depositMinor: number;

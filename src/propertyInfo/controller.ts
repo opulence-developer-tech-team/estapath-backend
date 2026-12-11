@@ -1,4 +1,5 @@
 import { Response } from "express";
+import { publicHouse } from "../unit/house";
 import { ClientSession, Types } from "mongoose";
 import { CustomRequest, IQueryId } from "../utils/interface";
 import { MessageResponse, RequestSource } from "../utils/enum";
@@ -77,7 +78,7 @@ const checkContent = async (organization: IOrganization, estateId: Types.ObjectI
     ...input,
     photos,
     videos,
-    prices: input.prices.map((price) => ({ ...price, currency: organization.currency })),
+    prices: input.prices.map((price) => ({ ...price, house: publicHouse(price.house), currency: organization.currency })),
     extraFees: input.extraFees.map((fee) => ({ ...fee, currency: organization.currency })),
   } as IPropertyInfoContent;
 };

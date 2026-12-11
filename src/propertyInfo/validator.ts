@@ -2,6 +2,7 @@ import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { UnitType } from "../unit/enum";
+import { houseValidator } from "../unit/house";
 import { FeeTiming, InfrastructureStatus, TitleDocumentStatus, Weekday } from "./enum";
 import { PhotoKind } from "../estatePhoto/enum";
 import { VIDEO_LINK_REFUSED, VIDEO_URL_MAX, videoHostOf } from "./media";
@@ -32,6 +33,7 @@ const content = Joi.object({
         .required()
         .messages({ "any.only": "Please choose the unit type for each price." }),
       sizeLabel: optionalText("Size", 60),
+      house: houseValidator("unitType"),
       priceMinor: commonValidator.minorUnits("Price").min(1).required().messages({ "number.min": "Each price must be more than zero." }),
       note: optionalText("Price note", 300),
     }),

@@ -1,5 +1,6 @@
 import { ClientSession, Document, Types } from "mongoose";
 import { UnitStatus, UnitType } from "./enum";
+import { IHouseDetails } from "./house";
 
 export interface IUnitSize {
   value: number;
@@ -15,6 +16,7 @@ export interface IUnit extends Document {
   type: UnitType;
   size: IUnitSize;
   priceMinor: number;
+  house?: IHouseDetails;
   currency: string;
   status: UnitStatus;
   statusChangedAt?: Date;
@@ -33,6 +35,7 @@ export interface IUnitInput {
   type: UnitType;
   size: IUnitSize;
   priceMinor: number;
+  house?: IHouseDetails;
 }
 
 export interface ICreateUnitInput extends IUnitInput {
@@ -63,6 +66,7 @@ export interface IPublicUnit {
   type: UnitType;
   size: IUnitSize;
   priceMinor: number;
+  house?: IHouseDetails;
   currency: string;
   status: UnitStatus;
   statusChangedAt?: Date;

@@ -184,3 +184,66 @@ describe("units are isolated between organisations", () => {
     expect((await listUnits(owner)).find((unit) => unit.id === id)).toMatchObject({ label: "Iso-1", status: "available" });
   });
 });
+
+// 11 December (spec §8 Unit): bedrooms, bathrooms, house type, floor,
+// finishing level and an off-plan completion date for houses and apartments.
+describe("house details", () => {
+  const HOUSE = { type: "house", size: { value: 1, unit: "plot" } };
+  const DETAILS = { bedrooms: 4, bathrooms: 5, houseType: "semi_detached", finishing: "carcass", offPlan: true, expectedCompletion: "2027-06-30" };
+
+  it("an owner adds and changes them on a house; the list shows them and the change is logged", async () => {
+    const res = await addUnit(owner, { label: "H-1", ...HOUSE, house: DETAILS });
+    expect(res.status).toBe(201);
+    expect(res.body.data.unit.house).toEqual(DETAILS);
+    const id = res.body.data.unit.id;
+
+    const changed = { bedrooms: 4, bathrooms: 5, houseType: "semi_detached", finishing: "fully_finished" };
+    const edited = await owner.patch(`/api/v1/units/${id}`).send({ ...PLOT, label: "H-1", ...HOUSE, house: changed });
+    expect(edited.status).toBe(200);
+    expect(edited.body.data.unit.house).toEqual(changed);
+    expect((await listUnits(rep)).find((unit) => unit.id === id)).toMatchObject({ house: changed });
+
+    const events = (await owner.get("/api/v1/audit-events?entity=unit")).body.data.events as { action: string; entityId: string; details: Record<string, unknown> }[];
+    expect(events.find((event) => event.entityId === id && event.action === "unit.updated")?.details).toMatchObject({
+      previousHouse: "4 bed · 5 bath · semi-detached · carcass · off-plan, completion 2027-06-30",
+      house: "4 bed · 5 bath · semi-detached · fully finished",
+    });
+
+    // Turning the house into a plot clears them.
+    const plot = await owner.patch(`/api/v1/units/${id}`).send({ ...PLOT, label: "H-1" });
+    expect(plot.body.data.unit.house).toBeUndefined();
+  });
+
+  it("an apartment has a floor and no house type", async () => {
+    const res = await addUnit(owner, { label: "F-3", type: "apartment", size: { value: 120, unit: "sqm" }, house: { bedrooms: 2, floor: 3 } });
+    expect(res.status).toBe(201);
+    expect(res.body.data.unit.house).toEqual({ bedrooms: 2, floor: 3 });
+  });
+
+  it("refuses details that don't fit the unit", async () => {
+    const cases: [Record<string, unknown>, string][] = [
+      [{ ...PLOT, house: { bedrooms: 2 } }, "House details are for houses and apartments, not plots."],
+      [{ ...HOUSE, house: { floor: 2 } }, "Only an apartment has a floor."],
+      [{ type: "apartment", house: { houseType: "duplex" } }, "An apartment has a floor, not a house type."],
+      [{ ...HOUSE, house: { offPlan: true } }, "An off-plan unit needs its expected completion date."],
+      [{ ...HOUSE, house: { expectedCompletion: "2027-06-30" } }, "Only an off-plan unit has an expected completion date."],
+      [{ ...HOUSE, house: { bedrooms: 2.5 } }, "Bedrooms must be a whole number."],
+      [{ ...HOUSE, house: { bathrooms: -1 } }, "Bathrooms can't be negative."],
+      [{ ...HOUSE, house: { houseType: "castle" } }, "Please choose a house type from the list."],
+      [{ ...HOUSE, house: { finishing: "luxury" } }, "Please choose carcass, semi-finished or fully finished."],
+    ];
+    for (const [body, message] of cases) {
+      const res = await addUnit(owner, { label: "Bad-house", ...body });
+      expect(res.status, message).toBe(400);
+      expect(res.body.description, message).toContain(message);
+    }
+  });
+
+  it("a sales rep can't set them; another organisation can't change them", async () => {
+    expect((await addUnit(rep, { label: "HR-1", ...HOUSE, house: { bedrooms: 3 } })).status).toBe(403);
+    const id = (await addUnit(owner, { label: "HI-1", ...HOUSE, house: { bedrooms: 3 } })).body.data.unit.id;
+    const b = (await signUpVerified({ organizationName: "House B" })).agent;
+    expect((await b.patch(`/api/v1/units/${id}`).send({ ...PLOT, label: "HI-1", ...HOUSE, house: { bedrooms: 9 } })).status).toBe(404);
+    expect((await listUnits(owner)).find((unit) => unit.id === id)).toMatchObject({ house: { bedrooms: 3 } });
+  });
+});

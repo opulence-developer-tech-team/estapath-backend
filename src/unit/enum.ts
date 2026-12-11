@@ -13,3 +13,19 @@ export enum UnitStatus {
   Sold = "sold",
   Allocated = "allocated",
 }
+
+// House details (11 December, spec §8 Unit): for houses and apartments.
+export enum HouseType {
+  Terrace = "terrace",
+  SemiDetached = "semi_detached",
+  Detached = "detached",
+  Duplex = "duplex",
+  Bungalow = "bungalow",
+  Other = "other",
+}
+
+export enum FinishingLevel {
+  Carcass = "carcass",
+  SemiFinished = "semi_finished",
+  FullyFinished = "fully_finished",
+}

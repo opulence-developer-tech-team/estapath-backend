@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { publicHouse } from "../unit/house";
 import { ClientSession, Types } from "mongoose";
 import { EstatePageVisit, EstateShare } from "./entity";
 import { IEstatePageView, IEstatePageVisit, IEstateShare, IPageAttribution, IPageSourceRow, IPageStats, IPageVisitInput } from "./interface";
@@ -114,7 +115,7 @@ class EstatePageService {
       }),
       videos: (content.videos ?? []).map(({ url, title, host }) => ({ url, title, host })),
       availableUnits,
-      prices: content.prices.map(({ unitType, sizeLabel, priceMinor, currency, note }) => ({ unitType, sizeLabel, priceMinor, currency, note })),
+      prices: content.prices.map(({ unitType, sizeLabel, house, priceMinor, currency, note }) => ({ unitType, sizeLabel, house: publicHouse(house), priceMinor, currency, note })),
       paymentPlans: content.paymentPlans.map((plan) => plan.summary),
       included: content.included ?? [],
       extraFees: (content.extraFees ?? []).map(({ name, amountMinor, currency, whenPaid, note }) => ({ name, amountMinor, currency, whenPaid, note })),

@@ -2,11 +2,14 @@ import { Document, Types } from "mongoose";
 import { FeeTiming, InfrastructureStatus, PropertyInfoStatus, TitleDocumentStatus, VideoHost, Weekday } from "./enum";
 import { PhotoKind } from "../estatePhoto/enum";
 import { UnitType } from "../unit/enum";
+import { IHouseDetails } from "../unit/house";
 import { IEstateLocation } from "../estate/interface";
 
 export interface IPriceLine {
   unitType: UnitType;
   sizeLabel?: string;
+  // Bedrooms, bathrooms, house type … for a house or apartment line.
+  house?: IHouseDetails;
   priceMinor: number;
   currency: string;
   note?: string;

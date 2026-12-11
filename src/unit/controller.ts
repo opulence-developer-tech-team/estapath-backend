@@ -13,6 +13,7 @@ import { estateService } from "../estate/service";
 import { EstateStatus } from "../estate/enum";
 import { unitService } from "./service";
 import { UnitStatus } from "./enum";
+import { houseLine, publicHouse } from "./house";
 import { ICreateUnitInput, IListUnitsQuery, IUnit, IUnitInput, IUnitStatusInput } from "./interface";
 
 const LABEL_TAKEN = "This estate already has a plot or unit with this number.";
@@ -30,6 +31,7 @@ const unitInput = (input: IUnitInput): IUnitInput => ({
   type: input.type,
   size: { value: input.size.value, unit: input.size.unit },
   priceMinor: input.priceMinor,
+  house: publicHouse(input.house),
 });
 
 // The estate must exist in this organisation; changes need it active.
@@ -114,7 +116,7 @@ class UnitController {
         const estate = await loadEstate(existing.estateId, session);
         assertEditable(existing);
         if (await unitService.labelTaken(estate._id, input.label, existing._id, session)) throw new AppError(409, LABEL_TAKEN);
-        const before = { label: existing.label, priceMinor: existing.priceMinor };
+        const before = { label: existing.label, priceMinor: existing.priceMinor, house: houseLine(existing.house) };
         await unitService.update(existing, input, session);
         await auditEventService.record(
           {
@@ -131,6 +133,7 @@ class UnitController {
                 priceMinor: existing.priceMinor,
                 currency: existing.currency,
               }),
+              ...(before.house !== houseLine(existing.house) && { previousHouse: before.house, house: houseLine(existing.house) }),
             },
           },
           session

@@ -2,6 +2,7 @@ import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { UnitStatus, UnitType } from "./enum";
+import { houseValidator } from "./house";
 import { ICreateUnitInput, IListUnitsQuery, IUnitInput, IUnitStatusInput } from "./interface";
 
 // The size unit is checked against the organisation's market in the controller.
@@ -26,6 +27,7 @@ const unitFields = {
     .required()
     .messages({ "any.required": "Size is required." }),
   priceMinor: commonValidator.minorUnits("Price").min(1).required().messages({ "number.min": "Price must be more than zero." }),
+  house: houseValidator("type"),
 };
 
 class UnitValidator {

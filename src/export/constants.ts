@@ -135,6 +135,7 @@ export const SALE_EXPORT_COLUMNS = [
   "Buyer",
   "Phone",
   "Unit",
+  "Unit details",
   "Estate",
   "Assigned to",
   "Sale date",

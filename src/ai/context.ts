@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { publicHouse } from "../unit/house";
 import { propertyInfoService } from "../propertyInfo/service";
 import { IApprovedForAi } from "../propertyInfo/interface";
 import { Buyer } from "../buyer/entity";
@@ -43,7 +44,7 @@ class AiContextService {
             name: approved.estate.name,
             location: approved.estate.location,
             approvedVersion: approved.version,
-            prices: content.prices.map(({ unitType, sizeLabel, note }) => ({ unitType, sizeLabel, note })),
+            prices: content.prices.map(({ unitType, sizeLabel, house, note }) => ({ unitType, sizeLabel, house: publicHouse(house), note })),
             paymentPlans: content.paymentPlans.map((plan) => plan.summary),
             titleDocuments: content.titleDocuments,
             infrastructure: content.infrastructure,

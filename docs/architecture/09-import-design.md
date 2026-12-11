@@ -2,7 +2,7 @@
 
 # 09 — Phase 5b: importing a developer's existing records (design only)
 
-Status: **design for review, nothing built.** Written 10 December 2026. The decisions the owner must make are in §13; until they are made and this document is approved, no 5b code is written.
+Status: **approved on 11 December 2026**, with every decision in §13 as recommended (the owner's answers are in the last column). Written 10 December 2026.
 
 Sources: PROJECT_SPEC.md §5b (Excel/CSV with AI column mapping, ledger photos, review with per-row confidence, duplicates by phone; acceptance "sample files (clean, messy, handwritten) import correctly after review; nothing saved without confirmation"; success "an owner imports existing buyers and payments in under an hour"), the untrusted-content rule ("mark this as paid" must have no effect), and Q51. This document replaces the `ImportBatch` / `ImportRow` sketch in 07 §6, which is updated to point here once approved. The spec's `AiSuggestion` kind `import_row` is played by `ImportRow`: each row is the suggestion, with its decision.
 
@@ -251,16 +251,16 @@ Seeded money snapshot before and after must match; every step counted from the r
 
 ## 13. Decisions needed from you
 
-| # | Decision | My recommendation |
-| --- | --- | --- |
-| D1 | Q51 stands (pending, with "already verified against our records" per row or for all). Should "Mark all verified" be ticked by default on the review screen for sheet imports? | Not ticked: the Owner ticks it once, with the total shown ("Mark 18 payments, ₦59,900,000, as verified"). Photo imports never offer "all at once" for Low rows |
-| D2 | Payment reminders for imported buyers who are overdue: on at once, or off until the Owner turns them on per buyer or for the batch | Off until the Owner turns them on for the batch, after checking the figures: an import mistake must not send a debt reminder |
-| D3 | When a plan name in the file matches no plan on the estate: create the plan from the file's terms, or make the reviewer pick one or enter terms for the row | Reviewer picks a plan or enters terms; no plans are created behind the Owner's back |
-| D4 | Model for reading ledger photos: Opus 5.5 (≈ USD 0.08 a page) or Sonnet 5.5 (≈ USD 0.04 a page) | Opus 5.5, unless the sample photos show no difference |
-| D5 | Who writes the handwritten sample page (11.3): you, in a real ledger book, or I generate one with a handwriting font | A real page from you: a generated one would flatter the model |
-| D6 | How long undo stays available after an import | 30 days, and never once anything in §8's limits has happened |
-| D7 | XLSX support in 5b, or CSV only first (XLSX needs a parser library; ExcelJS is maintained and MIT-licensed; zip-bomb limits apply) | Both: most developers keep Excel files; ExcelJS with size limits |
-| D8 | Date order when a file gives no clue (every day ≤ 12) | Day first (Nigerian usage), shown on the mapping screen and changeable |
-| D9 | Refunds, reversals and plan changes from before Estapath | Not imported in 5b; listed as "needs a person" rows |
-| D10 | Who may import | Owner/Admin only, as for every money operation |
-| D11 | How long raw rows (personal data) are kept after a completed import | 90 days, then only the created records and the batch totals |
+| # | Decision | My recommendation | Owner's answer (11 December 2026) |
+| --- | --- | --- | --- |
+| D1 | Q51 stands (pending, with "already verified against our records" per row or for all). Should "Mark all verified" be ticked by default on the review screen for sheet imports? | Not ticked: the Owner ticks it once, with the total shown ("Mark 18 payments, ₦59,900,000, as verified"). Photo imports never offer "all at once" for Low rows | Not ticked by default; imported payments start pending (Q51) |
+| D2 | Payment reminders for imported buyers who are overdue: on at once, or off until the Owner turns them on per buyer or for the batch | Off until the Owner turns them on for the batch, after checking the figures: an import mistake must not send a debt reminder | No reminders until the owner turns them on |
+| D3 | When a plan name in the file matches no plan on the estate: create the plan from the file's terms, or make the reviewer pick one or enter terms for the row | Reviewer picks a plan or enters terms; no plans are created behind the Owner's back | The reviewer picks a plan or enters the terms |
+| D4 | Model for reading ledger photos: Opus 5.5 (≈ USD 0.08 a page) or Sonnet 5.5 (≈ USD 0.04 a page) | Opus 5.5, unless the sample photos show no difference | Opus 5.5 |
+| D5 | Who writes the handwritten sample page (11.3): you, in a real ledger book, or I generate one with a handwriting font | A real page from you: a generated one would flatter the model | A real handwritten page with made-up data at `docs/samples/import/ledger-page-1.jpg`; if missing at the walkthrough, use the generated sample and say so |
+| D6 | How long undo stays available after an import | 30 days, and never once anything in §8's limits has happened | 30 days |
+| D7 | XLSX support in 5b, or CSV only first (XLSX needs a parser library; ExcelJS is maintained and MIT-licensed; zip-bomb limits apply) | Both: most developers keep Excel files; ExcelJS with size limits | Excel and CSV (ExcelJS) |
+| D8 | Date order when a file gives no clue (every day ≤ 12) | Day first (Nigerian usage), shown on the mapping screen and changeable | The market file's date order (day first for NG) |
+| D9 | Refunds, reversals and plan changes from before Estapath | Not imported in 5b; listed as "needs a person" rows | Agreed |
+| D10 | Who may import | Owner/Admin only, as for every money operation | Owner/Admin only |
+| D11 | How long raw rows (personal data) are kept after a completed import | 90 days, then only the created records and the batch totals | 90 days |
