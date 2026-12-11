@@ -40,6 +40,8 @@ class InspectionService {
 
   // The names on a page of inspections, read side by side.
   public async names(inspections: Pick<IInspection, "buyerId" | "estateId" | "unitId" | "handledByUserId">[]): Promise<Names> {
+    // No inspections, no names to read (Part B: the dashboard on most days).
+    if (!inspections.length) return { buyers: new Map(), estates: new Map(), units: new Map(), users: new Map() };
     const [buyers, estates, units, users] = await Promise.all([
       Buyer.find({ _id: { $in: idsOf(inspections.map((i) => i.buyerId)) } }).setOptions({ withDeleted: true }).select("name").lean(),
       Estate.find({ _id: { $in: idsOf(inspections.map((i) => i.estateId)) } }).setOptions({ withDeleted: true }).select("name").lean(),

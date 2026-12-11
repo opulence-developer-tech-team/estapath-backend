@@ -94,13 +94,14 @@ class SaleService {
     return { figures, instalments, status };
   }
 
-  public async load(sales: ISale[], today: string): Promise<IPublicSale[]> {
+  // `buyers`: names already read (Part B: the detail has just read the buyer).
+  public async load(sales: ISale[], today: string, knownBuyers?: Pick<IBuyer, "_id" | "name">[]): Promise<IPublicSale[]> {
     const ids = sales.map((sale) => sale._id);
     const [accounts, units, estates, buyers] = await Promise.all([
       SaleAccount.find({ saleId: { $in: ids } }).lean<ISaleAccount[]>(),
       Unit.find({ _id: { $in: sales.map((sale) => sale.unitId) } }).setOptions({ withDeleted: true }).select("label house").lean(),
       Estate.find({ _id: { $in: sales.map((sale) => sale.estateId) } }).setOptions({ withDeleted: true }).select("name").lean(),
-      Buyer.find({ _id: { $in: sales.map((sale) => sale.buyerId) } }).setOptions({ withDeleted: true }).select("name").lean(),
+      knownBuyers ?? Buyer.find({ _id: { $in: sales.map((sale) => sale.buyerId) } }).setOptions({ withDeleted: true }).select("name").lean(),
     ]);
     const byId = <T extends { _id: Types.ObjectId }>(rows: T[]) => new Map(rows.map((row) => [String(row._id), row]));
     const accountBySale = new Map(accounts.map((account) => [String(account.saleId), account]));
@@ -142,24 +143,29 @@ class SaleService {
 
   // The sale, if this user may see it (404 otherwise).
   public async saleInScope(user: IUser, saleId: string) {
+    return (await this.saleAndBuyerInScope(user, saleId)).sale;
+  }
+
+  private async saleAndBuyerInScope(user: IUser, saleId: string) {
     const sale = await Sale.findById(saleId).lean<ISale>();
     if (!sale) throw new AppError(404, SALE_NOT_FOUND);
     const buyer = await Buyer.findById(sale.buyerId).setOptions({ withDeleted: true }).lean<IBuyer>();
     if (!buyer || !buyerService.canSee(user, buyer)) throw new AppError(404, SALE_NOT_FOUND);
-    return sale;
+    return { sale, buyer };
   }
 
+  // Part B: the buyer read for the access check names the sale too, and the
+  // buyer's unapplied money is read beside the sale's figures.
   public async detail(user: IUser, saleId: string, timezone: string) {
-    const sale = await this.saleInScope(user, saleId);
-    const [publicSale] = await this.load([sale], this.today(timezone));
-    return { sale: publicSale, unappliedMinor: await this.unappliedFor(sale.buyerId) };
+    const { sale, buyer } = await this.saleAndBuyerInScope(user, saleId);
+    const [[publicSale], unappliedMinor] = await Promise.all([this.load([sale], this.today(timezone), [buyer]), this.unappliedFor(sale.buyerId)]);
+    return { sale: publicSale, unappliedMinor };
   }
 
   public async listForBuyer(user: IUser, buyerId: string, timezone: string) {
     const buyer = await this.buyerInScope(user, buyerId);
-    const sales = await Sale.find({ buyerId: buyer._id }).sort({ isActive: -1, createdAt: -1 }).lean<ISale[]>();
-    const held = await this.heldPayments(buyer._id);
-    return { sales: await this.load(sales, this.today(timezone)), unappliedMinor: sum(held.map((row) => row.unappliedMinor)), heldPayments: held };
+    const [sales, held] = await Promise.all([Sale.find({ buyerId: buyer._id }).sort({ isActive: -1, createdAt: -1 }).lean<ISale[]>(), this.heldPayments(buyer._id)]);
+    return { sales: await this.load(sales, this.today(timezone), [buyer]), unappliedMinor: sum(held.map((row) => row.unappliedMinor)), heldPayments: held };
   }
 
   // Every payment that has touched the sale, with its status (P4-S3).

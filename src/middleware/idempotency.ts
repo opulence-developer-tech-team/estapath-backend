@@ -29,19 +29,20 @@ export const idempotency = async (req: CustomRequest, res: Response, next: NextF
   const requestHash = crypto.createHash("sha256").update(`${route}\n${JSON.stringify(req.body ?? null)}`).digest("hex");
   const userId = req.userId!;
 
-  const existing = await IdempotencyRecord.findOne({ userId, key }).lean();
-  if (existing) {
+  // Part B (11 December): the key is claimed first, and the earlier record
+  // read only when the key is taken: one round trip on a new request, the
+  // same answers as before for a repeat.
+  try {
+    await IdempotencyRecord.create({ userId, key, route, requestHash });
+  } catch (error) {
+    if (!isDuplicateKeyError(error)) throw error;
+    const existing = await IdempotencyRecord.findOne({ userId, key }).lean();
+    // Forgotten in between (the first request failed): try again.
+    if (!existing) return refuse(res, 409, "This request is still being processed. Wait a moment, then reload.");
     if (existing.requestHash !== requestHash) return refuse(res, 422, "This Idempotency-Key was already used for a different request.");
     if (existing.responseStatus === undefined) return refuse(res, 409, "This request is still being processed. Wait a moment, then reload.");
     res.setHeader("Idempotent-Replayed", "true");
     return res.status(existing.responseStatus).type("application/json").send(existing.responseBody);
-  }
-
-  try {
-    await IdempotencyRecord.create({ userId, key, route, requestHash });
-  } catch (error) {
-    if (isDuplicateKeyError(error)) return refuse(res, 409, "This request is still being processed. Wait a moment, then reload.");
-    throw error;
   }
 
   // Store the answer when it succeeds; forget the key when it doesn't.

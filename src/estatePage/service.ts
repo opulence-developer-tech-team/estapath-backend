@@ -90,7 +90,7 @@ class EstatePageService {
     const content = approved.content;
     const photoIds = (content.photos ?? []).map((photo) => photo.photoId);
     const [photos, availableUnits] = await Promise.all([
-      EstatePhoto.find({ _id: { $in: photoIds }, estateId: estate._id }).select("width height").lean<Pick<IEstatePhoto, "_id" | "width" | "height">[]>(),
+      EstatePhoto.find({ _id: { $in: photoIds }, estateId: estate._id }).select("width height preview").lean<Pick<IEstatePhoto, "_id" | "width" | "height" | "preview">[]>(),
       this.availableUnits(estate),
     ]);
     const sizes = new Map(photos.map((photo) => [String(photo._id), photo]));
@@ -111,7 +111,7 @@ class EstatePageService {
       directions: content.locationDescription,
       photos: (content.photos ?? []).flatMap((line) => {
         const size = sizes.get(String(line.photoId));
-        return size ? [{ id: String(line.photoId), caption: line.caption, kind: line.kind, width: size.width, height: size.height }] : [];
+        return size ? [{ id: String(line.photoId), caption: line.caption, kind: line.kind, width: size.width, height: size.height, preview: size.preview }] : [];
       }),
       videos: (content.videos ?? []).map(({ url, title, host }) => ({ url, title, host })),
       availableUnits,

@@ -4,7 +4,7 @@ import { Types } from "mongoose";
 import { EstatePhoto } from "./entity";
 import { IEstatePhoto, IPhotoVariant, IPublicEstatePhoto } from "./interface";
 import { PhotoSize } from "./enum";
-import { PHOTO_LIMITS, PHOTO_VARIANTS, SHARP_FORMAT } from "./constants";
+import { PHOTO_LIMITS, PHOTO_VARIANTS, SHARP_FORMAT, PHOTO_PREVIEW } from "./constants";
 import { storedFileService } from "../storedFile/service";
 import { StoredFilePurpose } from "../storedFile/enum";
 import { storageUtil } from "../utils/storage";
@@ -58,7 +58,15 @@ class EstatePhotoService {
           return { size: variant.size, mimeType: variant.mimeType, bytes: data, width: info.width, height: info.height };
         })
       );
-      return { sha256: crypto.createHash("sha256").update(bytes).digest("hex"), ...upright, variants };
+      // The preview: the same upright, metadata-free picture, 16 pixels wide.
+      const tiny = await sharp(bytes, options)
+        .rotate()
+        .resize({ width: PHOTO_PREVIEW.width, height: PHOTO_PREVIEW.width, fit: "inside" })
+        .flatten({ background: "#ffffff" })
+        .webp({ quality: PHOTO_PREVIEW.quality })
+        .toBuffer();
+      const preview = tiny.length <= PHOTO_PREVIEW.maxBytes ? `data:image/webp;base64,${tiny.toString("base64")}` : undefined;
+      return { sha256: crypto.createHash("sha256").update(bytes).digest("hex"), ...upright, preview, variants };
     } catch {
       throw new AppError(415, UNREADABLE);
     }
@@ -82,7 +90,7 @@ class EstatePhotoService {
         await storageUtil.put(storageKey, variant.bytes);
         stored.push({ size: variant.size, storageKey, mimeType: variant.mimeType, sizeBytes: variant.bytes.length, width: variant.width, height: variant.height });
       }
-      return await EstatePhoto.create({ estateId, sha256: made.sha256, width: made.width, height: made.height, variants: stored, uploadedBy });
+      return await EstatePhoto.create({ estateId, sha256: made.sha256, width: made.width, height: made.height, preview: made.preview, variants: stored, uploadedBy });
     } catch (error) {
       for (const variant of stored) await storageUtil.remove(variant.storageKey);
       throw error;
@@ -117,8 +125,8 @@ class EstatePhotoService {
     return { variant, bytes };
   }
 
-  public toPublic(photo: Pick<IEstatePhoto, "_id" | "estateId" | "width" | "height" | "createdAt">): IPublicEstatePhoto {
-    return { id: String(photo._id), estateId: String(photo.estateId), width: photo.width, height: photo.height, createdAt: photo.createdAt };
+  public toPublic(photo: Pick<IEstatePhoto, "_id" | "estateId" | "width" | "height" | "preview" | "createdAt">): IPublicEstatePhoto {
+    return { id: String(photo._id), estateId: String(photo.estateId), width: photo.width, height: photo.height, preview: photo.preview, createdAt: photo.createdAt };
   }
 }
 

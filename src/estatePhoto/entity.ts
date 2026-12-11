@@ -26,6 +26,7 @@ const estatePhotoSchema = new Schema<IEstatePhoto>(
     sha256: { type: String, required: true, match: /^[a-f0-9]{64}$/, immutable: true },
     width: { type: Number, required: true, min: 1, immutable: true },
     height: { type: Number, required: true, min: 1, immutable: true },
+    preview: { type: String, maxlength: 2_000, match: /^data:image\/webp;base64,[A-Za-z0-9+/=]+$/, immutable: true },
     variants: { type: [variantSchema], required: true, immutable: true },
     uploadedBy: { type: Schema.Types.ObjectId, ref: "User", required: true, immutable: true },
   },

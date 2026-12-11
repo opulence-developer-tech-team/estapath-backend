@@ -20,6 +20,7 @@ import { LedgerEntry } from "../ledgerEntry/entity";
 import { ILedgerEntry } from "../ledgerEntry/interface";
 import { LedgerEntryType } from "../ledgerEntry/enum";
 import { AppError, LockConflictError } from "../utils/error";
+import { IBuyer } from "../buyer/interface";
 
 // What caused an entry: a payment event, a plan change, or an admin
 // re-allocation (07 §5).
@@ -84,6 +85,9 @@ export class LedgerOperation {
   private readonly payments = new Map<string, IPaymentBook>();
   private readonly entries: EntryDraft[] = [];
   private readonly events: EventDraft[] = [];
+  // Buyers this operation has already read (Part B: the stage sync at the
+  // end uses them instead of reading them again in the same transaction).
+  private readonly buyers = new Map<string, IBuyer>();
 
   constructor(
     public readonly session: ClientSession,
@@ -92,6 +96,14 @@ export class LedgerOperation {
   ) {}
 
   // ---- reading -----------------------------------------------------------
+
+  public rememberBuyer(buyer: IBuyer) {
+    this.buyers.set(key(buyer._id), buyer);
+  }
+
+  public knownBuyer(buyerId: Types.ObjectId | string) {
+    return this.buyers.get(key(buyerId));
+  }
 
   public async sale(saleId: Types.ObjectId | string): Promise<ISaleBook> {
     const cached = this.sales.get(key(saleId));

@@ -86,9 +86,11 @@ class LedgerService {
 
   // A sales rep acts only on the buyers assigned to them; another buyer looks
   // the same as one that doesn't exist.
-  private async requireBuyerInScope(actor: ILedgerActor, buyerId: Types.ObjectId | string, session: ClientSession) {
+  // With `op`, the operation keeps the buyer for its stage sync (Part B).
+  private async requireBuyerInScope(actor: ILedgerActor, buyerId: Types.ObjectId | string, session: ClientSession, op?: LedgerOperation) {
     const buyer = await Buyer.findById(buyerId).session(session);
     if (!buyer || (!this.isOwner(actor) && !same(buyer.assignedUserId, actor._id))) throw new AppError(404, "Buyer not found.");
+    op?.rememberBuyer(buyer);
     return buyer;
   }
 
@@ -147,14 +149,17 @@ class LedgerService {
   private async syncBuyerStages(op: LedgerOperation, session: ClientSession) {
     const buyerIds = [...new Set(op.loadedSales().map((entry) => String(entry.sale.buyerId)))];
     for (const buyerId of buyerIds) {
-      const buyer = await Buyer.findById(buyerId).session(session);
+      const buyer = op.knownBuyer(buyerId) ?? (await Buyer.findById(buyerId).session(session));
       if (!buyer) continue;
       const active = await Sale.find({ buyerId: buyer._id, isActive: true }).session(session).select("_id").lean();
       if (!active.length) continue;
+      // The figures of sales this operation holds; the others' accounts in one read (Part B).
+      const unloaded = active.filter(({ _id }) => !op.loadedSales().some((entry) => same(entry.sale._id, _id))).map(({ _id }) => _id);
+      const stored = unloaded.length ? await SaleAccount.find({ saleId: { $in: unloaded } }).session(session).lean() : [];
       const figures: ISaleFigures[] = [];
       for (const { _id } of active) {
         const loaded = op.loadedSales().find((entry) => same(entry.sale._id, _id));
-        const account = loaded ? op.saleFigures(loaded) : await SaleAccount.findOne({ saleId: _id }).session(session).lean();
+        const account = loaded ? op.saleFigures(loaded) : stored.find((row) => same(row.saleId, _id));
         if (account) figures.push(account);
       }
       await setStageBySale(buyer, this.stageFor(figures), VIA_LEDGER, session);
@@ -496,7 +501,7 @@ class LedgerService {
       const op = new LedgerOperation(session, actor._id, organization.currency);
       const entry = await op.payment(input.paymentId);
       const figures = op.paymentFigures(entry);
-      if (figures.currentBuyerId) await this.requireBuyerInScope(actor, figures.currentBuyerId, session);
+      if (figures.currentBuyerId) await this.requireBuyerInScope(actor, figures.currentBuyerId, session, op);
       else if (!this.isOwner(actor)) throw new AppError(404, "Payment not found.");
 
       // Q22: the organisation may require someone other than the recorder.
@@ -558,7 +563,7 @@ class LedgerService {
       // Moving a payment that is already matched is an Owner/Admin decision.
       if (tip) this.requireOwner(actor);
 
-      const buyer = await this.requireBuyerInScope(actor, input.buyerId, session);
+      const buyer = await this.requireBuyerInScope(actor, input.buyerId, session, op);
       let saleId: Types.ObjectId | undefined;
       if (input.saleId) {
         const sale = await Sale.findById(input.saleId).session(session);

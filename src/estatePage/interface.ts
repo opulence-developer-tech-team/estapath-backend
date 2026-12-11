@@ -75,7 +75,7 @@ export interface IEstatePageView {
   location: { region?: string; city?: string; area?: string; address?: string; mapUrl?: string };
   description?: string;
   directions?: string;
-  photos: { id: string; caption?: string; kind: PhotoKind; width: number; height: number }[];
+  photos: { id: string; caption?: string; kind: PhotoKind; width: number; height: number; preview?: string }[];
   videos: { url: string; title: string; host: VideoHost }[];
   availableUnits: { unitType: UnitType; size?: string; count: number }[];
   prices: { unitType: UnitType; sizeLabel?: string; house?: IHouseDetails; priceMinor: number; currency: string; note?: string }[];

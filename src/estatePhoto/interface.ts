@@ -21,6 +21,8 @@ export interface IEstatePhoto extends Document {
   sha256: string;
   width: number;
   height: number;
+  // A tiny blurred WebP as a data: address (photos from before 11 December have none).
+  preview?: string;
   variants: IPhotoVariant[];
   uploadedBy: Types.ObjectId;
   createdAt: Date;
@@ -42,5 +44,6 @@ export interface IPublicEstatePhoto {
   estateId: string;
   width: number;
   height: number;
+  preview?: string;
   createdAt: Date;
 }

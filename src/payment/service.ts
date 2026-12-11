@@ -55,32 +55,41 @@ class PaymentService {
     return Boolean(await Buyer.exists({ _id: state.currentBuyerId, assignedUserId: user._id }));
   }
 
-  // The payments as the screens show them, in the order given.
-  public async load(payments: IPayment[]): Promise<IPublicPayment[]> {
-    if (!payments.length) return [];
+  // The payments as the screens show them, in the order given, and (for the
+  // detail screen) their history. Part B (11 December): every name, sale and
+  // unit for both is read once, the independent reads side by side, so the
+  // detail answers in 3 steps instead of 8.
+  public async load(payments: IPayment[], known: { states?: IPaymentState[]; events?: IPaymentEvent[] } = {}): Promise<IPublicPayment[]> {
+    return (await this.lookUp(payments, known)).payments;
+  }
+
+  private async lookUp(payments: IPayment[], known: { states?: IPaymentState[]; events?: IPaymentEvent[] }) {
+    const events = known.events ?? [];
+    if (!payments.length) return { payments: [] as IPublicPayment[], events: [] as IPublicPaymentEvent[] };
     const paymentIds = payments.map((payment) => payment._id);
-    const [states, parties, files, duplicates] = await Promise.all([
-      PaymentState.find({ paymentId: { $in: paymentIds } }).lean<IPaymentState[]>(),
+    const states = known.states ?? (await PaymentState.find({ paymentId: { $in: paymentIds } }).lean<IPaymentState[]>());
+    const [parties, files, duplicates, buyers, sales, users] = await Promise.all([
       PaymentParty.find({ paymentId: { $in: paymentIds } }).lean(),
       StoredFile.find({ _id: { $in: ids(payments.map((payment) => payment.receiptFileId)) } }).lean(),
       Payment.find({ _id: { $in: ids(payments.flatMap((payment) => payment.possibleDuplicateOfIds)) } }).select("amountMinor paidAt reference").lean(),
+      Buyer.find({ _id: { $in: ids([...states.map((state) => state.currentBuyerId), ...events.map((event) => event.buyerId)]) } })
+        .setOptions({ withDeleted: true })
+        .select("name")
+        .lean(),
+      Sale.find({ _id: { $in: ids([...states.map((state) => state.currentSaleId), ...events.map((event) => event.saleId)]) } }).select("unitId isActive").lean(),
+      User.find({ _id: { $in: ids([...payments.map((payment) => payment.createdBy), ...events.map((event) => event.actorUserId)]) } }).select("firstName lastName").lean(),
     ]);
+    const units = await Unit.find({ _id: { $in: ids(sales.map((sale) => sale.unitId)) } }).setOptions({ withDeleted: true }).select("label").lean();
     const stateOf = new Map(states.map((state) => [String(state.paymentId), state]));
     const partyOf = new Map(parties.map((party) => [String(party.paymentId), party]));
     const fileById = byId(files);
     const duplicateById = byId(duplicates);
-    const [buyers, sales, users] = await Promise.all([
-      Buyer.find({ _id: { $in: ids(states.map((state) => state.currentBuyerId)) } }).setOptions({ withDeleted: true }).select("name").lean(),
-      Sale.find({ _id: { $in: ids(states.map((state) => state.currentSaleId)) } }).select("unitId isActive").lean(),
-      User.find({ _id: { $in: ids(payments.map((payment) => payment.createdBy)) } }).select("firstName lastName").lean(),
-    ]);
-    const units = await Unit.find({ _id: { $in: ids(sales.map((sale) => sale.unitId)) } }).setOptions({ withDeleted: true }).select("label").lean();
     const buyerById = byId(buyers);
     const saleById = byId(sales);
     const unitById = byId(units);
     const userById = byId(users);
 
-    return payments.map((payment) => {
+    const publicPayments = payments.map((payment): IPublicPayment => {
       const state = stateOf.get(String(payment._id));
       if (!state) throw new Error("Ledger invariant broken: a payment has no PaymentState.");
       const party = partyOf.get(String(payment._id));
@@ -121,20 +130,8 @@ class PaymentService {
           .map((row) => ({ id: String(row._id), amountMinor: row.amountMinor, paidAt: row.paidAt, reference: row.reference })),
       };
     });
-  }
 
-  private async events(events: IPaymentEvent[]): Promise<IPublicPaymentEvent[]> {
-    const [users, buyers, sales] = await Promise.all([
-      User.find({ _id: { $in: ids(events.map((event) => event.actorUserId)) } }).select("firstName lastName").lean(),
-      Buyer.find({ _id: { $in: ids(events.map((event) => event.buyerId)) } }).setOptions({ withDeleted: true }).select("name").lean(),
-      Sale.find({ _id: { $in: ids(events.map((event) => event.saleId)) } }).select("unitId").lean(),
-    ]);
-    const units = await Unit.find({ _id: { $in: ids(sales.map((sale) => sale.unitId)) } }).setOptions({ withDeleted: true }).select("label").lean();
-    const userById = byId(users);
-    const buyerById = byId(buyers);
-    const saleById = byId(sales);
-    const unitById = byId(units);
-    return events.map((event) => {
+    const publicEvents = events.map((event): IPublicPaymentEvent => {
       const actor = event.actorUserId ? userById.get(String(event.actorUserId)) : undefined;
       const buyer = event.buyerId ? buyerById.get(String(event.buyerId)) : undefined;
       const sale = event.saleId ? saleById.get(String(event.saleId)) : undefined;
@@ -152,15 +149,22 @@ class PaymentService {
         refund: event.refund ? { method: event.refund.method, payoutReference: event.refund.payoutReference, paidOutAt: event.refund.paidOutAt } : undefined,
       };
     });
+    return { payments: publicPayments, events: publicEvents };
   }
 
   public async detail(user: IUser, paymentId: Types.ObjectId | string): Promise<IPaymentDetail> {
-    const payment = await Payment.findById(paymentId).lean<IPayment>();
-    const state = payment && (await PaymentState.findOne({ paymentId: payment._id }).lean<IPaymentState>());
+    // The payment, its state and its history in one step (Part B).
+    const id = Types.ObjectId.isValid(paymentId) ? new Types.ObjectId(String(paymentId)) : null;
+    const [payment, state, events] = id
+      ? await Promise.all([
+          Payment.findById(id).lean<IPayment>(),
+          PaymentState.findOne({ paymentId: id }).lean<IPaymentState>(),
+          PaymentEvent.find({ paymentId: id }).sort({ sequence: 1 }).lean<IPaymentEvent[]>(),
+        ])
+      : [null, null, []];
     if (!payment || !state || !(await this.canSee(user, payment, state))) throw new AppError(404, PAYMENT_NOT_FOUND);
-    const [publicPayment] = await this.load([payment]);
-    const events = await PaymentEvent.find({ paymentId: payment._id }).sort({ sequence: 1 }).lean<IPaymentEvent[]>();
-    return { payment: publicPayment, events: await this.events(events) };
+    const loaded = await this.lookUp([payment], { states: [state], events });
+    return { payment: loaded.payments[0], events: loaded.events };
   }
 
   // The verification queue (oldest payment first) or the unmatched queue
@@ -179,7 +183,7 @@ class PaymentService {
       sort = { paidAt: -1, _id: -1 };
     }
     const [states, total] = await Promise.all([
-      PaymentState.find(filter).sort(sort).limit(repBuyers && list === PaymentList.Unmatched ? PAYMENT_LIST_LIMIT * 4 : PAYMENT_LIST_LIMIT).select("paymentId").lean(),
+      PaymentState.find(filter).sort(sort).limit(repBuyers && list === PaymentList.Unmatched ? PAYMENT_LIST_LIMIT * 4 : PAYMENT_LIST_LIMIT).lean<IPaymentState[]>(),
       PaymentState.countDocuments(filter),
     ]);
     let payments = await Payment.find({ _id: { $in: states.map((state) => state.paymentId) } }).lean<IPayment[]>();
@@ -187,7 +191,7 @@ class PaymentService {
     payments.sort((a, b) => order.get(String(a._id))! - order.get(String(b._id))!);
     // A rep's unmatched queue: the payments they recorded.
     if (repBuyers && list === PaymentList.Unmatched) payments = payments.filter((payment) => String(payment.createdBy) === String(user._id)).slice(0, PAYMENT_LIST_LIMIT);
-    return { payments: await this.load(payments), total: repBuyers && list === PaymentList.Unmatched ? payments.length : total };
+    return { payments: await this.load(payments, { states }), total: repBuyers && list === PaymentList.Unmatched ? payments.length : total };
   }
 
   // Every payment that has touched this sale (matched to it, or money on

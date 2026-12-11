@@ -647,3 +647,24 @@ describe("house details on the estate page", () => {
     expect((await save(a.owner, draft, { ...CONTENT, prices: [{ unitType: "plot", house: { bedrooms: 2 }, priceMinor: 100 }] })).status).toBe(400);
   });
 });
+
+// Part B (11 December): a tiny blurred preview, made at upload, so the page
+// never shows an empty box while a photo loads.
+describe("the blurred photo preview", () => {
+  it("is a few hundred bytes of WebP, 16 pixels wide, with no metadata, on the upload and the page", async () => {
+    const res = await upload(a.owner, (await newEstate(a.owner, "Preview Size Estate")), await photo({ gps: true }));
+    expect(res.status, res.body.description).toBe(201);
+    const preview = res.body.data.photo.preview as string;
+    expect(preview).toMatch(/^data:image\/webp;base64,/);
+    const bytes = Buffer.from(preview.split(",")[1], "base64");
+    expect(bytes.length).toBeLessThan(1_000);
+    const metadata = await sharp(bytes).metadata();
+    expect([metadata.format, metadata.width, metadata.height]).toEqual(["webp", 16, 12]);
+    expect(metadata.exif).toBeUndefined();
+    expect(bytes.toString("latin1")).not.toContain("QAPhoneMaker");
+
+    const { slug, photoId } = await publishedEstate(a.owner, "Preview Page Estate");
+    const shown = (await publicPage(slug)).body.data.page.photos.find((line: { id: string }) => line.id === photoId);
+    expect(shown.preview).toMatch(/^data:image\/webp;base64,/);
+  });
+});

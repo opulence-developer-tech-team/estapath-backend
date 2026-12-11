@@ -1,0 +1,226 @@
+import crypto from "node:crypto";
+import mongoose from "mongoose";
+import TestAgent from "supertest/lib/agent";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import config from "../../src/config";
+import { dbConnectOptions, watchCommands } from "../../src/config/db";
+import Logging from "../../src/utils/loggin";
+import { zonedTime } from "../../src/utils/zonedTime";
+import { newAgent, signUpVerified } from "../helpers/api";
+
+// Part B (11 December): a query budget per API endpoint used by the main
+// screens and the money actions. Each database round trip costs the
+// distance to the database (about 300 ms from Nigeria to a US cluster), so
+// these are today's counts; raising one needs a reason. Run with
+// QUERY_COUNTS=1 to print every endpoint's count.
+
+const NAIRA = 100;
+const M = 1_000_000 * NAIRA;
+
+// Endpoint → the most database round trips one request may make (11
+// December counts, after Part B's changes; the report in PROGRESS.md has the
+// counts before).
+const BUDGET: Record<string, number> = {
+  "POST /estates": 5,
+  "POST /units": 6,
+  "POST /buyers": 8,
+  "POST /sales/preview": 7,
+  "POST /sales": 26,
+  "POST /payments": 23,
+  "POST /payments/:id/confirm": 34,
+  "POST /payments/:id/reject": 23,
+  "POST /payments/:id/reverse": 31,
+  "POST /payments/:id/refund": 31,
+  "POST /sales/:id/plan-change/preview": 8,
+  "POST /sales/:id/plan-change": 25,
+  "POST /sales/:id/cancel": 27,
+  "POST /buyers/:id/notes": 6,
+  "PATCH /buyers/:id/stage": 6,
+  "GET /auth/me": 1,
+  "GET /organizations/current/market": 1,
+  "GET /dashboard": 14,
+  "GET /buyers": 4,
+  "GET /buyers/:id": 2,
+  "GET /buyers/:id/timeline": 5,
+  "GET /sales?buyerId": 7,
+  "GET /sales/:id": 7,
+  "GET /sales/:id/payments": 14,
+  "GET /payments?list": 4,
+  "GET /payments/:id": 11,
+  "GET /collections": 3,
+  "GET /estates": 7,
+  "GET /estates/:id": 7,
+  "GET /units": 3,
+  "GET /payment-plans": 3,
+  "GET /property-info": 3,
+  "GET /public/estate-pages/:slug": 5,
+};
+
+const lines: string[] = [];
+const counts: [string, number][] = [];
+// The reads the main screens make, to check each one's query plan.
+interface IRead {
+  endpoint: string;
+  collection: string;
+  method: string;
+  args: unknown[];
+}
+const reads: IRead[] = [];
+let reading: string | null = null;
+
+// Stages of a plan, depth first.
+const stages = (plan: Record<string, unknown> | undefined): string[] =>
+  plan ? [String(plan.stage), ...stages(plan.inputStage as Record<string, unknown>), ...((plan.inputStages as Record<string, unknown>[]) ?? []).flatMap(stages)] : [];
+
+const today = () => zonedTime.calendarDate(new Date(), "Africa/Lagos");
+const key = () => crypto.randomUUID();
+
+// The query count the request log line reports for the last such request.
+const queriesFor = (method: string, path: string) => {
+  const line = [...lines].reverse().find((entry) => entry.startsWith(`[${method}] ${path} `));
+  const count = line?.match(/db: \[(\d+) queries/)?.[1];
+  if (count === undefined) throw new Error(`No db count logged for ${method} ${path}`);
+  return Number(count);
+};
+
+let owner: TestAgent;
+
+// Calls the endpoint, checks its status, and records its round trips under `name`.
+const call = async (name: string, method: "get" | "post" | "patch", path: string, body?: Record<string, unknown>, status = method === "post" ? 201 : 200) => {
+  reading = method === "get" ? name : null;
+  let req = owner[method](path);
+  if (method !== "get") req = req.set("Idempotency-Key", key());
+  const res = await (body ? req.send(body) : req);
+  expect(res.status, `${name}: ${res.body.description}`).toBe(status);
+  reading = null;
+  counts.push([name, queriesFor(method.toUpperCase(), path.split("?")[0])]);
+  return res.body.data;
+};
+
+describe("database round trips per endpoint (main screens and money actions)", () => {
+  beforeAll(async () => {
+    config.db.monitorCommands = true;
+    await mongoose.disconnect();
+    await mongoose.connect(config.db.uri, { ...dbConnectOptions(), monitorCommands: true });
+    watchCommands();
+    vi.spyOn(Logging, "info").mockImplementation((message: unknown) => {
+      if (typeof message === "string") lines.push(message);
+    });
+    owner = (await signUpVerified({ organizationName: "Query Budget Co" })).agent;
+    mongoose.set("debug", (collection: string, method: string, ...args: unknown[]) => {
+      if (reading) reads.push({ endpoint: reading, collection, method, args });
+    });
+  });
+
+  afterAll(() => {
+    mongoose.set("debug", false);
+    config.db.monitorCommands = false;
+    vi.restoreAllMocks();
+    if (process.env.QUERY_COUNTS) process.stdout.write(`\nQUERY COUNTS\n${counts.map(([name, count]) => `${name}\t${count}`).join("\n")}\n`);
+  });
+
+  it("each endpoint stays within its budget", async () => {
+    // Set-up, as an owner does it (counted too: estates and units are main screens).
+    const { estate } = await call("POST /estates", "post", "/api/v1/estates", { name: "Budget Estate", location: { area: "Lekki", city: "Lagos" } });
+    const units: string[] = [];
+    for (let index = 1; index <= 4; index++) {
+      const { unit } = await call("POST /units", "post", "/api/v1/units", { estateId: estate.id, label: `B-${index}`, type: "plot", size: { value: 500, unit: "sqm" }, priceMinor: 10 * M });
+      units.push(unit.id);
+    }
+    const buyers: string[] = [];
+    for (let index = 1; index <= 4; index++) {
+      const { buyer } = await call("POST /buyers", "post", "/api/v1/buyers", { name: `Budget Buyer ${index}`, phone: `0807${String(1_000_000 + index)}`, source: "referral" });
+      buyers.push(buyer.id);
+    }
+    const terms = { depositType: "fixed", depositMinor: 2 * M, instalmentCount: 4, instalmentAmountRule: "equal_split" };
+    const saleBody = (index: number) => ({ buyerId: buyers[index], unitId: units[index], saleDate: today(), firstDueDate: zonedTime.addCalendarDays(today(), 30), terms });
+    await call("POST /sales/preview", "post", "/api/v1/sales/preview", saleBody(0), 200);
+    const sales: string[] = [];
+    for (let index = 0; index < 3; index++) sales.push((await call("POST /sales", "post", "/api/v1/sales", saleBody(index))).sale.id);
+
+    // Money actions.
+    const record = (saleIndex: number, amountMinor: number) =>
+      call("POST /payments", "post", "/api/v1/payments", { buyerId: buyers[saleIndex], saleId: sales[saleIndex], amountMinor, paidAt: today(), method: "bank_transfer", senderName: "Payer" });
+    const first = (await record(0, 2 * M)).payment.id;
+    await call("POST /payments/:id/confirm", "post", `/api/v1/payments/${first}/confirm`, {}, 200);
+    const second = (await record(1, 3 * M)).payment.id;
+    await call("POST /payments/:id/confirm", "post", `/api/v1/payments/${second}/confirm`, {}, 200);
+    const rejected = (await record(2, 1 * M)).payment.id;
+    await call("POST /payments/:id/reject", "post", `/api/v1/payments/${rejected}/reject`, { reason: "Not in the bank statement" }, 200);
+    await call("POST /payments/:id/reverse", "post", `/api/v1/payments/${second}/reverse`, { amountMinor: 1 * M, reason: "Cheque part bounced" }, 200);
+    // A refund needs credit: an overpaying payment on the first sale (price 10 M, 2 M paid).
+    const overpaid = (await record(0, 9 * M)).payment.id;
+    await call("POST /payments/:id/confirm", "post", `/api/v1/payments/${overpaid}/confirm`, {}, 200);
+    await call("POST /payments/:id/refund", "post", `/api/v1/payments/${overpaid}/refund`, { amountMinor: 1 * M, method: "bank_transfer", payoutReference: "PAYOUT-1", paidOutAt: today(), reason: "Overpaid" }, 200);
+    const change = { priceMinor: 11 * M, firstDueDate: zonedTime.addCalendarDays(today(), 60), terms: { ...terms, depositMinor: 0, instalmentCount: 3 } };
+    await call("POST /sales/:id/plan-change/preview", "post", `/api/v1/sales/${sales[1]}/plan-change/preview`, change, 200);
+    await call("POST /sales/:id/plan-change", "post", `/api/v1/sales/${sales[1]}/plan-change`, { ...change, reason: "Agreed a longer plan" }, 200);
+    await call("POST /sales/:id/cancel", "post", `/api/v1/sales/${sales[2]}/cancel`, { reason: "Buyer withdrew", buyerStage: "negotiation" }, 200);
+
+    // Safe actions (optimistic in the app).
+    await call("POST /buyers/:id/notes", "post", `/api/v1/buyers/${buyers[3]}/notes`, { body: "Called, will visit on Saturday" });
+    await call("PATCH /buyers/:id/stage", "patch", `/api/v1/buyers/${buyers[3]}/stage`, { stage: "contacted" });
+
+    // The main screens' reads.
+    await call("GET /auth/me", "get", "/api/v1/auth/me");
+    await call("GET /organizations/current/market", "get", "/api/v1/organizations/current/market");
+    await call("GET /dashboard", "get", "/api/v1/dashboard");
+    await call("GET /buyers", "get", "/api/v1/buyers");
+    await call("GET /buyers/:id", "get", `/api/v1/buyers/${buyers[0]}`);
+    await call("GET /buyers/:id/timeline", "get", `/api/v1/buyers/${buyers[0]}/timeline`);
+    await call("GET /sales?buyerId", "get", `/api/v1/sales?buyerId=${buyers[0]}`);
+    await call("GET /sales/:id", "get", `/api/v1/sales/${sales[0]}`);
+    await call("GET /sales/:id/payments", "get", `/api/v1/sales/${sales[0]}/payments`);
+    await call("GET /payments?list", "get", "/api/v1/payments?list=verification");
+    await call("GET /payments/:id", "get", `/api/v1/payments/${first}`);
+    await call("GET /collections", "get", "/api/v1/collections");
+    await call("GET /estates", "get", "/api/v1/estates");
+    await call("GET /estates/:id", "get", `/api/v1/estates/${estate.id}`);
+    await call("GET /units", "get", `/api/v1/units?estateId=${estate.id}`);
+    await call("GET /payment-plans", "get", `/api/v1/payment-plans?estateId=${estate.id}`);
+    await call("GET /property-info", "get", `/api/v1/property-info?estateId=${estate.id}`);
+
+    // The public estate page (no sign-in).
+    const draft = (await owner.post("/api/v1/property-info").send({ estateId: estate.id })).body.data.version.id;
+    await owner.patch(`/api/v1/property-info/${draft}`).send({ content: { prices: [{ unitType: "plot", priceMinor: 10 * M }], paymentPlans: [], titleDocuments: [], infrastructure: [], inspection: { days: [], videoAvailable: false }, approvedOffers: [], faqs: [] } });
+    await owner.patch(`/api/v1/property-info/${draft}/approve`);
+    const slug = (await owner.patch(`/api/v1/estates/${estate.id}/page`).send({ published: true })).body.data.estate.page.url.split("/e/")[1];
+    const visitor = newAgent();
+    expect((await visitor.get(`/api/v1/public/estate-pages/${slug}`)).status).toBe(200);
+    counts.push(["GET /public/estate-pages/:slug", queriesFor("GET", `/api/v1/public/estate-pages/${slug}`)]);
+
+    const over = counts.filter(([name, count]) => BUDGET[name] !== undefined && count > BUDGET[name]).map(([name, count]) => `${name}: ${count} > ${BUDGET[name]}`);
+    expect(over).toEqual([]);
+    expect(Object.keys(BUDGET).filter((name) => !counts.some(([counted]) => counted === name))).toEqual([]);
+  });
+
+  // Every read of the main screens uses an index: no collection scan (Part B).
+  it("the main screens' reads use indexes", async () => {
+    const db = mongoose.connection.db!;
+    const scans: string[] = [];
+    const unread: string[] = [];
+    expect(reads.length).toBeGreaterThan(30);
+    for (const read of reads) {
+      const collection = db.collection(read.collection);
+      let plan: Record<string, any>;
+      if (read.method === "find" || read.method === "findOne") {
+        const [filter, , options] = read.args as [Record<string, unknown>, unknown, Record<string, any> | undefined];
+        plan = await collection.find(filter, { sort: options?.sort, limit: options?.limit }).explain("queryPlanner");
+      } else if (read.method === "countDocuments") {
+        plan = await collection.find(read.args[0] as Record<string, unknown>).explain("queryPlanner");
+      } else if (read.method === "distinct") {
+        plan = await collection.find(read.args[1] as Record<string, unknown>).explain("queryPlanner");
+      } else if (read.method === "aggregate") {
+        plan = await collection.aggregate(read.args[0] as Record<string, unknown>[]).explain("queryPlanner");
+      } else continue;
+      const winning = plan.queryPlanner?.winningPlan ?? plan.stages?.[0]?.$cursor?.queryPlanner?.winningPlan;
+      const found = stages(winning?.queryPlan ?? winning);
+      if (!found.length) unread.push(`${read.collection}.${read.method}`);
+      if (found.includes("COLLSCAN")) scans.push(`${read.endpoint}: ${read.collection}.${read.method} ${JSON.stringify(read.args[0]).slice(0, 160)}`);
+    }
+    if (process.env.QUERY_COUNTS) process.stdout.write(`\nCOLLECTION SCANS\n${[...new Set(scans)].join("\n")}\n`);
+    expect([...new Set(scans)]).toEqual([]);
+    // Every plan was read (an empty one would hide a scan).
+    expect(unread).toEqual([]);
+  });
+});
