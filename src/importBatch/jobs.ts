@@ -32,6 +32,7 @@ import Logging from "../utils/loggin";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SWEEP_EVERY_MS = 60 * 60 * 1000;
 const UNAVAILABLE_NOTICE = "Estapath AI couldn't propose the columns just now, so they were guessed from the headers. Check each one.";
+const ROWS_CHANGED_NOTICE = "The rows changed while the totals were being checked. Check them again.";
 
 type RowDraft = Omit<Partial<IImportRow>, "_id"> & { number: number; ref: string };
 
@@ -377,11 +378,15 @@ class ImportJobs {
     await ImportRow.updateMany({ batchId: batch._id, dryRunError: { $exists: true } }, { $unset: { dryRunError: 1 } });
     for (const error of errors) await ImportRow.updateOne({ batchId: batch._id, number: error.rowNumber }, { $set: { dryRunError: error.message.slice(0, 300) } });
     const dryRun = { at: new Date(), revision: revision, ok: errors.length === 0 && evaluation.buyers.length > 0, totals, buyers, errors, durationMs: Date.now() - started };
-    // Kept only if nobody changed the rows meanwhile.
-    await ImportBatch.updateOne(
+    // Kept only if nobody changed the rows meanwhile; otherwise dropped, and
+    // the import says so (a change saved while the check ran).
+    const kept = await ImportBatch.updateOne(
       { _id: batch._id, revision },
-      { $set: { status: ImportBatchStatus.DryRun, dryRun, counts: evaluation.counts }, $unset: { progress: 1 } }
+      { $set: { status: ImportBatchStatus.DryRun, dryRun, counts: evaluation.counts }, $unset: { progress: 1, notice: 1 } }
     );
+    if (kept.matchedCount === 0) {
+      await ImportBatch.updateOne({ _id: batch._id }, { $set: { status: ImportBatchStatus.Review, notice: ROWS_CHANGED_NOTICE }, $unset: { progress: 1, dryRun: 1 } });
+    }
   }
 
   private async importAll(batch: IImportBatch, organization: IOrganization) {

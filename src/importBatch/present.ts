@@ -40,7 +40,7 @@ class ImportPresenter {
           }
         : null,
       working: batch.job?.state ? { kind: batch.job.kind, state: batch.job.state } : null,
-      progress: batch.progress ?? null,
+      progress: batch.progress?.kind ? batch.progress : null,
       notice: batch.notice ?? null,
       aiCostMicroUsd: batch.aiCostMicroUsd,
       aiRuns: batch.aiRunIds.length,

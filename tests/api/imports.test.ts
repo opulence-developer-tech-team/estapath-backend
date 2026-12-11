@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import TestAgent from "supertest/lib/agent";
 import { Types } from "mongoose";
 import { inviteSalesRep, signUpVerified } from "../helpers/api";
@@ -23,6 +23,8 @@ import { LedgerEntry } from "../../src/ledgerEntry/entity";
 import { AuditEvent } from "../../src/auditEvent/entity";
 import { AuditAction } from "../../src/auditEvent/enum";
 import { AiRun } from "../../src/aiRun/entity";
+import { ImportBatch } from "../../src/importBatch/entity";
+import { importExecutor } from "../../src/importBatch/execute";
 import { saleService } from "../../src/sale/service";
 import { ISaleAccount } from "../../src/saleAccount/interface";
 
@@ -571,6 +573,37 @@ describe("an import that stops part-way", () => {
     expect(done.result).toMatchObject({ buyersCreated: 7, buyersMatched: 0, unitsCreated: 5, sales: 7, payments: 18, verified: 18 });
     expect(await ledgerTotals(org.orgId, id)).toEqual({ sales: 7, priceMinor: m(79), paidMinor: m(59.9), balanceMinor: m(19.1), overdueMinor: m(19.1) });
     expect(await inOrg(org.orgId, () => Buyer.countDocuments({ importBatchId: new Types.ObjectId(id) }))).toBe(7);
+  });
+});
+
+// Walkthrough bug (11 December): "Mark all verified" was still saving when
+// "Check the totals" was pressed. The check ran on the rows as they were, its
+// answer was dropped because the rows had changed, and the screen went back
+// to the review with nothing said. Now the import says to check again.
+describe("rows changed while the totals were being checked", () => {
+  it("drops the stale totals and says to check them again", async () => {
+    const org = await setUp();
+    const reviewed = await sheetToReview(org, "ledger-clean.csv");
+    const res = await org.owner.post(`/api/v1/imports/${reviewed.id}/dry-run`);
+    expect(res.status, res.body.description).toBe(202);
+    // A change saved while the check runs (as the racing tick did).
+    const real = importExecutor.dryRun.bind(importExecutor);
+    const spy = vi.spyOn(importExecutor, "dryRun").mockImplementationOnce(async (...args) => {
+      await ImportBatch.updateOne({ _id: new Types.ObjectId(reviewed.id) }, { $inc: { revision: 1 } });
+      return real(...args);
+    });
+    await importJobs.drain();
+    spy.mockRestore();
+    const batch = await get(org, reviewed.id);
+    expect(batch.status).toBe("review");
+    expect(batch.dryRun).toBeNull();
+    expect(batch.working).toBeFalsy();
+    expect(batch.progress ?? null).toBeNull();
+    expect(batch.notice).toBe("The rows changed while the totals were being checked. Check them again.");
+    // Checking again works and clears the message.
+    const again = await dryRun(org, reviewed.id);
+    expect(again.status).toBe("dry_run");
+    expect(again.notice).toBeNull();
   });
 });
 
