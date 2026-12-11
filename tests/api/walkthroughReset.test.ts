@@ -1,3 +1,6 @@
+import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import TestAgent from "supertest/lib/agent";
 import { Types } from "mongoose";
@@ -42,6 +45,12 @@ import { AiSuggestion } from "../../src/aiSuggestion/entity";
 import { activeEstate, estateWithInfo, suggest } from "../helpers/ai";
 import { EstatePhoto } from "../../src/estatePhoto/entity";
 import { EstatePageVisit, EstateShare } from "../../src/estatePage/entity";
+import { ImportBatch } from "../../src/importBatch/entity";
+import { ImportRow } from "../../src/importRow/entity";
+import { importJobs } from "../../src/importBatch/jobs";
+
+// Straight to the collection: soft-deleted records count too.
+const native = (model: { collection: { countDocuments: (filter: object) => Promise<number> } }) => model.collection;
 
 // P3-FIX A3: npm run walkthrough:reset clears only walkthrough records
 // ("QA …", qa+ emails) in the seeded demo organisations, never seeded ones
@@ -319,5 +328,47 @@ describe("the walkthrough reset: sales and payments", () => {
     expect(after.accounts.filter((account) => before.accounts.some((row) => String(row.saleId) === String(account.saleId)))).toEqual(
       before.accounts.filter((account) => after.accounts.some((row) => String(row.saleId) === String(account.saleId)))
     );
+  });
+});
+
+// 5b: an import into a QA estate. Its buyers are named as in the file (not
+// "QA …"), so they go by the batch; the batch, its rows and its file go too.
+describe("the walkthrough reset: imports", () => {
+  it("removes an import into a QA estate with the buyers, sales and payments it made, its rows and file; keeps everyone else", async () => {
+    const qa = (await demo.post("/api/v1/estates").send({ name: "QA Import Gardens desktop abc", ...ESTATE })).body.data.estate.id as string;
+    const plan = async (name: string, depositBasisPoints: number, instalmentCount: number) =>
+      expect((await demo.post("/api/v1/payment-plans").send({ estateId: qa, name, depositType: "percent", depositBasisPoints, instalmentCount, instalmentAmountRule: "equal_split" })).status).toBe(201);
+    await plan("Outright", 10_000, 0);
+    await plan("6 months", 4_000, 6);
+    for (const [label, price] of [["A1", 10], ["A2", 12]] as const) {
+      expect((await demo.post("/api/v1/units").send({ estateId: qa, label, type: "plot", size: { value: 500, unit: "sqm" }, priceMinor: price * 100_000_000 })).status).toBe(201);
+    }
+    const csv = fs.readFileSync(path.resolve(__dirname, "../fixtures/import/ledger-clean.csv"), "utf8").replaceAll("0803 111", "0809 777");
+    const uploaded = await demo.post("/api/v1/imports").query({ estateId: qa, kind: "sheet", name: "ledger-clean.csv" }).set("Content-Type", "application/octet-stream").send(Buffer.from(csv));
+    expect(uploaded.status, uploaded.body.description).toBe(201);
+    const id = uploaded.body.data.batch.id as string;
+    await importJobs.drain();
+    const proposed = (await demo.get(`/api/v1/imports/${id}`)).body.data.batch;
+    const blocks = proposed.mapping.blocks.map((block: { block: number; columns: { column: string; field: string }[] }) => ({ block: block.block, columns: block.columns.map(({ column, field }) => ({ column, field })) }));
+    expect((await demo.put(`/api/v1/imports/${id}/mapping`).send({ dateOrder: proposed.dateOrder, blocks })).status).toBe(202);
+    await importJobs.drain();
+    expect((await demo.post(`/api/v1/imports/${id}/dry-run`)).status).toBe(202);
+    await importJobs.drain();
+    const checked = (await demo.get(`/api/v1/imports/${id}`)).body.data.batch;
+    expect((await demo.post(`/api/v1/imports/${id}/confirm`).set("Idempotency-Key", crypto.randomUUID()).send({ revision: checked.revision })).status).toBe(202);
+    await importJobs.drain();
+    const batchId = new Types.ObjectId(id);
+    expect(await inOrg(demoOrgId, () => Buyer.countDocuments({ importBatchId: batchId }))).toBe(7);
+    const fileId = (await inOrg(demoOrgId, () => ImportBatch.findById(batchId).lean()))!.files[0].fileId;
+    const othersBefore = await names(demoOrgId);
+
+    const counts = await removeWalkthroughRecords(await demoOrganizationIds());
+    expect(counts).toMatchObject({ importBatches: 1, importRows: 19, sales: 7, payments: 18 });
+    expect(await inOrg(demoOrgId, () => ImportBatch.countDocuments({ _id: batchId }))).toBe(0);
+    expect(await inOrg(demoOrgId, () => ImportRow.countDocuments({ batchId }))).toBe(0);
+    expect(await native(Buyer).countDocuments({ importBatchId: batchId })).toBe(0);
+    expect(await native(StoredFile).countDocuments({ _id: fileId })).toBe(0);
+    expect(await inOrg(demoOrgId, () => AuditEvent.countDocuments({ entityId: batchId }))).toBe(0);
+    expect(await names(demoOrgId)).toEqual(othersBefore.filter((name) => !["Amaka Obi", "Bayo Adeyemi", "Chidi Eze", "Dupe Martins", "Emeka Nwosu", "Funke Bello", "Gbenga Ola"].includes(name)));
   });
 });

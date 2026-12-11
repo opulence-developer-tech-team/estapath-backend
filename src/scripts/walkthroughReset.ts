@@ -38,6 +38,8 @@ import { storageUtil } from "../utils/storage";
 import { UnitStatus } from "../unit/enum";
 import { ledgerService } from "../ledger/service";
 import { requestContext } from "../utils/requestContext";
+import { ImportBatch } from "../importBatch/entity";
+import { ImportRow } from "../importRow/entity";
 import { SEED_ORGANIZATIONS } from "./seedData";
 import { SEED_ESTATES } from "./seedEstates";
 import { SEED_BUYERS, SEED_CAMPAIGNS } from "./seedPipeline.data";
@@ -174,9 +176,22 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
   const inOrgs = { organizationId: { $in: organizationIds } };
   const keys = seededKeys();
 
-  const buyers = await find(Buyer, { ...inOrgs, name: startsWithQa, phoneE164: { $nin: keys.phones } });
   const campaigns = await find(Campaign, { ...inOrgs, name: startsWithQa, refCode: { $nin: keys.refCodes } });
   const estates = await find(Estate, { ...inOrgs, name: { ...startsWithQa, $nin: keys.estates } });
+  // 5b: imports into a QA estate. The buyers they made are named as in the
+  // file, not "QA …": they go by the batch, with its rows and uploaded files.
+  const importBatches = (await native(ImportBatch)
+    .find({ ...inOrgs, estateId: { $in: estates } }, { projection: { _id: 1, files: 1 } })
+    .toArray()) as { _id: Types.ObjectId; files: { fileId: Types.ObjectId }[] }[];
+  const batchIds = ids(importBatches);
+  const buyers = await find(Buyer, {
+    ...inOrgs,
+    phoneE164: { $nin: keys.phones },
+    $or: [{ name: startsWithQa }, { importBatchId: { $in: batchIds } }],
+  });
+  const importFiles = (await native(StoredFile)
+    .find({ ...inOrgs, _id: { $in: importBatches.flatMap((batch) => batch.files.map((file) => file.fileId)) } }, { projection: { _id: 1, storageKey: 1 } })
+    .toArray()) as { _id: Types.ObjectId; storageKey: string }[];
   const users = await find(User, { ...inOrgs, email: { $regex: WALKTHROUGH_RESET.emailPrefix, $nin: keys.emails } });
   const links = await find(TrackedLink, { ...inOrgs, campaignId: { $in: campaigns } });
   const inspections = await find(Inspection, { ...inOrgs, $or: [{ buyerId: { $in: buyers } }, { estateId: { $in: estates } }] });
@@ -188,7 +203,8 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
     .toArray()) as { _id: Types.ObjectId; variants: { storageKey: string }[] }[];
   const shares = await find(EstateShare, { ...inOrgs, $or: [{ estateIds: { $in: estates } }, { sharedBy: { $in: users } }] });
   const money = await removeWalkthroughMoney(inOrgs, buyers, estates, users);
-  const removedIds = [...buyers, ...campaigns, ...estates, ...users, ...links, ...inspections, ...suggestions, ...ids(photos), ...money.removedIds];
+  const removedIds = [...buyers, ...campaigns, ...estates, ...users, ...links, ...inspections, ...suggestions, ...ids(photos), ...money.removedIds, ...batchIds];
+  for (const file of importFiles) await storageUtil.remove(file.storageKey);
   for (const photo of photos) for (const variant of photo.variants) await storageUtil.remove(variant.storageKey);
 
   const counts: IResetCounts = {
@@ -219,7 +235,10 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
     sessions: await remove(Session, { principalId: { $in: users } }),
     auditEvents: await remove(AuditEvent, { ...inOrgs, entityId: { $in: removedIds } }),
     ...money.counts,
+    importBatches: await remove(ImportBatch, { _id: { $in: batchIds } }),
+    importRows: await remove(ImportRow, { ...inOrgs, batchId: { $in: batchIds } }),
   };
+  counts.storedFiles += await remove(StoredFile, { _id: { $in: ids(importFiles) } });
   await remove(Buyer, { _id: { $in: buyers } });
   await remove(Campaign, { _id: { $in: campaigns } });
   await remove(Estate, { _id: { $in: estates } });
