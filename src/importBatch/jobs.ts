@@ -13,6 +13,7 @@ import { importExecutor, BUYERS_AT_ONCE } from "./execute";
 import { ImportRow } from "../importRow/entity";
 import { IImportFieldValue, IImportRow } from "../importRow/interface";
 import { Organization } from "../organization/entity";
+import { Unit } from "../unit/entity";
 import { IOrganization } from "../organization/interface";
 import { User } from "../user/entity";
 import { Role, UserStatus } from "../user/enum";
@@ -390,13 +391,21 @@ class ImportJobs {
     const evaluation = await importEvaluator.evaluate(batch, organization.timezone, { save: false });
     const run = { batch, organization, actor, today: zonedTime.calendarDate(new Date(), organization.timezone) };
     let done = 0;
-    let unitsCreated = 0;
     const failures: string[] = [];
+    // Exactly what the dry run showed: a buyer it checked that can't be
+    // imported now (a plot sold by hand since, say) stops the import with
+    // the reason, instead of being left out quietly.
+    const planned = new Set(evaluation.buyers.map((buyer) => buyer.key));
+    for (const checked of batch.dryRun?.buyers ?? []) {
+      if (planned.has(checked.key)) continue;
+      const rows = evaluation.rows.filter((row) => row.buyerKey === checked.key);
+      const issue = rows.flatMap((row) => row.issues).find((found) => found.blocking);
+      failures.push(`${rows[0]?.ref ?? checked.name}: ${issue?.detail ?? "this buyer can't be imported now"}`);
+    }
     await this.progress(batch, ImportJobKind.Import, 0, evaluation.buyers.length);
     const one = async (buyer: IPlannedBuyer) => {
       try {
-        const result = await importExecutor.importBuyer(buyer, run);
-        unitsCreated += result.unitsCreated;
+        await importExecutor.importBuyer(buyer, run);
       } catch (error) {
         failures.push(`${buyer.firstRow.ref}: ${reason(error)}`);
       }
@@ -409,7 +418,8 @@ class ImportJobs {
     if (first) await one(first);
     await importAi.inParallel(rest, BUYERS_AT_ONCE, one);
     if (failures.length) {
-      const message = `${evaluation.buyers.length - failures.length} of ${evaluation.buyers.length} buyers were imported. ${failures.slice(0, 3).join("; ")}${failures.length > 3 ? " …" : ""} Try again to import the rest.`;
+      const total = Math.max(evaluation.buyers.length, batch.dryRun?.buyers.length ?? 0);
+      const message = `${total - failures.length} of ${total} buyers were imported. ${failures.slice(0, 3).join("; ")}${failures.length > 3 ? " …" : ""} Try again to import the rest.`;
       await this.failed(batch, ImportJobKind.Import, message);
       return;
     }
@@ -417,7 +427,8 @@ class ImportJobs {
     const result = {
       buyersCreated: evaluation.buyers.filter((buyer) => !buyer.existingBuyerId).length,
       buyersMatched: evaluation.buyers.filter((buyer) => buyer.existingBuyerId).length,
-      unitsCreated,
+      // Counted from the records, so a resumed import counts both runs.
+      unitsCreated: await Unit.countDocuments({ importBatchId: batch._id }),
       sales: evaluation.buyers.reduce((total, buyer) => total + buyer.sales.length, 0),
       payments: payments.length,
       verified: payments.filter((payment) => payment.verified).length,

@@ -522,6 +522,42 @@ describe("untrusted content: \"mark all paid\" in a cell or a photo has no effec
   });
 });
 
+describe("an import that stops part-way", () => {
+  it("says so, imports nothing the dry run didn't show, and Try again imports the rest", async () => {
+    const org = await setUp();
+    const res = await upload(org, fixture("ledger-clean.csv"), "ledger-clean.csv");
+    await importJobs.drain();
+    const id = res.body.data.batch.id;
+    await acceptMapping(org, id);
+    await verifyAll(org, id);
+    const checked = await dryRun(org, id);
+    expect(checked.dryRun.ok).toBe(true);
+
+    // After the check, someone sells plot A1 by hand.
+    const buyer = await org.owner.post("/api/v1/buyers").send({ name: "Hand Buyer", phone: "0809 555 0199", source: "referral" });
+    const a1 = await inOrg(org.orgId, () => Unit.findOne({ label: "A1" }).lean());
+    const handSale = await org.owner
+      .post("/api/v1/sales")
+      .set("Idempotency-Key", key())
+      .send({ buyerId: buyer.body.data.buyer.id, unitId: String(a1!._id), saleDate: today(), firstDueDate: today(), paymentPlanId: org.outrightId });
+    expect(handSale.status, handSale.body.description).toBe(201);
+
+    const stopped = await confirm(org, id, checked.revision);
+    expect(stopped.status).toBe("failed");
+    expect(stopped.notice).toMatch(/^6 of 7 buyers were imported\. ledger-clean\.csv row 2: .+ Try again to import the rest\.$/);
+    expect((await ledgerTotals(org.orgId, id)).sales).toBe(6);
+
+    // The hand sale is cancelled; Try again imports Amaka, and only her.
+    const cancelled = await org.owner.post(`/api/v1/sales/${handSale.body.data.sale.id}/cancel`).set("Idempotency-Key", key()).send({ reason: "Sold in error", buyerStage: "negotiation" });
+    expect(cancelled.status, cancelled.body.description).toBe(200);
+    const done = await confirm(org, id, checked.revision);
+    expect(done.status).toBe("done");
+    expect(done.result).toMatchObject({ buyersCreated: 7, buyersMatched: 0, unitsCreated: 5, sales: 7, payments: 18, verified: 18 });
+    expect(await ledgerTotals(org.orgId, id)).toEqual({ sales: 7, priceMinor: m(79), paidMinor: m(59.9), balanceMinor: m(19.1), overdueMinor: m(19.1) });
+    expect(await inOrg(org.orgId, () => Buyer.countDocuments({ importBatchId: new Types.ObjectId(id) }))).toBe(7);
+  });
+});
+
 describe("who may import, and the AI being unavailable", () => {
   let org: IOrg;
 

@@ -366,6 +366,18 @@ class ImportBatchService {
   // One person confirms exactly what the dry run showed (09 §4 step 6).
   public async confirm(batch: IImportBatch, user: IUser, revision: number) {
     if (batch.status === ImportBatchStatus.Confirmed || batch.status === ImportBatchStatus.Importing || batch.status === ImportBatchStatus.Done) return batch;
+    // An import that stopped part-way: Try again imports the rest (the
+    // buyers already in are skipped, 09 §7.3).
+    if (batch.status === ImportBatchStatus.Failed) {
+      this.requireIdle(batch);
+      batch.status = ImportBatchStatus.Confirmed;
+      batch.confirmedBy = user._id;
+      batch.confirmedAt = new Date();
+      await batch.save();
+      await this.audit(AuditAction.ImportConfirmed, batch, { resumed: true });
+      await importJobs.enqueue(batch, ImportJobKind.Import);
+      return batch;
+    }
     if (batch.status !== ImportBatchStatus.DryRun || !batch.dryRun) throw new AppError(409, "Run the check of the totals before confirming.");
     this.requireIdle(batch);
     if (batch.dryRun.revision !== batch.revision || revision !== batch.revision) throw new AppError(409, "The rows changed since the totals were checked. Check them again.");

@@ -7,6 +7,7 @@ import { ImportRow } from "../importRow/entity";
 import { IImportRow, IImportRowValues } from "../importRow/interface";
 import { Buyer } from "../buyer/entity";
 import { Unit } from "../unit/entity";
+import { Sale } from "../sale/entity";
 import { UnitStatus, UnitType } from "../unit/enum";
 import { PaymentPlan } from "../paymentPlan/entity";
 import { scheduleGenerator } from "../ledger/schedule";
@@ -157,11 +158,19 @@ class ImportEvaluator {
 
     // 3. What Estapath already has: buyers by phone, the estate's units and plans.
     const phones = [...new Set(records.map((row) => valuesOf(row).phoneE164).filter(Boolean) as string[])];
-    const [existingBuyers, units, plans] = await Promise.all([
-      phones.length ? Buyer.find({ phoneE164: { $in: phones } }).select("name phoneE164").lean() : Promise.resolve([]),
-      Unit.find({ estateId: batch.estateId }).select("label status priceMinor type size currentSaleId").lean(),
+    // This batch's own records (an import resumed after it stopped part-way)
+    // are not "already in Estapath": its buyers aren't matches, the plots it
+    // made don't exist yet for it, and the plots it sold are still free to it.
+    const [existingBuyers, allUnits, plans, ownSaleIds] = await Promise.all([
+      phones.length ? Buyer.find({ phoneE164: { $in: phones }, importBatchId: { $ne: batch._id } }).select("name phoneE164").lean() : Promise.resolve([]),
+      Unit.find({ estateId: batch.estateId }).select("label status priceMinor type size currentSaleId importBatchId").lean(),
       PaymentPlan.find({ estateId: batch.estateId, isActive: true }).select("name instalmentCount").lean(),
+      Sale.find({ importBatchId: batch._id }).distinct("_id"),
     ]);
+    const ownSales = new Set(ownSaleIds.map(String));
+    const units = allUnits
+      .filter((unit) => String(unit.importBatchId ?? "") !== String(batch._id))
+      .map((unit) => (unit.currentSaleId && ownSales.has(String(unit.currentSaleId)) ? { ...unit, status: UnitStatus.Available, currentSaleId: undefined } : unit));
     const buyerByPhone = new Map(existingBuyers.map((buyer) => [buyer.phoneE164 as string, buyer]));
     const unitByLabel = new Map(units.map((unit) => [importRows.unitKey(unit.label), unit]));
     const template = this.template(units);
