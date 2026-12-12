@@ -325,6 +325,13 @@ describe("the clean sample (09 §11.1)", () => {
     const after = await counts(org.orgId);
     expect(after.payments - before.payments).toBe(18);
   });
+
+  // 12 Dec walkthrough (65.9): the undone buyers' numbers stayed taken, so the
+  // same page imported again in another run gave "couldn't be imported".
+  it("frees the undone buyers' phones: the same number can be added again", async () => {
+    const again = await org.owner.post("/api/v1/buyers").send({ name: "Amaka Obi", phone: "0803 111 0001", source: "referral" });
+    expect(again.status, again.body.description).toBe(201);
+  });
 });
 
 describe("the messy sample (09 §11.2)", () => {

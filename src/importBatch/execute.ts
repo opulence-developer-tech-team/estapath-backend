@@ -9,6 +9,7 @@ import { ILedgerActor } from "../ledger/interface";
 import { buyerService } from "../buyer/service";
 import { Buyer } from "../buyer/entity";
 import { BuyerLocationType, BuyerSource, BuyerStage } from "../buyer/enum";
+import Logging from "../utils/loggin";
 import { buyerContactService } from "../buyerContact/service";
 import { ContactSource } from "../buyerContact/enum";
 import { PreferredChannel } from "../buyer/enum";
@@ -208,6 +209,8 @@ class ImportExecutor {
         return { line, asImported: asImportedSales };
       });
     } catch (error) {
+      // The person sees a plain line; the reason is kept for whoever looks into it.
+      if (!(error instanceof AppError)) Logging.warn(`Import ${run.batch.code} dry run, ${planned.firstRow.ref}: ${(error as Error).message}`);
       return { line: { ...line, error: `${planned.firstRow.ref}: ${error instanceof AppError ? error.message : "this buyer couldn't be imported."}` }, asImported: [] };
     }
   }
@@ -342,7 +345,11 @@ class ImportExecutor {
         // One at a time: a transaction runs its operations in order.
         const otherSales = await Sale.countDocuments({ buyerId, importBatchId: { $ne: batch._id } }).session(session);
         const otherPayments = await PaymentState.countDocuments({ currentBuyerId: buyerId, paymentId: { $nin: payments.map((payment) => payment._id) } }).session(session);
-        if (!otherSales && !otherPayments) await buyer.softDelete(actor._id, session);
+        if (!otherSales && !otherPayments) {
+          await buyer.softDelete(actor._id, session);
+          // As removing a buyer by hand does: their numbers become free.
+          await buyerContactService.detach(buyer._id, session);
+        }
       }
     });
   }
