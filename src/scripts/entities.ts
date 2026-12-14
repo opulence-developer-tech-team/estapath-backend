@@ -30,6 +30,7 @@ import "../paymentEvent/entity";
 import "../paymentState/entity";
 import "../ledgerEntry/entity";
 import "../idempotency/entity";
+import "../publicIdempotency/entity";
 import "../storedFile/entity";
 // Phase 5a: Estapath AI.
 import "../aiRun/entity";

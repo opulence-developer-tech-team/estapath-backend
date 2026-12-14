@@ -6,6 +6,7 @@ import { requireRole } from "../middleware/require_role";
 import { Role } from "../user/enum";
 import { aiController } from "./controller";
 import { aiValidator } from "./validator";
+import { idempotencyKey } from "../middleware/idempotency";
 
 export const AiRouter = Router();
 
@@ -39,7 +40,7 @@ AiRouter.get("/estates/:id/impact", [owner, aiValidator.impact], utils.wrapAsync
  * @desc Estapath AI suggests buyer questions (gated, metered); nothing changes until accepted
  * @access Owner/Admin
  */
-AiRouter.post("/estates/:id/suggest-questions", [owner, aiValidator.estateId], utils.wrapAsync(aiController.suggestQuestions.bind(aiController)));
+AiRouter.post("/estates/:id/suggest-questions", [owner, aiValidator.estateId, idempotencyKey], utils.wrapAsync(aiController.suggestQuestions.bind(aiController)));
 
 /**
  * @route GET /api/v1/ai/suggestions?estateId=&status=
@@ -53,14 +54,14 @@ AiRouter.get("/suggestions", [owner, aiValidator.listSuggestions], utils.wrapAsy
  * @desc Accept a suggestion, as is or edited ({ question })
  * @access Owner/Admin
  */
-AiRouter.patch("/suggestions/:id/accept", [owner, aiValidator.accept], utils.wrapAsync(aiController.accept.bind(aiController)));
+AiRouter.patch("/suggestions/:id/accept", [owner, aiValidator.accept, idempotencyKey], utils.wrapAsync(aiController.accept.bind(aiController)));
 
 /**
  * @route PATCH /api/v1/ai/suggestions/:id/reject
  * @desc Reject a suggestion: nothing changes
  * @access Owner/Admin
  */
-AiRouter.patch("/suggestions/:id/reject", [owner, aiValidator.suggestionId], utils.wrapAsync(aiController.reject.bind(aiController)));
+AiRouter.patch("/suggestions/:id/reject", [owner, aiValidator.suggestionId, idempotencyKey], utils.wrapAsync(aiController.reject.bind(aiController)));
 
 /**
  * @route GET /api/v1/ai/usage?month=YYYY-MM

@@ -7,6 +7,7 @@ import { authValidator } from "./validator";
 import { isAuth } from "../middleware/is_auth";
 import { isVerified } from "../middleware/is_verified";
 import GeneralMiddleware from "../middleware/general";
+import { publicIdempotency } from "../middleware/idempotency";
 
 export const AuthRouter = Router();
 
@@ -17,7 +18,7 @@ export const AuthRouter = Router();
  */
 AuthRouter.post(
   "/sign-up",
-  [GeneralMiddleware.AuthRateLimiting, authValidator.signUp],
+  [GeneralMiddleware.AuthRateLimiting, authValidator.signUp, publicIdempotency((req) => String(req.body.email).toLowerCase())],
   utils.wrapAsync(authController.signUp.bind(authController))
 );
 

@@ -1,11 +1,12 @@
 import express, { NextFunction, Request, Response, Router } from "express";
 import config from "../config";
+import { requestContext } from "../utils/requestContext";
 import { utils } from "../utils";
 import { MessageResponse } from "../utils/enum";
 import { isAuth } from "../middleware/is_auth";
 import { isVerified } from "../middleware/is_verified";
 import { requireRole } from "../middleware/require_role";
-import { idempotency } from "../middleware/idempotency";
+import { idempotency, idempotencyKey } from "../middleware/idempotency";
 import { Role } from "../user/enum";
 import { importBatchController } from "./controller";
 import { importBatchValidator } from "./validator";
@@ -23,6 +24,9 @@ const rawFile = (req: Request, res: Response, next: NextFunction) =>
       const megabytes = Math.round(MAX_BYTES / (1024 * 1024));
       return utils.customResponse({ status: 413, res, message: MessageResponse.Error, description: `A file can be at most ${megabytes} MB.`, data: null });
     }
+    // A slow upload must not use up the write's time: the clock for
+    // saving starts once the file is here (A1, 14 December 2026).
+    if (!error) requestContext.setDeadline(Date.now() + config.http.writeDeadlineMs);
     next(error);
   });
 const sheetSize = (req: Request, res: Response, next: NextFunction) => {
@@ -41,7 +45,7 @@ ImportRouter.use(isAuth, isVerified, requireRole(Role.OwnerAdmin));
  * @desc Upload a sheet (CSV or Excel) or the first photo of a ledger; nothing but the import itself is saved
  * @access Owner/Admin
  */
-ImportRouter.post("/", [rawFile, sheetSize, importBatchValidator.upload], handle(importBatchController.upload));
+ImportRouter.post("/", [rawFile, sheetSize, importBatchValidator.upload, idempotencyKey], handle(importBatchController.upload));
 
 /**
  * @route GET /api/v1/imports
@@ -90,7 +94,7 @@ ImportRouter.get("/:id/rows/:rowId/crop", [importBatchValidator.row], handle(imp
  * @desc Add a photographed page before the photos are read
  * @access Owner/Admin
  */
-ImportRouter.post("/:id/pages", [rawFile, importBatchValidator.addPage], handle(importBatchController.addPage));
+ImportRouter.post("/:id/pages", [rawFile, importBatchValidator.addPage, idempotencyKey], handle(importBatchController.addPage));
 
 /**
  * @route POST /api/v1/imports/:id/read
@@ -167,4 +171,4 @@ ImportRouter.post("/:id/undo", [importBatchValidator.undo, idempotency], handle(
  * @desc Abandon an import before it is confirmed
  * @access Owner/Admin
  */
-ImportRouter.post("/:id/abandon", [importBatchValidator.id], handle(importBatchController.abandon));
+ImportRouter.post("/:id/abandon", [importBatchValidator.id, idempotencyKey], handle(importBatchController.abandon));

@@ -6,6 +6,7 @@ import { requireRole } from "../middleware/require_role";
 import { Role } from "../user/enum";
 import { unitController } from "./controller";
 import { unitValidator } from "./validator";
+import { idempotencyKey } from "../middleware/idempotency";
 
 export const UnitRouter = Router();
 
@@ -25,7 +26,7 @@ UnitRouter.get("/", [unitValidator.list], utils.wrapAsync(unitController.list.bi
  * @desc Add a plot or unit to an active estate
  * @access Owner/Admin
  */
-UnitRouter.post("/", [owner, unitValidator.create], utils.wrapAsync(unitController.create.bind(unitController)));
+UnitRouter.post("/", [owner, unitValidator.create, idempotencyKey], utils.wrapAsync(unitController.create.bind(unitController)));
 
 /**
  * @route PATCH /api/v1/units/:id

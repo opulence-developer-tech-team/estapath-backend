@@ -79,6 +79,17 @@ class InvitationService {
     return invitation.save({ session });
   }
 
+  // Accepted within the repeat window: the same link and password sign the
+  // person in again instead of "already used" (A1).
+  public recentlyAccepted(invitation: Pick<IInvitation, "status" | "acceptedAt" | "acceptedUserId">) {
+    return (
+      invitation.status === InvitationStatus.Accepted &&
+      Boolean(invitation.acceptedUserId) &&
+      Boolean(invitation.acceptedAt) &&
+      invitation.acceptedAt!.getTime() > Date.now() - config.auth.repeatWindowMinutes * 60_000
+    );
+  }
+
   public isUsable(invitation: Pick<IInvitation, "status" | "expiresAt">) {
     return invitation.status === InvitationStatus.Pending && invitation.expiresAt.getTime() > Date.now();
   }

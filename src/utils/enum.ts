@@ -15,6 +15,10 @@ export enum MessageResponse {
   // Buyers with the same name exist: data.similarBuyers; send again with
   // confirmSimilar to add anyway (Q34: a warning, never a merge).
   SimilarNames = "similar_names",
+  // A payment like this one (same buyer, amount, day and reference) was
+  // recorded a short while ago: data.existingPayment; send again with
+  // confirmDuplicate to record it anyway (A1, 14 December 2026).
+  PossibleDuplicate = "possible_duplicate",
 }
 
 export enum ErrorName {
@@ -30,6 +34,9 @@ export enum ErrorName {
   MongoNetworkTimeoutError = "MongoNetworkTimeoutError",
   MongoNotConnectedError = "MongoNotConnectedError",
   MongoTopologyClosedError = "MongoTopologyClosedError",
+  // Passing trouble with a slow database (A2): tried again by import jobs.
+  MongoPoolClearedError = "MongoPoolClearedError",
+  MongoWaitQueueTimeoutError = "MongoWaitQueueTimeoutError",
 }
 
 // Who performed an action (request context, audit events).

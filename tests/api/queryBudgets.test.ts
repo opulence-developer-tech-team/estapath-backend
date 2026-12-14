@@ -22,11 +22,13 @@ const M = 1_000_000 * NAIRA;
 
 // Endpoint → the most database round trips one request may make (11
 // December counts, after Part B's changes; the report in PROGRESS.md has the
-// counts before).
+// counts before). 14 December (A1): every create now carries an
+// Idempotency-Key, which claims the key and stores the answer: two more
+// round trips on estates, units, buyers and notes.
 const BUDGET: Record<string, number> = {
-  "POST /estates": 5,
-  "POST /units": 6,
-  "POST /buyers": 8,
+  "POST /estates": 7,
+  "POST /units": 8,
+  "POST /buyers": 10,
   "POST /sales/preview": 7,
   "POST /sales": 26,
   "POST /payments": 23,
@@ -37,7 +39,7 @@ const BUDGET: Record<string, number> = {
   "POST /sales/:id/plan-change/preview": 8,
   "POST /sales/:id/plan-change": 25,
   "POST /sales/:id/cancel": 27,
-  "POST /buyers/:id/notes": 6,
+  "POST /buyers/:id/notes": 8,
   "PATCH /buyers/:id/stage": 6,
   "GET /auth/me": 1,
   "GET /organizations/current/market": 1,

@@ -8,6 +8,7 @@ import { estateController } from "./controller";
 import { estateValidator } from "./validator";
 import { estatePageController } from "../estatePage/controller";
 import { estatePageValidator } from "../estatePage/validator";
+import { idempotencyKey } from "../middleware/idempotency";
 
 export const EstateRouter = Router();
 
@@ -27,14 +28,14 @@ EstateRouter.get("/", [estateValidator.list], utils.wrapAsync(estateController.l
  * @desc Make share links for up to 10 published estates (visits then name who shared)
  * @access Signed-in users
  */
-EstateRouter.post("/shares", [estatePageValidator.share], utils.wrapAsync(estatePageController.share.bind(estatePageController)));
+EstateRouter.post("/shares", [estatePageValidator.share, idempotencyKey], utils.wrapAsync(estatePageController.share.bind(estatePageController)));
 
 /**
  * @route POST /api/v1/estates
  * @desc Add an estate
  * @access Owner/Admin
  */
-EstateRouter.post("/", [owner, estateValidator.create], utils.wrapAsync(estateController.create.bind(estateController)));
+EstateRouter.post("/", [owner, estateValidator.create, idempotencyKey], utils.wrapAsync(estateController.create.bind(estateController)));
 
 /**
  * @route GET /api/v1/estates/:id

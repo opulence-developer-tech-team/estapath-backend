@@ -57,6 +57,7 @@ class PaymentValidator {
         .empty("")
         .messages({ "string.pattern.base": "Enter the last 4 digits of the sender's account." }),
       receiptFileId: commonValidator.id("Receipt"),
+      confirmDuplicate: Joi.boolean(),
     });
     return commonValidator.validate({ body: schema }, req, res, next);
   }

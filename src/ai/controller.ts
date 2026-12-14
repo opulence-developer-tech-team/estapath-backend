@@ -167,6 +167,8 @@ class AiController {
     const { question }: IAcceptSuggestionInput = req.body;
 
     const decided = await transactionUtil.run(async (session) => {
+      const already = await aiSuggestionService.sameDecision(id, AiSuggestionStatus.Accepted, question, session);
+      if (already) return already;
       const suggestion = await aiSuggestionService.loadPending(id, session);
       const estate = (await Estate.findById(suggestion.subjectId).session(session)) as IEstate | null;
       if (!estate) throw new AppError(404, "Estate not found.");
@@ -209,6 +211,8 @@ class AiController {
   public async reject(req: CustomRequest, res: Response) {
     const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     const decided = await transactionUtil.run(async (session) => {
+      const already = await aiSuggestionService.sameDecision(id, AiSuggestionStatus.Rejected, undefined, session);
+      if (already) return already;
       const suggestion = await aiSuggestionService.loadPending(id, session);
       const result = await aiSuggestionService.decide(suggestion, { status: AiSuggestionStatus.Rejected, decidedBy: req.userId! }, session);
       await auditEventService.record(

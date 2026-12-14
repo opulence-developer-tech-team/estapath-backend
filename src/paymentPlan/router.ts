@@ -6,6 +6,7 @@ import { requireRole } from "../middleware/require_role";
 import { Role } from "../user/enum";
 import { paymentPlanController } from "./controller";
 import { paymentPlanValidator } from "./validator";
+import { idempotencyKey } from "../middleware/idempotency";
 
 export const PaymentPlanRouter = Router();
 
@@ -25,7 +26,7 @@ PaymentPlanRouter.get("/", [paymentPlanValidator.list], utils.wrapAsync(paymentP
  * @desc Add a payment plan to an active estate
  * @access Owner/Admin
  */
-PaymentPlanRouter.post("/", [owner, paymentPlanValidator.create], utils.wrapAsync(paymentPlanController.create.bind(paymentPlanController)));
+PaymentPlanRouter.post("/", [owner, paymentPlanValidator.create, idempotencyKey], utils.wrapAsync(paymentPlanController.create.bind(paymentPlanController)));
 
 /**
  * @route PATCH /api/v1/payment-plans/:id

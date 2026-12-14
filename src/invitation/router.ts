@@ -8,6 +8,7 @@ import GeneralMiddleware from "../middleware/general";
 import { Role } from "../user/enum";
 import { invitationController } from "./controller";
 import { invitationValidator } from "./validator";
+import { idempotencyKey } from "../middleware/idempotency";
 
 export const InvitationRouter = Router();
 
@@ -46,7 +47,7 @@ InvitationRouter.use(isAuth, isVerified, requireRole(Role.OwnerAdmin));
  */
 InvitationRouter.post(
   "/",
-  [invitationValidator.createInvitation],
+  [invitationValidator.createInvitation, idempotencyKey],
   utils.wrapAsync(invitationController.createInvitation.bind(invitationController))
 );
 

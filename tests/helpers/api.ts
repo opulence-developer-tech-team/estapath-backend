@@ -10,8 +10,23 @@ import { PlatformAdminRole } from "../../src/platformAdmin/enum";
 
 export const PASSWORD = "Str0ng!Passw0rd";
 
+// Every write the web app sends carries an Idempotency-Key (A1, 14 December
+// 2026); so does every write a test agent sends, a fresh one each time. A
+// test that sets its own key afterwards (.set) replaces it.
+const WRITES = new Set(["post", "put", "patch", "delete"]);
+export const withKeys = (agent: TestAgent): TestAgent =>
+  new Proxy(agent, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver);
+      if (typeof property === "string" && WRITES.has(property)) {
+        return (...args: unknown[]) => (value as (...a: unknown[]) => request.Test).apply(target, args).set("Idempotency-Key", crypto.randomUUID());
+      }
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+
 // A supertest agent keeps cookies between requests, like a browser.
-export const newAgent = () => request.agent(app);
+export const newAgent = () => withKeys(request.agent(app));
 
 export const uniqueEmail = (prefix = "user") => `${prefix}.${crypto.randomBytes(5).toString("hex")}@example.com`;
 

@@ -371,6 +371,37 @@ class LedgerService {
 
   // ---- record ------------------------------------------------------------------
 
+  // The same buyer, amount, day and reference recorded a short while ago:
+  // most likely the same payment sent twice (the first answer was lost, the
+  // page reloaded). Held back with the earlier one shown; the person sends
+  // it again with confirmDuplicate if the buyer really paid twice (A1).
+  // Reads PaymentState only when such a payment exists.
+  private async refuseLikelyDuplicate(
+    buyerId: Types.ObjectId,
+    input: IRecordPaymentInput,
+    candidates: { _id: Types.ObjectId; amountMinor: number; paidAt: Date; reference?: string; createdAt: Date }[],
+    session: ClientSession,
+  ) {
+    const since = Date.now() - LEDGER_LIMITS.duplicateWarningHours * 3_600_000;
+    const reference = (value?: string) => (value ?? "").trim().toLowerCase();
+    const alike = candidates.filter(
+      (row) => row.amountMinor === input.amountMinor && row.createdAt.getTime() >= since && reference(row.reference) === reference(input.reference),
+    );
+    if (!alike.length) return;
+    const sameBuyer = await PaymentState.findOne({ paymentId: { $in: alike.map((row) => row._id) }, currentBuyerId: buyerId })
+      .select("paymentId")
+      .session(session)
+      .lean();
+    if (!sameBuyer) return;
+    const earlier = alike.find((row) => same(row._id, sameBuyer.paymentId))!;
+    throw new AppError(
+      409,
+      "A payment with the same amount, date and reference was recorded for this buyer a short while ago. Record it again only if the buyer really paid twice.",
+      MessageResponse.PossibleDuplicate,
+      { existingPayment: { id: String(earlier._id), amountMinor: earlier.amountMinor, paidAt: earlier.paidAt, reference: earlier.reference ?? null, recordedAt: earlier.createdAt } },
+    );
+  }
+
   // 07 §10: Payment + PaymentParty + PaymentState + PaymentEvent(matched) if
   // the buyer is known. Pending verification; no balance changes.
   public async recordPayment(actor: ILedgerActor, input: IRecordPaymentInput) {
@@ -401,9 +432,10 @@ class LedgerService {
       })
         .sort({ createdAt: -1 })
         .limit(LEDGER_LIMITS.duplicates)
-        .select("_id")
+        .select("_id amountMinor paidAt reference createdAt")
         .session(session)
         .lean();
+      if (buyerId && input.warnDuplicate) await this.refuseLikelyDuplicate(buyerId, input, duplicates, session);
 
       const now = new Date();
       const paymentId = new Types.ObjectId();

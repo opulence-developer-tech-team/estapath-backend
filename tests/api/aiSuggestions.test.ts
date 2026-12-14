@@ -78,14 +78,15 @@ describe("suggest, then accept, edit or reject", () => {
     expect(rejected.body.data.suggestion.status).toBe("rejected");
     expect((await draftOf(estateId)).content.faqs).toHaveLength(before);
 
-    // Decided once only.
+    // Decided once only: a different decision is refused; the same one
+    // again answers as before and changes nothing (A1, 14 December 2026).
     for (const res of [
-      await owner.patch(`/api/v1/ai/suggestions/${suggestions[0].id}/accept`).send({}),
       await owner.patch(`/api/v1/ai/suggestions/${suggestions[2].id}/accept`).send({}),
       await owner.patch(`/api/v1/ai/suggestions/${suggestions[1].id}/reject`),
     ]) {
       expect(res.status).toBe(409);
     }
+    expect((await owner.patch(`/api/v1/ai/suggestions/${suggestions[0].id}/accept`).send({})).status).toBe(200);
 
     // The draft can't be approved until the developer answers them.
     const approve = await owner.patch(`/api/v1/property-info/${draft.id}/approve`);

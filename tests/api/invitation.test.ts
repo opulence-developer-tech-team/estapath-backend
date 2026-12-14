@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Role, UserStatus } from "../../src/user/enum";
 import { acceptInvitation, invitationTokenFor, inviteSalesRep, latestEmail, newAgent, signUpVerified, uniqueEmail } from "../helpers/api";
+import { Invitation } from "../../src/invitation/entity";
+import { authUtil } from "../../src/utils/auth";
+import { UnscopedReason } from "../../src/utils/enum";
 
 // P1-S5 invite a sales rep.
 describe("invitations", () => {
@@ -29,6 +32,11 @@ describe("invitations", () => {
     await owner.agent.post("/api/v1/invitations").send({ email });
     const token = await invitationTokenFor(email);
     expect((await acceptInvitation(newAgent(), token)).status).toBe(201);
+    // A1 (14 December 2026): within the repeat window the same link and
+    // password sign the person in again (the first answer may have been
+    // lost); once the window is over the link is used up.
+    expect((await acceptInvitation(newAgent(), token)).status).toBe(201);
+    await Invitation.updateOne({ tokenHash: authUtil.sha256(token) }, { $set: { acceptedAt: new Date(Date.now() - 11 * 60_000) } }).setOptions({ unscoped: UnscopedReason.InvitationAcceptance });
     expect((await acceptInvitation(newAgent(), token)).status).toBe(410);
     expect((await newAgent().get(`/api/v1/invitations/accept/${token}`)).status).toBe(410);
   });

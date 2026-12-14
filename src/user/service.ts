@@ -19,6 +19,8 @@ const HIDDEN_FIELDS = [
   "emailVerificationOtpHash",
   "emailVerificationOtpExpiration",
   "emailVerificationAttempts",
+  "emailVerifiedCodeHash",
+  "emailVerifiedAt",
   "passwordResetOtpHash",
   "passwordResetOtpExpiration",
   "passwordResetAttempts",
@@ -227,6 +229,25 @@ class UserService {
   // Email verification in one round trip: counts the guess on an unverified,
   // not deactivated account by email and returns it. Null when nothing
   // matched; the caller then reads the account to say why.
+  // A verified email's code sent again within the repeat window: counted
+  // like any guess (at most maxAttempts), and returned with the code's hash.
+  public async consumeVerifiedRepeatAttempt(email: string, maxAttempts: number, windowMs: number) {
+    return User.findOneAndUpdate(
+      {
+        email,
+        emailVerified: true,
+        status: { $ne: UserStatus.Deactivated },
+        emailVerifiedCodeHash: { $exists: true },
+        emailVerifiedAt: { $gt: new Date(Date.now() - windowMs) },
+        emailVerificationAttempts: { $lt: maxAttempts },
+      },
+      { $inc: { emailVerificationAttempts: 1 } },
+      { returnDocument: "after" }
+    )
+      .select("+emailVerifiedCodeHash")
+      .setOptions({ unscoped: UnscopedReason.EmailVerificationLookup });
+  }
+
   public async consumeEmailVerificationAttempt(email: string, fields: IOtpFields, maxAttempts: number) {
     return User.findOneAndUpdate(
       {
@@ -249,6 +270,9 @@ class UserService {
     user.emailVerified = true;
     if (signedIn) user.lastLoginAt = new Date();
     if (user.status === UserStatus.PendingVerification) user.status = UserStatus.Active;
+    // Kept a short while, so the same code sent again signs the person in.
+    user.emailVerifiedCodeHash = user.emailVerificationOtpHash;
+    user.emailVerifiedAt = new Date();
     user.emailVerificationOtpHash = undefined;
     user.emailVerificationOtpExpiration = undefined;
     user.emailVerificationAttempts = 0;

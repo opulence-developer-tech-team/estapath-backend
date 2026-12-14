@@ -4,6 +4,7 @@ import { isAuth } from "../middleware/is_auth";
 import { isVerified } from "../middleware/is_verified";
 import { inspectionController } from "./controller";
 import { inspectionValidator } from "./validator";
+import { idempotencyKey } from "../middleware/idempotency";
 
 export const InspectionRouter = Router();
 
@@ -21,7 +22,7 @@ InspectionRouter.get("/", [inspectionValidator.list], utils.wrapAsync(inspection
  * @desc Book a site visit or video tour; the buyer moves to Inspection scheduled
  * @access Owner/Admin; the buyer's assigned sales rep
  */
-InspectionRouter.post("/", [inspectionValidator.schedule], utils.wrapAsync(inspectionController.schedule.bind(inspectionController)));
+InspectionRouter.post("/", [inspectionValidator.schedule, idempotencyKey], utils.wrapAsync(inspectionController.schedule.bind(inspectionController)));
 
 /**
  * @route GET /api/v1/inspections/:id

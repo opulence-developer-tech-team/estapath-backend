@@ -8,6 +8,7 @@ import { inviteSalesRep, signUpVerified } from "../helpers/api";
 import { requestContext } from "../../src/utils/requestContext";
 import { zonedTime } from "../../src/utils/zonedTime";
 import { importJobs } from "../../src/importBatch/jobs";
+import config from "../../src/config";
 import { fakeProvider } from "../../src/llm/provider";
 import { AiErrorCode, AiTask } from "../../src/llm/enum";
 import { LlmError } from "../../src/llm/interface";
@@ -580,6 +581,75 @@ describe("an import that stops part-way", () => {
     expect(done.result).toMatchObject({ buyersCreated: 7, buyersMatched: 0, unitsCreated: 5, sales: 7, payments: 18, verified: 18 });
     expect(await ledgerTotals(org.orgId, id)).toEqual({ sales: 7, priceMinor: m(79), paidMinor: m(59.9), balanceMinor: m(19.1), overdueMinor: m(19.1) });
     expect(await inOrg(org.orgId, () => Buyer.countDocuments({ importBatchId: new Types.ObjectId(id) }))).toBe(7);
+  });
+});
+
+// A2 (14 December 2026): a slow or briefly unreachable database. A buyer
+// that fails on a timeout, a dropped connection or a transient transaction
+// error is tried again with back-off; only when the tries run out does the
+// import say "Something went wrong on our side".
+describe("an import against a slow database", () => {
+  const timeoutError = () => Object.assign(new Error("connection 3 to 127.0.0.1:27017 timed out"), { name: "MongoNetworkTimeoutError" });
+  const readyToImport = async () => {
+    const org = await setUp();
+    const res = await upload(org, fixture("ledger-clean.csv"), "ledger-clean.csv");
+    await importJobs.drain();
+    const id = res.body.data.batch.id;
+    await acceptMapping(org, id);
+    await verifyAll(org, id);
+    const checked = await dryRun(org, id);
+    expect(checked.dryRun.ok).toBe(true);
+    return { org, id, revision: checked.revision as number };
+  };
+
+  it("retries a buyer that timed out and imports everything", async () => {
+    const original = config.import.rowRetryDelaysMs;
+    config.import.rowRetryDelaysMs = [5, 10, 20];
+    try {
+      const { org, id, revision } = await readyToImport();
+      const real = importExecutor.importBuyer.bind(importExecutor);
+      // The first buyer times out, then meets a write conflict, then goes in.
+      const spy = vi
+        .spyOn(importExecutor, "importBuyer")
+        .mockImplementationOnce(async () => Promise.reject(timeoutError()))
+        .mockImplementationOnce(async () => Promise.reject(Object.assign(new Error("Write conflict"), { errorLabels: ["TransientTransactionError"] })))
+        .mockImplementation(real);
+      const done = await confirm(org, id, revision);
+      expect(done.status, done.notice).toBe("done");
+      expect(done.result).toMatchObject({ buyersCreated: 7, sales: 7, payments: 18 });
+      expect(spy.mock.calls.length).toBe(9);
+    } finally {
+      vi.restoreAllMocks();
+      config.import.rowRetryDelaysMs = original;
+    }
+  });
+
+  it("gives up after the retries, with the plain message, and imports nothing twice on Try again", async () => {
+    const original = config.import.rowRetryDelaysMs;
+    config.import.rowRetryDelaysMs = [5, 10, 20];
+    try {
+      const { org, id, revision } = await readyToImport();
+      const real = importExecutor.importBuyer.bind(importExecutor);
+      let first: string | undefined;
+      const spy = vi.spyOn(importExecutor, "importBuyer").mockImplementation(async (planned, run) => {
+        first ??= planned.key;
+        if (planned.key === first) throw timeoutError();
+        return real(planned, run);
+      });
+      const stopped = await confirm(org, id, revision);
+      expect(stopped.status).toBe("failed");
+      expect(stopped.notice).toMatch(/^6 of 7 buyers were imported\. .+: Something went wrong on our side\. Try again to import the rest\.$/);
+      // One try and three retries for the buyer that kept timing out.
+      expect(spy.mock.calls.filter(([planned]) => planned.key === first)).toHaveLength(4);
+
+      spy.mockRestore();
+      const done = await confirm(org, id, revision);
+      expect(done.status).toBe("done");
+      expect(await ledgerTotals(org.orgId, id)).toEqual({ sales: 7, priceMinor: m(79), paidMinor: m(59.9), balanceMinor: m(19.1), overdueMinor: m(19.1) });
+    } finally {
+      vi.restoreAllMocks();
+      config.import.rowRetryDelaysMs = original;
+    }
   });
 });
 

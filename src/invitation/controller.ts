@@ -12,6 +12,7 @@ import { invitationService } from "./service";
 import { InvitationStatus } from "./enum";
 import { IAcceptInvitationInput, ICreateInvitationInput, IInvitation, IInvitationPreview, ITokenParams } from "./interface";
 import { userService } from "../user/service";
+import { User } from "../user/entity";
 import { Role, UserStatus } from "../user/enum";
 import { ROLE_LABELS } from "../user/constants";
 import { organizationService } from "../organization/service";
@@ -139,7 +140,8 @@ class InvitationController {
     const { token } = utils.input<ITokenParams>(res, RequestSource.Params);
     const invitation = await invitationService.findByToken(token);
 
-    if (!invitation || !invitationService.isUsable(invitation)) {
+    const accepted = Boolean(invitation && invitationService.recentlyAccepted(invitation));
+    if (!invitation || (!invitationService.isUsable(invitation) && !accepted)) {
       throw new AppError(410, LINK_UNUSABLE);
     }
 
@@ -149,6 +151,7 @@ class InvitationController {
       firstName: invitation.firstName,
       role: invitation.role,
       organizationName: organization?.name ?? "",
+      ...(accepted && { accepted }),
     };
 
     return utils.customResponse({
@@ -165,6 +168,7 @@ class InvitationController {
     const body: IAcceptInvitationInput = req.body;
     const invitation = await invitationService.findByToken(body.token);
 
+    if (invitation && invitationService.recentlyAccepted(invitation)) return this.acceptAgain(req, res, invitation, body.password);
     if (!invitation || !invitationService.isUsable(invitation)) {
       throw new AppError(410, LINK_UNUSABLE);
     }
@@ -229,6 +233,31 @@ class InvitationController {
         message: MessageResponse.Success,
         description: `Welcome to ${organization.name}!`,
         data: { user: userService.toPublic(user), organization: organizationService.toPublic(organization) },
+      });
+    });
+  }
+
+  // The same link and password again soon after it was accepted (the first
+  // answer never arrived): sign that person in, as the first answer would
+  // have. A different password is told the link was used, as before.
+  private async acceptAgain(req: Request, res: Response, invitation: IInvitation, password: string) {
+    const organization = await organizationService.findById(invitation.organizationId);
+    if (!organization || organization.status === OrganizationStatus.Suspended) {
+      throw new AppError(403, "This organisation's account is suspended.", MessageResponse.Suspended);
+    }
+    return requestContext.runInOrganization(invitation.organizationId, async () => {
+      const user = await User.findById(invitation.acceptedUserId).select("+passwordHash");
+      const matches = Boolean(user) && user!.status === UserStatus.Active && (await authUtil.comparePassword(password, user!.passwordHash));
+      if (!matches) throw new AppError(410, LINK_UNUSABLE);
+
+      await authService.startSession(req, res, SessionPrincipalType.User, user!._id, user!.organizationId);
+      await userService.recordLogin(user!);
+      return utils.customResponse({
+        status: 201,
+        res,
+        message: MessageResponse.Success,
+        description: `Welcome to ${organization.name}!`,
+        data: { user: userService.toPublic(user!), organization: organizationService.toPublic(organization) },
       });
     });
   }

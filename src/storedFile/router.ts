@@ -1,5 +1,6 @@
 import express, { NextFunction, Request, Response, Router } from "express";
 import config from "../config";
+import { requestContext } from "../utils/requestContext";
 import { utils } from "../utils";
 import { MessageResponse } from "../utils/enum";
 import { isAuth } from "../middleware/is_auth";
@@ -8,6 +9,7 @@ import { requirePermission } from "../middleware/require_permission";
 import { Permission } from "../user/enum";
 import { storedFileController } from "./controller";
 import { storedFileValidator } from "./validator";
+import { idempotencyKey } from "../middleware/idempotency";
 
 export const StoredFileRouter = Router();
 
@@ -21,6 +23,9 @@ const rawReceipt = (req: Request, res: Response, next: NextFunction) =>
       const megabytes = Math.round(config.storage.receiptMaxBytes / (1024 * 1024));
       return utils.customResponse({ status: 413, res, message: MessageResponse.Error, description: `A receipt can be at most ${megabytes} MB.`, data: null });
     }
+    // A slow upload must not use up the write's time: the clock for
+    // saving starts once the file is here (A1, 14 December 2026).
+    if (!error) requestContext.setDeadline(Date.now() + config.http.writeDeadlineMs);
     next(error);
   });
 
@@ -31,7 +36,7 @@ StoredFileRouter.use(isAuth, isVerified);
  * @desc Upload a receipt image (the body is the file); says which payments already carry it
  * @access record_payments
  */
-StoredFileRouter.post("/receipts", [requirePermission(Permission.RecordPayments), rawReceipt, storedFileValidator.uploadReceipt], handle(storedFileController.uploadReceipt));
+StoredFileRouter.post("/receipts", [requirePermission(Permission.RecordPayments), rawReceipt, storedFileValidator.uploadReceipt, idempotencyKey], handle(storedFileController.uploadReceipt));
 
 /**
  * @route GET /api/v1/files/receipts/:id

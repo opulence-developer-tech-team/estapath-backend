@@ -232,7 +232,7 @@ describe("recording a payment", () => {
     expect(second.status).toBe(201);
     expect(second.headers["idempotent-replayed"]).toBe("true");
     expect(second.body.data.payment.id).toBe(first.body.data.payment.id);
-    expect((await owner.post("/api/v1/payments").send(paymentBody())).status).toBe(400);
+    expect((await owner.post("/api/v1/payments").unset("Idempotency-Key").send(paymentBody())).status).toBe(400);
   });
 
   it("flags a possible duplicate: the same receipt, or the same amount on the same day", async () => {

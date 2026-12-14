@@ -419,7 +419,9 @@ class ImportBatchService {
   }
 
   public async abandon(batch: IImportBatch) {
-    if (FINISHED.includes(batch.status) || batch.status === ImportBatchStatus.Abandoned) throw new AppError(409, "This import can't be abandoned now.");
+    // Abandoned already (the first answer was lost): the same success (A1).
+    if (batch.status === ImportBatchStatus.Abandoned) return batch;
+    if (FINISHED.includes(batch.status)) throw new AppError(409, "This import can't be abandoned now.");
     this.requireIdle(batch);
     batch.status = ImportBatchStatus.Abandoned;
     await batch.save();

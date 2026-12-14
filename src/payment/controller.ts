@@ -34,8 +34,11 @@ class PaymentController {
     this.requireMethod(req, body.method);
     const paidAt = this.dayStart(req, body.paidAt, "The payment date");
     const receipt = body.receiptFileId ? await storedFileService.receiptToAttach(req.user!, body.receiptFileId) : undefined;
+    const { confirmDuplicate, ...input } = body;
     const payment = await ledgerService.recordPayment(ledgerActor(req), {
-      ...body,
+      ...input,
+      // Held back as a possible duplicate unless the person confirmed (A1).
+      warnDuplicate: !confirmDuplicate,
       paidAt,
       receiptFileId: receipt?._id,
       receiptHash: receipt?.sha256,

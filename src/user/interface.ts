@@ -17,6 +17,8 @@ export interface IUser extends Document {
   emailVerificationOtpHash?: string;
   emailVerificationOtpExpiration?: Date;
   emailVerificationAttempts?: number;
+  emailVerifiedCodeHash?: string;
+  emailVerifiedAt?: Date;
   passwordResetOtpHash?: string;
   passwordResetOtpExpiration?: Date;
   passwordResetAttempts?: number;

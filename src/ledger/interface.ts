@@ -76,6 +76,9 @@ export interface IRecordPaymentInput {
   senderAccountLast4?: string;
   receiptFileId?: Types.ObjectId;
   receiptHash?: string;
+  // A1: the API's record route asks for the possible-duplicate check (a
+  // person recording by hand); the ledger's own callers don't.
+  warnDuplicate?: boolean;
   // 5b: an imported payment carries its batch and source row.
   importBatchId?: Types.ObjectId;
   importRef?: string;

@@ -144,7 +144,10 @@ class AuthController {
 
     // Counts the guess and loads the account in one round trip.
     const { result, user } = await authService.checkEmailVerificationOtp(email, otp);
-    if (result !== OtpCheckResult.Valid || !user) {
+    // The same code again soon after it verified the email: the first
+    // answer was lost (a timeout, a reload), so sign the person in (A1).
+    const repeat = result === OtpCheckResult.RepeatOfVerified;
+    if ((result !== OtpCheckResult.Valid && !repeat) || !user) {
       return utils.customResponse({
         status: 400,
         res,
@@ -163,11 +166,11 @@ class AuthController {
         const [organization, started] = await Promise.all([
           organizationService.findById(user.organizationId),
           transactionUtil.run(async (session) => {
-            await userService.markEmailVerified(user, session, true);
+            if (!repeat) await userService.markEmailVerified(user, session, true);
             const issued = await authService.createSession(req, SessionPrincipalType.User, user._id, user.organizationId, session);
             await auditEventService.recordMany(
               [
-                { action: AuditAction.UserEmailVerified, entity: AuditEntity.User, entityId: user._id },
+                ...(repeat ? [] : [{ action: AuditAction.UserEmailVerified, entity: AuditEntity.User, entityId: user._id }]),
                 { action: AuditAction.UserLoggedIn, entity: AuditEntity.User, entityId: user._id },
               ],
               session

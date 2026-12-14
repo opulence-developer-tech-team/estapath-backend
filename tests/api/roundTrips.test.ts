@@ -10,7 +10,9 @@ import { PASSWORD, latestEmail, login, newAgent, signUp, uniqueEmail } from "../
 // its count low. These budgets are today's counts; raising one needs a
 // reason.
 const BUDGET = {
-  signUp: 7,
+  // 14 December (A1): sign-up's Idempotency-Key, scoped to the email, is
+  // claimed and its answer stored: two more.
+  signUp: 9,
   verifyEmail: 6,
   login: 5,
   signedInRead: 1,

@@ -76,7 +76,9 @@ const newSale = async (buyerId: string, saleDate: string, firstDueDate: string, 
   return res.body.data.sale.id as string;
 };
 const record = async (body: Record<string, unknown>) => {
-  const res = await post(owner, "/api/v1/payments", { paidAt: today(), method: "bank_transfer", senderName: "Payer", ...body });
+  // Several payments of the same amount on the same day, on purpose: past
+  // the possible-duplicate warning (A1).
+  const res = await post(owner, "/api/v1/payments", { paidAt: today(), method: "bank_transfer", senderName: "Payer", confirmDuplicate: true, ...body });
   expect(res.status, res.body.description).toBe(201);
   return res.body.data.payment.id as string;
 };

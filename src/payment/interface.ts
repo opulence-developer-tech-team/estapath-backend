@@ -42,6 +42,7 @@ export interface IRecordPaymentBody {
   senderBank?: string;
   senderAccountLast4?: string;
   receiptFileId?: string;
+  confirmDuplicate?: boolean;
 }
 
 export interface IVerifyBody {

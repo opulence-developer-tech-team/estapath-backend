@@ -6,6 +6,7 @@ import { requireRole } from "../middleware/require_role";
 import { Role } from "../user/enum";
 import { buyerController } from "./controller";
 import { buyerValidator } from "./validator";
+import { idempotencyKey } from "../middleware/idempotency";
 
 export const BuyerRouter = Router();
 
@@ -25,7 +26,7 @@ BuyerRouter.get("/", [buyerValidator.list], utils.wrapAsync(buyerController.list
  * @desc Add a buyer by hand; a phone number already used stops it (Q34)
  * @access Signed-in users (a sales rep's new buyer is assigned to them)
  */
-BuyerRouter.post("/", [buyerValidator.create], utils.wrapAsync(buyerController.create.bind(buyerController)));
+BuyerRouter.post("/", [buyerValidator.create, idempotencyKey], utils.wrapAsync(buyerController.create.bind(buyerController)));
 
 /**
  * @route GET /api/v1/buyers/:id
@@ -81,7 +82,7 @@ BuyerRouter.patch("/:id/switches", [buyerValidator.switches], utils.wrapAsync(bu
  * @desc Add a staff-only note to the buyer's timeline
  * @access Owner/Admin; the assigned sales rep
  */
-BuyerRouter.post("/:id/notes", [buyerValidator.note], utils.wrapAsync(buyerController.addNote.bind(buyerController)));
+BuyerRouter.post("/:id/notes", [buyerValidator.note, idempotencyKey], utils.wrapAsync(buyerController.addNote.bind(buyerController)));
 
 /**
  * @route POST /api/v1/buyers/:id/notes/:noteId/hide
@@ -95,7 +96,7 @@ BuyerRouter.post("/:id/notes/:noteId/hide", [buyerValidator.hideNote], utils.wra
  * @desc Log a call made or taken outside Estapath
  * @access Owner/Admin; the assigned sales rep
  */
-BuyerRouter.post("/:id/calls", [buyerValidator.call], utils.wrapAsync(buyerController.logCall.bind(buyerController)));
+BuyerRouter.post("/:id/calls", [buyerValidator.call, idempotencyKey], utils.wrapAsync(buyerController.logCall.bind(buyerController)));
 
 /**
  * @route PATCH /api/v1/buyers/:id/campaign

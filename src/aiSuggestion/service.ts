@@ -53,6 +53,19 @@ class AiSuggestionService {
     return AiSuggestion.find(filter).sort({ createdAt: -1 }).limit(100).lean<IAiSuggestion[]>();
   }
 
+  // The same decision sent again (the first answer was lost): the decided
+  // suggestion, so the person gets the same success; nothing is applied
+  // twice. Any other decision on a decided suggestion is still refused
+  // (A1, 14 December 2026).
+  public async sameDecision(id: string, status: AiSuggestionStatus.Accepted | AiSuggestionStatus.Rejected, question: string | undefined, session: ClientSession) {
+    const suggestion = await AiSuggestion.findById(id).session(session);
+    if (!suggestion || suggestion.status === AiSuggestionStatus.Pending) return null;
+    if (status === AiSuggestionStatus.Rejected) return suggestion.status === AiSuggestionStatus.Rejected ? suggestion : null;
+    if (suggestion.status === AiSuggestionStatus.Accepted) return question === undefined || question === suggestion.output.question ? suggestion : null;
+    if (suggestion.status === AiSuggestionStatus.Edited) return question === suggestion.editedOutput?.question ? suggestion : null;
+    return null;
+  }
+
   // Pending and not expired, or a clear reason why not.
   public async loadPending(id: string, session: ClientSession): Promise<IAiSuggestion> {
     const suggestion = await AiSuggestion.findById(id).session(session);

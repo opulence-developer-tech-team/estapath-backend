@@ -11,6 +11,8 @@ export enum OtpCheckResult {
   TooManyAttempts = "too_many_attempts",
   NoneActive = "none_active",
   AlreadyVerified = "already_verified",
+  // The code that verified this email, sent again soon after (A1).
+  RepeatOfVerified = "repeat_of_verified",
 }
 
 // The User fields that hold emailed codes (select: false on the schema).

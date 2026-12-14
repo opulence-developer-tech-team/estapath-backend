@@ -118,6 +118,10 @@ const config = {
     otpMaxAttempts: 5,
     otpResendCooldownSeconds: 30,
     invitationTtlDays: 7,
+    // A token action sent again this soon after it succeeded (the answer
+    // was lost: a timeout, a reload) signs the person in instead of saying
+    // the code or link was used (A1, 14 December 2026).
+    repeatWindowMinutes: 10,
     // QA2 answer 7: a new sign-up may replace an account left unverified
     // this long; the daily job removes ones left unverified for retention.
     unverifiedTakeoverHours: 24,
@@ -225,6 +229,16 @@ const config = {
     jobConcurrency: 3,
     // A running job not heard from for this long is taken over.
     leaseMs: 5 * 60 * 1000,
+    // A buyer that failed on passing database trouble (a timeout, a dropped
+    // connection) is tried again after each of these waits (A2).
+    rowRetryDelaysMs: [1000, 3000, 9000],
+  },
+  http: {
+    // A write is rolled back if it can't commit within this long, so a
+    // request the browser gave up on (it waits 15 s, and 30 s for money
+    // writes) is never finished afterwards (A1, 14 December).
+    writeDeadlineMs: Number(getEnv("WRITE_DEADLINE_MS", "12000")),
+    moneyWriteDeadlineMs: Number(getEnv("MONEY_WRITE_DEADLINE_MS", "27000")),
   },
   testSupport: {
     // Exposes GET /api/v1/test-support/outbox for end-to-end tests. Refused in

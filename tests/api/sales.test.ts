@@ -255,7 +255,7 @@ describe("Idempotency-Key on money POSTs", () => {
     expect(other.body.description).toBe("This Idempotency-Key was already used for a different request.");
 
     const fresh = await addUnit(owner);
-    const missing = await owner.post("/api/v1/sales").send(saleBody(buyerId, fresh));
+    const missing = await owner.post("/api/v1/sales").unset("Idempotency-Key").send(saleBody(buyerId, fresh));
     expect(missing.status).toBe(400);
     expect(missing.body.description).toMatch(/Idempotency-Key/);
     expect((await createSale(owner, saleBody(buyerId, fresh), "short")).status).toBe(400);
@@ -633,7 +633,7 @@ describe("moving money between instalments (Q28)", () => {
     expect((await postWithKey(owner, url, { ...body, amountMinor: { $gt: 0 } })).status).toBe(400);
     expect((await postWithKey(owner, url, { ...body, fromInstalmentId: { $ne: null } })).status).toBe(400);
     expect((await postWithKey(owner, url, { ...body, saleId: ids[0] })).status).toBe(400);
-    expect((await owner.post(url).send(body)).status).toBe(400);
+    expect((await owner.post(url).unset("Idempotency-Key").send(body)).status).toBe(400);
     const scripted = await postWithKey(owner, url, { ...body, reason: SCRIPT });
     expect(scripted.status, scripted.body.description).toBe(200);
     expect(await paidOn(saleId)).toEqual([1_999_999, 1_000_000, 1, 0, 0]);

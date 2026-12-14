@@ -57,6 +57,11 @@ const userSchema = new Schema<IUser>(
     emailVerificationOtpHash: { type: String, select: false },
     emailVerificationOtpExpiration: { type: Date, select: false },
     emailVerificationAttempts: { type: Number, default: 0, select: false },
+    // The code that verified the email, and when (A1, 14 December 2026): the
+    // same code sent again soon after (the first answer never arrived)
+    // signs the person in instead of saying "already verified".
+    emailVerifiedCodeHash: { type: String, select: false },
+    emailVerifiedAt: { type: Date, select: false },
     passwordResetOtpHash: { type: String, select: false },
     passwordResetOtpExpiration: { type: Date, select: false },
     passwordResetAttempts: { type: Number, default: 0, select: false },

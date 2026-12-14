@@ -6,6 +6,7 @@ import { requireRole } from "../middleware/require_role";
 import { Role } from "../user/enum";
 import { propertyInfoController } from "./controller";
 import { propertyInfoValidator } from "./validator";
+import { idempotencyKey } from "../middleware/idempotency";
 
 export const PropertyInfoRouter = Router();
 
@@ -25,7 +26,7 @@ PropertyInfoRouter.get("/", [propertyInfoValidator.list], utils.wrapAsync(proper
  * @desc Start a draft from the latest approved version (one open draft per estate)
  * @access Owner/Admin
  */
-PropertyInfoRouter.post("/", [owner, propertyInfoValidator.create], utils.wrapAsync(propertyInfoController.createDraft.bind(propertyInfoController)));
+PropertyInfoRouter.post("/", [owner, propertyInfoValidator.create, idempotencyKey], utils.wrapAsync(propertyInfoController.createDraft.bind(propertyInfoController)));
 
 /**
  * @route GET /api/v1/property-info/:id

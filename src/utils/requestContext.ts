@@ -18,6 +18,18 @@ class RequestContextUtil {
     return storage.getStore();
   }
 
+  // A write's deadline: set when the request starts, extended for money
+  // writes (the browser waits longer for those).
+  public setDeadline(deadline: number) {
+    const context = storage.getStore();
+    if (context) context.deadline = deadline;
+  }
+
+  public deadlinePassed() {
+    const deadline = storage.getStore()?.deadline;
+    return deadline !== undefined && Date.now() > deadline;
+  }
+
   public getOrganizationId(): Types.ObjectId | undefined {
     return storage.getStore()?.organizationId;
   }
@@ -59,6 +71,7 @@ class RequestContextUtil {
         actorType: parent?.actorType ?? ActorType.System,
         actorId: parent?.actorId,
         db: parent?.db,
+        deadline: parent?.deadline,
         ...overrides,
         scope: ContextScope.Organization,
         organizationId,

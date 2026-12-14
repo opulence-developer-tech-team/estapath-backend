@@ -8,6 +8,9 @@ export const LEDGER_LIMITS = {
   instalmentsPerSchedule: 241,
   instalmentCount: 240,
   duplicates: 5,
+  // A payment with the same buyer, amount, day and reference recorded this
+  // recently is held back until the person confirms (A1, 14 December 2026).
+  duplicateWarningHours: 24,
   expectedInstalments: 24,
   reason: 500,
   reference: 100,

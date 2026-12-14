@@ -68,6 +68,9 @@ export interface IRequestContext {
   readOnly?: boolean;
   // Database round trips of this request (development; config.db.monitorCommands).
   db?: IDbStats;
+  // Writes: the time (epoch ms) after which nothing more may be committed,
+  // shorter than the browser's wait (A1, 14 December).
+  deadline?: number;
 }
 
 // One request's database round trips and the time spent waiting on them.

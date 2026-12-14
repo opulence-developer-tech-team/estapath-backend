@@ -58,7 +58,11 @@ class AuthService {
 
     const user = await userService.findForEmailVerification(email);
     if (!user || user.status === UserStatus.Deactivated) return { result: OtpCheckResult.NoneActive, user: null };
-    if (user.emailVerified) return { result: OtpCheckResult.AlreadyVerified, user };
+    if (user.emailVerified) {
+      const repeat = await userService.consumeVerifiedRepeatAttempt(email, config.auth.otpMaxAttempts, config.auth.repeatWindowMinutes * 60_000);
+      const same = repeat?.emailVerifiedCodeHash && authUtil.safeEqual(repeat.emailVerifiedCodeHash, authUtil.keyedHash(otp));
+      return { result: same ? OtpCheckResult.RepeatOfVerified : OtpCheckResult.AlreadyVerified, user };
+    }
     return { result: this.whyNotCounted(user, fields), user };
   }
 

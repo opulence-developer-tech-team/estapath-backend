@@ -26,7 +26,7 @@ import { ActorType, UnscopedReason } from "../utils/enum";
 import { requestContext } from "../utils/requestContext";
 import { zonedTime } from "../utils/zonedTime";
 import { moneyUtil } from "../utils/money";
-import { AppError } from "../utils/error";
+import { AppError, isPassingDatabaseError } from "../utils/error";
 import Logging from "../utils/loggin";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -36,8 +36,26 @@ const ROWS_CHANGED_NOTICE = "The rows changed while the totals were being checke
 
 type RowDraft = Omit<Partial<IImportRow>, "_id"> & { number: number; ref: string };
 
-// Messages from our own code are safe to show; anything else is not.
-const reason = (error: unknown) => (error instanceof AppError ? error.message : "Something went wrong on our side.");
+// Messages from our own code are safe to show; anything else is not. A
+// conflict that outlasted every retry is passing trouble too, said plainly.
+const reason = (error: unknown) =>
+  error instanceof AppError && !isPassingDatabaseError(error) ? error.message : "Something went wrong on our side.";
+
+// One buyer's work, tried again on passing database trouble after each wait
+// in config.import.rowRetryDelaysMs (A2). Safe to repeat: an import skips a
+// buyer already in, and an undo reads each record's state afresh.
+const withRetries = async <T>(what: string, fn: () => Promise<T>): Promise<T> => {
+  const delays = config.import.rowRetryDelaysMs;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (attempt >= delays.length || !isPassingDatabaseError(error)) throw error;
+      Logging.warn(`${what}: try ${attempt + 2} of ${delays.length + 1} after ${(error as Error).name}`);
+      await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+    }
+  }
+};
 
 /**
  * The import's background work (09 §10): one job at a time per batch, taken
@@ -138,7 +156,8 @@ class ImportJobs {
           await ImportBatch.updateOne({ _id: batch._id, "job.queuedAt": job.queuedAt }, { $unset: { job: 1 } });
         }
       },
-      { actorType: ActorType.User, actorId: job.by }
+      // A job isn't a request: no deadline, even when started from one.
+      { actorType: ActorType.User, actorId: job.by, deadline: undefined }
     );
   }
 
@@ -424,7 +443,7 @@ class ImportJobs {
     await this.progress(batch, ImportJobKind.Import, 0, evaluation.buyers.length);
     const one = async (buyer: IPlannedBuyer) => {
       try {
-        await importExecutor.importBuyer(buyer, run);
+        await withRetries(`Import ${batch.code} ${buyer.firstRow.ref}`, () => importExecutor.importBuyer(buyer, run));
       } catch (error) {
         failures.push(`${buyer.firstRow.ref}: ${reason(error)}`);
       }
@@ -477,7 +496,7 @@ class ImportJobs {
     let done = 0;
     await this.progress(batch, ImportJobKind.Undo, 0, buyerIds.length);
     await importAi.inParallel(buyerIds, BUYERS_AT_ONCE, async (buyerId) => {
-      await importExecutor.undoBuyer(batch, buyerId, actor, why);
+      await withRetries(`Undo ${batch.code}`, () => importExecutor.undoBuyer(batch, buyerId, actor, why));
       done += 1;
       if (done % 5 === 0 || done === buyerIds.length) await this.progress(batch, ImportJobKind.Undo, done, buyerIds.length);
     });

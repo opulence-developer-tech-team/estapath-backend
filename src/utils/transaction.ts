@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "async_hooks";
 import mongoose, { ClientSession } from "mongoose";
-import { AppError, LockConflictError, isDatabaseUnavailable } from "./error";
+import { AppError, DEADLINE_PASSED, LockConflictError, isDatabaseUnavailable } from "./error";
+import { requestContext } from "./requestContext";
 import { MessageResponse, TransactionEnd } from "./enum";
 import Logging from "./loggin";
 import { IErrorWithLabels } from "./interface";
@@ -10,6 +11,14 @@ const MAX_ATTEMPTS = 5;
 // The transaction that run() joins instead of starting its own (5b: one
 // transaction per imported buyer, around several ledger operations).
 const ambient = new AsyncLocalStorage<{ session: ClientSession; end: TransactionEnd }>();
+
+// Past the request's deadline the browser has given up (or is about to):
+// roll back rather than commit a write nobody will hear about (A1).
+class DeadlinePassedError extends Error {}
+const checkDeadline = () => {
+  if (requestContext.deadlinePassed()) throw new DeadlinePassedError(DEADLINE_PASSED);
+};
+const deadlineAnswer = () => new AppError(503, DEADLINE_PASSED, MessageResponse.Unavailable);
 
 // A short random wait before a retry, longer each time, so transactions that
 // collided don't collide again at once (the import runs buyers side by side).
@@ -65,15 +74,20 @@ class TransactionUtil {
 
         try {
           const result = await ambient.run({ session, end }, () => fn(session));
+          checkDeadline();
           if (end === TransactionEnd.Abort) await session.abortTransaction();
           else await this.commitWithRetry(session);
           return result;
         } catch (error) {
           if (session.inTransaction()) await session.abortTransaction();
+          if (error instanceof DeadlinePassedError) throw deadlineAnswer();
 
           // A database that can't be reached won't be back within this
           // request: fail now (503) instead of waiting out every retry.
           if (isDatabaseUnavailable(error)) throw error;
+
+          const retriable = hasLabel(error, "TransientTransactionError") || error instanceof LockConflictError;
+          if (retriable && requestContext.deadlinePassed()) throw deadlineAnswer();
 
           if (hasLabel(error, "TransientTransactionError") && attempt < MAX_ATTEMPTS) {
             Logging.warn(`Transaction retry ${attempt}/${MAX_ATTEMPTS - 1}: ${(error as Error).message}`);

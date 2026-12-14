@@ -1,46 +1,62 @@
 import crypto from "crypto";
-import { Response, NextFunction } from "express";
+import { Request, Response, NextFunction } from "express";
 import { CustomRequest } from "../utils/interface";
 import { MessageResponse } from "../utils/enum";
 import { utils } from "../utils";
 import { IdempotencyRecord } from "../idempotency/entity";
 import { IDEMPOTENCY } from "../idempotency/constants";
+import { PublicIdempotencyRecord } from "../publicIdempotency/entity";
+import { PUBLIC_IDEMPOTENCY } from "../publicIdempotency/constants";
 import { isDuplicateKeyError } from "../utils/error";
+import { authUtil } from "../utils/auth";
 import Logging from "../utils/loggin";
+import { requestContext } from "../utils/requestContext";
+import config from "../config";
 
 const refuse = (res: Response, status: number, description: string) =>
   utils.customResponse({ status, res, message: status === 409 ? MessageResponse.Conflict : MessageResponse.Error, description, data: null });
 
+const STILL_RUNNING = "This request is still being processed. Wait a moment, then reload.";
+
+// Where a key's record lives: per signed-in user (in their organisation), or
+// per signed-out scope (the email signing up).
+interface IKeyStore {
+  claim(key: string, route: string, requestHash: string): Promise<unknown>;
+  find(key: string): Promise<{ requestHash: string; responseStatus?: number; responseBody?: string } | null>;
+  settle(key: string, status: number, body: string): Promise<unknown>;
+  forget(key: string): Promise<unknown>;
+  maxBodyBytes: number;
+}
+
+// A file upload's body is its bytes; anything else is JSON. The query
+// string is part of the request too (an upload's estate and name).
+const requestBytes = (req: Request, route: string) => {
+  const parts = [`${route}\n${JSON.stringify(req.query ?? {})}\n`, Buffer.isBuffer(req.body) ? req.body : JSON.stringify(req.body ?? null)];
+  return parts;
+};
+
 /**
- * Idempotency-Key on money POSTs (04 §6.5). After the validator, so a bad
- * request never uses up a key.
+ * Idempotency-Key on money POSTs (04 §6.5), and on every other create when
+ * the web app sends one (A1, 14 December 2026). After the validator, so a
+ * bad request never uses up a key.
  *   - Same key, same request, answered: the stored answer again, nothing
  *     done twice.
  *   - Same key, different request: 422.
  *   - Same key while the first is still running: 409.
  *   - A request that fails is forgotten, so it can be tried again.
+ * The key is claimed first, and the earlier record read only when the key
+ * is taken: one round trip on a new request (Part B, 11 December).
  */
-export const idempotency = async (req: CustomRequest, res: Response, next: NextFunction) => {
-  const key = req.get(IDEMPOTENCY.header);
-  if (!key || !IDEMPOTENCY.keyPattern.test(key)) {
-    return refuse(res, 400, "This request needs an Idempotency-Key header (16 to 100 letters, digits, - or _).");
-  }
-  const route = `${req.method} ${req.baseUrl}${req.path}`;
-  const requestHash = crypto.createHash("sha256").update(`${route}\n${JSON.stringify(req.body ?? null)}`).digest("hex");
-  const userId = req.userId!;
-
-  // Part B (11 December): the key is claimed first, and the earlier record
-  // read only when the key is taken: one round trip on a new request, the
-  // same answers as before for a repeat.
+const handle = async (req: Request, res: Response, next: NextFunction, key: string, store: IKeyStore, requestHash: string, route: string) => {
   try {
-    await IdempotencyRecord.create({ userId, key, route, requestHash });
+    await store.claim(key, route, requestHash);
   } catch (error) {
     if (!isDuplicateKeyError(error)) throw error;
-    const existing = await IdempotencyRecord.findOne({ userId, key }).lean();
+    const existing = await store.find(key);
     // Forgotten in between (the first request failed): try again.
-    if (!existing) return refuse(res, 409, "This request is still being processed. Wait a moment, then reload.");
+    if (!existing) return refuse(res, 409, STILL_RUNNING);
     if (existing.requestHash !== requestHash) return refuse(res, 422, "This Idempotency-Key was already used for a different request.");
-    if (existing.responseStatus === undefined) return refuse(res, 409, "This request is still being processed. Wait a moment, then reload.");
+    if (existing.responseStatus === undefined) return refuse(res, 409, STILL_RUNNING);
     res.setHeader("Idempotent-Replayed", "true");
     return res.status(existing.responseStatus).type("application/json").send(existing.responseBody);
   }
@@ -53,17 +69,71 @@ export const idempotency = async (req: CustomRequest, res: Response, next: NextF
     // Stored exactly as sent: as JSON, so a replay is byte for byte the same
     // (no undefined turned into null, no dates or ids re-encoded).
     const sent = JSON.stringify(body ?? null);
-    const stored = Buffer.byteLength(sent) <= IDEMPOTENCY.maxBodyBytes ? sent : JSON.stringify({ message: MessageResponse.Success, description: "Already done.", data: null });
-    const write = succeeded
-      ? IdempotencyRecord.updateOne({ userId, key }, { $set: { responseStatus: status, responseBody: stored } })
-      : IdempotencyRecord.deleteOne({ userId, key });
+    const stored = Buffer.byteLength(sent) <= store.maxBodyBytes ? sent : JSON.stringify({ message: MessageResponse.Success, description: "Already done.", data: null });
+    const write = succeeded ? store.settle(key, status, stored) : store.forget(key);
     // The answer goes out after the record is settled, so a retry never
     // finds a finished request still "in progress".
-    write
-      .exec()
-      .catch((error: Error) => Logging.error(`Idempotency record not saved: ${error.message}`))
-      .finally(() => json(body));
+    write.catch((error: Error) => Logging.error(`Idempotency record not saved: ${error.message}`)).finally(() => json(body));
     return res;
   };
   next();
+};
+
+const readKey = (req: Request, res: Response, required: boolean) => {
+  const key = req.get(IDEMPOTENCY.header);
+  if (!key && !required) return null;
+  if (!key || !IDEMPOTENCY.keyPattern.test(key)) {
+    refuse(res, 400, "This request needs an Idempotency-Key header (16 to 100 letters, digits, - or _).");
+    return undefined;
+  }
+  return key;
+};
+
+const signedIn = (options: { money: boolean }) => async (req: CustomRequest, res: Response, next: NextFunction) => {
+  const key = readKey(req, res, true);
+  if (!key) return;
+  // Money writes: the browser waits 30 s, so the deadline is longer too.
+  if (options.money) requestContext.setDeadline(Date.now() + config.http.moneyWriteDeadlineMs);
+
+  const route = `${req.method} ${req.baseUrl}${req.path}`;
+  const hash = crypto.createHash("sha256");
+  for (const part of requestBytes(req, route)) hash.update(part);
+  const userId = req.userId!;
+  const store: IKeyStore = {
+    claim: (k, r, h) => IdempotencyRecord.create({ userId, key: k, route: r, requestHash: h }),
+    find: (k) => IdempotencyRecord.findOne({ userId, key: k }).lean(),
+    settle: (k, status, body) => IdempotencyRecord.updateOne({ userId, key: k }, { $set: { responseStatus: status, responseBody: body } }).exec(),
+    forget: (k) => IdempotencyRecord.deleteOne({ userId, key: k }).exec(),
+    maxBodyBytes: IDEMPOTENCY.maxBodyBytes,
+  };
+  return handle(req, res, next, key, store, hash.digest("hex"), route);
+};
+
+// Money writes: a key is required, and the deadline is the longer one.
+export const idempotency = signedIn({ money: true });
+
+// Every other create the web app sends (buyers, notes, calls, inspections,
+// estates, units, plans, campaigns, links, invitations, receipts, AI
+// suggestions and decisions, import upload and abandon): a key is required
+// too (A1, 14 December 2026); the web app sends one with every write.
+export const idempotencyKey = signedIn({ money: false });
+
+// Signed-out creates (sign-up): the key is scoped to what the request is
+// about (the email), so a key reused for another email is a separate
+// request. Hashes are keyed: the request holds a password.
+export const publicIdempotency = (scopeOf: (req: Request) => string) => async (req: Request, res: Response, next: NextFunction) => {
+  const key = readKey(req, res, true);
+  if (!key) return;
+
+  const route = `${req.method} ${req.baseUrl}${req.path}`;
+  const scopeHash = authUtil.keyedHash(`${route}\n${scopeOf(req)}`);
+  const requestHash = authUtil.keyedHash(requestBytes(req, route).join(""));
+  const store: IKeyStore = {
+    claim: (k, r, h) => PublicIdempotencyRecord.create({ scopeHash, key: k, route: r, requestHash: h }),
+    find: (k) => PublicIdempotencyRecord.findOne({ scopeHash, key: k }).lean(),
+    settle: (k, status, body) => PublicIdempotencyRecord.updateOne({ scopeHash, key: k }, { $set: { responseStatus: status, responseBody: body } }).exec(),
+    forget: (k) => PublicIdempotencyRecord.deleteOne({ scopeHash, key: k }).exec(),
+    maxBodyBytes: PUBLIC_IDEMPOTENCY.maxBodyBytes,
+  };
+  return handle(req, res, next, key, store, requestHash, route);
 };

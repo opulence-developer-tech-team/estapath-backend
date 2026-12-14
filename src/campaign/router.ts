@@ -8,6 +8,7 @@ import { campaignController } from "./controller";
 import { campaignValidator } from "./validator";
 import { trackedLinkController } from "../trackedLink/controller";
 import { trackedLinkValidator } from "../trackedLink/validator";
+import { idempotencyKey } from "../middleware/idempotency";
 
 export const CampaignRouter = Router();
 
@@ -27,7 +28,7 @@ CampaignRouter.get("/", [campaignValidator.list], utils.wrapAsync(campaignContro
  * @desc Add a campaign; the reference code is made from the platform unless typed
  * @access Owner/Admin
  */
-CampaignRouter.post("/", [owner, campaignValidator.create], utils.wrapAsync(campaignController.create.bind(campaignController)));
+CampaignRouter.post("/", [owner, campaignValidator.create, idempotencyKey], utils.wrapAsync(campaignController.create.bind(campaignController)));
 
 /**
  * @route POST /api/v1/campaigns/detect
@@ -76,7 +77,7 @@ CampaignRouter.get("/:id/links", [owner, trackedLinkValidator.campaignId], utils
  * @desc Add a tracked link (also its QR code)
  * @access Owner/Admin
  */
-CampaignRouter.post("/:id/links", [owner, trackedLinkValidator.create], utils.wrapAsync(trackedLinkController.create.bind(trackedLinkController)));
+CampaignRouter.post("/:id/links", [owner, trackedLinkValidator.create, idempotencyKey], utils.wrapAsync(trackedLinkController.create.bind(trackedLinkController)));
 
 /**
  * @route PATCH /api/v1/campaigns/:id/links/:linkId/status

@@ -71,4 +71,7 @@ export interface IInvitationPreview {
   firstName?: string;
   role: Role;
   organizationName: string;
+  // Accepted a moment ago (the answer was lost): the form signs the person
+  // in with the password they just set (A1, 14 December 2026).
+  accepted?: boolean;
 }
