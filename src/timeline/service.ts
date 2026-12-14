@@ -6,6 +6,7 @@ import { requestContext } from "../utils/requestContext";
 import { ActorType } from "../utils/enum";
 import { cursorUtil } from "../utils/cursor";
 import { userService } from "../user/service";
+import { transactionUtil } from "../utils/transaction";
 
 type AnyTimelineEvent = ITimelineEvent & Partial<ISystemEvent> & Partial<IInternalNote> & Partial<ICallLog>;
 
@@ -20,12 +21,13 @@ const actor = () => {
 // Every query here runs in the request's organisation (tenant plugin).
 class TimelineService {
   // Pass the transaction's session: the event commits with the change.
+  // Inside a transaction, written with its other system events in one insert
+  // just before it commits (A3).
   public async recordSystem(inputs: ISystemEventInput[], session: ClientSession) {
     const now = new Date();
-    return SystemEvent.insertMany(
-      inputs.map((input) => ({ ...actor(), occurredAt: input.occurredAt ?? now, ...input })),
-      { session }
-    );
+    const events = inputs.map((input) => ({ _id: new Types.ObjectId(), ...actor(), occurredAt: input.occurredAt ?? now, ...input }));
+    if (transactionUtil.insertAtEnd(session, SystemEvent, events)) return events;
+    return SystemEvent.insertMany(events, { session });
   }
 
   public async addNote(buyerId: Types.ObjectId, body: string, authorUserId: Types.ObjectId, session: ClientSession) {

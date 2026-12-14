@@ -11,6 +11,7 @@ import {
 } from "./interface";
 import { ActorType, ContextScope } from "../utils/enum";
 import { requestContext } from "../utils/requestContext";
+import { transactionUtil } from "../utils/transaction";
 import { userService } from "../user/service";
 import { platformAdminService } from "../platformAdmin/service";
 import { invitationService } from "../invitation/service";
@@ -19,14 +20,20 @@ import { buyerService } from "../buyer/service";
 class AuditEventService {
   // Pass the transaction's session so the audit record commits or rolls back
   // with the change it describes.
+  // Inside a transaction the event is written with the transaction's other
+  // events, in one insert just before it commits (A3); the content is the same.
   public async record(input: IRecordAuditEventInput, session?: ClientSession) {
-    const [event] = await AuditEvent.create([this.build(input)], { session });
-    return event;
+    const event = { _id: new Types.ObjectId(), ...this.build(input) };
+    if (transactionUtil.insertAtEnd(session, AuditEvent, [event])) return event;
+    const [created] = await AuditEvent.create([event], { session });
+    return created;
   }
 
   // Several events of one change in a single insert (one round trip).
   public async recordMany(inputs: IRecordAuditEventInput[], session?: ClientSession) {
-    return AuditEvent.insertMany(inputs.map((input) => this.build(input)), { session });
+    const events = inputs.map((input) => ({ _id: new Types.ObjectId(), ...this.build(input) }));
+    if (transactionUtil.insertAtEnd(session, AuditEvent, events)) return events;
+    return AuditEvent.insertMany(events, { session });
   }
 
   private build(input: IRecordAuditEventInput) {

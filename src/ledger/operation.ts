@@ -20,6 +20,7 @@ import { LedgerEntry } from "../ledgerEntry/entity";
 import { ILedgerEntry } from "../ledgerEntry/interface";
 import { LedgerEntryType } from "../ledgerEntry/enum";
 import { AppError, LockConflictError } from "../utils/error";
+import { requestContext } from "../utils/requestContext";
 import { IBuyer } from "../buyer/interface";
 
 // What caused an entry: a payment event, a plan change, or an admin
@@ -108,12 +109,22 @@ export class LedgerOperation {
   public async sale(saleId: Types.ObjectId | string): Promise<ISaleBook> {
     const cached = this.sales.get(key(saleId));
     if (cached) return cached;
-    const sale = await Sale.findById(saleId).session(this.session);
-    if (!sale) throw new AppError(404, "Sale not found.");
-    const version = await ScheduleVersion.findById(sale.currentScheduleVersionId).session(this.session).lean();
-    const account = await SaleAccount.findOne({ saleId: sale._id }).session(this.session).lean();
-    const schedule = await Instalment.find({ _id: { $in: version?.instalmentIds ?? [] } }).session(this.session).lean();
-    const rows = await LedgerEntry.find({ saleId: sale._id }).session(this.session).lean<ILedgerRow[]>();
+    // The sale, its current schedule, its account and its ledger rows in one
+    // round trip (A3): a transaction's reads can't run side by side.
+    if (!Types.ObjectId.isValid(saleId)) throw new AppError(404, "Sale not found.");
+    const id = new Types.ObjectId(String(saleId));
+    const organizationId = requestContext.getOrganizationId();
+    const [found] = await Sale.aggregate<ISale & { version?: { _id: Types.ObjectId }; schedule: IScheduleRow[]; account: { version: number }[]; rows: ILedgerRow[] }>([
+      { $match: { _id: id } },
+      { $lookup: { from: ScheduleVersion.collection.name, localField: "currentScheduleVersionId", foreignField: "_id", pipeline: [{ $match: { organizationId } }], as: "version" } },
+      { $set: { version: { $first: "$version" } } },
+      { $lookup: { from: Instalment.collection.name, localField: "version.instalmentIds", foreignField: "_id", pipeline: [{ $match: { organizationId } }], as: "schedule" } },
+      { $lookup: { from: SaleAccount.collection.name, pipeline: [{ $match: { organizationId, saleId: id } }, { $limit: 1 }], as: "account" } },
+      { $lookup: { from: LedgerEntry.collection.name, pipeline: [{ $match: { organizationId, saleId: id } }], as: "rows" } },
+    ]).session(this.session);
+    if (!found) throw new AppError(404, "Sale not found.");
+    const { version, schedule, account: [account], rows, ...saleFields } = found;
+    const sale = Sale.hydrate(saleFields);
     if (!version || !account) throw new Error(`${BUG}: sale ${sale._id} has no schedule or account.`);
     const entry: ISaleBook = { sale, schedule, scheduleVersionId: version._id, accountVersion: account.version, rows, isNew: false };
     this.sales.set(key(saleId), entry);
@@ -130,11 +141,20 @@ export class LedgerOperation {
   public async payment(paymentId: Types.ObjectId | string): Promise<IPaymentBook> {
     const cached = this.payments.get(key(paymentId));
     if (cached) return cached;
-    const payment = await Payment.findById(paymentId).session(this.session);
-    if (!payment) throw new AppError(404, "Payment not found.");
-    const state = await PaymentState.findOne({ paymentId: payment._id }).session(this.session).lean<IPaymentState>();
-    const events = await PaymentEvent.find({ paymentId: payment._id }).sort({ sequence: 1 }).session(this.session).lean<IEventRow[]>();
-    const rows = await LedgerEntry.find({ paymentId: payment._id }).session(this.session).lean<ILedgerRow[]>();
+    // The payment, its state, its history and its ledger rows in one round
+    // trip (A3).
+    if (!Types.ObjectId.isValid(paymentId)) throw new AppError(404, "Payment not found.");
+    const id = new Types.ObjectId(String(paymentId));
+    const organizationId = requestContext.getOrganizationId();
+    const [found] = await Payment.aggregate<IPayment & { states: IPaymentState[]; events: IEventRow[]; rows: ILedgerRow[] }>([
+      { $match: { _id: id } },
+      { $lookup: { from: PaymentState.collection.name, pipeline: [{ $match: { organizationId, paymentId: id } }, { $limit: 1 }], as: "states" } },
+      { $lookup: { from: PaymentEvent.collection.name, pipeline: [{ $match: { organizationId, paymentId: id } }, { $sort: { sequence: 1 } }], as: "events" } },
+      { $lookup: { from: LedgerEntry.collection.name, pipeline: [{ $match: { organizationId, paymentId: id } }], as: "rows" } },
+    ]).session(this.session);
+    if (!found) throw new AppError(404, "Payment not found.");
+    const { states: [state], events, rows, ...paymentFields } = found;
+    const payment = Payment.hydrate(paymentFields);
     if (!state) throw new Error(`${BUG}: payment ${payment._id} has no state.`);
     const entry: IPaymentBook = { payment, lastSequence: state.lastSequence, isDuplicateFlagged: state.isDuplicateFlagged, events, rows, newEvents: 0 };
     this.payments.set(key(paymentId), entry);

@@ -71,6 +71,9 @@ export interface IRequestContext {
   // Writes: the time (epoch ms) after which nothing more may be committed,
   // shorter than the browser's wait (A1, 14 December).
   deadline?: number;
+  // The organisation as the sign-in check loaded it, so a request reads it
+  // once (A3). Used only while organizationId is still the same.
+  organization?: IOrganization;
 }
 
 // One request's database round trips and the time spent waiting on them.

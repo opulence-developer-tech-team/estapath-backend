@@ -39,5 +39,6 @@ export const isAuth = async (req: CustomRequest, res: Response, next: NextFuncti
   req.user = user;
   req.organization = organization ?? undefined;
   requestContext.setOrganization(user.organizationId, ActorType.User, user._id);
+  if (organization) requestContext.rememberOrganization(organization);
   next();
 };

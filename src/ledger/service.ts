@@ -95,6 +95,10 @@ class LedgerService {
   }
 
   private async organization(session: ClientSession): Promise<IOrganization> {
+    // Once a sale has locked the currency it can't change, so the copy the
+    // sign-in check loaded this request does as well as a fresh read (A3).
+    const known = requestContext.knownOrganization();
+    if (known?.currencyLockedAt) return known;
     const organization = await Organization.findById(requestContext.getOrganizationId()).session(session);
     if (!organization) throw new AppError(404, "Organisation not found.");
     return organization;

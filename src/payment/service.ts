@@ -70,20 +70,23 @@ class PaymentService {
     const paymentIds = payments.map((payment) => payment._id);
     const states = known.states ?? (await PaymentState.find({ paymentId: { $in: paymentIds } }).lean<IPaymentState[]>());
     // The import each imported payment came from (09 §12): read only when there is one.
+    // A list with nothing to look up isn't read at all (A3: no $in: []).
     const importIds = ids(payments.map((payment) => payment.importBatchId));
+    const fileIds = ids(payments.map((payment) => payment.receiptFileId));
+    const duplicateIds = ids(payments.flatMap((payment) => payment.possibleDuplicateOfIds));
+    const buyerIds = ids([...states.map((state) => state.currentBuyerId), ...events.map((event) => event.buyerId)]);
+    const saleIds = ids([...states.map((state) => state.currentSaleId), ...events.map((event) => event.saleId)]);
     const [parties, files, duplicates, buyers, sales, users, imports] = await Promise.all([
       PaymentParty.find({ paymentId: { $in: paymentIds } }).lean(),
-      StoredFile.find({ _id: { $in: ids(payments.map((payment) => payment.receiptFileId)) } }).lean(),
-      Payment.find({ _id: { $in: ids(payments.flatMap((payment) => payment.possibleDuplicateOfIds)) } }).select("amountMinor paidAt reference").lean(),
-      Buyer.find({ _id: { $in: ids([...states.map((state) => state.currentBuyerId), ...events.map((event) => event.buyerId)]) } })
-        .setOptions({ withDeleted: true })
-        .select("name")
-        .lean(),
-      Sale.find({ _id: { $in: ids([...states.map((state) => state.currentSaleId), ...events.map((event) => event.saleId)]) } }).select("unitId isActive").lean(),
+      fileIds.length ? StoredFile.find({ _id: { $in: fileIds } }).lean() : Promise.resolve([]),
+      duplicateIds.length ? Payment.find({ _id: { $in: duplicateIds } }).select("amountMinor paidAt reference").lean() : Promise.resolve([]),
+      buyerIds.length ? Buyer.find({ _id: { $in: buyerIds } }).setOptions({ withDeleted: true }).select("name").lean() : Promise.resolve([]),
+      saleIds.length ? Sale.find({ _id: { $in: saleIds } }).select("unitId isActive").lean() : Promise.resolve([]),
       User.find({ _id: { $in: ids([...payments.map((payment) => payment.createdBy), ...events.map((event) => event.actorUserId)]) } }).select("firstName lastName").lean(),
       importIds.length ? ImportBatch.find({ _id: { $in: importIds } }).select("code").lean() : Promise.resolve([]),
     ]);
-    const units = await Unit.find({ _id: { $in: ids(sales.map((sale) => sale.unitId)) } }).setOptions({ withDeleted: true }).select("label").lean();
+    const unitIds = ids(sales.map((sale) => sale.unitId));
+    const units = unitIds.length ? await Unit.find({ _id: { $in: unitIds } }).setOptions({ withDeleted: true }).select("label").lean() : [];
     const stateOf = new Map(states.map((state) => [String(state.paymentId), state]));
     const partyOf = new Map(parties.map((party) => [String(party.paymentId), party]));
     const fileById = byId(files);

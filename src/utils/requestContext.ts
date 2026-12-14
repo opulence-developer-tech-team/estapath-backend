@@ -1,3 +1,4 @@
+import type { IOrganization } from "../organization/interface";
 import { AsyncLocalStorage } from "async_hooks";
 import crypto from "crypto";
 import { Types } from "mongoose";
@@ -44,6 +45,18 @@ class RequestContextUtil {
     context.scope = ContextScope.Organization;
     context.actorType = actorType;
     context.actorId = actorId;
+  }
+
+  public rememberOrganization(organization: IOrganization) {
+    const context = storage.getStore();
+    if (context && String(context.organizationId) === String(organization._id)) context.organization = organization;
+  }
+
+  // The organisation loaded by the sign-in check, if this request still acts for it.
+  public knownOrganization(): IOrganization | undefined {
+    const context = storage.getStore();
+    const organization = context?.organization;
+    return organization && String(organization._id) === String(context?.organizationId) ? organization : undefined;
   }
 
   public setPlatformActor(platformAdminId: Types.ObjectId) {

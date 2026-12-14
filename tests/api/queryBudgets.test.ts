@@ -25,20 +25,26 @@ const M = 1_000_000 * NAIRA;
 // counts before). 14 December (A1): every create now carries an
 // Idempotency-Key, which claims the key and stores the answer: two more
 // round trips on estates, units, buyers and notes.
+// A3 (14 December): the money actions read the payment and the sale in one
+// aggregate each, reuse the organisation the sign-in check loaded, write a
+// transaction's audit and timeline events in one insert each, and skip
+// lookups of empty lists. Before → after: confirm 34 → 23, reject 23 → 17,
+// reverse 31 → 21, refund 31 → 21, record 23 → 20, sale 26 → 24, plan
+// change 25 → 20 (preview 8 → 3), cancel 27 → 20.
 const BUDGET: Record<string, number> = {
   "POST /estates": 7,
   "POST /units": 8,
   "POST /buyers": 10,
   "POST /sales/preview": 7,
-  "POST /sales": 26,
-  "POST /payments": 23,
-  "POST /payments/:id/confirm": 34,
-  "POST /payments/:id/reject": 23,
-  "POST /payments/:id/reverse": 31,
-  "POST /payments/:id/refund": 31,
-  "POST /sales/:id/plan-change/preview": 8,
-  "POST /sales/:id/plan-change": 25,
-  "POST /sales/:id/cancel": 27,
+  "POST /sales": 24,
+  "POST /payments": 20,
+  "POST /payments/:id/confirm": 23,
+  "POST /payments/:id/reject": 17,
+  "POST /payments/:id/reverse": 21,
+  "POST /payments/:id/refund": 21,
+  "POST /sales/:id/plan-change/preview": 3,
+  "POST /sales/:id/plan-change": 20,
+  "POST /sales/:id/cancel": 20,
   "POST /buyers/:id/notes": 8,
   "PATCH /buyers/:id/stage": 6,
   "GET /auth/me": 1,
@@ -49,9 +55,9 @@ const BUDGET: Record<string, number> = {
   "GET /buyers/:id/timeline": 5,
   "GET /sales?buyerId": 7,
   "GET /sales/:id": 7,
-  "GET /sales/:id/payments": 14,
+  "GET /sales/:id/payments": 12,
   "GET /payments?list": 4,
-  "GET /payments/:id": 11,
+  "GET /payments/:id": 9,
   "GET /collections": 3,
   "GET /estates": 7,
   "GET /estates/:id": 7,

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "async_hooks";
-import mongoose, { ClientSession } from "mongoose";
+import mongoose, { ClientSession, Model } from "mongoose";
 import { AppError, DEADLINE_PASSED, LockConflictError, isDatabaseUnavailable } from "./error";
 import { requestContext } from "./requestContext";
 import { MessageResponse, TransactionEnd } from "./enum";
@@ -10,7 +10,19 @@ const MAX_ATTEMPTS = 5;
 
 // The transaction that run() joins instead of starting its own (5b: one
 // transaction per imported buyer, around several ledger operations).
-const ambient = new AsyncLocalStorage<{ session: ClientSession; end: TransactionEnd }>();
+// Inserts that can wait for the end (audit events) are collected per model
+// and written in one round trip just before the transaction ends (A3).
+interface IAmbient {
+  session: ClientSession;
+  end: TransactionEnd;
+  deferred: Map<Model<any>, object[]>;
+}
+const ambient = new AsyncLocalStorage<IAmbient>();
+
+const flushDeferred = async (store: IAmbient) => {
+  for (const [model, docs] of store.deferred) if (docs.length) await model.insertMany(docs, { session: store.session });
+  store.deferred.clear();
+};
 
 // Past the request's deadline the browser has given up (or is about to):
 // roll back rather than commit a write nobody will hear about (A1).
@@ -51,6 +63,16 @@ class TransactionUtil {
     return ambient.getStore()?.end === TransactionEnd.Abort;
   }
 
+  // Inside a transaction on this session: keep the documents and insert
+  // them with the others of their kind just before it ends. False outside
+  // one (the caller inserts them now).
+  public insertAtEnd(session: ClientSession | undefined, model: Model<any>, docs: object[]): boolean {
+    const store = ambient.getStore();
+    if (!store || !session || store.session !== session) return false;
+    store.deferred.set(model, [...(store.deferred.get(model) ?? []), ...docs]);
+    return true;
+  }
+
   // Several operations as one transaction: all saved, or none.
   public async together<T>(fn: (session: ClientSession) => Promise<T>): Promise<T> {
     return this.transact(fn, TransactionEnd.Commit);
@@ -73,7 +95,9 @@ class TransactionUtil {
         });
 
         try {
-          const result = await ambient.run({ session, end }, () => fn(session));
+          const store: IAmbient = { session, end, deferred: new Map() };
+          const result = await ambient.run(store, () => fn(session));
+          await flushDeferred(store);
           checkDeadline();
           if (end === TransactionEnd.Abort) await session.abortTransaction();
           else await this.commitWithRetry(session);
