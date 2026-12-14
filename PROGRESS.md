@@ -62,6 +62,8 @@
 
 **11–14 December: house details (A), speed (B) and the 5b import (C) are built and verified, waiting for review.** Phases 1–5 were rerun on the final build (backend fb721ee, frontend 25842eb). Production passed every step on both devices. The development pass had two phone failures during database stalls, accepted under the owner's decision B. 5c has not started. See the section "House details, speed and 5b import" below.
 
+**14 December: 5b was approved (with decision B), and Parts A–E of the next prompt are built and verified, waiting for review.** A: fixes (idempotency on every web-app write, import polling, fewer confirm queries, dropdown arrows). B: the local test database, the verification rules, CLAUDE.md and AGENTS.md, the Phase 8 notes. C: phone first-visit speed. D: 5c receipt reading. E: four local passes with zero failures on the final build, the Atlas check under the new least-privilege users, and the seeded money unchanged on both databases. 5d has not started. See the section "5b approved; Parts A–E (14 December 2026)" below.
+
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
 ## Repositories (Q1, final)
@@ -591,7 +593,49 @@ How I read 04 and 07 where they leave room (please check):
   - `process.env` is read only in `src/config/index.ts`.
   - The frontend reads it only in `src/lib/config.ts` (playwright.config.ts excepted).
 
-## House details, speed and 5b import (11–14 December 2026, waiting for review)
+## 5b approved; Parts A–E (14 December 2026, waiting for review)
+
+5b (house details, speed, the import) was approved on 14 December 2026 with decision B (accepted database-stall failures in development).
+
+| Part | What | Backend | Frontend |
+| --- | --- | --- | --- |
+| A1/A2, slow writes and imports | An `Idempotency-Key` is required on every web-app create and money route (repeat window of 10 minutes for verify-email and invitation accept); a repeat with the same key returns the first answer; form keys survive a reload; a possible duplicate payment for the same buyer asks first; "This may have been saved. Check below." when a write times out; a server deadline (12 s, money 27 s). Import polling backs off and says Reconnecting…; a job's rows retry 1/3/9 s. | db368ba | c80415d |
+| A3, money actions | Confirm 34 → 23 round trips, reject 23 → 17, reverse and refund 31 → 21, record 23 → 20, sale 26 → 24, plan change 25 → 20, cancel 27 → 20 (`tests/api/queryBudgets.test.ts`). Every ledger, worked-example, concurrency and failure-halfway test passes unchanged. | 837a92e | |
+| A4, dropdowns | The `Select` draws its own 16 px arrow, 16 px from the edge; text stops 48 px from the edge (`e2e/dropdowns.spec.ts`). | | 9bbed22 |
+| Atlas least privilege | One role table in code (`src/config/appRole.ts`), a full start-up check (`DB_PRIVILEGE_CHECK`), `npm run db:print-roles`, and the plan in [12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md). The owner applied it on the test account on 14 December. The production checklist is §8. | 1296b4d, 9d153ad | |
+| B, test set-up and rules | The local MongoDB 8.0 replica set for Docker, walkthrough and design runs (`docker-compose.localdb.yml`), `npm run walkthrough:money-snapshot`, the verification rules (RUNBOOK §3), `CLAUDE.md`, `AGENTS.md`, and the Phase 8 notes in PROJECT_SPEC §13. | f33345d | 510aa2d |
+| C, phone first visit | The signed-in layout preloads `/auth/me`; the phone-number library loads only when a number is shown. Dashboard and buyers 239 → 211 KB of gzipped JavaScript, a buyer 253 → 225 KB; first visits on slow 3G 0.5–1.0 s faster ([10-first-load-speed.md](docs/architecture/10-first-load-speed.md), not the production proof). | 9f13adb (doc) | 80ebcbd |
+| D, 5c receipt reading | [11-receipt-design.md](docs/architecture/11-receipt-design.md). A screenshot, photo or pasted bank alert is read by AI (Sonnet for images, Haiku for text) into eight fields only; account, card, BVN and NIN numbers are removed and never kept. Code-based matching with confidence and reasons, never by the AI. Recording from a read makes a payment waiting to be verified; the read never confirms. Currency guard, duplicate warnings, rep scope, Q22, injection and isolation tests. On the record form and the buyer page (two taps). `tests/live/receipt.live.ts` is for the owner to run. | ba3f686, 3019e02, ee0f29c, 140d9bc | bffbc28, a40ccc5, 5003cba |
+| E, verification | Four local passes, the Atlas check, query budgets, snapshots and fixes found on the way (below). | | f3b1628, 2368a59, 3a92329, 72e56cf |
+
+**Bugs found during verification, each fixed with a test that failed first:**
+- **A receipt read from a buyer's page was saved with no sale** when the read matched nothing but the buyer, so once confirmed it paid no instalment. The buyer page's buyer now comes first in the matches and is never cut off (backend 140d9bc), and their only sale is chosen (frontend 5003cba).
+- **The sender-name rule matched initials against full words** ("Abu Obi" counted as close to "Ada Obi"). Initials now count only as one-letter words that stand for the buyer's other names (3019e02).
+- **A discarded property-information draft could come back** on a slow network: the reload started by saving answered after the one started by discarding. The panel now uses only the latest reload's answers (f3b1628).
+
+**Walkthrough and test fixes (the app was right):** step 6.4 waited for the Health page itself; step 3.20 follows the A1 repeat window (a different password on a just-used invitation link is refused); scenario 68 sells the first available plot; the FAB check holds the page's end before measuring; the receipts e2e tests make their own QA estate.
+
+**Verification (final build: backend 140d9bc, frontend 72e56cf):**
+
+| Pass (local database, from `npm run walkthrough:reset`) | Phase 1 | Phase 2 | Phase 3 | Phase 4 | Phase 5 | Total |
+| --- | --- | --- | --- | --- | --- | --- |
+| Production, phone (slow 3G) | 127/127 | 76/76 | 113/113 | 123/123 | 122/122 | 561/561 |
+| Production, desktop | 127/127 | 76/76 | 113/113 | 123/123 | 125/125 | 564/564 |
+| Development, phone (slow 3G) | 127/127 | 76/76 | 113/113 | 123/123 | 122/122 | 561/561 |
+| Development, desktop | 127/127 | 76/76 | 113/113 | 123/123 | 125/125 | 564/564 |
+
+- **The Atlas check (production, phone, slow 3G, `DB_PRIVILEGE_CHECK=true`), about 30 minutes:**
+  - The API ran as `estapath_app`, the migration as `estapath_migrate`, the reset as `estapath` (readWrite on `estapath-test` only).
+  - The start-up log had no `Database privileges:` line.
+  - No "not authorized" error, and no server error, in the API or worker logs.
+  - Scenarios 34, 35 and 38 (sign-in, buyer, sale, record and confirm to fully paid, money cases, receipts) passed 27/27. Scenarios 50–52, 56, 57 and 64 (AI on and suggestions, photos, the public estate page, a small import) passed 53/53. Scenarios 67 and 68 (receipt reading, rep scope, another company) passed 11/11.
+  - Rule B was not needed. Run out of order, 35, 38 and 68 fail because they use the estate an earlier scenario makes; in order they pass.
+- **Seeded money:** local `a6c4e9a6156a368c` and Atlas `4f4ee5b03eb35ee1`, each the same before and after, collection by collection, with 0 ledger entries from non-seeded payments on seeded sales.
+- **Query budgets:** confirm stays 23 (was 34). New: a receipt read 15, recording from a read 24. Raised with reasons: the verification list 4 → 10 (it is now measured with a payment in it), a sale's payments 12 → 13 (the receipt-file lookup).
+- **Design shots:** the 5c set (`DESIGN_SET=5c`, six screens on phone, tablet and desktop) in [docs/design/5c/after](docs/design/5c/after): 0 axe violations, 0 small touch targets, 0 missing "e.g." examples, 0 clipped figures, nothing under the FAB. The dropdown check (`e2e/dropdowns.spec.ts`, every dropdown on four screens at three sizes) passes.
+- **Tests:** backend 825 (62 files); frontend 124 e2e + 79 unit; typecheck and lint clean.
+
+## House details, speed and 5b import (11–14 December 2026, approved 14 December)
 
 | Part | What | Backend | Frontend |
 | --- | --- | --- | --- |
@@ -782,19 +826,18 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The owner's review of house details, speed and the 5b import (the report of 14 December), and of the estate page (Part 1, 10–11 December). 5c is not started before then.
-2. The next phase's prompt carries the write-timeout fixes, the import-polling and row-retry fixes, and the confirm query cuts (section "House details, speed and 5b import"), followed by a full rerun of every pass.
-3. The owner runs `npm run test:live` once `ANTHROPIC_API_KEY` is in `.env` (RUNBOOK §12), which also measures the real cost of an import. The owner also sets the Anthropic Console's monthly spend limit.
-4. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10). Phase 8 proves the speed targets on staging beside the database.
+1. The owner's review of Parts A–E (the 5c report of 14 December). 5d is not started before then.
+2. The owner runs `npm run test:live` (RUNBOOK §12), which now includes `tests/live/receipt.live.ts`: it reads the sample receipts with the real models and checks the cost per receipt.
+3. Phase 8: the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8), CI, staging and the security review (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
 
 ## Open questions
 
-1. **The test database's users (for you; nothing was changed on Atlas).** The reset's user (`WALKTHROUGH_RESET_MONGODB_URI`) connects again (checked 6 December 2026). The app's user (`MONGODB_URI`) can delete from the append-only collections (auditevents, buyerattributions, instalments, ledgerentries, linkclicks, paymentevents, payments, scheduleversions, timelineevents); RUNBOOK §8a gives it only `find` and `insert` there. The app warns about this at start-up; nothing it does needs the wider role.
+1. ~~**The test database's users.**~~ **Closed 14 December 2026:** the owner applied the least-privilege setup of doc 12 on the test account (`estapath_app`, `estapath_migrate`, and `estapath` with readWrite on `estapath-test` only). The Atlas check ran under it with no permission error.
 2. ~~**Money requests against the test database.**~~ **Closed 6 December 2026:** the money writes are not restructured and keep the 30 s wait; production runs the API and the database in the same region.
 3. ~~**Request logging.**~~ **Done 6 December 2026** (backend bcdd18a).
 
 4. ~~**PROJECT_SPEC.md §15, item 6 (the ad studio).**~~ **Closed 6 December 2026:** the owner sent items 6–9 (ad studio, more acquisition features, guided onboarding in Phase 8, what Estapath won't do). Item 6 amends §7, with a dated note there: AI-drafted ad content and a read-only ad-spend import are in scope after the pilot; running, managing or paying for ad accounts stays out. §13 has the new rows 9a and 9b, and Phase 8 has the onboarding detail.
 
-5. **Atlas roles for the import (for you; nothing was changed on Atlas).** Add `importbatches` (`find`, `insert`, `update`) and `importrows` (`find`, `insert`, `update`, `remove`) to the test app role, besides `estatephotos`, `estateshares` and `estatepagevisits` from 10 December (RUNBOOK §8a, §15).
+5. ~~**Atlas roles for the import.**~~ **Closed 14 December 2026:** part of the `estapathApp` role the owner applied (doc 12).
 
 Earlier decisions are in `docs/architecture/05-open-questions.md`.
