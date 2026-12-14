@@ -62,7 +62,7 @@
 
 **11–14 December: house details (A), speed (B) and the 5b import (C) are built and verified, waiting for review.** Phases 1–5 were rerun on the final build (backend fb721ee, frontend 25842eb). Production passed every step on both devices. The development pass had two phone failures during database stalls, accepted under the owner's decision B. 5c has not started. See the section "House details, speed and 5b import" below.
 
-**14 December: 5b was approved (with decision B), and Parts A–E of the next prompt are built and verified, waiting for review.** A: fixes (idempotency on every web-app write, import polling, fewer confirm queries, dropdown arrows). B: the local test database, the verification rules, CLAUDE.md and AGENTS.md, the Phase 8 notes. C: phone first-visit speed. D: 5c receipt reading. E: four local passes with zero failures on the final build, the Atlas check under the new least-privilege users, and the seeded money unchanged on both databases. 5d has not started. See the section "5b approved; Parts A–E (14 December 2026)" below.
+**14 December: 5b was approved (with decision B), and Parts A–E of the next prompt were built, verified and approved the same day.** A: fixes (idempotency on every web-app write, import polling, fewer confirm queries, dropdown arrows). B: the local test database, the verification rules, CLAUDE.md and AGENTS.md, the Phase 8 notes. C: phone first-visit speed. D: 5c receipt reading. E: four local passes with zero failures on the final build, the Atlas check under the new least-privilege users, and the seeded money unchanged on both databases. The owner approved A–E with the receipt reading, the doc 10 §8 design and the report-writer fix. The next prompt builds doc 10 §8 design C. 5d has not started. See the section "5b approved; Parts A–E (14 December 2026)" below.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -593,7 +593,7 @@ How I read 04 and 07 where they leave room (please check):
   - `process.env` is read only in `src/config/index.ts`.
   - The frontend reads it only in `src/lib/config.ts` (playwright.config.ts excepted).
 
-## 5b approved; Parts A–E (14 December 2026, waiting for review)
+## 5b approved; Parts A–E (14 December 2026, approved 14 December)
 
 5b (house details, speed, the import) was approved on 14 December 2026 with decision B (accepted database-stall failures in development).
 
@@ -634,6 +634,30 @@ How I read 04 and 07 where they leave room (please check):
 - **Query budgets:** confirm stays 23 (was 34). New: a receipt read 15, recording from a read 24. Raised with reasons: the verification list 4 → 10 (it is now measured with a payment in it), a sale's payments 12 → 13 (the receipt-file lookup).
 - **Design shots:** the 5c set (`DESIGN_SET=5c`, six screens on phone, tablet and desktop) in [docs/design/5c/after](docs/design/5c/after): 0 axe violations, 0 small touch targets, 0 missing "e.g." examples, 0 clipped figures, nothing under the FAB. The dropdown check (`e2e/dropdowns.spec.ts`, every dropdown on four screens at three sizes) passes.
 - **Tests:** backend 825 (62 files); frontend 124 e2e + 79 unit; typecheck and lint clean.
+
+**Added after the 5c report (14 December):**
+- **Doc 10 §8 (backend e9239d0).** The design for getting each main screen's content on screen before the JavaScript finishes. It compares approaches, covers security, `cacheComponents`, a slow or failing API, effort per screen and estimated slow-3G times, and recommends C.
+- **The walkthrough report writer (frontend e41d637).**
+  - It left an old timestamp on a phase report when a later pass gave the same results.
+  - The stamp now comes from the time the phase's results were written, with a unit test that failed first.
+  - Every report was rewritten from the final results. Only phase 2's two stamps changed, and every stamp now falls inside its pass.
+
+**Credential rotation check (14 December, read-only).** The owner rotated the passwords of `estapath_app`, `estapath_migrate`, `estapath` and Redis.
+- The production API against Atlas with `DB_PRIVILEGE_CHECK=true` (server only, no seed or index step): it connected as `estapath_app`, with no `Database privileges:` line and no authentication or authorization error. Health answered 200.
+- The migration connection worked as `estapath_migrate`.
+- Redis connected.
+- The Atlas money snapshot, taken as the reset user, is still `4f4ee5b03eb35ee1`.
+- Both stacks point at the local test database again: the development stack is running and the production containers are created but stopped.
+
+### Approval and decisions (owner, 14 December 2026)
+
+5c is approved: Parts A–E, the receipt reading, the doc 10 §8 design and the report-writer fix. Decisions:
+1. **Build design C from doc 10 §8 in the next prompt**, one screen at a time: dashboard first, then collections, buyers, payments, a sale and a buyer.
+2. **Keep the 15-minute access token.** A page opened after a longer idle uses today's browser path (doc 10 §8.6).
+3. **Keep the receipt decisions:**
+   - a strong match is pre-selected;
+   - on a buyer's page, that buyer comes first in the matches;
+   - field names stay neutral.
 
 ## House details, speed and 5b import (11–14 December 2026, approved 14 December)
 
@@ -826,7 +850,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The owner's review of Parts A–E (the 5c report of 14 December). 5d is not started before then.
+1. The next prompt: build design C from [10-first-load-speed.md](docs/architecture/10-first-load-speed.md) §8, starting with the dashboard, then collections, buyers, payments, a sale and a buyer. 5d is not started until the owner says so.
 2. The owner runs `npm run test:live` (RUNBOOK §12), which now includes `tests/live/receipt.live.ts`: it reads the sample receipts with the real models and checks the cost per receipt.
 3. Phase 8: the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8), CI, staging and the security review (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
 
