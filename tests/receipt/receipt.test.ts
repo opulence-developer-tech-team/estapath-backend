@@ -85,7 +85,12 @@ describe("matching (11 §7)", () => {
     expect(nameReason("OBI ADA", "Ada Obi")).toEqual({ kind: MatchReasonKind.SameName });
     expect(nameReason("Adá  Obi.", "Ada Obi")).toEqual({ kind: MatchReasonKind.SameName });
     expect(nameReason("ADA CHIOMA OBI", "Ada Obi")).toEqual({ kind: MatchReasonKind.CloseName });
-    expect(nameReason("A. OBI", "Ada Obi")).toBeNull();
+    // An initial stands for a word only when it is written as an initial.
+    expect(nameReason("A. OBI", "Ada Obi")).toEqual({ kind: MatchReasonKind.CloseName });
+    expect(nameReason("OBI A", "Ada Obi")).toEqual({ kind: MatchReasonKind.CloseName });
+    expect(nameReason("ABU OBI", "Ada Obi")).toBeNull();
+    expect(nameReason("NOBODY QA-UNKNOWN", "QA Alert Nkem")).toBeNull();
+    expect(nameReason("B. OBI", "Ada Obi")).toBeNull();
     expect(nameReason("TUNDE OBI", "Ada Obi")).toBeNull();
     expect(nameReason(null, "Ada Obi")).toBeNull();
   });

@@ -34,11 +34,14 @@ export const isCalendarDate = (value: string) => {
 };
 
 // Names compared as words: case, accents, punctuation and order ignored.
-export const nameWords = (name: string) =>
+// nameTokens keeps one-letter initials ("A. Obi" gives a, obi).
+export const nameTokens = (name: string) =>
   name
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/[^a-z\s]/g, " ")
     .split(/\s+/)
-    .filter((word) => word.length > 1);
+    .filter(Boolean);
+
+export const nameWords = (name: string) => nameTokens(name).filter((word) => word.length > 1);

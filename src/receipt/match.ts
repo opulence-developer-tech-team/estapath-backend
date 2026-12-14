@@ -8,7 +8,7 @@ import { Estate } from "../estate/entity";
 import { ILedgerActor } from "../ledger/interface";
 import { Role } from "../user/enum";
 import { MatchConfidence, RECEIPT_LIMITS } from "./enum";
-import { nameWords } from "./parse";
+import { nameTokens, nameWords } from "./parse";
 import { IReceiptMatch, IReceiptMatchReason, MatchReasonKind } from "./interface";
 
 // 11 §7: which buyer and sale a receipt most likely belongs to, worked out
@@ -57,18 +57,24 @@ export const amountReason = (amountMinor: number, instalments: ISaleAccountInsta
 };
 
 // The sender's name against the buyer's: the same words in any order, or
-// two words in common, or one word and the other's initial.
+// two words in common, or one word in common plus initials that stand for
+// the buyer's other names ("A. Obi" for "Ada Obi"). An initial never counts
+// on its own, and the first letters of full words are never compared.
 export const nameReason = (sender: string | null, buyerName: string): IReceiptMatchReason | null => {
   if (!sender) return null;
-  const theirs = nameWords(sender);
+  const tokens = nameTokens(sender);
+  const theirs = tokens.filter((word) => word.length > 1);
+  const initials = tokens.filter((word) => word.length === 1);
   const ours = nameWords(buyerName);
   if (!theirs.length || !ours.length) return null;
   const shared = ours.filter((word) => theirs.includes(word));
-  if (shared.length === ours.length && shared.length === new Set(theirs).size) return { kind: MatchReasonKind.SameName };
+  if (!initials.length && shared.length === ours.length && shared.length === new Set(theirs).size) {
+    return { kind: MatchReasonKind.SameName };
+  }
   if (shared.length >= 2) return { kind: MatchReasonKind.CloseName };
-  if (shared.length === 1) {
-    const rest = (words: string[]) => words.filter((word) => word !== shared[0]).map((word) => word[0]);
-    if (rest(ours).some((initial) => rest(theirs).includes(initial))) return { kind: MatchReasonKind.CloseName };
+  if (shared.length === 1 && initials.length && theirs.length === 1) {
+    const unshared = ours.filter((word) => word !== shared[0]).map((word) => word[0]);
+    if (initials.every((initial) => unshared.includes(initial))) return { kind: MatchReasonKind.CloseName };
   }
   return null;
 };
