@@ -463,6 +463,32 @@ describe("the unmatched queue", () => {
   });
 });
 
+// Doc 10 §8 slice 4: the web server reads the payments page before it knows
+// the user's permissions, so with no list the API gives the one the page
+// opens on, and says which. Each list keeps its own permission check.
+describe("the payments page's default list", () => {
+  it("is the verification queue for whoever may verify, else the unmatched list; nobody else gets one", async () => {
+    const ownerDefault = await owner.get("/api/v1/payments");
+    expect(ownerDefault.status, ownerDefault.body.description).toBe(200);
+    expect(ownerDefault.body.data.list).toBe("verification");
+    const ownerQueue = await owner.get("/api/v1/payments").query({ list: "verification" });
+    expect(ownerDefault.body.data.payments).toEqual(ownerQueue.body.data.payments);
+    expect(ownerQueue.body.data.list).toBe("verification");
+
+    // A rep who may verify opens on the queue; one who may only record, on unmatched.
+    expect((await payingRep.get("/api/v1/payments")).body.data.list).toBe("verification");
+    const recorder = (await inviteSalesRep(owner, [Permission.RecordPayments])).agent;
+    const repDefault = await recorder.get("/api/v1/payments");
+    expect(repDefault.status, repDefault.body.description).toBe(200);
+    expect(repDefault.body.data.list).toBe("unmatched");
+    expect(repDefault.body.data.payments).toEqual((await recorder.get("/api/v1/payments").query({ list: "unmatched" })).body.data.payments);
+
+    // A rep with neither permission: no list, as before.
+    expect((await rep.get("/api/v1/payments")).status).toBe(403);
+    expect((await owner.get("/api/v1/payments").query({ list: "everything" })).status).toBe(400);
+  });
+});
+
 describe("reverse and refund are different things", () => {
   const confirmedOnNewSale = async (amountMinor: number) => {
     const buyerId = await addBuyer(owner);

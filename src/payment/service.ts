@@ -178,7 +178,12 @@ class PaymentService {
 
   // The verification queue (oldest payment first) or the unmatched queue
   // (newest first).
-  public async list(user: IUser, list: PaymentList) {
+  // `asked` missing: the list the payments page opens on, the verification
+  // queue for whoever may verify, else the unmatched list (doc 10 §8: the
+  // web server reads the page before it knows the user's permissions). Each
+  // list still checks its own permission; the answer says which list it is.
+  public async list(user: IUser, asked?: PaymentList) {
+    const list = asked ?? (userService.hasPermission(user, Permission.VerifyPayments) ? PaymentList.Verification : PaymentList.Unmatched);
     const repBuyers = await this.repBuyerIds(user);
     let filter: Record<string, unknown>;
     let sort: Record<string, 1 | -1>;
@@ -200,7 +205,7 @@ class PaymentService {
     payments.sort((a, b) => order.get(String(a._id))! - order.get(String(b._id))!);
     // A rep's unmatched queue: the payments they recorded.
     if (repBuyers && list === PaymentList.Unmatched) payments = payments.filter((payment) => String(payment.createdBy) === String(user._id)).slice(0, PAYMENT_LIST_LIMIT);
-    return { payments: await this.load(payments, { states }), total: repBuyers && list === PaymentList.Unmatched ? payments.length : total };
+    return { list, payments: await this.load(payments, { states }), total: repBuyers && list === PaymentList.Unmatched ? payments.length : total };
   }
 
   // Every payment that has touched this sale (matched to it, or money on

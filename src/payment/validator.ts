@@ -65,10 +65,10 @@ class PaymentValidator {
 
   public list(req: Request, res: Response, next: NextFunction) {
     const query = Joi.object<IListPaymentsQuery>({
+      // Optional: without it, the list the payments page opens on (doc 10 §8).
       list: Joi.string()
         .valid(...Object.values(PaymentList))
-        .required()
-        .messages({ "any.required": "Choose a list.", "any.only": "Choose a list." }),
+        .messages({ "any.only": "Choose a list." }),
     });
     return commonValidator.validate({ query }, req, res, next);
   }

@@ -74,7 +74,7 @@ export interface IRefundBody {
 }
 
 export interface IListPaymentsQuery {
-  list: PaymentList;
+  list?: PaymentList;
 }
 
 export interface IPublicPaymentDuplicate {
