@@ -213,3 +213,19 @@ Read this before any Phase 8 or launch work (14 December 2026, the owner's order
 
 **Before go-live**
 - [ ] Start the production API with `DB_PRIVILEGE_CHECK=true` and confirm the start-up role check passes: no `Database privileges:` line in the start-up log.
+
+### Hosting plan (owner's decision, 14 December 2026)
+
+**Production stays on MongoDB Atlas.** The least-privilege design needs custom roles (`estapathApp`, `estapathMigrate`). DigitalOcean Managed MongoDB offers only three fixed roles (Admin, Read/Write and Read-Only), which can't keep the app user to find and insert on the history collections.
+
+**The tier grows in stages:**
+
+| Stage | Atlas tier | Backups |
+| --- | --- | --- |
+| Building and testing | Free | none needed (no real customer data) |
+| From the day the first paying developer signs up, before any real customer data goes in | Flex | daily backups |
+| Once several developers are paying | M10 | point-in-time restore |
+
+**A nightly backup copy kept outside Atlas**, so a problem with the Atlas account itself can't take the only copy with it.
+
+**The region:** the cluster's region must be the API server's region, and must offer the chosen tier. Both are chosen in Phase 8.
