@@ -96,5 +96,184 @@ After sign-in, a client navigation into the signed-in layout can send one extra 
 
 ## 7. Later, not in this part
 
+- Show each main screen's content before the JavaScript finishes: the design is §8 (not built).
 - Replace axios with a small `fetch` wrapper inside `useHttp` (about 24 KB gzipped).
 - Measure again on staging with real phones (Phase 8).
+
+## 8. Content on screen before the JavaScript finishes (design, not built)
+
+The screens covered: dashboard, buyers, a buyer, a sale, payments and collections.
+
+### 8.1 Why §2 is not enough
+
+- Today a signed-in screen shows nothing useful until all of these happen in the browser:
+  1. its JavaScript downloads (210–225 KB gzipped, §4);
+  2. `/auth/me` answers;
+  3. the screen's own requests answer.
+- §2 overlapped step 2 with step 1. Step 1 still takes most of the 7.2–8.6 s (§5).
+- The return-visit times show this: with the scripts cached, the same screens reach content in 1.5–2.1 s.
+- The public estate page is already rendered on the web server with its data (`src/lib/estatePage.ts`). On the same phone profile it shows its content in 534 ms.
+
+### 8.2 What the web server can see
+
+- **The access cookie reaches the web server.**
+  - It is set with path `/` and `COOKIE_DOMAIN` (`src/utils/auth.ts`).
+  - In production the app and the API are `app.` and `api.` under one domain (RUNBOOK troubleshooting). Locally both are `localhost`.
+  - So the browser sends it with every page request, and the web server can call the API as the user.
+  - The web server already has the API's internal address (`API_INTERNAL_URL`, used by the public page).
+- **The refresh cookie does not reach it.** Its path is `/api/v1/auth` on the API.
+- **The access cookie lasts 15 minutes.**
+  - After a longer idle, the page request carries no valid access token.
+  - The web server must not refresh the session itself. Refresh tokens rotate, and a reuse is treated as theft (`SessionReuseDetected`). A web-server refresh racing the browser's own refresh could revoke the user's session.
+  - So a page opened after 15 idle minutes falls back to today's path (§8.6).
+
+### 8.3 Approaches
+
+| Approach | What the phone sees first | Verdict |
+| --- | --- | --- |
+| A. Render the whole page on the server and wait for the data before sending anything | Nothing until every API call answers | Rejected. A slow API means a blank screen. Today the menu and skeleton at least show. |
+| B. Prerendered static shell (Partial Prerendering) plus streamed data | The shell from the build, at once | Rejected. Next's CSP guide says a prerendered shell can't carry the per-request nonce (`content-security-policy.md`, "PPR is incompatible with nonce-based CSP"). We would have to move to hash-based CSP, which is experimental, for a gain of a few milliseconds of server time. |
+| C. **A frame rendered per request, with the data streamed into the same response** | The menu, heading and skeleton, then the content as each part's data arrives | **Recommended** |
+| D. `use cache: private` so links prefetch each user's data | Content already in the browser on a tap | Rejected for money screens. The browser keeps the result (five minutes by default), so a balance could be stale after a payment is recorded. On a shared phone the cache must also be cleared at sign-out. |
+| E. More client-side preloads | Unchanged: content still waits for the JavaScript | Tried in §3. A page's preload runs when another page prefetches it, and the JavaScript still sets the floor. |
+
+### 8.4 The recommended design (C)
+
+1. **The proxy stays as it is.**
+   - It redirects visitors without the hint cookie to sign in.
+   - It puts a fresh nonce on every page, so pages are still rendered per request.
+2. **The frame streams first.**
+   - The signed-in layout renders the app frame (menu, page heading, skeleton) without waiting on anything.
+   - The menu's role-dependent items and the user's name sit inside their own `<Suspense>`, fed by the server's `/auth/me`.
+   - Following Next's guide (`authentication-with-cache-components.md`, step 2), the layout itself never awaits the session at its top level.
+3. **Each screen's data is read inside a `<Suspense>` boundary** by a small server component. The component:
+   - reads only the access cookie (`cookies()`);
+   - calls the API at `API_INTERNAL_URL` with `cache: "no-store"`, `redirect: "manual"` and a short timeout;
+   - for a screen with several requests (a buyer has 6, a sale 3), sends them in parallel.
+4. **The existing client components stay and get `initialData`.**
+   - With `initialData` they skip their first request.
+   - Without it they work exactly as today.
+   - `SessionGate` likewise takes the server's session when there is one.
+5. **The layout's `/auth/me` preload (§2) moves into the fallback.**
+   - When the server already has the session, the browser doesn't fetch it again.
+   - When it has none, the preload still helps.
+6. **After the first paint nothing changes.**
+   - Every write still goes through `useHttp` with its idempotency key.
+   - After a write, the screen still refreshes from the API in the browser.
+   - Server data is used only for the first paint.
+
+### 8.5 Security
+
+- **Session cookies.**
+  - Only the access cookie is forwarded. It goes only to `API_INTERNAL_URL`, which comes from config and never from the request, and redirects are not followed.
+  - The web server never sees the refresh cookie and never refreshes.
+  - Cookies and the `Cookie` header are never logged. Web-server errors log the path and status only.
+  - The hint cookie stays a hint: it is never trusted for anything.
+- **Organisation and role scope.**
+  - The web server adds no scope of its own.
+  - The API decides organisation and role from the token, exactly as it does for the browser today. An id from the address of another organisation's record still gets the API's 404.
+  - Role-dependent buttons are hidden from the server's `/auth/me`, as the browser hides them today. That is a convenience; the API is the check.
+- **No data cached across users, or kept after the request.**
+  - No `use cache` of any kind (plain, remote or private) on signed-in data.
+  - Every API call is `no-store`. React's `cache()` is allowed only to share one call within one request.
+  - Pages stay `no-store` (§2).
+  - Tests check that:
+    - two users signed in one after the other each see only their own data;
+    - a built page holds no seeded names or amounts outside a request.
+- **Money only as saved.**
+  - The server passes the API's integer minor units through unchanged to the same components and the same money formatter.
+  - The web server adds, converts and rounds nothing.
+  - Dates are formatted with the organisation's time zone, as now (`zonedTime`).
+  - Anything relative to "now" ("2 days late") is shown only after the page is running in the browser, so the server's clock and the phone's never disagree on screen.
+- **CSP.** The streamed parts are inline scripts from Next and carry the per-request nonce like the rest of the page. No CSP change.
+
+### 8.6 Slow or failing API
+
+The rule is simple: **a screen gets all of its server data or none of it.** With none, it behaves exactly as today. There are no new error screens.
+
+| Case | What the phone shows |
+| --- | --- |
+| API slow | The frame and skeleton are already on screen. The content streams in when the data arrives. |
+| API slower than the timeout (proposed 3 s) | The server stops waiting. The client component loads the data itself once the JavaScript runs, with today's retry and error handling. |
+| 401 (access cookie expired or revoked) | The same fallback. `useHttp` refreshes the session in the browser as today. |
+| 403, 404, 5xx, network error | The same fallback, so the user sees today's messages. |
+| One of a buyer's 6 calls fails | That screen's server data is dropped; the whole screen uses the fallback. A screen never mixes server and browser data for money. |
+
+- The fallback costs one internal call that failed: a few milliseconds when the API is up.
+- A web-server log line ("server data used" or "fallback", with the reason) shows in Phase 8 how often each case happens, especially the 15-minute expiry case.
+
+### 8.7 How it fits Next 16 with `cacheComponents`
+
+- **`cookies()` inside a boundary.** With `cacheComponents`, reading `cookies()` outside a `<Suspense>` boundary is a build error. The design reads it only inside the boundaries of step 3.
+- **The `instant = false` opt-outs.**
+  - Today's layout and pages say `instant = false` (rendered after the session loads in the browser).
+  - The opt-out is removed one screen at a time, once that screen reads the session only inside its boundaries. Next's guide recommends that same migration route by route.
+  - The layout's opt-out goes last.
+- **Prefetching.**
+  - With `partialPrefetching` on, a link prefetch carries only the parts that don't depend on the request.
+  - So a menu link no longer causes a data request nobody uses, which was the problem in §3.
+  - The streamed parts are fetched only when the screen is opened.
+- **Nonces and per-request rendering.** Because of the nonce, the frame is rendered per request, not prerendered (§8.3 B). It still streams first, because nothing in it waits.
+
+### 8.8 Effort per screen
+
+Rough working days for one developer, including tests:
+
+| Work | Requests on the server | Effort |
+| --- | --- | --- |
+| Shared base: the server API helper (cookie forwarding, timeout, fallback), the server session for `SessionGate` and the menu, the layout split, the preload move, unit tests, e2e tests (two users, expired cookie, API down, no data in the built page) | `/auth/me` | 2–3 days |
+| Dashboard (built with the base) | 1 | 0.5 day |
+| Collections | 1 | 0.5–1 day |
+| Buyers list (first page; search and filters stay in the browser) | 1 | 1 day |
+| Payments (first page and the market; receipt images stay in the browser) | 2 | 1 day |
+| A sale | 3 | 1.5 days |
+| A buyer (several panels, each with its own boundary) | 6 | 2 days |
+| Measure again (`npm run perf:pages`), walkthrough passes, design shots | – | 1 day |
+| **Total** | | **about 9.5–11 days** |
+
+Suggested order: the base with the dashboard, then collections, buyers, payments, a sale and a buyer. Each is one slice, committed when its walkthrough scenarios pass.
+
+### 8.9 Expected first-visit time (phone, slow 3G)
+
+**Estimates, not measurements.** The first slice must measure them with `npm run perf:pages` and a new label.
+
+How they were estimated:
+1. **Start from the public estate page: 534 ms (§5).**
+   - It goes through the same proxy, nonce, font and CSS.
+   - On the same profile (400 kbps, 400 ms latency) it shows server-rendered content.
+   - So it is the measured cost of "one HTML response with content" on this throttle.
+2. **Add the web server's time to call the API.**
+   - `/auth/me` and the screen's requests run in parallel.
+   - Locally that is a few milliseconds. In production the web server and the API are in the same region (doc 12 §8 hosting plan), well under the 300 ms p95 read budget (RUNBOOK §14).
+   - Allowance: 100–300 ms.
+3. **Add the extra bytes at slow 3G's 50 KB/s.**
+   - The frame's markup is about 5–10 KB gzipped.
+   - Each screen's data goes into the page twice: once as HTML, once as the data React needs to take over the page. That is about 5–30 KB gzipped depending on the screen. These sizes are estimates too.
+   - So 10–40 KB, or 0.2–0.8 s.
+
+| Screen | Today (§5) | Expected content on screen | Usable (buttons and forms work) |
+| --- | --- | --- | --- |
+| Dashboard | 7.7 s | about 0.9–1.2 s | about 7.5 s, when the JavaScript has run |
+| Collections | 7.2 s | about 0.9–1.3 s | about 7 s |
+| Buyers list | 7.7 s | about 1.0–1.4 s | about 7.5 s |
+| Payments | 7.7 s | about 1.0–1.4 s | about 7.5 s |
+| A sale | 7.4 s | about 1.1–1.5 s | about 7.2 s |
+| A buyer | 8.6 s | about 1.2–1.7 s | about 8.4 s |
+
+What these numbers mean:
+- **Content shows in about a second.** The time until the screen can be used stays about where it is.
+  - Before the JavaScript runs, links still work as plain links.
+  - Buttons that need the JavaScript are shown disabled until it runs.
+- **They hold only while the access cookie is valid:** a reload, a link opened from a message, or the app reopened within 15 minutes of use.
+  - After a longer idle the screen falls back to today's path (§8.6).
+  - Keeping access tokens longer would widen that window, but it is a security trade-off. Not recommended; it is the owner's decision.
+- **Return visits are expected to drop** from 1.5–2.1 s to about the same 1 s, since the browser no longer waits for `/auth/me` and then the data, one after the other.
+
+### 8.10 Recommendation
+
+Build **C: a frame rendered per request, with each screen's data streamed into the same response.**
+- **It keeps the security model.** The API stays the only place that checks the session, organisation and role.
+- **No caching.** Nothing is cached, and the CSP is unchanged.
+- **Fallback.** Any failure falls back to today's tested browser path.
+- **Speed.** It brings content on screen from about 7–9 s to about 1–1.7 s on a slow-3G phone, while the session is fresh.
+- **Pacing.** It can ship one screen at a time, starting with the dashboard.
