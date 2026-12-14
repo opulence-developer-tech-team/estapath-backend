@@ -264,3 +264,24 @@ Seeded money snapshot before and after must match; every step counted from the r
 | D9 | Refunds, reversals and plan changes from before Estapath | Not imported in 5b; listed as "needs a person" rows | Agreed |
 | D10 | Who may import | Owner/Admin only, as for every money operation | Owner/Admin only |
 | D11 | How long raw rows (personal data) are kept after a completed import | 90 days, then only the created records and the batch totals | 90 days |
+
+## 14. As built (11 December 2026): where 5b differs from this design
+
+Built with decisions D1–D11 as answered in §13. Where the build differs from §1–§12, and why:
+
+| Design | As built | Why |
+| --- | --- | --- |
+| A BullMQ queue in the worker (§10) | A job on the batch itself (`ImportBatch.job`: kind, state, heartbeat), claimed atomically by the worker every second; a job not heard from for 5 minutes is taken over; up to 3 jobs at once per worker. `IMPORT_JOBS_IN_API=true` runs them in the API (the e2e server, which has no worker) | No Redis or queue exists yet; the job's state lives with the batch it changes and survives restarts. The limit of 3 came from the walkthrough: with one job at a time, one company's large import held up every other company's (see below) |
+| The screen polls every 2 s (§10) | Every 1.5 s, only while a job runs | Feels quicker; one small read (4 queries) |
+| — | Imported payments show "Imported (IMP-…)" on the payment lists and the payment page, with their original dates and references (§12 step 4) | Not built at first; found when writing the walkthrough |
+| AI calls for an import (§9) | Metered like 5a (`AiRun`, the allowance, the platform cap) but **not** behind the estate's property-information gate (spec §15 item 13) | The gate is about what the AI tells buyers about an estate; the import reads the developer's own files and decides nothing |
+| Q22 (a different person verifies) | With "require a different person to verify" on, the person who imports can't also mark payments verified: those buyers fail the check with that reason. Import them unverified; another Owner/Admin confirms them. Undo is refused to the same person while such payments are pending (`UndoBlock.DifferentPersonNeeded`) | Q22 applies to imported money as to any other |
+| Totals that went stale while being checked | Dropped, and the import says "The rows changed while the totals were being checked. Check them again."; the screen's Check the totals waits for row choices still being saved | Walkthrough bug: a tick still saving when Check the totals was pressed sent the screen back to the review with nothing said |
+
+**Timings (§10 targets).** The 320-buyer / 1,280-payment sheet in `tests/api/imports.test.ts`, against a local replica set: map 0.2 s, rows 2.1 s, dry run 12.6 s, import 13.3 s, well within the targets (3 and 5 minutes). Against the remote test database from this Mac (about 250 ms a round trip), the dry run and the import each take about a quarter of an hour on a steady connection, and over 30 minutes when the connection stalls (13 December: the walkthrough's 30-minute wait ran out twice, both during database stalls); the walkthrough records them (scenario 66). The targets are for the API beside its database, as for the money writes (Phase 4 decision).
+
+**The handwritten page (D5).** `docs/samples/import/ledger-page-1.jpg` was not there at the walkthrough, so the generated sample (`tests/fixtures/import/ledger-page.jpg`) was used. With the fake provider every photo is read as §11.3's transcription; reading your page for real needs the live check below.
+
+**Cost.** The estimates in §9.4 stand until measured. `npm run test:live` (the owner runs it) imports the three samples with the real models and prints each import's cost in micro-dollars.
+
+**ExcelJS.** `npm audit` lists `unzipper` (Zip Slip, a file write when extracting to disk) and `uuid` under ExcelJS. Estapath never extracts: it checks the zip's entries and unpacked size itself (60 MB, 5,000 rows, 40 columns), then calls `workbook.xlsx.load` on the bytes in memory. Formulas are read as their saved results and never evaluated; `.xls` is refused.

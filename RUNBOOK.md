@@ -502,3 +502,40 @@ Each size is a file under `org/<organisation>/estate_photo/<random id>`; the `es
 
 **Atlas (you).** Add `estatephotos` (`find`, `insert`, `update`) and `estateshares`, `estatepagevisits` (`find`, `insert`) to the `estapathTestApp` role (§8a). Until then the app works only because its current user is wider than §8 allows; the privilege check at start-up says so.
 
+
+## 14. Speed budgets (11 December)
+
+**Production budgets** (the API beside its database, §10):
+
+| What | Budget |
+| --- | --- |
+| Reads (any GET a screen makes) | p95 under 300 ms |
+| Writes (not money) | under 1 s |
+| Money writes (sale, payment, confirm, reverse, refund, plan change, move, import confirm) | under 1.5 s |
+| Main content of a screen, phone on slow 3G | under 2.5 s |
+
+The request log's `duration` and `db: [n queries, ms]` (§10) are how to check the first three in production. Against the remote test database from Nigeria they are slower by about 250 ms per round trip; that is the distance, not the code.
+
+**Round trips per endpoint.** `tests/api/queryBudgets.test.ts` holds a query budget for every endpoint the main screens and money actions use, and checks that none of their reads scans a collection. A change that adds a round trip fails the test; raise a budget only on purpose, in the same commit.
+
+**Page speed.** With a Docker stack running (§3), `PERF_LABEL=<label> npm run perf:pages` in the frontend opens each main screen as the seeded owner, on a phone on slow 3G and on a desktop, and writes `perf-results/<label>-<project>.json`: time to main content, API calls and JavaScript per screen. Run it on the production-mode stack (`WALKTHROUGH_MODE=production`) for figures that mean anything.
+
+**Optimistic screens.** Notes, stage moves, settings switches, AI suggestion decisions and import review choices show at once and are put back with the reason if the server refuses. Money never is: a payment, sale or refund shows only once the server has saved it.
+
+## 15. Importing records (phase 5b)
+
+**What it is.** Owner/Admin bring in buyers, sales and payments from an Excel (`.xlsx`) or CSV file, or from photos of a ledger book (up to 20 pages): **Import records** in the menu, or the button on an estate. Nothing is saved until the totals have been checked (the real operations, rolled back) and a person confirms. Design and decisions: [09-import-design.md](docs/architecture/09-import-design.md).
+
+**The worker runs the jobs.** Reading the file, reading the rows, checking the totals, importing and undoing are jobs on the import itself (`importbatches.job`), claimed by the worker once a second, up to 3 at a time per worker. A job not heard from for 5 minutes (a worker that stopped) is taken over by the next one. The e2e server has no worker and sets `IMPORT_JOBS_IN_API=true`; never set it in production, where the API should answer requests only. If the worker is down, imports stay at "Reading the file…" and nothing else is affected.
+
+**Files.** The uploaded sheet or photos are stored through the storage adapter (purpose `import_file`), so **the API and the worker must share the same storage**: with `STORAGE_DRIVER=local` both mount the same `STORAGE_LOCAL_DIR` (Docker Compose mounts `./.data/uploads` into both). Limits: a sheet up to `IMPORT_SHEET_MAX_BYTES` (5 MB), 60 MB once unzipped, 5,000 rows, 40 columns; photos up to `PHOTO_MAX_BYTES` each. `.xls` is refused; formulas are read as their saved results, never run.
+
+**How long things are kept.** The import record and its totals: for good. The raw rows (personal data): 90 days after the import (D11), 7 days after an import is abandoned; a TTL index on `importrows.purgeAt` removes them. An import not touched for 7 days before confirmation is marked abandoned by the worker. Undo is offered for 30 days (D6) and refused once anything has happened to the imported records (a payment recorded by hand on an imported sale, a plan change, a cancelled sale, a refund or reversal).
+
+**AI.** Mapping the columns (Sonnet 5.5), reading unclear cells (Haiku 5.5) and reading ledger photos (Opus 5.5) are metered like any AI call (§12): the organisation's allowance and the platform cap. Photos ask before reading when they would pass the allowance. Without the AI the columns are guessed from the headers, and the screen says so. The local stacks use the fake provider.
+
+**Large files.** 320 buyers and 1,280 payments check in about 13 s and import in about 13 s with a local database; against the remote test database each takes about 15 minutes on a steady connection, and can pass 30 minutes when the connection stalls. The screen shows "Checking buyer 111 of 320" while it works.
+
+**Database roles (you, §8a).** Add `importbatches` (`find`, `insert`, `update`) and `importrows` (`find`, `insert`, `update`, `remove`) to the `estapathTestApp` role. The app removes an abandoned import's rows; it never removes an import record.
+
+**The walkthrough reset** removes imports into QA estates, their rows, files, and the buyers, sales and payments they created.

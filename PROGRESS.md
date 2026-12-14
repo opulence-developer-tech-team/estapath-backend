@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (11 December 2026)
+## Current state (14 December 2026)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -59,6 +59,8 @@
 **Phase 5a (the AI foundation) was approved on 10 December 2026.**
 
 **10 December, Part 1 (estate photos, video links and the shareable estate page) is built and verified, waiting for review; Part 2 (the 5b import design) is written, waiting for decisions.** 5b is not built. See the section "Estate photos and the estate page" below, [docs/qa/phase-5-walkthrough.md](docs/qa/phase-5-walkthrough.md) and [docs/architecture/09-import-design.md](docs/architecture/09-import-design.md).
+
+**11–14 December: house details (A), speed (B) and the 5b import (C) are built and verified, waiting for review.** Phases 1–5 were rerun on the final build (backend fb721ee, frontend 25842eb). Production passed every step on both devices. The development pass had two phone failures during database stalls, accepted under the owner's decision B. 5c has not started. See the section "House details, speed and 5b import" below.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -589,6 +591,78 @@ How I read 04 and 07 where they leave room (please check):
   - `process.env` is read only in `src/config/index.ts`.
   - The frontend reads it only in `src/lib/config.ts` (playwright.config.ts excepted).
 
+## House details, speed and 5b import (11–14 December 2026, waiting for review)
+
+| Part | What | Backend | Frontend |
+| --- | --- | --- | --- |
+| A, house details | Bedrooms, bathrooms, house type, floor (apartments), finishing and an off-plan completion date on houses and apartments: on units, property-information price lines, sales, the sales export, the estate page and the AI context (approved version only). Address lines keep each part once ("Lekki, Lagos"). | e48ce3b | d30617e, 25842eb |
+| B, speed | A query budget per endpoint (`tests/api/queryBudgets.test.ts`, with a no-collection-scan check), fewer round trips on the money writes and detail screens, optimistic notes, stage moves, switches and AI decisions (never money), blurred photo previews, the market read once per tab, and `npm run perf:pages`. | fb10b67 | b8dbabd |
+| C, 5b import | Import buyers, sales and payments from Excel/CSV or ledger photos (09, decisions D1–D11): AI column mapping and cell reading, review by confidence, a dry run of the real ledger operations rolled back, one confirm, one transaction per buyer, the same file refused twice, whole-batch undo within 30 days. As built: 09 §14. | e40c6f2, d7c6088, e2260f3, babe1d5, bc0964a, f73faa9, 7278c17, fb721ee | 9736405, 725ca65, bc4cb01, 99383a8, af4e327, 15243b3, 5faea1c |
+
+**Part B, database round trips per request** (`tests/api/queryBudgets.test.ts` now enforces the "after" column):
+
+| Endpoint | Before | After |
+| --- | --- | --- |
+| POST /sales | 28 | 26 |
+| POST /payments | 29 | 23 |
+| POST /payments/:id/confirm | 41 | 34 |
+| POST /payments/:id/reject | 29 | 23 |
+| POST /payments/:id/reverse | 37 | 31 |
+| POST /payments/:id/refund | 37 | 31 |
+| POST /sales/:id/plan-change | 27 | 25 |
+| POST /sales/:id/cancel | 29 | 27 |
+| GET /dashboard | 17 | 14 |
+| GET /sales?buyerId | 8 | 7 |
+| GET /sales/:id | 8 | 7 |
+| GET /payments/:id | 16 | 11 |
+
+The other 21 endpoints measured are unchanged; the 5b import screens were added with their own budgets (GET /imports 3, /imports/:id 4, /imports/:id/rows 4). Page timings and bundle sizes before and after are in the report of 13 December; remote-database timings are not the production speed proof (Phase 8, on staging beside the database).
+
+**Part C, the samples** (fake AI provider, `tests/api/imports.test.ts`):
+- Clean sheet: 7 buyers, 18 payments; price ₦79,000,000, paid ₦59,900,000, balance and overdue ₦19,100,000.
+- Messy sheet: the "??" row left out, 17 payments, paid ₦58,700,000.
+- Ledger photo: 3 buyers, 6 payments; ₦32,000,000 / ₦24,400,000 / ₦7,600,000.
+- 320 buyers and 1,280 payments: check about 13 s and import about 13 s with a local database; 15 to over 30 minutes against the remote test database.
+- Injection in cells, in the mapping and in the photo text is treated as data; undo removes everything the batch made, keeps its audit trail, lists blockers, and frees the buyers' phone numbers (fb721ee, a test that failed first).
+- Cost per import is estimated (09 §9.4): clean sheet ≈ USD 0.02, messy sheet ≈ USD 0.03, one ledger page ≈ USD 0.08 on Opus 5.5. `npm run test:live` (the owner's) measures it.
+
+**Bugs found on the way, each fixed with a test that failed first:** import undo left the buyers' phone numbers taken (fb721ee); a stopped import's Try again could leave out a checked buyer (d7c6088); totals went stale while rows were being changed (bc0964a, bc4cb01); imported payments didn't say which import they came from (babe1d5, 725ca65); a stage chosen during a slow read was lost (99383a8); a suggestion accepted on the AI tab was missing from the draft opened next (af4e327); the import row corrections had no "e.g." examples (5faea1c); on desktop a house's details pushed its row out of the units table and cut off its actions (25842eb, design check added).
+
+**Verification (final build: backend fb721ee, frontend 25842eb).**
+- `npm run walkthrough` ran phases 1–5 with its reset against `estapath-test`, on a phone (slow 3G) and a desktop, in development and production mode.
+- **Production (14 December):** 550/550 on the phone and 553/553 on the desktop. Every step passed.
+- **Development (13 December):** 553/553 on the desktop and 529 of 531 on the phone.
+  - Phone 45.5 and 48.2 failed while the remote test database stalled. They were accepted under the owner's decision B, with the server-log evidence, in [docs/qa/phase-5-walkthrough.md](docs/qa/phase-5-walkthrough.md).
+  - The rest of those two scenarios (19 phone steps) was skipped in that pass. Those steps passed on desktop, and on both devices in production.
+- **So the development pass was not fully clean.**
+- Two earlier passes on this build were rerun in full, because a failure in each was not only a wait. Both show weaknesses against a slow database, proposed for the next phase:
+  - the import page stopped checking progress after two timed-out checks;
+  - the 320-buyer check marked rows "Something went wrong" when the database dropped.
+- On the remote database, the 320-buyer sheet checked in 710–720 s and imported in 742–795 s. These are not the speed proof: that is Phase 8, on staging beside the database.
+- Design set 5b on phone, tablet and desktop: every check 0.
+- Seeded money: digest `d5698646c2c58b07` before 5b (13 December) and after the final passes (14 December), collection by collection, with 0 ledger entries from non-seeded payments on seeded sales.
+- Backend tests: 741.
+
+**Weaknesses found, not changed now** (a change to the app means rerunning every pass; proposed for the next phase):
+- **The server can finish a write after the browser has given up.**
+  - Accepting an invitation then says the link was already used.
+  - Recording a payment again after a reload records a second pending payment.
+  - Adding a buyer again says the phone number exists.
+  - Signing up again says the account exists.
+  - Repeating a suggestion decision says it was already decided.
+  - Repeating a note adds a second note.
+
+  The fixes proposed in the report of 14 December:
+  - an Idempotency-Key on every create;
+  - a repeat of a token action signs the person in;
+  - keep the keys for the payment and sale forms across a reload;
+  - after a timeout the page re-reads the record before saying it failed;
+  - a server-side deadline shorter than the browser's.
+- **The import page and jobs against a slow database:** keep checking progress after a failed check, and retry a row whose database call timed out.
+- **Payment confirm uses 34 queries.** About 10 could be cut without touching the ledger rules: skip finds with nothing to find, reuse records already loaded in the transaction, write both audit events at once, and read the organisation once per request.
+
+**Atlas (owner):** add `importbatches` (`find`, `insert`, `update`) and `importrows` (`find`, `insert`, `update`, `remove`) to the test app role, besides `estatephotos`, `estateshares` and `estatepagevisits` from 10 December (RUNBOOK §8a, §15).
+
 ## Estate photos and the estate page (10–11 December 2026, waiting for review)
 
 | Slice | What | Backend commit | Frontend commit |
@@ -698,6 +772,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 ## Known issues
 
 - **Node version.** Local Node is 22.16; the project targets Node 24 (`.nvmrc`, `engines`, Dockerfiles). Tests and builds pass on 22. Run `nvm install 24` to match.
+- **The remote test database stalls.** The walkthrough's passes on 13 December hit several stalls and drops of the remote test database (requests cut off at 15 s, health answering 503, "MongoDB Disconnected"). Timings against it are not the production speed proof.
 - **Real email not tested.** Gmail SMTP for development is wired but not sent for real here. Tests use the memory transport, and the default locally is `log`.
 - **Integration details still unconfirmed.** These are not Phase 1 work; see `08-integration-feasibility.md`.
   - TikTok/Snapchat lead push
@@ -707,9 +782,10 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The owner's review of the estate photos and estate page (Part 1), and decisions D1–D11 on the 5b import design (`docs/architecture/09-import-design.md`). 5b is not built before the design is approved.
-2. The owner runs `npm run test:live` once `ANTHROPIC_API_KEY` is in `.env` (RUNBOOK §12), and sets the Anthropic Console's monthly spend limit.
-3. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10).
+1. The owner's review of house details, speed and the 5b import (the report of 14 December), and of the estate page (Part 1, 10–11 December). 5c is not started before then.
+2. The next phase's prompt carries the write-timeout fixes, the import-polling and row-retry fixes, and the confirm query cuts (section "House details, speed and 5b import"), followed by a full rerun of every pass.
+3. The owner runs `npm run test:live` once `ANTHROPIC_API_KEY` is in `.env` (RUNBOOK §12), which also measures the real cost of an import. The owner also sets the Anthropic Console's monthly spend limit.
+4. Before production: create the production Atlas cluster in `af-south-1` (or the nearest region you choose) and run the API in the same region (RUNBOOK §10). Phase 8 proves the speed targets on staging beside the database.
 
 ## Open questions
 
@@ -718,5 +794,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 3. ~~**Request logging.**~~ **Done 6 December 2026** (backend bcdd18a).
 
 4. ~~**PROJECT_SPEC.md §15, item 6 (the ad studio).**~~ **Closed 6 December 2026:** the owner sent items 6–9 (ad studio, more acquisition features, guided onboarding in Phase 8, what Estapath won't do). Item 6 amends §7, with a dated note there: AI-drafted ad content and a read-only ad-spend import are in scope after the pilot; running, managing or paying for ad accounts stays out. §13 has the new rows 9a and 9b, and Phase 8 has the onboarding detail.
+
+5. **Atlas roles for the import (for you; nothing was changed on Atlas).** Add `importbatches` (`find`, `insert`, `update`) and `importrows` (`find`, `insert`, `update`, `remove`) to the test app role, besides `estatephotos`, `estateshares` and `estatepagevisits` from 10 December (RUNBOOK §8a, §15).
 
 Earlier decisions are in `docs/architecture/05-open-questions.md`.
