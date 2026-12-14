@@ -39,6 +39,7 @@ import { ImportRouter } from "./importBatch/router";
 import { PublicEstatePageRouter } from "./estatePage/router";
 import { RedirectRouter } from "./trackedLink/router";
 import { TestSupportRouter } from "./testSupport/router";
+import TestSupportMiddleware from "./testSupport/middleware";
 
 const app: Express = express();
 
@@ -97,6 +98,12 @@ app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 // Request logging: a line when each request starts and one when it ends
 // (GeneralMiddleware.RequestLogging).
 app.use(GeneralMiddleware.RequestLogging);
+
+// End-to-end tests make the web server's calls fail on purpose (doc 10
+// §8.11); never in production (config refuses the test outbox there).
+if (config.testSupport.outboxEnabled) {
+  app.use(TestSupportMiddleware.serverFaults);
+}
 
 // Routes
 // The health check reports the database itself; every other route needs it.

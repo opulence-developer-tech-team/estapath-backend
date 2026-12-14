@@ -1,7 +1,8 @@
 import { Request, Response } from "express";
 import { utils } from "../utils";
 import { MessageResponse, RequestSource } from "../utils/enum";
-import { ITestOutboxQuery } from "./interface";
+import { IServerFaultsInput, ITestOutboxQuery } from "./interface";
+import { serverFaultService } from "./service";
 import { emailOutbox } from "../utils/email";
 
 const CODE = /\b(\d{6})\b/;
@@ -28,6 +29,19 @@ class TestSupportController {
           }
         : null,
     });
+  }
+
+  // Doc 10 §8.11: the web server's next calls to these paths fail, slow down
+  // or drop (TestSupportMiddleware.serverFaults applies them).
+  public async setServerFaults(_req: Request, res: Response) {
+    const { faults } = utils.input<IServerFaultsInput>(res, RequestSource.Body);
+    serverFaultService.replace(faults);
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Server faults set.", data: { faults: faults.length } });
+  }
+
+  public async clearServerFaults(_req: Request, res: Response) {
+    serverFaultService.clear();
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Server faults cleared.", data: null });
   }
 }
 

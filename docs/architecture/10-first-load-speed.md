@@ -100,7 +100,7 @@ After sign-in, a client navigation into the signed-in layout can send one extra 
 - Replace axios with a small `fetch` wrapper inside `useHttp` (about 24 KB gzipped).
 - Measure again on staging with real phones (Phase 8).
 
-## 8. Content on screen before the JavaScript finishes (design, not built)
+## 8. Content on screen before the JavaScript finishes (design C approved 14 December 2026; being built)
 
 The screens covered: dashboard, buyers, a buyer, a sale, payments and collections.
 
@@ -184,7 +184,7 @@ The screens covered: dashboard, buyers, a buyer, a sale, payments and collection
   - The server passes the API's integer minor units through unchanged to the same components and the same money formatter.
   - The web server adds, converts and rounds nothing.
   - Dates are formatted with the organisation's time zone, as now (`zonedTime`).
-  - Anything relative to "now" ("2 days late") is shown only after the page is running in the browser, so the server's clock and the phone's never disagree on screen.
+  - Anything relative to "now" ("2 days late", the greeting) is worked out once, when the data is read, and passed with it, so the server's clock and the phone's never disagree on screen (§8.11, "Values relative to now").
 - **CSP.** The streamed parts are inline scripts from Next and carry the per-request nonce like the rest of the page. No CSP change.
 
 ### 8.6 Slow or failing API
@@ -277,3 +277,63 @@ Build **C: a frame rendered per request, with each screen's data streamed into t
 - **Fallback.** Any failure falls back to today's tested browser path.
 - **Speed.** It brings content on screen from about 7–9 s to about 1–1.7 s on a slow-3G phone, while the session is fresh.
 - **Pacing.** It can ship one screen at a time, starting with the dashboard.
+
+### 8.11 Four requirements added before building (owner, 14 December 2026)
+
+The owner approved design C with four more requirements. They are recorded here before any code, with how each will be met.
+
+#### A. Rate limiting
+
+- **The problem.** The API limits requests per address: 500 a minute, with `trust proxy 1`, so the address is the last `X-Forwarded-For` entry. A call the web server makes arrives from the web server. Without more, every visitor's server-side calls would share one bucket: one busy visitor could use up everyone's limit. The public estate page (`loadEstatePage`) already has this problem.
+- **The rule.**
+  - The web server passes on the visitor's address in `X-Forwarded-For`.
+  - It passes only one value: the rightmost entry of the `X-Forwarded-For` it received. That is the entry the trusted proxy in front of it added. It never passes on the whole header, because the browser can write the rest.
+  - Signed-in server calls and the public estate page both do this.
+- **The tests**, written to fail first:
+  - Two visitors through the web server have separate limits: when one has used up its limit, the other still gets server data.
+  - With a proxy in front, a browser that sends a made-up `X-Forwarded-For` list still counts against its own address.
+- **What is not protected without a proxy in front (local runs).**
+  - `next start` fills in `X-Forwarded-For` from the connection only when the request has none (Next's `base-server`).
+  - So with no proxy, a browser that sends its own header picks the address the API counts its server-side calls against.
+  - The API itself (`trust proxy 1`) already trusts that header from anyone who can reach it directly. Locally nothing else is exposed.
+  - In staging and production a proxy must stand in front of both the web server and the API.
+- **Phase 8 note.** Confirm the proxy hops on staging for both the web server and the API. Each must see the visitor in the last `X-Forwarded-For` entry. If the web server's calls reach the API through a proxy too, the API must count one more hop, or every visitor shares the web server's bucket again.
+
+#### B. No stale data
+
+- **Server data is for the first paint only, used once.** Returning to a screen (the menu, a link, Back) reads again, as it does today.
+- **How.**
+  - Each server read carries a one-time token.
+  - The screen uses the server's data only if that token has not been used in this tab before. Otherwise it reads in the browser, as today.
+  - That covers Back to a screen whose server answer Next kept, and a screen Next kept mounted but hidden (`Activity`, `cacheComponents`).
+  - A kept-but-hidden screen also drops its data when it is hidden. Coming back shows the skeleton until the new read arrives, so an old money figure is never shown as current.
+- **The test, for each of the six screens:** change something, leave, come back, and see the new figure.
+
+#### C. One data request per screen view
+
+- **On a first load and on an in-app tap, either the web server or the browser reads, never both.**
+  - The screen's client component gets the server's data and skips its own first request.
+  - When the server falls back, the browser makes the request instead.
+- **A link prefetch makes no data call.**
+  - Every server read awaits `connection()` first. During any prerender, including the per-session prefetch partial prefetching makes of a route that reads cookies, `connection()` never resolves (Next's `connection.js`), so the read never starts.
+- **Proof comes from the API's request log, not only from the browser.** Server calls never show in the browser. `npm run perf:pages` and the walkthrough bracket each screen view with two marker requests and count every call the API logged in between.
+- **In-app taps must not get slower than today.** The in-app figures are measured before and after each slice.
+
+#### D. Sign-out and shared phones
+
+- After sign-out, Back shows nothing of the old user.
+- A second user signing in in the same browser sees only their own data. The test signs in as another company, then as a rep.
+- A server answer kept by Next carries a token that is already used, so it is never shown again (B). The account itself comes from the server's `/auth/me` for that request only.
+
+#### How these are tested where the API can't be made to fail on purpose
+
+- Several existing tests hold back or fail the browser's first read: the buyers-list race test, the loading-shape design shot and others. With server data, the browser no longer makes that read, so those tests would stop testing anything.
+- The API's test-support routes get a fault switch. It exists only where the test outbox does (`ENABLE_TEST_OUTBOX`, refused in production), and it applies only to the web server's calls (their `User-Agent` is `estapath-web`).
+- With it, a test makes the web server's read fail, slow or drop. The screen falls back, and the test's own browser fault then applies as before. The same switch drives the fallback tests of §8.6.
+
+#### Values relative to "now"
+
+- The greeting ("Good morning") and relative times ("2 days late") are worked out once, at the moment the data was read: on the server for server data, in the browser for browser data.
+- They are passed with the data and never worked out again while the page starts in the browser.
+- So the server's HTML and the browser's first render are the same, and the phone never shows one value and then another.
+- This makes §8.5's last money point concrete. The greeting must be in the server's HTML, because it is the dashboard's heading.
