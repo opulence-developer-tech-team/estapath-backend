@@ -1,0 +1,6 @@
+Wire transfer received
+Amount: USD 1,500.00
+from QA DIASPORA BUYER
+Ref: QAWIRE77812
+Date: 01/12/2026 09:00
+Bank: Access Bank

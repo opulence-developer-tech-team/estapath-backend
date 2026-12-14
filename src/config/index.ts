@@ -191,6 +191,10 @@ const config = {
       [AiTask.ImportMapColumns]: AiModel.Sonnet55,
       [AiTask.ImportReadRows]: AiModel.Haiku55,
       [AiTask.ImportReadPhoto]: AiModel.Opus55,
+      // 11 §5: bank-app screenshots are dense and the amount is money, so
+      // Sonnet; a pasted alert is short plain text, so Haiku.
+      [AiTask.ReceiptReadImage]: AiModel.Sonnet55,
+      [AiTask.ReceiptReadText]: AiModel.Haiku55,
     } satisfies Record<AiTask, AiModel>,
     // A call that takes longer is abandoned (the SDK retries rate limits and
     // overloads with backoff, honouring retry-after, this many times).

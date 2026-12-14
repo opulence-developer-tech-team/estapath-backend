@@ -1,0 +1,6 @@
+Transfer received from TUNDE QA-BELLO
+Amount: NGN 1,200,000.00
+Sender acct 0987654321, BVN 22212345678, card 4111 1111 1111 1111
+Ref: QA0099128
+Date: 28/11/2026 16:40
+Bank: First Bank

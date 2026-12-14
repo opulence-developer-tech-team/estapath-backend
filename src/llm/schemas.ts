@@ -83,11 +83,36 @@ export type IImportMapColumnsOutput = z.infer<typeof importMapColumnsSchema>;
 export type IImportReadRowsOutput = z.infer<typeof importReadRowsSchema>;
 export type IImportReadPhotoOutput = z.infer<typeof importReadPhotoSchema>;
 
+// 5c (11 §5): the six fields of a receipt, each as written or null. Key
+// names avoid the forbidden words (amount, currency, paid …): the answer
+// transcribes, code turns it into money.
+const text = (max: number) => z.string().max(max).nullable();
+
+export const receiptReadSchema = z
+  .object({
+    isReceipt: z.boolean(),
+    sum: text(40),
+    isoCode: z.string().regex(/^[A-Z]{3}$/).nullable(),
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+    time: z.string().regex(/^\d{2}:\d{2}$/).nullable(),
+    sender: text(120),
+    toBank: text(80),
+    reference: text(100),
+    narration: text(200),
+    sumConfidence: z.number().min(0).max(1),
+    dayConfidence: z.number().min(0).max(1),
+  })
+  .strict();
+
+export type IReceiptReadOutput = z.infer<typeof receiptReadSchema>;
+
 export const OUTPUT_SCHEMAS = {
   [AiTask.SuggestBuyerQuestions]: suggestBuyerQuestionsSchema,
   [AiTask.ImportMapColumns]: importMapColumnsSchema,
   [AiTask.ImportReadRows]: importReadRowsSchema,
   [AiTask.ImportReadPhoto]: importReadPhotoSchema,
+  [AiTask.ReceiptReadImage]: receiptReadSchema,
+  [AiTask.ReceiptReadText]: receiptReadSchema,
 } satisfies Record<AiTask, z.ZodType>;
 
 export interface ITaskOutputs {
@@ -95,4 +120,6 @@ export interface ITaskOutputs {
   [AiTask.ImportMapColumns]: IImportMapColumnsOutput;
   [AiTask.ImportReadRows]: IImportReadRowsOutput;
   [AiTask.ImportReadPhoto]: IImportReadPhotoOutput;
+  [AiTask.ReceiptReadImage]: IReceiptReadOutput;
+  [AiTask.ReceiptReadText]: IReceiptReadOutput;
 }

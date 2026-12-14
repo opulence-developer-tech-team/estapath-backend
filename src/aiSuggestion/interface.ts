@@ -1,6 +1,7 @@
 import { Document, Types } from "mongoose";
 import { AiEffect, AiSuggestionKind, AiSuggestionStatus } from "./enum";
 import { AiModel } from "../llm/enum";
+import { IReceiptSuggestionEdit, IReceiptSuggestionOutput } from "../receipt/interface";
 
 export interface IBuyerQuestionOutput {
   question: string;
@@ -23,7 +24,11 @@ export interface IAiSuggestion extends Document {
   subjectId: Types.ObjectId;
   aiRunId: Types.ObjectId;
   llmModel: AiModel;
-  output: IBuyerQuestionOutput;
+  // buyer_question only.
+  output?: IBuyerQuestionOutput;
+  // receipt_match only (11 §9).
+  receipt?: IReceiptSuggestionOutput;
+  editedReceipt?: IReceiptSuggestionEdit;
   schemaVersion: number;
   reasons: string[];
   status: AiSuggestionStatus;

@@ -21,7 +21,23 @@ const aiSuggestionSchema = new Schema<IAiSuggestion>(
     aiRunId: { type: Schema.Types.ObjectId, ref: "AiRun", required: true, immutable: true },
     llmModel: { type: String, enum: Object.values(AiModel), required: true, immutable: true },
     // What the AI said, kept as said (already checked against its schema).
-    output: { type: questionOutput, required: true, immutable: true },
+    output: {
+      type: questionOutput,
+      immutable: true,
+      required: function (this: IAiSuggestion) {
+        return this.kind === AiSuggestionKind.BuyerQuestion;
+      },
+    },
+    // 5c: the receipt as read and checked by code, and the buyers it may
+    // belong to (11 §9). Masked before it is kept; never the pasted text.
+    receipt: {
+      type: Schema.Types.Mixed,
+      immutable: true,
+      required: function (this: IAiSuggestion) {
+        return this.kind === AiSuggestionKind.ReceiptMatch;
+      },
+    },
+    editedReceipt: { type: Schema.Types.Mixed },
     schemaVersion: { type: Number, required: true, min: 1, immutable: true },
     reasons: { type: [{ type: String, maxlength: 300 }], default: [], validate: { validator: (value: unknown[]) => value.length <= 10, message: "At most 10 reasons." } },
     status: { type: String, enum: Object.values(AiSuggestionStatus), default: AiSuggestionStatus.Pending, required: true },

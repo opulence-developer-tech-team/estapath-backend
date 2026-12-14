@@ -29,8 +29,11 @@ const UNAVAILABLE = "Estapath AI is unavailable right now. Nothing was changed, 
 const UNUSABLE = "Estapath AI gave an answer we couldn't use, so nothing was shown or saved. Please try again.";
 
 export type ImportAiTask = AiTask.ImportMapColumns | AiTask.ImportReadRows | AiTask.ImportReadPhoto;
+// Tasks on data the organisation gives us, with no estate gate: imports
+// (5b) and receipts (5c).
+export type DataAiTask = ImportAiTask | AiTask.ReceiptReadImage | AiTask.ReceiptReadText;
 
-interface IRunDataTask<T extends ImportAiTask> {
+interface IRunDataTask<T extends DataAiTask> {
   task: T;
   organization: IOrganization;
   requestedBy: Types.ObjectId;
@@ -147,14 +150,14 @@ class AiRunner {
   }
 
   /**
-   * A task on data the organisation gave us (5b imports): no estate gate,
+   * A task on data the organisation gave us (5b imports, 5c receipts): no estate gate,
    * since no approved information is used, but everything else in the same
    * order: the limits, one prompt builder with untrusted blocks, the call,
    * the checks of the answer, and one metered AiRun for every outcome.
    * Returns the checked answer; the caller still checks each value against
    * its source.
    */
-  public async runDataTask<T extends ImportAiTask>(input: IRunDataTask<T>): Promise<{ value: ITaskOutputs[T]; run: IAiRun }> {
+  public async runDataTask<T extends DataAiTask>(input: IRunDataTask<T>): Promise<{ value: ITaskOutputs[T]; run: IAiRun }> {
     const { task, organization, requestedBy } = input;
     const provider = llmProvider();
     const llmModel = config.ai.models[task];

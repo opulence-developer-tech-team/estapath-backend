@@ -461,6 +461,7 @@ class LedgerService {
             createdBy: actor._id,
             importBatchId: input.importBatchId,
             importRef: input.importRef,
+            aiSuggestionId: input.aiSuggestionId,
           },
         ],
         { session }
@@ -520,6 +521,7 @@ class LedgerService {
         { amountMinor: input.amountMinor, currency: organization.currency, method: input.method, matched: Boolean(buyerId), possibleDuplicates: duplicates.length },
         session
       );
+      if (input.withinTransaction) await input.withinTransaction(session, paymentId);
       return payment;
     });
   }

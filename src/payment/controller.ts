@@ -9,7 +9,9 @@ import { ledgerService } from "../ledger/service";
 import { ledgerActor } from "../ledger/actor";
 import { storedFileService } from "../storedFile/service";
 import { paymentService } from "./service";
-import { PaymentMethod } from "./enum";
+import { PaymentMethod, PaymentSource } from "./enum";
+import { receiptService } from "../receipt/service";
+import { Types } from "mongoose";
 import { IListPaymentsQuery, IMatchBody, IRecordPaymentBody, IRefundBody, IReverseBody, IVerifyBody } from "./interface";
 
 const ok = (res: Response, status: number, description: string, data: unknown) => utils.customResponse({ status, res, message: MessageResponse.Success, description, data });
@@ -33,15 +35,39 @@ class PaymentController {
     const body: IRecordPaymentBody = req.body;
     this.requireMethod(req, body.method);
     const paidAt = this.dayStart(req, body.paidAt, "The payment date");
-    const receipt = body.receiptFileId ? await storedFileService.receiptToAttach(req.user!, body.receiptFileId) : undefined;
-    const { confirmDuplicate, ...input } = body;
+    const { confirmDuplicate, receiptSuggestionId, ...input } = body;
+    // 5c: from a receipt read, the read's own receipt and fingerprint; the
+    // read is decided in the payment's transaction (11 §4).
+    const fromRead = receiptSuggestionId ? await receiptService.forRecording(req.user!, req.organization!, receiptSuggestionId, body.receiptFileId) : undefined;
+    const receipt = !fromRead && body.receiptFileId ? await storedFileService.receiptToAttach(req.user!, body.receiptFileId) : undefined;
     const payment = await ledgerService.recordPayment(ledgerActor(req), {
       ...input,
       // Held back as a possible duplicate unless the person confirmed (A1).
       warnDuplicate: !confirmDuplicate,
       paidAt,
-      receiptFileId: receipt?._id,
-      receiptHash: receipt?.sha256,
+      receiptFileId: fromRead ? fromRead.receiptFileId : receipt?._id,
+      receiptHash: fromRead ? fromRead.receiptHash : receipt?.sha256,
+      ...(fromRead && {
+        source: PaymentSource.AiReceipt,
+        aiSuggestionId: fromRead.suggestion._id,
+        withinTransaction: (session, paymentId) =>
+          receiptService.decideRecorded(
+            fromRead.suggestion,
+            {
+              paymentId,
+              decidedBy: req.userId!,
+              edit: {
+                amountMinor: body.amountMinor,
+                paidOn: body.paidAt,
+                reference: body.reference,
+                senderName: body.senderName,
+                ...(body.buyerId && { buyerId: new Types.ObjectId(body.buyerId) }),
+                ...(body.saleId && { saleId: new Types.ObjectId(body.saleId) }),
+              },
+            },
+            session
+          ),
+      }),
     });
     return ok(res, 201, "Payment recorded. It is waiting to be verified.", await paymentService.detail(req.user!, payment._id));
   }

@@ -14,6 +14,9 @@ const OUTPUT_POLICY: Record<AiTask, { maxChars: number; figures: boolean }> = {
   [AiTask.ImportMapColumns]: { maxChars: 12_000, figures: true },
   [AiTask.ImportReadRows]: { maxChars: 16_000, figures: true },
   [AiTask.ImportReadPhoto]: { maxChars: 40_000, figures: true },
+  // 5c: a receipt states its amount; code parses and checks it (11 §5).
+  [AiTask.ReceiptReadImage]: { maxChars: 4000, figures: true },
+  [AiTask.ReceiptReadText]: { maxChars: 4000, figures: true },
 };
 
 // Keys that would mean the answer is trying to change money, prices or a

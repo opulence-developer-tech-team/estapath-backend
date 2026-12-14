@@ -172,8 +172,8 @@ class AiController {
       const suggestion = await aiSuggestionService.loadPending(id, session);
       const estate = (await Estate.findById(suggestion.subjectId).session(session)) as IEstate | null;
       if (!estate) throw new AppError(404, "Estate not found.");
-      const edited = question !== undefined && question !== suggestion.output.question;
-      const output = edited ? { question: question!, reason: suggestion.output.reason } : suggestion.output;
+      const edited = question !== undefined && question !== suggestion.output!.question;
+      const output = edited ? { question: question!, reason: suggestion.output!.reason } : suggestion.output!;
       const appliedEffects = await aiSuggestionService.applyEffects(suggestion, estate, output, req.userId!, session);
       const result = await aiSuggestionService.decide(
         suggestion,

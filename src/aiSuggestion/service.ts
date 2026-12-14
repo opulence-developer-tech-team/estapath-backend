@@ -46,7 +46,7 @@ class AiSuggestionService {
 
   public async list(estateId: Types.ObjectId | string, status?: AiSuggestionStatus) {
     const now = new Date();
-    const filter: Record<string, unknown> = { subjectEntity: AuditEntity.Estate, subjectId: estateId };
+    const filter: Record<string, unknown> = { kind: AiSuggestionKind.BuyerQuestion, subjectEntity: AuditEntity.Estate, subjectId: estateId };
     if (status === AiSuggestionStatus.Pending) Object.assign(filter, { status, expiresAt: { $gt: now } });
     else if (status === AiSuggestionStatus.Expired) Object.assign(filter, { status: AiSuggestionStatus.Pending, expiresAt: { $lte: now } });
     else if (status) filter.status = status;
@@ -57,18 +57,26 @@ class AiSuggestionService {
   // suggestion, so the person gets the same success; nothing is applied
   // twice. Any other decision on a decided suggestion is still refused
   // (A1, 14 December 2026).
-  public async sameDecision(id: string, status: AiSuggestionStatus.Accepted | AiSuggestionStatus.Rejected, question: string | undefined, session: ClientSession) {
-    const suggestion = await AiSuggestion.findById(id).session(session);
+  public async sameDecision(
+    id: string,
+    status: AiSuggestionStatus.Accepted | AiSuggestionStatus.Rejected,
+    question: string | undefined,
+    session: ClientSession,
+    kind = AiSuggestionKind.BuyerQuestion
+  ) {
+    const suggestion = await AiSuggestion.findOne({ _id: id, kind }).session(session);
     if (!suggestion || suggestion.status === AiSuggestionStatus.Pending) return null;
     if (status === AiSuggestionStatus.Rejected) return suggestion.status === AiSuggestionStatus.Rejected ? suggestion : null;
-    if (suggestion.status === AiSuggestionStatus.Accepted) return question === undefined || question === suggestion.output.question ? suggestion : null;
+    if (suggestion.status === AiSuggestionStatus.Accepted) return question === undefined || question === suggestion.output!.question ? suggestion : null;
     if (suggestion.status === AiSuggestionStatus.Edited) return question === suggestion.editedOutput?.question ? suggestion : null;
     return null;
   }
 
   // Pending and not expired, or a clear reason why not.
-  public async loadPending(id: string, session: ClientSession): Promise<IAiSuggestion> {
-    const suggestion = await AiSuggestion.findById(id).session(session);
+  // Only suggestions of the kind the route handles: a receipt read is never
+  // decided through the buyer-question routes, and the other way round.
+  public async loadPending(id: string, session: ClientSession, kind = AiSuggestionKind.BuyerQuestion): Promise<IAiSuggestion> {
+    const suggestion = await AiSuggestion.findOne({ _id: id, kind }).session(session);
     if (!suggestion) throw new AppError(404, "Suggestion not found.");
     if (isExpired(suggestion)) throw new AppError(409, "This suggestion has expired. Ask Estapath AI for new ones.");
     if (suggestion.status !== AiSuggestionStatus.Pending) throw new AppError(409, "This suggestion has already been decided.");
@@ -142,8 +150,8 @@ class AiSuggestionService {
       kind: suggestion.kind,
       estateId: String(suggestion.subjectId),
       model: suggestion.llmModel,
-      question: suggestion.output.question,
-      reason: suggestion.output.reason,
+      question: suggestion.output!.question,
+      reason: suggestion.output!.reason,
       status: isExpired(suggestion) ? AiSuggestionStatus.Expired : suggestion.status,
       ...(suggestion.editedOutput && { editedQuestion: suggestion.editedOutput.question }),
       ...(suggestion.decidedAt && { decidedAt: suggestion.decidedAt }),

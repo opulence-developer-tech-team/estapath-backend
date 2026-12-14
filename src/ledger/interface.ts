@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import { ClientSession, Types } from "mongoose";
 import { InstalmentKind } from "../instalment/enum";
 import { DepositType, InstalmentAmountRule, PlanFrequency } from "../paymentPlan/enum";
 import { HistoryView } from "./enum";
@@ -82,6 +82,11 @@ export interface IRecordPaymentInput {
   // 5b: an imported payment carries its batch and source row.
   importBatchId?: Types.ObjectId;
   importRef?: string;
+  // 5c: the receipt read it was recorded from, and what else must happen
+  // in the same transaction (the read decided, from pending only). Runs
+  // after the payment is written; the ledger's rules are unchanged.
+  aiSuggestionId?: Types.ObjectId;
+  withinTransaction?: (session: ClientSession, paymentId: Types.ObjectId) => Promise<unknown>;
 }
 
 export interface IVerifyInput {

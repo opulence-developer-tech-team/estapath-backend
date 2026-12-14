@@ -9,6 +9,10 @@ export enum AiTask {
   ImportMapColumns = "import_map_columns",
   ImportReadRows = "import_read_rows",
   ImportReadPhoto = "import_read_photo",
+  // Phase 5c: a payment receipt (11 §5). Six fields only; code parses them,
+  // matches buyers and records nothing until a person does.
+  ReceiptReadImage = "receipt_read_image",
+  ReceiptReadText = "receipt_read_text",
 }
 
 // The image types a model is sent (a ledger page, after our own re-encode).
@@ -69,4 +73,7 @@ export enum PromptSource {
   ImportedText = "imported_text",
   // A photographed ledger page, sent as an image with its own untrusted block.
   ImportedImage = "imported_image",
+  // 5c: a receipt screenshot or photo, or a pasted bank alert (masked first).
+  ReceiptImage = "receipt_image",
+  ReceiptText = "receipt_text",
 }

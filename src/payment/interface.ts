@@ -42,6 +42,8 @@ export interface IRecordPaymentBody {
   senderBank?: string;
   senderAccountLast4?: string;
   receiptFileId?: string;
+  // 5c: recorded from this receipt read (11 §4).
+  receiptSuggestionId?: string;
   confirmDuplicate?: boolean;
 }
 

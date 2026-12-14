@@ -40,6 +40,8 @@ describe("pricing (Anthropic pricing page, 7 Dec 2026)", () => {
       [AiTask.ImportMapColumns]: AiModel.Sonnet55,
       [AiTask.ImportReadRows]: AiModel.Haiku55,
       [AiTask.ImportReadPhoto]: AiModel.Opus55,
+      [AiTask.ReceiptReadImage]: AiModel.Sonnet55,
+      [AiTask.ReceiptReadText]: AiModel.Haiku55,
     });
     for (const model of Object.values(config.ai.models)) expect(Object.values(AiModel)).toContain(model);
   });

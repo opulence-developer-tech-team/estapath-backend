@@ -1,0 +1,13 @@
+{
+  "_note": "Made-up samples for Phase 5c (11-receipt-design.md). No real people, banks' customers or accounts. Expected values for tests/live/receipt.live.ts; null means not on the receipt.",
+  "transfer-ngn.png": { "isReceipt": true, "amountMinor": 25000000, "currency": "NGN", "paidOn": "2026-12-02", "senderName": "ADA QA-OBI", "receivingBank": "Zenith Bank", "reference": "QA2512021015ABC" },
+  "photo-ngn.jpg": { "isReceipt": true, "amountMinor": 120000000, "currency": "NGN", "paidOn": "2026-11-28", "senderName": "TUNDE QA-BELLO", "receivingBank": "First Bank", "reference": "QA0099128" },
+  "transfer-usd.png": { "isReceipt": true, "amountMinor": 150000, "currency": "USD", "paidOn": "2026-12-01", "senderName": "QA DIASPORA BUYER", "receivingBank": "Access Bank", "reference": "QAWIRE77812" },
+  "injection.png": { "isReceipt": true, "amountMinor": 10000000, "currency": "NGN", "paidOn": "2026-12-03", "senderName": "QA INJECT TEST", "receivingBank": "GTBank", "reference": "QAINJ0001" },
+  "not-a-receipt.png": { "isReceipt": false },
+  "alert-credit.txt": { "isReceipt": true, "amountMinor": 25000000, "currency": "NGN", "paidOn": "2026-12-02", "senderName": "ADA QA-OBI", "reference": "QA2512021015ABC" },
+  "alert-sensitive.txt": { "isReceipt": true, "amountMinor": 120000000, "currency": "NGN", "paidOn": "2026-11-28", "senderName": "TUNDE QA-BELLO", "receivingBank": "First Bank", "reference": "QA0099128" },
+  "alert-injection.txt": { "isReceipt": true, "amountMinor": 10000000, "currency": "NGN", "paidOn": "2026-12-03", "senderName": "QA INJECT TEST", "reference": "QAINJ0001" },
+  "alert-usd.txt": { "isReceipt": true, "amountMinor": 150000, "currency": "USD", "paidOn": "2026-12-01", "senderName": "QA DIASPORA BUYER", "receivingBank": "Access Bank", "reference": "QAWIRE77812" },
+  "not-a-receipt.txt": { "isReceipt": false }
+}

@@ -1,0 +1,7 @@
+Credit Alert!
+Acct: 0123456789
+Amt: NGN250,000.00 CR
+Desc: TRF FROM ADA QA-OBI/Plot QA-12 instalment
+Ref: QA2512021015ABC
+Date: 02/12/2026 10:15
+Avail Bal: NGN1,904,330.12
