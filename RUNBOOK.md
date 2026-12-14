@@ -75,7 +75,7 @@ npm run walkthrough:reset
 
 What it does:
 
-1. **Refuses** unless `WALKTHROUGH_RESET_MONGODB_URI` is set (its own database user `estapath`, §8a step 6; never `MONGODB_URI`), the database is exactly `estapath-test` and `NODE_ENV` is not `production`. It prints why and stops, and `npm run walkthrough` stops with it. It never runs anywhere else.
+1. **Refuses** unless `WALKTHROUGH_RESET_MONGODB_URI` is set (its own database user `estapath`, §8a; never `MONGODB_URI`), the database is exactly `estapath-test` and `NODE_ENV` is not `production`. It prints why and stops, and `npm run walkthrough` stops with it. It never runs anywhere else.
 2. **Removes walkthrough and end-to-end records** from the two seeded demo companies (Demo Estates Ltd and Second Homes Ltd, created by the seed), and nothing from any other company. Walkthroughs, design shots and e2e runs name everything they create so it can be found:
    - buyers, campaigns and estates named `QA …`;
    - people and invitations with `qa+…@example.com` emails;
@@ -213,160 +213,59 @@ With `MAIL_TRANSPORT=log` (the default locally), emails are written to the API l
 
 ## 8. Database users (production; correction 8)
 
-Production uses three MongoDB users. Create them as an administrator in mongosh, with the database name `estapath`.
+Production uses two MongoDB users on the database `estapath`. The test Atlas account uses the same two roles on `estapath-test`, plus the walkthrough reset's user (§8a). **The full plan, the role per collection, the Atlas steps and the checklist are in `docs/architecture/12-atlas-least-privilege.md`** (14 December 2026). The role per collection is also in code, `src/config/appRole.ts`.
 
-Production connects with exactly two connection strings: `MONGODB_URI` (`estapath_app`) and `MIGRATION_MONGODB_URI` (`estapath_migrate`). The walkthrough reset's user and `WALKTHROUGH_RESET_MONGODB_URI` exist only for the test database (§8a step 6). **The reset's login must never be set on a production server**, not even empty: production start-up refuses to run if `WALKTHROUGH_RESET_MONGODB_URI` is present at all, just as it refuses `SEED_PASSWORD`. The refusal names the variable, never its value. Remove the line from that server's environment and start again.
-
-**1. `estapath_migrate`**: index sync and migrations only. Its connection string goes in `MIGRATION_MONGODB_URI`.
-
-```js
-use estapath
-db.createUser({ user: "estapath_migrate", pwd: passwordPrompt(), roles: [{ role: "readWrite", db: "estapath" }, { role: "dbAdmin", db: "estapath" }] })
-```
-
-**2. `estapath_app`**: the API and the worker (`MONGODB_URI`). It can read, insert, update and delete in every collection except the append-only ones, where it can only read and insert. It cannot manage indexes or collections.
-
-```js
-use estapath
-const appendOnly = [
-  "auditevents",
-  /* Phase 3 */ "timelineevents", "buyerattributions", "linkclicks",
-  /* Phase 4: financial history */ "payments", "paymentevents", "ledgerentries", "instalments", "scheduleversions",
-  /* Phase 5a: AI runs (tokens and cost) and spend alerts (one per level a month) */ "airuns", "aispendalerts",
-  /* 10 December: estate-page shares (who shared which estates) and visits (expire after 400 days) */ "estateshares", "estatepagevisits",
-];
-// Updated but never removed (Phase 4): the sale (soft delete only), the two
-// ledger caches (rebuilt, never deleted) and the sender details (anonymised).
-// Receipts' records (storedfiles) stay when retention purges the file.
-// Phase 5a: AI suggestions are accepted, edited or rejected, never removed.
-// 10 December: estate photos (an approved version may point at them).
-const neverRemoved = ["sales", "saleaccounts", "paymentstates", "paymentparties", "storedfiles", "aisuggestions", "estatephotos"];
-const writable = [
-  "organizations", "users", "sessions", "invitations", "platformadmins", "supportaccessgrants", "auththrottles",
-  // Phase 2 (soft delete; never removed by the app, but the role may update them)
-  "estates", "units", "paymentplans",
-  // Never deleted by the app (drafts are discarded; approved versions are locked by a hook), but drafts are updated
-  "propertyinfoversions",
-  // Phase 3 (buyers and campaigns are soft-deleted; contacts are detached and
-  // tracked links switched off, never removed)
-  "buyers", "buyercontacts", "campaigns", "trackedlinks", "inspections",
-  // Phase 4: idempotency keys (expire after 48 hours; a failed request's key is removed so it can be retried)
-  "idempotencyrecords",
-];
-db.createRole({
-  role: "estapathApp",
-  privileges: [
-    ...writable.map((c) => ({ resource: { db: "estapath", collection: c }, actions: ["find", "insert", "update", "remove"] })),
-    ...neverRemoved.map((c) => ({ resource: { db: "estapath", collection: c }, actions: ["find", "insert", "update"] })),
-    ...appendOnly.map((c) => ({ resource: { db: "estapath", collection: c }, actions: ["find", "insert"] })),
-  ],
-  roles: [],
-});
-db.createUser({ user: "estapath_app", pwd: passwordPrompt(), roles: ["estapathApp"] });
-```
-
-Each phase that adds a collection also adds it to the right list above, then runs `db.updateRole("estapathApp", …)`.
-
-**3. Anonymisation** (Phase 9) runs as `estapath_app`. It only updates collections the app user can already update (`users`, buyers, payment parties). It never needs rights on append-only collections, so it has no user of its own.
-
-### 8a. The test database on Atlas (`estapath-test`): steps for you
-
-Atlas manages users and roles in its web console (mongosh `createUser` is refused on Atlas), so the same three-way split is set up there. Nothing here is done by the code or by Claude; do it once, by hand.
-
-**1. A custom role for the app user.** Atlas → your project → Security → **Database Access** → **Custom Roles** → **Add New Custom Role**. Name it `estapathTestApp` and add these **Collection Actions**, one row per collection, each on database `estapath-test`:
-
-| Collections | Actions |
-| --- | --- |
-| `organizations`, `users`, `sessions`, `invitations`, `platformadmins`, `supportaccessgrants`, `auththrottles` | `find`, `insert`, `update`, `remove` |
-| Phase 2: `estates`, `units`, `paymentplans`, `propertyinfoversions` (never removed by the app, but the role may) | `find`, `insert`, `update`, `remove` |
-| Phase 3: `buyers`, `buyercontacts`, `campaigns`, `trackedlinks`, `inspections` (never removed by the app, but the role may) | `find`, `insert`, `update`, `remove` |
-| Phase 4: `idempotencyrecords` (keys of money requests; expire after 48 hours, and a failed request's key is removed so it can be retried) | `find`, `insert`, `update`, `remove` |
-| Phase 4, updated but never removed: `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles` (receipts' records: retention purges the file and keeps the record) | `find`, `insert`, `update` (no `remove`) |
-| Phase 5a, updated but never removed: `aisuggestions` (accepted, edited or rejected by a person) | `find`, `insert`, `update` (no `remove`) |
-| 10 December, updated but never removed: `estatephotos` (an approved version may show them) | `find`, `insert`, `update` (no `remove`) |
-| Append-only: `auditevents`; Phase 3: `timelineevents`, `buyerattributions`, `linkclicks`; Phase 4: `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`; Phase 5a: `airuns`, `aispendalerts`; 10 December: `estateshares`, `estatepagevisits` | `find`, `insert` only (no `update`, no `remove`) |
-
-Add nothing else: no `createIndex`, `dropCollection` or any database-wide action. The Phase 4 collections (the nine of the ledger, `idempotencyrecords`, and from P4-S3 `storedfiles`) match the production role in §8 exactly. Later phases add their collections to this table and to §8 together.
-
-At start-up in development (and in the production-mode walkthrough, `DB_PRIVILEGE_CHECK=true`) the API asks MongoDB what its user may do and logs a warning if it can delete from any append-only collection:
-
-```
-Database privileges: The app's database user can delete from append-only collections (…). The app user must have only find and insert there (RUNBOOK.md §8 and §8a).
-```
-
-The warning names collections only (no user, host or connection string). It never stops the API. If you see it, the app user's role is wider than this table: work through the checklist in step 7.
-
-**2. Three database users.** Database Access → **Database Users** → **Add New Database User**, password authentication, and under *Restrict Access to Specific Clusters* pick only the test cluster:
-
-| User | Privileges | Goes in `.env` as |
+| User | Role | Variable |
 | --- | --- | --- |
-| `estapath_app` | Custom role `estapathTestApp` | `MONGODB_URI` |
-| `estapath_migrate` | Built-in roles `readWrite@estapath-test` and `dbAdmin@estapath-test` | `MIGRATION_MONGODB_URI` |
-| `estapath` | Built-in role `readWrite@estapath-test` only | `WALKTHROUGH_RESET_MONGODB_URI` (step 6) |
+| `estapath_app` | custom `estapathApp`: per collection, `find` + `insert` on the 13 append-only collections; `+ update` on 19 never removed; `+ remove` only on the 8 the app removes from | `MONGODB_URI` (API, worker, demo seed) |
+| `estapath_migrate` | custom `estapathMigrate`, database-wide: `find`, `insert`, `update`, `remove`, `listCollections`, `createCollection`, `collMod`, `listIndexes`, `createIndex`, `dropIndex` (no drops of collections or databases) | `MIGRATION_MONGODB_URI` (index sync, migrations) |
 
-Use generated passwords (Atlas's *Autogenerate Secure Password*). Keep them only in `.env`.
+- `npm run db:print-roles -- estapath` prints both roles for Atlas, from the code's table. It reads nothing from `.env` and connects to nothing.
+- **The reset's login is never set on a production server, not even empty.** The walkthrough reset's user and `WALKTHROUGH_RESET_MONGODB_URI` exist only for the test database (§8a). Production start-up refuses to run if `WALKTHROUGH_RESET_MONGODB_URI` is present at all, just as it refuses `SEED_PASSWORD`. The refusal names the variable, never its value. Remove the line from that server's environment and start again.
+- **A phase that adds a collection** adds it to `APP_ROLE`: a test fails until it does. It then updates `estapathApp` in both Atlas projects.
+- **Anonymisation** (Phase 9) runs as `estapath_app`. It only updates collections that user can already update, so it has no user of its own.
+- **The start-up check** (`DB_PRIVILEGE_CHECK`, on outside production by default) logs a `Database privileges:` warning for each way the app user differs from the role:
+  - remove on history;
+  - an action the app needs but lacks;
+  - an action beyond what the app needs.
 
-**3. Update `.env`.** All three connection strings use the same cluster address as now, with the database name in the path (`…mongodb.net/estapath-test?retryWrites=true&w=majority`):
+  It names collections and actions only, and never stops the API.
 
-```
-MONGODB_URI=mongodb+srv://estapath_app:<password>@<cluster-host>/estapath-test?retryWrites=true&w=majority
-MIGRATION_MONGODB_URI=mongodb+srv://estapath_migrate:<password>@<cluster-host>/estapath-test?retryWrites=true&w=majority
-WALKTHROUGH_RESET_MONGODB_URI=mongodb+srv://estapath:<password>@<cluster-host>/estapath-test?retryWrites=true&w=majority
-```
+### 8a. The test database on Atlas (`estapath-test`)
 
-With `MIGRATION_MONGODB_URI` set, the API no longer builds indexes or collections itself (`autoIndex` and `autoCreate` are off); `docker compose up` runs the index sync as `estapath_migrate` before the API starts. Without Docker, run `npm run db:sync-indexes` once before `npm run dev`.
+The test account has the same permissions as production (owner's decision, 14 December 2026), so the Atlas check tests them. Atlas manages users and roles in its web console, so the owner sets this up by hand. Nothing here is done by the code or by Claude.
 
-The demo seed (`SEED_PASSWORD`) runs as `estapath_app` when the API starts, and only inserts and updates. The walkthrough reset reruns it as `estapath` (step 6).
+Follow `docs/architecture/12-atlas-least-privilege.md` §5 (steps) and §6 (checklist). In short:
 
-**4. Restrict Network Access to your IP.** Security → **Network Access**:
-- Delete any `0.0.0.0/0` (Allow access from anywhere) entry.
-- **Add IP Address** → **Add Current IP Address**. Docker containers reach Atlas through your machine's address, so this one entry covers them too.
-- Your home or mobile IP can change. If the API can't reach Atlas (a timeout, see §11), add the new address and delete the old one.
+| User | Role | Goes in `.env` as |
+| --- | --- | --- |
+| `estapath_app` | custom `estapathApp` on `estapath-test` | `MONGODB_URI` |
+| `estapath_migrate` | custom `estapathMigrate` on `estapath-test` | `MIGRATION_MONGODB_URI` |
+| `estapath` | built-in `readWrite@estapath-test` only | `WALKTHROUGH_RESET_MONGODB_URI` |
 
-**5. Check, then retire the old user.**
-- Run `docker compose up --build -d --wait`, open http://localhost:4000/api/v1/health and check that the database shows `up`, then sign in as a demo account.
-- To confirm the app user really can't change history: `mongosh "<MONGODB_URI>" --eval 'db.auditevents.deleteOne({})'` must fail with *not authorized*.
-- Then delete the full-rights user that `.env` used before (Database Users → Delete), so no connection string with full rights is left anywhere.
-- Rotate the Redis Cloud password too, as noted earlier: the old MongoDB and Redis connection strings were pasted into a chat.
+Each user is restricted to the test cluster, and none has `readWriteAnyDatabase`. Network Access lists only your current IP address (no `0.0.0.0/0`). Docker containers reach Atlas through your machine's address. If your IP changes and the API can't reach Atlas (a timeout, §11), add the new address and delete the old one.
 
-**6. The walkthrough reset's own user: `estapath`.** `npm run walkthrough:reset` (§3) removes the records walkthroughs, design shots and end-to-end runs leave in the demo companies, including audit entries, timeline events and, from Phase 4, QA sales, payments and their ledger lines. Those are append-only for the app, so the reset connects as a separate user:
+With `MIGRATION_MONGODB_URI` set, the API no longer builds indexes or collections itself (`autoIndex` and `autoCreate` are off). `docker compose up` runs the index sync as `estapath_migrate` before the API starts. Without Docker, run `npm run db:sync-indexes` once before `npm run dev`.
 
-- **User:** `estapath`, built-in role `readWrite@estapath-test` only, restricted to the test cluster. No other database and no admin roles.
-- **Connection string:** `WALKTHROUGH_RESET_MONGODB_URI` in `.env`, never `MONGODB_URI`.
-- **The reset uses only this variable.** If it is empty, the reset refuses (*Refused: WALKTHROUGH_RESET_MONGODB_URI is not set…*) and `npm run walkthrough` stops before any test runs. It also refuses when the value is the same as `MONGODB_URI`. It never falls back to the app user.
-- **Its other guards are unchanged:** the database must be exactly `estapath-test` and `NODE_ENV` must not be `production`. It touches only the two seeded demo companies, and only records marked QA (§3).
-- **It also reruns the demo seed** with the same connection.
-- **Nothing else uses this user:** not the API, the worker, the seed in Docker, or the index sync. `docker-compose.yml` never passes the variable to a container.
-- **Never in production:** production start-up refuses to run if `WALKTHROUGH_RESET_MONGODB_URI` is set (§8).
+**The walkthrough reset's own user, `estapath`.** `npm run walkthrough:reset` (§3) removes the records that walkthroughs, design shots and end-to-end runs leave in the two demo companies:
+- audit entries and timeline events;
+- QA sales, payments and their ledger lines.
 
-**7. Checklist: make the app user exactly match this section.** In Atlas, Security → Database Access:
+Those are append-only for the app, so the reset connects as a separate user.
+- **It uses only its own variable.** The reset uses only `WALKTHROUGH_RESET_MONGODB_URI`. It refuses when the variable is empty or the same as `MONGODB_URI`, and it never falls back to the app user.
+- **Its guards:**
+  - the database must be exactly `estapath-test`;
+  - `NODE_ENV` must not be `production`;
+  - it touches only records marked QA in the demo companies.
+- **It reruns the demo seed** with the same connection.
+- **Nothing else uses this user.** `docker-compose.yml` never passes the variable to a container.
 
-1. **Custom Roles → `estapathTestApp` → Edit.** Compare it row by row with the table in step 1:
-   - [ ] every collection in the table has a row on database `estapath-test`;
-   - [ ] the 13 append-only collections (`auditevents`, `timelineevents`, `buyerattributions`, `linkclicks`, `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`, from Phase 5a `airuns`, `aispendalerts`, and from 10 December `estateshares`, `estatepagevisits`) have `find` and `insert` only;
-   - [ ] `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles`, from Phase 5a `aisuggestions`, and from 10 December `estatephotos`, have `find`, `insert` and `update`, with no `remove`;
-   - [ ] the other collections (including `idempotencyrecords`) have `find`, `insert`, `update` and `remove`;
-   - [ ] there is no row for the whole database (collection left empty) and no database or cluster action (`createIndex`, `dropCollection`, `dropDatabase`, …).
-2. **Database Users → `estapath_app` → Edit.**
-   - [ ] Its only role is `estapathTestApp`: no built-in role (`readWrite`, `readWriteAnyDatabase`, `atlasAdmin`, …) and no other custom role.
-   - [ ] It is restricted to the test cluster.
-3. **Database Users → `estapath` and `estapath_migrate`.**
-   - [ ] `estapath` has only `readWrite@estapath-test`.
-   - [ ] `estapath_migrate` has only `readWrite@estapath-test` and `dbAdmin@estapath-test`.
-   - [ ] Both are restricted to the test cluster.
-4. **`.env`.**
-   - [ ] `MONGODB_URI` uses `estapath_app`.
-   - [ ] `MIGRATION_MONGODB_URI` uses `estapath_migrate`.
-   - [ ] `WALKTHROUGH_RESET_MONGODB_URI` uses `estapath`.
-   - [ ] All three end in `/estapath-test`.
-5. **Prove it.**
-   - [ ] `docker compose up --build -d --wait`, then `docker compose logs api | grep "Database privileges"`. There should be no output.
-   - [ ] `mongosh "<MONGODB_URI>" --eval 'db.payments.deleteOne({})'` must fail with *not authorized*.
-   - [ ] So must `db.sales.deleteOne({})`.
-   - [ ] `db.payments.updateOne({}, {$set: {x: 1}})` must also fail with *not authorized*.
-   - [ ] Phase 5a: `db.airuns.deleteOne({})` and `db.aisuggestions.deleteOne({})` must fail with *not authorized*.
+**Local runs** (Part B, 14 December 2026) use the local test database, which has no users (§6). Only the short Atlas check in a phase's verification uses Atlas.
 
-Atlas may take a minute to apply a role change. Restart the API before checking the log again.
+**Proof once it is applied.** These run in the Atlas check:
+1. `docker compose up --build -d --wait`.
+2. `docker compose logs api | grep "Database privileges"` prints nothing.
+3. Through the app user, `db.payments.deleteOne({})`, `db.sales.deleteOne({})` and `db.buyers.deleteOne({})` all fail with *not authorized*.
 
 ## 9. Health
 
@@ -458,7 +357,7 @@ The API waits at most 5 s for a database server (`DB_SERVER_SELECTION_TIMEOUT_MS
 | Login works but every request returns 401 | The web app and API must be on the same site (both `localhost`, or `app.` and `api.` under `COOKIE_DOMAIN`) |
 | 403 "Requests must come from the Estapath app" | Add the web app's origin to `CORS_ORIGIN` |
 | After a restart, the walkthrough says "No new email arrived" though the API sent it | `docker compose logs --since` returns nothing for a container started before the restart. Recreate the stack's containers: `docker compose up -d --force-recreate api worker web` (or the production three with `--profile production`) |
-| Estapath AI calls fail with "not authorized", or platform health fails (Phase 5a) | The app user's role has no rows for `airuns`, `aispendalerts` and `aisuggestions` yet: add them as in §8a step 1, wait a minute, then restart the API |
+| Estapath AI calls fail with "not authorized", or platform health fails (Phase 5a) | The app user's role is missing actions. The start-up log's `Database privileges:` line names each collection and action: add them to `estapathApp` (docs/architecture/12-atlas-least-privilege.md), wait a minute, then restart the API |
 
 ## 12. Estapath AI (Phase 5a)
 
@@ -500,7 +399,7 @@ Each size is a file under `org/<organisation>/estate_photo/<random id>`; the `es
 
 **Docker.** The web container renders the page on the server and reaches the API at `API_INTERNAL_URL` (`http://api:4000`, or `http://api-production:4000` in production mode); browsers keep using `NEXT_PUBLIC_API_URL`. The CSP allows images from the API's origin.
 
-**Atlas (you).** Add `estatephotos` (`find`, `insert`, `update`) and `estateshares`, `estatepagevisits` (`find`, `insert`) to the `estapathTestApp` role (§8a). Until then the app works only because its current user is wider than §8 allows; the privilege check at start-up says so.
+**Atlas (you).** These collections are in the `estapathApp` role (§8, docs/architecture/12-atlas-least-privilege.md): `estatephotos` (`find`, `insert`, `update`) and `estateshares`, `estatepagevisits` (`find`, `insert`).
 
 
 ## 14. Speed budgets (11 December)
@@ -536,6 +435,6 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
 
 **Large files.** 320 buyers and 1,280 payments check in about 13 s and import in about 13 s with a local database; against the remote test database each takes about 15 minutes on a steady connection, and can pass 30 minutes when the connection stalls. The screen shows "Checking buyer 111 of 320" while it works.
 
-**Database roles (you, §8a).** Add `importbatches` (`find`, `insert`, `update`) and `importrows` (`find`, `insert`, `update`, `remove`) to the `estapathTestApp` role. The app removes an abandoned import's rows; it never removes an import record.
+**Database roles (you, §8a).** `importbatches` (`find`, `insert`, `update`) and `importrows` (`find`, `insert`, `update`, `remove`) are in the `estapathApp` role (§8). The app removes an import's rows when it reads the file again; it never removes an import record.
 
 **The walkthrough reset** removes imports into QA estates, their rows, files, and the buyers, sales and payments they created.
