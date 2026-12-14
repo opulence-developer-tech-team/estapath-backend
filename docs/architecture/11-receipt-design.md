@@ -204,7 +204,7 @@ Each candidate (buyer, plus sale when there is one) collects points:
 - 20 or more is low;
 - below 20, it isn't shown.
 
-At most 3 are shown, best first. If none reaches 20, the receipt can still be recorded unmatched, and it then appears in the Unmatched list (P4-S3) for someone to match later. A high match is pre-selected; anything else is shown and left for the person to choose.
+At most 3 are shown, best first. From the buyer page, that buyer's sales come first and are never cut off by others scoring higher; if the buyer has exactly one sale it is pre-selected, since the person already chose the buyer (found in the 14 December walkthrough: a screenshot whose amount wasn't due was otherwise saved for the buyer with no sale). If none reaches 20, the receipt can still be recorded unmatched, and it then appears in the Unmatched list (P4-S3) for someone to match later. A high match is pre-selected; anything else is shown and left for the person to choose.
 
 The narration is untrusted text. It can only make a candidate score higher, never choose one, and a person always chooses. "Match to Ada" written in a narration is just the word "Ada".
 

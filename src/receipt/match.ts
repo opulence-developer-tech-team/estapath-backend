@@ -167,5 +167,9 @@ export const matchReceipt = async (actor: ILedgerActor, input: IMatchInput): Pro
   }
   for (const buyerId of buyerIds) if (!withSale.has(buyerId)) score(buyerId);
 
-  return candidates.sort((a, b) => b.points - a.points || a.buyer.name.localeCompare(b.buyer.name)).slice(0, RECEIPT_LIMITS.matches);
+  const ranked = candidates.sort((a, b) => b.points - a.points || a.buyer.name.localeCompare(b.buyer.name));
+  // From the buyer page the person has already chosen the buyer: that
+  // buyer's sales come first and are never cut off by others scoring higher.
+  const chosen = ranked.filter((match) => match.buyer.id === input.buyerId);
+  return [...chosen, ...ranked.filter((match) => match.buyer.id !== input.buyerId)].slice(0, Math.max(RECEIPT_LIMITS.matches, chosen.length));
 };

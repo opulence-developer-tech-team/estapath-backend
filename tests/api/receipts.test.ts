@@ -279,6 +279,22 @@ describe("matching (code only)", () => {
     const res = await read(owner, { text: "Credit Alert Amt: NGN250,000.00 from Someone", buyerId });
     expect(res.body.data.matches[0]).toMatchObject({ buyer: { id: buyerId }, confidence: "low", reasons: [{ kind: "chosen_buyer" }] });
   });
+
+  it("the buyer page's buyer stays first even when three other buyers score higher (walkthrough 67)", async () => {
+    for (let index = 0; index < 3; index++) {
+      const same = await owner.post("/api/v1/buyers").send({ name: "QA Same Sender", phone: `0803${++phoneCounter}`, source: "referral", confirmSimilar: true });
+      expect(same.status, same.body.description).toBe(201);
+    }
+    const buyerId = await addBuyer(owner, "Page QA Chosen");
+    const saleId = await newSale(buyerId);
+    fakeProvider.script(answer({ sender: "QA SAME SENDER" }));
+    const res = await read(owner, { text: "Credit Alert Amt: NGN250,000.00 from QA SAME SENDER", buyerId });
+    expect(res.status, res.body.description).toBe(201);
+    const matches = res.body.data.matches as { buyer: { id: string; name: string }; sale?: { id: string } }[];
+    expect(matches).toHaveLength(3);
+    expect(matches[0]).toMatchObject({ buyer: { id: buyerId }, sale: { id: saleId } });
+    expect(matches.slice(1).map((match) => match.buyer.name)).toEqual(["QA Same Sender", "QA Same Sender"]);
+  });
 });
 
 describe("instructions on a receipt have no effect", () => {
