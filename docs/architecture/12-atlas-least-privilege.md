@@ -174,3 +174,42 @@ Each phase that adds a collection also does three things:
 - adds the collection to `APP_ROLE`, or the tests fail;
 - updates both projects' `estapathApp` role;
 - notes it in RUNBOOK §8.
+
+## 8. Production Atlas checklist
+
+Read this before any Phase 8 or launch work (14 December 2026, the owner's order). Every box must be ticked before real customers' data goes in.
+
+**The account and the cluster**
+- [ ] A separate MongoDB Atlas account just for Estapath production, not the test account and not one shared with other projects.
+- [ ] Two-factor sign-in turned on for that account.
+- [ ] Backups turned on for the production cluster.
+- [ ] The cluster in the same region as the server: every request makes several database round trips, so distance multiplies.
+
+**The two roles, generated, never clicked in by hand**
+- [ ] Generate both custom roles, `estapathApp` and `estapathMigrate`, from `src/config/appRole.ts` with the production database name instead of `estapath-test`:
+
+  ```bash
+  npm run db:print-roles -- estapath
+  ```
+
+- [ ] Save its two `--privilege` lines into a file of Atlas CLI commands (`atlas customDbRoles create estapathApp --privilege "…"` and the same for `estapathMigrate`, with the production project id), and apply that file with the Atlas CLI. Don't tick collections in the Atlas web screens.
+- [ ] After applying, the roles in Atlas match the printed lines exactly (§6).
+
+**Exactly two users**
+- [ ] `estapath_app`, with `estapathApp` only, used in `MONGODB_URI`.
+- [ ] `estapath_migrate`, with `estapathMigrate` only, used in `MIGRATION_MONGODB_URI`.
+- [ ] Both restricted to the production cluster.
+- [ ] No walkthrough reset user (`estapath`, §4), and no user with a built-in "any database" role (`readWriteAnyDatabase`, `atlasAdmin` and the like).
+
+**Network access**
+- [ ] The server's IP only (the hosts that run the API and the worker). Never a laptop's IP, and never `0.0.0.0/0`.
+
+**Passwords**
+- [ ] The owner creates both passwords.
+- [ ] They go only into the hosting provider's secret settings. They are never stored on a laptop, in `.env`, in chat or in the repo.
+
+**The reset variable**
+- [ ] `WALKTHROUGH_RESET_MONGODB_URI` is never set in production. The server already refuses to start if it is present at all (RUNBOOK §8).
+
+**Before go-live**
+- [ ] Start the production API with `DB_PRIVILEGE_CHECK=true` and confirm the start-up role check passes: no `Database privileges:` line in the start-up log.

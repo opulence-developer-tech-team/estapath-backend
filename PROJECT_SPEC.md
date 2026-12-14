@@ -479,3 +479,5 @@ Secrets live only in the repository's Actions secrets, never in the workflow fil
 - the migration user (`estapath_migrate`, role `estapathMigrate`) in `MIGRATION_MONGODB_URI`.
 
 Each user is restricted to the production cluster. There is no reset user, and network access is limited to the API's and worker's hosts. The test Atlas account has the same roles, so each phase's Atlas check tests them.
+
+**Read first:** the "Production Atlas checklist" (docs/architecture/12-atlas-least-privilege.md §8) must be read before any Phase 8 or launch work, and every box ticked before real customers' data goes in.

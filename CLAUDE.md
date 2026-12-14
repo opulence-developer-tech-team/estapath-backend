@@ -64,6 +64,7 @@ If the docs and the code disagree, ask the owner; don't guess.
 - **The live AI check:** the owner runs `npm run test:live`; never run it.
 - **Before every run, check disk:** stop if `df -h /` shows less than 10 GB free. Never delete the owner's files.
 - **Phases:** stop for the owner's review at the end of each phase or part, as the prompt says.
+- **Phase 8 and launch:** before any Phase 8 or launch work, read the "Production Atlas checklist" in `docs/architecture/12-atlas-least-privilege.md` §8.
 
 ## Testing
 
