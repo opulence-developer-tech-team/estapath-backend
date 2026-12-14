@@ -65,6 +65,52 @@ AUTH_RATE_LIMIT_PER_15_MINUTES=5000 RATE_LIMIT_PER_MINUTE=5000 docker compose up
 
 `npm run walkthrough` runs each phase in its own Playwright process, in order (`e2e/walkthrough/run.mjs`); extra arguments pass through, e.g. `npm run walkthrough -- --project=phone`. A whole run takes about 40 minutes in development mode and an hour in production mode against the us-east-1 test database. Run nothing else against the stack meanwhile.
 
+#### The local test database and how a phase is verified (14 December 2026)
+
+Every Docker-stack, walkthrough and design-shot run uses **the local test database**. Only one short check per phase uses Atlas.
+
+**The local test database** (`docker-compose.localdb.yml`, committed, no secrets):
+- MongoDB 8.0 as a single-node replica set (transactions need one), database `estapath-test`.
+- Published on `127.0.0.1:27018` only, with no password, so nothing outside this machine can reach it.
+- Data in the named volume `estapath-test-db`. `down` keeps the data; `down -v` empties it, and the seed fills it again on the next `up`.
+- The override points every service of both stacks at it. `.env` is not changed, and its `MONGODB_URI` stays the Atlas test account.
+- **Docker Desktop's Linux kernel must be 7.0.14 or newer.** MongoDB 8 refuses to start on kernels 6.19 to 7.0.13 because of a known crash bug (SERVER-125742). Check with `docker run --rm alpine uname -r`, and update Docker Desktop if it is older.
+
+```bash
+# development mode
+AUTH_RATE_LIMIT_PER_15_MINUTES=5000 RATE_LIMIT_PER_MINUTE=5000 \
+  docker compose -f docker-compose.yml -f docker-compose.localdb.yml up --build -d --wait
+# production mode (stop the development stack first; same ports)
+AUTH_RATE_LIMIT_PER_15_MINUTES=5000 RATE_LIMIT_PER_MINUTE=5000 \
+  docker compose -f docker-compose.yml -f docker-compose.localdb.yml --profile production up --build -d --wait api-production worker-production web-production
+
+# the walkthrough (in estapath-frontend): the reset gets the local database for this run only
+WALKTHROUGH_RESET_MONGODB_URI="mongodb://127.0.0.1:27018/estapath-test?directConnection=true" npm run walkthrough
+```
+
+**Verifying a phase:**
+1. **Free disk first.** Before every run, `df -h /` must show at least 10 GB free. If it doesn't, stop and free space first.
+2. **Seeded-money snapshot before.** In estapath-backend, with the same variable for the database being checked:
+
+   ```bash
+   WALKTHROUGH_RESET_MONGODB_URI=… npm run walkthrough:money-snapshot
+   ```
+
+   It is read-only: counts and digests of the seeded money, with the same guards as the reset. Record ids are in the digest, so the local database and Atlas each have their own.
+3. **Four full passes on the local database** with zero failures:
+   - development mode, phone on slow 3G;
+   - development mode, desktop;
+   - production mode, phone on slow 3G;
+   - production mode, desktop.
+
+   Each pass starts from the reset. No failure is accepted.
+4. **A short Atlas check, 20 to 30 minutes.**
+   - **Setup:** production mode, phone, the normal stack (`docker compose --profile production …` without the override, so `.env`'s Atlas users are used), from the reset with the Atlas reset user, and `DB_PRIVILEGE_CHECK=true`.
+   - **It covers:** sign-in, add a buyer, a sale, recording and confirming a payment, a receipt read (5c), a small import, AI suggestions (fake provider), and the public estate page.
+   - **Permissions:** the start-up log must have no `Database privileges:` line. Any *not authorized* error is reported with its collection and action.
+   - **Rule B applies only here.** A step that fails only because the distant Atlas database answered too slowly may be accepted, written down with its timing and reason. Nothing else may fail.
+5. **Seeded-money snapshot after**, on both databases. Each must equal its own *before*.
+
 #### Starting from the same data: `npm run walkthrough:reset` (P3-FIX)
 
 `npm run walkthrough` first runs `npm run walkthrough:reset` in estapath-backend, so every run starts from the same data. You can also run it on its own from estapath-backend:

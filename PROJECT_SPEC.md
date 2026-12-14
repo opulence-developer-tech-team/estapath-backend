@@ -432,9 +432,50 @@ Items 10–14 were added on 6 December 2026, approved by the owner.
 | Phase | Note |
 | --- | --- |
 | 5. AI (5a–5d) | Item 3: a model setting per task through the `llm` provider interface; every call metered on `AiRun` (tokens, cost) per organisation; the monthly allowance per plan (80% warning, a clear message at the limit, the rest of the app unaffected); the platform-wide cap with its alert; the AI usage screen for the Owner/Admin. Item 1: the assistant is called Estapath AI and uses the violet AI colour. Item 13: the property-information gate before the AI is switched on, enforced in the API and re-checked at every AI action. |
-| 8. Pilot readiness | Item 1: the tagline on the sign-in and sign-up pages, in the page title and in the description used for link previews, and in both READMEs. Item 8: guided onboarding (required core setup, recommended steps with "Skip for now", the dashboard setup checklist, a short tour for invited reps), tested as a real-user walkthrough against the "set up in under 1 hour" target. Items 13 and 14: property information is required only before the AI is switched on, and setup is guided in the order property information → sales AI → marketing AI (recommended at the right moments, never required). "Sign in with Google" for owners (6 December 2026): a sign-in method for Owner/Admin accounts beside email and password, not a buyer channel (§2b is unchanged); the step-by-step sign-in's account-privacy, lockout and throttling rules apply to it too. |
+| 8. Pilot readiness | Item 1: the tagline on the sign-in and sign-up pages, in the page title and in the description used for link previews, and in both READMEs. Item 8: guided onboarding (required core setup, recommended steps with "Skip for now", the dashboard setup checklist, a short tour for invited reps), tested as a real-user walkthrough against the "set up in under 1 hour" target. Items 13 and 14: property information is required only before the AI is switched on, and setup is guided in the order property information → sales AI → marketing AI (recommended at the right moments, never required). "Sign in with Google" for owners (6 December 2026): a sign-in method for Owner/Admin accounts beside email and password, not a buyer channel (§2b is unchanged); the step-by-step sign-in's account-privacy, lockout and throttling rules apply to it too. CI with GitHub Actions, an always-on staging environment that mirrors production, dependency and code scanning, an independent security review, and the production database users of docs/architecture/12-atlas-least-privilege.md (14 December 2026; "Phase 8: CI, staging, security and database users" below). |
 | 9. WhatsApp API and Meta Lead Ads | Item 5: lead outcomes sent back to Meta (Conversions API for CRM), "inspection booked" as the main signal. |
 | 9a. Ad studio (after the pilot) | Item 6. |
 | 9b. More acquisition features (after the pilot) | Item 7. |
 | After the pilot | Item 4: the model evaluation set, and a cheaper model for a task only where it scores as well. Item 15 (not committed): construction progress updates, construction-linked payment milestones, handover of keys and documents. |
 | Never | Item 9. |
+
+#### Phase 8: CI, staging, security and database users (14 December 2026, approved by the owner)
+
+**Continuous integration (GitHub Actions).** Every push and pull request, in both repos, runs:
+- the backend: `npm test` (in-memory replica set) and `npm run typecheck`;
+- the frontend: `npm run lint`, `npm run typecheck`, `npm test` and the e2e suite (`npm run test:e2e`, on the backend's in-memory server);
+- `gitleaks` over the change.
+
+A failing run blocks the merge.
+
+Before switching it on, check the minutes cost on the account's billing page:
+- the free minutes included for private repositories;
+- the price per minute after that.
+
+Our estimate: about 15–20 Linux minutes per push across both repos. Use Linux runners only (macOS minutes cost several times more), cache `node_modules` and the MongoDB binary, and run the e2e suite only on pull requests and the main branch if the minutes run short.
+
+Secrets live only in the repository's Actions secrets, never in the workflow files. CI needs no database secret: every CI test uses the in-memory database.
+
+**Always-on staging, mirroring production.**
+- **What mirrors production:**
+  - the same hosting, region and build;
+  - `NODE_ENV=production`;
+  - the same two database users and roles (docs/architecture/12-atlas-least-privilege.md) on a staging database;
+  - its own Redis, its own secrets, and real email to test addresses only.
+- **Deploys:** each merge to main deploys to staging first. Production gets the same build only after staging passes a short smoke walkthrough.
+- **Data:** staging never holds real customers' data, and no walkthrough reset login exists there.
+
+**Security.**
+- **Dependency scanning:** Dependabot alerts and updates, plus `npm audit` in CI. High and critical findings fail the build.
+- **Code scanning:** GitHub code scanning (CodeQL) on both repos.
+- **An independent security review** before the pilot: a person or firm outside the project reviews:
+  - the API, authentication and tenant isolation;
+  - money writes, file uploads and the AI's prompt-injection defences.
+
+  Its findings are fixed or written down with the owner's decision before real customers' data goes in.
+
+**Database users.** Production uses exactly the setup of docs/architecture/12-atlas-least-privilege.md, on the database `estapath`:
+- the app user (`estapath_app`, role `estapathApp`: find and insert only on history, no remove except the eight collections the app removes from) in `MONGODB_URI`;
+- the migration user (`estapath_migrate`, role `estapathMigrate`) in `MIGRATION_MONGODB_URI`.
+
+Each user is restricted to the production cluster. There is no reset user, and network access is limited to the API's and worker's hosts. The test Atlas account has the same roles, so each phase's Atlas check tests them.

@@ -16,6 +16,7 @@
     "test:live": "vitest run -c vitest.live.config.mts",
     "seed": "tsx src/scripts/seed.ts",
     "walkthrough:reset": "tsx src/scripts/walkthrough_reset.ts",
+    "walkthrough:money-snapshot": "tsx src/scripts/money_snapshot.ts",
     "db:sync-indexes": "tsx src/scripts/sync_indexes.ts",
     "db:print-roles": "tsx src/scripts/print_app_role.ts",
     "db:migrate": "migrate-mongo up -f migrate-mongo-config.js",

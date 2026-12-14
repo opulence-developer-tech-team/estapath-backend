@@ -1,0 +1,68 @@
+# estapath-backend/docker-compose.localdb.yml
+# The local test database (Part B, 14 December 2026): MongoDB 8.0 as a
+# single-node replica set (transactions need one), for tests and
+# walkthroughs only. Use it on top of the main file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.localdb.yml up --build -d --wait
+#
+# It points every service of both stacks (development and production mode)
+# at the database `estapath-test` in the `mongo-test` container instead of
+# MONGODB_URI from .env, which stays as it is (the Atlas test account, used
+# only for the short Atlas check). No password: the port is published on
+# 127.0.0.1 only, so nothing outside this machine can reach it. The data
+# lives in the named volume `estapath-test-db` and survives `down`
+# (`down -v` empties it; the seed fills it again on the next `up`).
+#
+# The walkthrough reset runs on the host. Give it this database for the run:
+#   WALKTHROUGH_RESET_MONGODB_URI="mongodb://127.0.0.1:27018/estapath-test?directConnection=true" npm run walkthrough
+# Nothing here is a secret.
+
+x-local-db: &local-db
+  MONGODB_URI: mongodb://mongo-test:27017/estapath-test?directConnection=true
+  # No users on the local database, so no separate migration login.
+  MIGRATION_MONGODB_URI: ""
+
+services:
+  mongo-test:
+    image: mongo:8.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - estapath-test-db:/data/db
+    # The first check starts the replica set; later checks find it running.
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo-test:27017' }] }).ok }"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+
+  api:
+    environment:
+      <<: *local-db
+    depends_on:
+      mongo-test:
+        condition: service_healthy
+
+  worker:
+    environment:
+      <<: *local-db
+
+  seed-test-accounts:
+    environment:
+      <<: *local-db
+    depends_on:
+      mongo-test:
+        condition: service_healthy
+
+  api-production:
+    environment:
+      <<: *local-db
+
+  worker-production:
+    environment:
+      <<: *local-db
+
+volumes:
+  estapath-test-db:
