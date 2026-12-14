@@ -38,6 +38,10 @@ const BUDGET: Record<string, number> = {
   "POST /sales/preview": 7,
   "POST /sales": 24,
   "POST /payments": 20,
+  // 5c (14 December): a receipt read, and recording from it (the read's
+  // suggestion is decided inside the payment's transaction).
+  "POST /receipts/read": 15,
+  "POST /payments (from a receipt read)": 24,
   "POST /payments/:id/confirm": 23,
   "POST /payments/:id/reject": 17,
   "POST /payments/:id/reverse": 21,
@@ -55,8 +59,12 @@ const BUDGET: Record<string, number> = {
   "GET /buyers/:id/timeline": 5,
   "GET /sales?buyerId": 7,
   "GET /sales/:id": 7,
-  "GET /sales/:id/payments": 12,
-  "GET /payments?list": 4,
+  // 5c: 12 → 13, the one lookup of receipt files (a payment from a receipt read has one).
+  "GET /sales/:id/payments": 13,
+  // 5c: 4 → 10. Before, the verification list was empty here and skipped its
+  // lookups; the receipt payment is pending, so this now measures a real list.
+  // Each lookup is one $in query for the whole page, not one per row.
+  "GET /payments?list": 10,
   "GET /payments/:id": 9,
   "GET /collections": 3,
   "GET /estates": 7,
@@ -171,6 +179,14 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("POST /sales/:id/plan-change/preview", "post", `/api/v1/sales/${sales[1]}/plan-change/preview`, change, 200);
     await call("POST /sales/:id/plan-change", "post", `/api/v1/sales/${sales[1]}/plan-change`, { ...change, reason: "Agreed a longer plan" }, 200);
     await call("POST /sales/:id/cancel", "post", `/api/v1/sales/${sales[2]}/cancel`, { reason: "Buyer withdrew", buyerStage: "negotiation" }, 200);
+
+    // 5c: a pasted bank alert read by AI (the fake provider), then recorded from that read.
+    const [year, month, day] = today().split("-");
+    const alert = `Credit Alert!\nAmt: NGN1,000,000.00 CR\nDesc: TRF FROM BUDGET BUYER/Plot B-1\nRef: BUDGET0001\nDate: ${day}/${month}/${year} 10:15`;
+    const readReceipt = await call("POST /receipts/read", "post", "/api/v1/receipts/read", { text: alert });
+    await call("POST /payments (from a receipt read)", "post", "/api/v1/payments", {
+      buyerId: buyers[0], saleId: sales[0], amountMinor: 1 * M, paidAt: today(), method: "bank_transfer", senderName: "Budget Buyer", receiptSuggestionId: readReceipt.suggestionId,
+    });
 
     // Safe actions (optimistic in the app).
     await call("POST /buyers/:id/notes", "post", `/api/v1/buyers/${buyers[3]}/notes`, { body: "Called, will visit on Saturday" });
