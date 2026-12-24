@@ -480,4 +480,6 @@ Secrets live only in the repository's Actions secrets, never in the workflow fil
 
 Each user is restricted to the production cluster. There is no reset user, and network access is limited to the API's and worker's hosts. The test Atlas account has the same roles, so each phase's Atlas check tests them.
 
+**Proxy hops for the web server and the API (24 December 2026, doc 10 §8.11 A).** On staging, confirm how many proxies stand in front of the web server and of the API. Each must see the visitor in the last `X-Forwarded-For` entry: the API trusts one hop (`trust proxy 1`), and the web server passes on only the rightmost entry it receives. If the web server's calls reach the API through a proxy too, the API must count one more hop, or every visitor shares the web server's rate limit. A proxy must stand in front of both in staging and production: without one, a browser can choose the address its server-side calls are counted against.
+
 **Read first:** the "Production Atlas checklist" (docs/architecture/12-atlas-least-privilege.md §8) must be read before any Phase 8 or launch work, and every box ticked before real customers' data goes in.

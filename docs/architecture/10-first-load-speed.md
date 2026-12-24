@@ -100,7 +100,7 @@ After sign-in, a client navigation into the signed-in layout can send one extra 
 - Replace axios with a small `fetch` wrapper inside `useHttp` (about 24 KB gzipped).
 - Measure again on staging with real phones (Phase 8).
 
-## 8. Content on screen before the JavaScript finishes (design C approved 14 December 2026; being built)
+## 8. Content on screen before the JavaScript finishes (design C approved 14 December 2026; built 24 December 2026)
 
 The screens covered: dashboard, buyers, a buyer, a sale, payments and collections.
 
@@ -235,7 +235,7 @@ Suggested order: the base with the dashboard, then collections, buyers, payments
 
 ### 8.9 Expected first-visit time (phone, slow 3G)
 
-**Estimates, not measurements.** The first slice must measure them with `npm run perf:pages` and a new label.
+**Estimated before building; the measured figures (24 December 2026, `dc-slice6`) are beside them in the table and in full in §8.12.**
 
 How they were estimated:
 1. **Start from the public estate page: 534 ms (§5).**
@@ -251,14 +251,16 @@ How they were estimated:
    - Each screen's data goes into the page twice: once as HTML, once as the data React needs to take over the page. That is about 5–30 KB gzipped depending on the screen. These sizes are estimates too.
    - So 10–40 KB, or 0.2–0.8 s.
 
-| Screen | Today (§5) | Expected content on screen | Usable (buttons and forms work) |
-| --- | --- | --- | --- |
-| Dashboard | 7.7 s | about 0.9–1.2 s | about 7.5 s, when the JavaScript has run |
-| Collections | 7.2 s | about 0.9–1.3 s | about 7 s |
-| Buyers list | 7.7 s | about 1.0–1.4 s | about 7.5 s |
-| Payments | 7.7 s | about 1.0–1.4 s | about 7.5 s |
-| A sale | 7.4 s | about 1.1–1.5 s | about 7.2 s |
-| A buyer | 8.6 s | about 1.2–1.7 s | about 8.4 s |
+| Screen | Today (§5) | Expected content on screen | **Measured content on screen** | Expected usable (buttons and forms work) | **Measured usable** |
+| --- | --- | --- | --- | --- | --- |
+| Dashboard | 7.7 s | about 0.9–1.2 s | **2.3 s** | about 7.5 s, when the JavaScript has run | **8.0 s** |
+| Collections | 7.2 s | about 0.9–1.3 s | **2.3 s** | about 7 s | **8.0 s** |
+| Buyers list | 7.7 s | about 1.0–1.4 s | **2.3 s** | about 7.5 s | **7.0 s** |
+| Payments | 7.7 s | about 1.0–1.4 s | **2.4 s** | about 7.5 s | **8.2 s** |
+| A sale | 7.4 s | about 1.1–1.5 s | **2.4 s** | about 7.2 s | **8.2 s** |
+| A buyer | 8.6 s | about 1.2–1.7 s | **2.3 s** | about 8.4 s | **8.4 s** |
+
+Content came out about 1 s slower than estimated, and "usable" about 1 s later than before on the screens that show ₦ amounts. Both are explained in §8.12.
 
 What these numbers mean:
 - **Content shows in about a second.** The time until the screen can be used stays about where it is.
@@ -337,3 +339,55 @@ The owner approved design C with four more requirements. They are recorded here 
 - They are passed with the data and never worked out again while the page starts in the browser.
 - So the server's HTML and the browser's first render are the same, and the phone never shows one value and then another.
 - This makes §8.5's last money point concrete. The greeting must be in the server's HTML, because it is the dashboard's heading.
+
+### 8.12 What was built and measured (24 December 2026)
+
+**Built**, one slice per screen, in this order: dashboard (with the shared base), collections, buyers list, payments, a sale, a buyer. Each screen's page reads on the web server (`readOnServer`: the access cookie only, to `API_INTERNAL_URL` only, redirects not followed, 3 s, all or none), streams the screen in with the HTML, and hands the answer to the screen once (a one-time token). Anything that fails falls back to the browser's read, as before. The buyer page reads in two steps (its estates and campaign only if it has them) inside the same 3 s (`readInTwo`).
+
+**Measured** with `npm run perf:pages` (phone profile, slow 3G, production build, local database). "Content" is the screen's main content visible. "Usable" is the scripts having run and a button responding. They are different moments and are never reported as one.
+
+| Screen | Content, first visit (before → after) | Usable (before → after) | Return visit, content | In-app tap | First visit with an expired access cookie |
+| --- | --- | --- | --- | --- | --- |
+| Dashboard | 7,643 → 2,372 ms | 6,738 → 8,022 ms | 1,575 → 939 ms | 2,371 → 941 ms | 8,186 → 8,479 ms |
+| Collections | 7,664 → 2,365 ms | 6,537 → 8,030 ms | 1,485 → 980 ms | 806 → 814 ms | 8,179 → 8,236 ms |
+| Buyers list | 7,671 → 2,358 ms | 6,766 → 6,993 ms | 1,469 → 890 ms | 810 → 815 ms | 8,168 → 8,700 ms |
+| Payments | 7,658 → 2,360 ms | 6,737 → 8,071 ms | 1,545 → 889 ms | 811 → 810 ms | 8,177 → 8,699 ms |
+| A sale | 7,367 → 2,345 ms | 6,680 → 8,082 ms | 1,894 → 926 ms | 818 → 833 ms | 8,394 → 8,416 ms |
+| A buyer | 8,710 → 2,354 ms | 7,081 → 8,450 ms | 2,063 → 893 ms | 1,628 → 832 ms | 9,692 → 9,726 ms |
+| Public estate page | 557 → 560 ms | – | 546 → 542 ms | – | – |
+
+Labels: before `dc-before`, after each slice `dc-slice1` … `dc-slice6`, and on the final build `dc-final` (the "after" column; `estapath-frontend/perf-results/`). Every slice kept the dashboard under the budget (2,312 to 2,450 ms). Single runs move by about ±0.1 s in content and in-app times and ±0.4 s with an expired cookie (`dc-slice6` against `dc-final`).
+
+**The budget.** Content within 2.5 s on a first visit with a fresh session is enforced: `pageSpeed.spec` fails the run when a screen in `SERVER_FIRST_SCREENS` misses `CONTENT_BUDGET_MS` (2,500 ms). All six meet it on the final build, with 128 to 155 ms to spare.
+
+**Why content takes 2.3 s, not about 1 s.** The HTML now carries the frame, the screen and the data React needs to take over (each screen's data twice). On slow 3G's 50 KB/s, that and the CSS and font files take about 2.3 s. The estate page is smaller.
+
+**Why "usable" is later on five screens (open item for the owner).**
+- The screens that show money now draw "₦" before the scripts arrive. "₦" (U+20A6) is in Inter's latin-ext file, not its latin file, so the browser downloads that 58 KB file in the middle of the script download. Before, it came after.
+- The proof: the buyers list, which shows no amount, is only 0.2 s later (7.0 s). With that font file blocked, the dashboard's usable time was 7.2 s instead of 8.2 s (measured while building slice 1).
+- The fix is a font file holding only "₦" (a few hundred bytes), or "₦" drawn in a system font. Making the subset file needs `fonttools`, which could not be installed here. It is the owner's call, since it changes how "₦" looks or needs a new tool.
+- Until then the buttons work about 1.3 s later than before on a first visit, but they are shown disabled until then, so nothing is lost by tapping early.
+
+**In-app taps** are no slower on any screen (within ±15 ms, a single run's spread), and faster on the dashboard (2.4 s → 0.9 s) and a buyer (1.6 s → 0.8 s).
+
+**Expired access cookie** (the first visit after 15 minutes away): up to 0.5 s slower on three screens, about the same on the others. The web server sees no access cookie, logs a fallback straight away and sends the skeleton, and the browser refreshes once and reads as before. The extra time is the larger frame. The session is never revoked (tested).
+
+**Extra reads, with their reasons** (calls the API receives per view; query budgets themselves did not change):
+- Payments, a sale and a buyer read the organisation's market (number format) on the web server with the screen, in parallel. On an in-app tap the browser used to have it already. Without it the server can't render amounts in the right format, so the first paint would differ from the browser's.
+- A buyer's page reads `/auth/me` on the web server to know whether the team list may be read (Owner/Admins only). On a full load it is the layout's read, shared (`cache()`). On an in-app tap it is one more small read.
+- One data request per view still holds: the web server or the browser reads each screen's data, never both (proved from the API's log in `serverData.spec`, `perf:pages` and walkthrough scenarios 69–70).
+
+**Rate limiting (A).** The web server passes on only the rightmost `X-Forwarded-For` entry, on every signed-in server read and on the public estate page. Tests: two visitors keep separate limits; a made-up `X-Forwarded-For` list sent by the browser can't pick its own address when a proxy is in front. **Not protected without a proxy in front (local runs):** `next start` fills in the header from the connection only when the request has none, so a browser that sends its own header chooses the address its server-side calls are counted against. **Phase 8:** confirm the proxy hops on staging for both web and API (§8.11 A).
+
+**Found and fixed while verifying** (each with a test that failed first):
+- **A response that never ended.** When one of a screen's server reads failed while another was still out (a rep without payments opening Payments: 403 beside the market read), stopping the other read left about 1 in 50 of the web server's responses open after their last byte. The page was drawn and worked, but never finished loading (the tab kept spinning; Playwright's `goto` timed out). A failure no longer stops the other reads; they end within the same 3 s anyway. Measured 0 in 300 afterwards, against 3 to 5 in 150 before (`serverData.spec`, "a screen whose read fails part-way still finishes every response", and a unit test).
+- **The header's search field took typing before the scripts ran**, which would then be lost. It is disabled until they run, like every other control (design shots: `enabledBeforeScripts` is 0 on all six screens).
+- **The buyers list's stage chips, disabled before the scripts, left their scrolling row with nothing to focus** (axe `scrollable-region-focusable`). The row takes focus until the scripts run.
+- **"Read a receipt" looked live while disabled** (a label for a file field). It is drawn grey while its field is disabled, at 5.4:1.
+- **A menu opened before the session arrived closed by itself.** The signed-in layout shows a placeholder frame while the web server reads the session, then swaps in the real one, and anything opened in the placeholder (More, the search, the account menu) went with it. Found by walkthrough step 6.13 (More, then "Support access", on a phone). The placeholder frame's buttons and fields are now disabled until the real frame arrives; its links still work (`serverData.spec`, "a menu opened while the signed-in frame is still arriving stays open").
+- **Not design C, found by a full run:** a rejected AI suggestion could come back when rejecting quickly (a late list read). Fixed separately.
+
+**Verification (24 December 2026, final build: frontend bbc275c, backend unchanged since 35b79b9).** Four full walkthrough passes on the local database from the reset, zero failed steps counted from the results JSON: production phone 590/590, production desktop 593/593, development phone 590/590, development desktop 593/593 (phase 5 includes scenarios 69–73 for design C). The Atlas check (production, phone, `DB_PRIVILEGE_CHECK=true`) passed 118 of 120 steps; the other two (70.7 and 73.1, "one read per view") were the web server's read of a sale's payments taking over 3 s on the distant test database, so it fell back to the browser as §8.6 intends (its log: `fallback - reason: [timeout] - screen: [sale] - path: [/api/v1/sales/:id/payments]`). Accepted under rule B; no figure was wrong. That read takes 2.1–3.0 s on Atlas from here, so production must keep the API next to the database (§8.6), or the sale page will often fall back.
+
+**Where the walkthrough can't reach.** The Docker stacks have no fault switch (`ENABLE_TEST_OUTBOX` is off there), so the walkthrough covers the expired cookie, a revoked session, a 403 and a 404. The slow (over 3 s), down, 5xx, dropped-connection and one-of-several-failing cases are covered by `serverData.spec` against the real API with the fault switch.
+

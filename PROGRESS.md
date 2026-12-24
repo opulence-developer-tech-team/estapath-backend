@@ -64,6 +64,8 @@
 
 **14 December: 5b was approved (with decision B), and Parts A–E of the next prompt were built, verified and approved the same day.** A: fixes (idempotency on every web-app write, import polling, fewer confirm queries, dropdown arrows). B: the local test database, the verification rules, CLAUDE.md and AGENTS.md, the Phase 8 notes. C: phone first-visit speed. D: 5c receipt reading. E: four local passes with zero failures on the final build, the Atlas check under the new least-privilege users, and the seeded money unchanged on both databases. The owner approved A–E with the receipt reading, the doc 10 §8 design and the report-writer fix. The next prompt builds doc 10 §8 design C. 5d has not started. See the section "5b approved; Parts A–E (14 December 2026)" below.
 
+**24 December: design C (doc 10 §8) is built and verified, waiting for review.** The six main screens (dashboard, collections, buyers, payments, a sale, a buyer) arrive with the page: content on a phone on slow 3G in 2.35–2.37 s instead of 7.4–8.7 s. Four local passes with zero failures, the Atlas check (two steps accepted under rule B, server-log proof) and the seeded money unchanged on both databases. 5d has not started. See the section "Design C" below.
+
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
 ## Repositories (Q1, final)
@@ -593,6 +595,71 @@ How I read 04 and 07 where they leave room (please check):
   - `process.env` is read only in `src/config/index.ts`.
   - The frontend reads it only in `src/lib/config.ts` (playwright.config.ts excepted).
 
+## Design C: content before the JavaScript (24 December 2026, waiting for review)
+
+Doc 10 §8 design C as approved, with the four requirements A–D recorded in §8.11 before building. The design, measurements and open items are in [10-first-load-speed.md](docs/architecture/10-first-load-speed.md) §8.12.
+
+| Slice | What | Backend | Frontend |
+| --- | --- | --- | --- |
+| 1, shared base and dashboard | `readOnServer` (the access cookie only, to `API_INTERNAL_URL` only, redirects not followed, 3 s, all or none, the visitor's rightmost `X-Forwarded-For`), the one-time hand-over to the screen, the signed-in frame from the server's session read, controls disabled until the scripts run, "server data used"/"fallback" log lines; §8.11 A–D in doc 10; a test-only fault switch for web-server reads | b65c640 | 8492e8f, 0d13069 |
+| 2, collections | | | 5aa34b1 |
+| 3, buyers list | its first page | | 31d4d53 |
+| 4, payments | the list the page opens on, read without asking for one | 35b79b9 | 3aa5384 |
+| 5, a sale | | | 6bb99ff |
+| 6, a buyer | read in two steps inside the same 3 s (`readInTwo`) | | ce9c75d |
+| Fixes and verification | below | | 4c2994e, d19b89c, e74012b, da034ef, afdb030, 8a15586, bbc275c |
+
+**Speed** (`npm run perf:pages`, phone, slow 3G, production build, local database; `dc-before` → `dc-final`). Content and usable are separate moments.
+
+| Screen | Content, first visit | Usable | Return visit | In-app tap | Expired access cookie |
+| --- | --- | --- | --- | --- | --- |
+| Dashboard | 7.64 → 2.37 s | 6.74 → 8.02 s | 1.58 → 0.94 s | 2.37 → 0.94 s | 8.19 → 8.48 s |
+| Collections | 7.66 → 2.37 s | 6.54 → 8.03 s | 1.49 → 0.98 s | 0.81 → 0.81 s | 8.18 → 8.24 s |
+| Buyers list | 7.67 → 2.36 s | 6.77 → 6.99 s | 1.47 → 0.89 s | 0.81 → 0.82 s | 8.17 → 8.70 s |
+| Payments | 7.66 → 2.36 s | 6.74 → 8.07 s | 1.55 → 0.89 s | 0.81 → 0.81 s | 8.18 → 8.70 s |
+| A sale | 7.37 → 2.35 s | 6.68 → 8.08 s | 1.89 → 0.93 s | 0.82 → 0.83 s | 8.39 → 8.42 s |
+| A buyer | 8.71 → 2.35 s | 7.08 → 8.45 s | 2.06 → 0.89 s | 1.63 → 0.83 s | 9.69 → 9.73 s |
+
+- **Budget:** content within 2.5 s is enforced by `pageSpeed.spec` (it fails the run). All six pass after every slice.
+- **Open item for the owner: "usable" is about 1.3 s later on the five screens that show "₦".** "₦" is in Inter's latin-ext font file, which the browser now downloads during the scripts. The fix (a tiny "₦"-only font file, or "₦" in a system font) needs `fonttools`, which could not be installed here, or a change to how "₦" looks. Buttons are shown disabled until the scripts run.
+
+**Verification (final build: backend 35b79b9 plus docs; frontend app da034ef, tests bbc275c):**
+
+The passes ran in this order: production desktop, development phone, development desktop, then production phone (run again; see "Runs that don't count").
+
+| Pass (local database, from the reset) | Phase 1 | Phase 2 | Phase 3 | Phase 4 | Phase 5 | Total | Phase report stamps (UTC, 24 December) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Production, phone (slow 3G) | 127/127 | 76/76 | 113/113 | 123/123 | 151/151 | 590/590 | 09:04, 09:08, 09:16, 09:29, 09:41 |
+| Production, desktop | 127/127 | 76/76 | 113/113 | 123/123 | 154/154 | 593/593 | 06:37, 06:38, 06:39, 06:42, 06:46 |
+| Development, phone (slow 3G) | 127/127 | 76/76 | 113/113 | 123/123 | 151/151 | 590/590 | 06:58, 07:02, 07:10, 07:22, 07:34 |
+| Development, desktop | 127/127 | 76/76 | 113/113 | 123/123 | 154/154 | 593/593 | 07:45, 07:45, 07:47, 07:50, 07:54 |
+
+- New walkthrough scenarios 69–73: the six screens arrive with the page (and before the scripts, with buttons disabled); one read per view on a first load, an in-app tap and a link prefetch, counted from the API's log; coming back by the menu, a link and Back shows the change on all six; sign-out then Back shows nothing, and a second company's owner and then a rep on the same browser see only their own; the expired cookie (one refresh, session kept), a revoked session, a 403 and a 404.
+- **Runs that don't count.** Two earlier production phone passes were stopped or discarded: the first failed timing steps that counted only browser reads (fixed in the walkthrough, `timedScreen`) and step 49.4; the second found the menu bug below (6.13). The first production desktop pass failed step 55.5 (a test timing bug, below) and was run again in full from the reset. A third production phone pass (590/590 at 04:45–05:21 UTC) counted at first, but the Atlas check, run later as a partial run, replaced its screenshots in docs/qa. Partial runs now keep their screenshots under `walkthrough-results/partial` (bbc275c), and the production phone pass was run again in full from the reset on the final test code (the row above).
+- **The Atlas check** (production, phone, slow 3G, the normal stack with `.env`'s users, from the reset with the Atlas reset user, `DB_PRIVILEGE_CHECK=true`):
+  - no `Database privileges:` line, no "not authorized", no error-level log line. Five `/health` answers of 503, all during Atlas connection drops (three at start-up);
+  - scenarios 34, 35 and 38: 27/27. Scenarios 50–52, 56, 57, 64, 67, 68 and 69–73: 91 of 93;
+  - **rule B, two steps:** 70.7 and 73.1 count one read per view. In both the web server's read of the sale's payments took over 3 s on Atlas, so it fell back to the browser as designed. The web server logged `fallback - reason: [timeout] - screen: [sale] - path: [/api/v1/sales/:id/payments] - status: [none]` for each. For 70.7 the server's payments read started at 08:43:47.37 UTC and the browser's own reads at 08:43:50.39, 3.0 s later. For 73.1 the fallback line is at 08:46:49.46 and the API logged the read as "closed before the answer was sent" after 2,995 ms. No figure was wrong. That read takes 2.1–3.0 s from here against Atlas.
+- **Seeded money:** local `a6c4e9a6156a368c` (checked after the Atlas check and again after the last pass) and Atlas `4f4ee5b03eb35ee1`, each the same before and after, collection by collection, with 0 ledger entries from non-seeded payments on seeded sales.
+- **Design shots** (`DESIGN_SET=design-c`, six screens × skeleton, before the scripts and streamed, on phone, tablet and desktop) in [docs/design/design-c/after](docs/design/design-c/after): 0 axe violations, 0 small touch targets, 0 missing "e.g." examples, 0 clipped figures, nothing under the FAB, and 0 controls enabled before the scripts.
+- **Query budgets** unchanged. The extra reads per view (the market beside payments, a sale and a buyer; `/auth/me` on a buyer's in-app tap) are explained in doc 10 §8.12.
+- **Tests:** backend 833 (63 files); frontend 181 e2e + 104 unit (17 files); typecheck and lint clean. The last full e2e run was 180/181: its one failure was the payments "coming back" test's timing (above); after the fix `serverData.spec` passed 55/55.
+
+**Bugs found during verification, each fixed with a test that failed first:**
+- **A response that never ended** (d19b89c): when one of a screen's server reads failed while another was out, stopping the other left about 1 in 50 responses open after their last byte.
+- **A menu opened during sign-in closed by itself** (da034ef, walkthrough 6.13): the placeholder frame is replaced when the session arrives. Its buttons now wait for the real frame.
+- **The header's search took typing before the scripts ran; the stage chips' row had nothing to focus; "Read a receipt" looked live while disabled** (e74012b).
+- **Not design C:** a rejected AI suggestion could come back on a late list read (4c2994e).
+
+**Test and tooling fixes (the app was right):** a partial walkthrough run's screenshots no longer go to docs/qa (unit test failed first); the menu helper waits for the real frame (step 55.5, desktop; new test failed 2/2 first); the payments "coming back" test compares once a receipt has loaded; imports.spec gives each clean sheet its own receipt references (two uploads drew the same phone prefix and were refused as the same content); `timedScreen` counts the web server's reads from the API log; step 49.4 names the exact link.
+
+**Existing tests changed, and why** (none deleted, skipped or weakened):
+- buyers.spec: the search fields (4 places) and payments.spec's no-access and unmatched texts are filtered to visible ones, because React briefly holds streamed copies hidden;
+- buyers.spec: the slow first page and the slow timeline now make the web server's read slow or fail through the fault switch (`setServerFaults`), since the browser no longer makes those reads on a first load. They still test the slow and failed cases;
+- design/uim.spec: "8-buyers-loading" clears the access cookie so the browser loads the list, as before;
+- walkthrough phase 3 and 4 timed steps, phase 4 step 49.4, imports.spec and serverData.spec as above;
+- the perf tooling (measure, pageSpeed, screens) for the new labels and the budget.
+
 ## 5b approved; Parts A–E (14 December 2026, approved 14 December)
 
 5b (house details, speed, the import) was approved on 14 December 2026 with decision B (accepted database-stall failures in development).
@@ -850,9 +917,9 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The next prompt: build design C from [10-first-load-speed.md](docs/architecture/10-first-load-speed.md) §8, starting with the dashboard, then collections, buyers, payments, a sale and a buyer. 5d is not started until the owner says so.
+1. The owner reviews design C (above), including the "₦" font open item. 5d is not started until the owner says so.
 2. The owner runs `npm run test:live` (RUNBOOK §12), which now includes `tests/live/receipt.live.ts`: it reads the sample receipts with the real models and checks the cost per receipt.
-3. Phase 8: the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8), CI, staging and the security review (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
+3. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8), CI, staging and the security review (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
 
 ## Open questions
 

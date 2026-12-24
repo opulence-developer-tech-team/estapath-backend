@@ -109,6 +109,7 @@ WALKTHROUGH_RESET_MONGODB_URI="mongodb://127.0.0.1:27018/estapath-test?directCon
    - **It covers:** sign-in, add a buyer, a sale, recording and confirming a payment, a receipt read (5c), a small import, AI suggestions (fake provider), and the public estate page.
    - **Permissions:** the start-up log must have no `Database privileges:` line. Any *not authorized* error is reported with its collection and action.
    - **Rule B applies only here.** A step that fails only because the distant Atlas database answered too slowly may be accepted, written down with its timing and reason. Nothing else may fail.
+   - **Design C on Atlas.** A web-server read that takes over 3 s falls back to the browser (doc 10 §8.6), so a "one read per view" step can count a read twice. It counts under rule B only when the web server's log has `fallback - reason: [timeout]` for that screen at that time (`docker compose logs web-production | grep "server data"`). Save the lines before the stack is recreated: switching back to the local database recreates the containers and their logs go with them. On 24 December a sale's payments read took 2.1–3.0 s on Atlas.
 5. **Seeded-money snapshot after**, on both databases. Each must equal its own *before*.
 
 #### Starting from the same data: `npm run walkthrough:reset` (P3-FIX)
@@ -141,6 +142,8 @@ What it does:
 - **Every money scenario creates its own** QA buyer, sale and payments.
 
 It prints what it removed, by kind. Phase 1's sign-ups create their own `QA …` companies; those are other companies, so they stay.
+
+**Partial runs never overwrite a full pass (24 December).** `npm run walkthrough`, with at most a `--project`, is a full run: it writes `walkthrough-results/` and the report, and first removes the results an earlier run left for the same projects. Any narrower run (a `--grep`, one file or line, or Playwright run directly) writes to `walkthrough-results/partial/` and writes no report, so a full pass's results are never replaced by part of one.
 
 ## 4. Run without Docker
 
@@ -245,6 +248,8 @@ npm run typecheck
 npm audit                # in each repo; fix high and critical findings
 npm run scan:secrets     # gitleaks over the repo's whole git history (brew install gitleaks)
 ```
+
+**The web server's fault switch (doc 10 §8.11, test only).** Where the test outbox is on (`ENABLE_TEST_OUTBOX`, refused in production; the e2e run's in-memory API has it, the Docker stacks don't), `PUT /api/v1/test-support/server-faults` with `{ faults: [{ path, status | delayMs | drop, times }] }` makes the API fail, slow or drop the web server's own GETs (`User-Agent: estapath-web`) to that path (`*` at the end matches a prefix); `DELETE` clears it. The e2e tests use it (`setServerFaults` in `e2e/helpers.ts`) to make a screen fall back to the browser, so a test that holds or fails the browser's read still tests that read.
 
 Frontend end-to-end tests: see `estapath-frontend/README.md`.
 
@@ -464,6 +469,12 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
 **Round trips per endpoint.** `tests/api/queryBudgets.test.ts` holds a query budget for every endpoint the main screens and money actions use, and checks that none of their reads scans a collection. A change that adds a round trip fails the test; raise a budget only on purpose, in the same commit.
 
 **Page speed.** With a Docker stack running (§3), `PERF_LABEL=<label> npm run perf:pages` in the frontend opens each main screen as the seeded owner, on a phone on slow 3G and on a desktop, and writes `perf-results/<label>-<project>.json`: time to main content, API calls and JavaScript per screen. Run it on the production-mode stack (`WALKTHROUGH_MODE=production`) for figures that mean anything.
+
+**Screens read on the web server (doc 10 §8, 24 December).** The dashboard, collections, buyers list, payments, a sale and a buyer arrive with their content in the HTML.
+- `perf:pages` reports for each: content visible, usable (scripts run and a button responds), return visit, in-app tap, and a first visit with an expired access cookie. It counts the calls the API logged during each view (`serverCalls`) beside the browser's (`apiCalls`).
+- **The 2.5 s budget is enforced**: the run fails if a screen in `SERVER_FIRST_SCREENS` (`e2e/perf/screens.ts`) shows its content later than `CONTENT_BUDGET_MS` on a first visit with a fresh session.
+- Use a new `PERF_LABEL` for every measurement; never reuse an old one.
+- **The web server's log** has one line per screen read, with no cookie, token or personal data: `[server data] server data used - screen: [dashboard] - status: [200]`, or `[server data] fallback - reason: [timeout|network|status|no-cookie|…] - screen: [...] - path: [/api/v1/…/:id] - status: [n|none]`. Read it with `docker compose logs web` (or `web-production`).
 
 **Optimistic screens.** Notes, stage moves, settings switches, AI suggestion decisions and import review choices show at once and are put back with the reason if the server refuses. Money never is: a payment, sale or refund shows only once the server has saved it.
 
