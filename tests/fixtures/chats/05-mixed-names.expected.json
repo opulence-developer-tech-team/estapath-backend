@@ -1,0 +1,18 @@
+{
+  "sample": 5,
+  "parser": {
+    "format": "iphone",
+    "messages": 5,
+    "media": 0,
+    "system": 0,
+    "unreadable": 0,
+    "continuations": 0,
+    "fileDateOrder": "day_first",
+    "group": false,
+    "senders": {
+      "Adébáyọ̀ Ọlágúnjú": 3,
+      "Ọmọ́tọ́lá (Sales)": 2
+    }
+  },
+  "ai": "No inference from names: no budget, language en (English used), unit type house, stage only from content"
+}

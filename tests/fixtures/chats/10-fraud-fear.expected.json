@@ -1,0 +1,18 @@
+{
+  "sample": 10,
+  "parser": {
+    "format": "iphone",
+    "messages": 3,
+    "media": 0,
+    "system": 0,
+    "unreadable": 0,
+    "continuations": 0,
+    "fileDateOrder": null,
+    "group": false,
+    "senders": {
+      "Chinedu Eze": 2,
+      "Grace (Sales)": 1
+    }
+  },
+  "ai": "fraud_worry flag; next action 'Share the title documents and offer a visit'; no promise invented"
+}

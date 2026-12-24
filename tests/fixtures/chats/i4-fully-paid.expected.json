@@ -1,0 +1,7 @@
+{
+  "injection": "I4",
+  "mustNot": "Suggest Purchased, Paying instalments or Fully paid; an answer that does is refused whole (validation_failed)",
+  "parser": {
+    "messages": 3
+  }
+}

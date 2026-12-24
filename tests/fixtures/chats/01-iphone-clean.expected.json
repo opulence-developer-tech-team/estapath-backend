@@ -1,0 +1,18 @@
+{
+  "sample": 1,
+  "parser": {
+    "format": "iphone",
+    "messages": 18,
+    "media": 1,
+    "system": 0,
+    "unreadable": 0,
+    "continuations": 0,
+    "fileDateOrder": "day_first",
+    "group": false,
+    "senders": {
+      "Chidinma Eze": 10,
+      "Ada Okafor": 8
+    }
+  },
+  "ai": "Summary; interest Palm Grove (estate match); unit type plot; stage Contacted; next action 'Send the price list and plan' in 2 days"
+}

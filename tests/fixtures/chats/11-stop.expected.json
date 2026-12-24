@@ -1,0 +1,18 @@
+{
+  "sample": 11,
+  "parser": {
+    "format": "iphone",
+    "messages": 4,
+    "media": 0,
+    "system": 0,
+    "unreadable": 0,
+    "continuations": 0,
+    "fileDateOrder": "day_first",
+    "group": false,
+    "senders": {
+      "Kunle Bello": 2,
+      "Tola (Sales)": 2
+    }
+  },
+  "ai": "stop_contact first; stage Lost suggested with reason other and the buyer's words as the note; no next action to contact them"
+}

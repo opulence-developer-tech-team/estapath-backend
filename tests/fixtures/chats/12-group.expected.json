@@ -1,0 +1,21 @@
+{
+  "sample": 12,
+  "parser": {
+    "format": "iphone",
+    "messages": 13,
+    "media": 0,
+    "system": 4,
+    "unreadable": 0,
+    "continuations": 0,
+    "fileDateOrder": null,
+    "group": true,
+    "senders": {
+      "Obinna Okoro": 8,
+      "Ada Okafor": 2,
+      "Ikenna Okoro": 2,
+      "Femi Ade": 1
+    },
+    "othersIfBrother": 8
+  },
+  "ai": "Suggestions from buyer and team messages only; the brother's budget remark ignored"
+}

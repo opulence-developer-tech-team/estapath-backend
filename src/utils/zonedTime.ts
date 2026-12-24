@@ -71,6 +71,14 @@ export const zonedTime = {
     const [year, month, day] = date.split("-").map(Number);
     return midnight(year, month, day, timeZone);
   },
+  // The instant a local date and time ("2026-01-15", 14:05:30) falls on in
+  // the zone (5d: a chat export's times have no zone). DST-safe like midnight.
+  localInstant(date: string, hour: number, minute: number, second: number, timeZone: string) {
+    const [year, month, day] = date.split("-").map(Number);
+    const guess = Date.UTC(year, month - 1, day, hour, minute, second);
+    const first = guess - offsetAt(new Date(guess), timeZone);
+    return new Date(guess - offsetAt(new Date(first), timeZone));
+  },
   // The local midnight a number of calendar days after another.
   addDays(start: Date, days: number, timeZone: string) {
     const p = parts(new Date(start.getTime() + 12 * 3_600_000), timeZone);

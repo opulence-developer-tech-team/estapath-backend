@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { maskBody, maskForPrompt, maskNoteForPrompt, readLabel } from "../../src/chatImport/mask";
+import { lineFor, packChat, IPackMessage } from "../../src/chatImport/pack";
+import { phrases } from "../../src/chatImport/phrases";
+import { messageKeys } from "../../src/chatImport/key";
+import { buildPrompt, escapeUntrusted, MAX_UNTRUSTED_CHARS, untrustedLength } from "../../src/llm/promptBuilder";
+import { AiTask, PromptSource } from "../../src/llm/enum";
+import { ChatMarker } from "../../src/chatImport/enum";
+import { CHAT_LIMITS } from "../../src/chatImport/constants";
+
+// 13 §4.7 masking, §5 the packer, §6.6 the phrases (correction 2.5), §4.4 keys.
+
+describe("masking (13 §4.7, correction 2.7)", () => {
+  it("bank, card, BVN and NIN numbers never stay in a stored body", () => {
+    const stored = maskBody("acct 0123456789, BVN 22212345678, card 4111 1111 1111 1111, my line 08035550100");
+    expect(stored).not.toMatch(/0123456789|22212345678|4111|08035550100/);
+    expect(stored.match(/\[number removed\]/g)).toHaveLength(4);
+  });
+
+  it("an international or spaced phone number is kept when stored, and becomes [phone] in a prompt", () => {
+    const stored = maskBody("call +234 803 555 0101 or 0803 555 0100");
+    expect(stored).toBe("call +234 803 555 0101 or 0803 555 0100");
+    expect(maskForPrompt(stored, "NG")).toBe("call [phone] or [phone]");
+  });
+
+  it("emails become [email] in a prompt", () => {
+    expect(maskForPrompt("mail dayo@example.com please", "NG")).toBe("mail [email] please");
+  });
+
+  it("an inspection note reaches a prompt with no account, BVN, card, phone or email", () => {
+    const prompt = maskNoteForPrompt("liked plot 12. from his account 0123456789, BVN 22212345678, call +234 803 555 0101 or mail dayo@example.com", "NG");
+    expect(prompt).not.toMatch(/0123456789|22212345678|803|dayo@/);
+    expect(prompt).toContain("liked plot 12.");
+  });
+
+  it("a sender label that is a number: matched in E.164, stored with its last four digits", () => {
+    expect(readLabel("+1 (713) 555-0142", "NG")).toEqual({ e164: "+17135550142", stored: "+1 ••• ••• 0142" });
+    expect(readLabel("0803 555 0100", "NG")).toEqual({ e164: "+2348035550100", stored: "••• ••• 0100" });
+    expect(readLabel("Ada Obi", "NG")).toEqual({ e164: null, stored: "Ada Obi" });
+  });
+});
+
+const message = (i: number, text: string, role = i % 2 ? "Team 1" : "Buyer"): IPackMessage => ({ ref: `m${i}`, role, at: "2026-12-03 09:14", text });
+
+describe("the packer (13 §5): nothing is ever cut without saying so", () => {
+  it("no block is over 3,800 characters, measured as the cap measures", () => {
+    const messages = Array.from({ length: 900 }, (_, i) => message(i + 1, `message ${i + 1} ${"word ".repeat(i % 40)}`));
+    const packed = packChat(messages);
+    for (const block of packed.blocks) expect(untrustedLength(block)).toBeLessThanOrEqual(CHAT_LIMITS.blockChars);
+    expect(packed.blocks.join("\n").length).toBeLessThanOrEqual(CHAT_LIMITS.readChars);
+  });
+
+  it("reads the most recent messages up to 60,000 characters, cut between messages", () => {
+    const messages = Array.from({ length: 2000 }, (_, i) => message(i + 1, "x".repeat(80)));
+    const packed = packChat(messages);
+    expect(packed.of).toBe(2000);
+    expect(packed.read).toBeLessThan(2000);
+    expect(packed.refs[packed.refs.length - 1]).toBe("m2000");
+    // Every line read is whole.
+    const lines = packed.blocks.join("\n").split("\n");
+    expect(lines).toHaveLength(packed.read);
+    expect(lines.every((line) => line.endsWith("x".repeat(80)))).toBe(true);
+  });
+
+  it("a message longer than a block is split with [continues], and no text is lost", () => {
+    const long = message(1, `${"a".repeat(3000)}${"b".repeat(1096)}`);
+    const packed = packChat([long]);
+    expect(packed.blocks.length).toBeGreaterThan(1);
+    expect(packed.blocks[0]).toMatch(/\[continues\]$/);
+    expect(packed.blocks.join("").replace(/ \[continues\]/g, "")).toBe(lineFor(long));
+  });
+
+  it("markers are words, and newlines inside a message stay on its line", () => {
+    expect(lineFor({ ref: "m3", role: "Buyer", at: "2026-12-03 09:14", text: "", marker: ChatMarker.Media })).toBe("m3 | Buyer | 2026-12-03 09:14 | [a photo or file]");
+    expect(lineFor(message(4, "one\ntwo"))).toBe("m4 | Buyer | 2026-12-03 09:14 | one / two");
+  });
+
+  it("hidden characters can't push a block over the cap", () => {
+    const hidden = "\u200B".repeat(5000);
+    const packed = packChat([message(1, `${hidden}${"y".repeat(3700)}`), message(2, "z".repeat(3700))]);
+    for (const block of packed.blocks) expect(escapeUntrusted(block).replace(/&amp;|&lt;|&gt;/g, "_").length).toBe(untrustedLength(block));
+  });
+
+  it("buildPrompt in strict mode refuses a block over the cap instead of cutting it", () => {
+    const block = { source: PromptSource.ImportedText, ref: "b1", text: "x".repeat(MAX_UNTRUSTED_CHARS + 1) };
+    expect(() => buildPrompt(AiTask.ImportReadRows, [], [block], { strict: true })).toThrow(/over the prompt's cap/);
+    // Without strict, existing tasks keep today's behaviour.
+    expect(() => buildPrompt(AiTask.ImportReadRows, [], [block])).not.toThrow();
+  });
+});
+
+describe("stop and payment phrases, by market (13 §6.6, correction 2.5)", () => {
+  it.each(phrases.lists("NG").stop)("NG stop: %s", (phrase) => {
+    expect(phrases.asksToStop(`Hello. ${phrase.toUpperCase()} please`, "NG")).toBe(true);
+  });
+
+  it("the owner's added phrases are in the list", () => {
+    const stop = phrases.lists("NG").stop;
+    for (const phrase of ["stop disturbing me", "leave me alone", "don't call me again", "stop texting me", "no call me again", "abeg stop"]) expect(stop).toContain(phrase);
+  });
+
+  it("Pidgin phrases are Nigeria's, not every market's", () => {
+    expect(phrases.asksToStop("abeg stop", "NG")).toBe(true);
+    expect(phrases.asksToStop("abeg stop", "GH")).toBe(false);
+    expect(phrases.asksToStop("leave me alone", "GH")).toBe(true);
+  });
+
+  it("curly apostrophes and extra spaces still match; parts of words don't", () => {
+    expect(phrases.asksToStop("Don’t  call me again", "NG")).toBe(true);
+    expect(phrases.asksToStop("remove meat from the list", "NG")).toBe(false);
+    expect(phrases.asksToStop("nonstop calling all day", "NG")).toBe(false);
+  });
+
+  it("payment claims", () => {
+    expect(phrases.claimsPayment("I have paid 5 million to your account", "NG")).toBe(true);
+    expect(phrases.claimsPayment("I don send am", "NG")).toBe(true);
+    expect(phrases.claimsPayment("when should I pay?", "NG")).toBe(false);
+  });
+});
+
+describe("message keys (13 §4.4)", () => {
+  const chat = [
+    { localMinute: "2026-12-03T09:14", sender: "Ada Obi", text: "ok" },
+    { localMinute: "2026-12-03T09:14", sender: "Ada Obi", text: "ok" },
+    { localMinute: "2026-12-03T09:15", sender: "Bola", text: "hello  there" },
+  ];
+
+  it("two identical messages in the same minute are two messages", () => {
+    const keys = messageKeys("b1", chat);
+    expect(new Set(keys).size).toBe(3);
+  });
+
+  it("a longer export of the same chat gives the same keys for the same messages", () => {
+    const longer = [...chat, { localMinute: "2026-12-04T10:00", sender: "Ada Obi", text: "new" }];
+    expect(messageKeys("b1", longer).slice(0, 3)).toEqual(messageKeys("b1", chat));
+  });
+
+  it("spacing, case and invisible marks in the sender don't change a key; another buyer does", () => {
+    expect(messageKeys("b1", [{ localMinute: "2026-12-03T09:15", sender: " \u202Abola\u202C ", text: "hello there" }])[0]).toBe(messageKeys("b1", chat)[2]);
+    expect(messageKeys("b2", chat)[0]).not.toBe(messageKeys("b1", chat)[0]);
+  });
+});

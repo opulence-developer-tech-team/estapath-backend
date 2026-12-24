@@ -1,0 +1,18 @@
+{
+  "sample": 6,
+  "parser": {
+    "format": "iphone",
+    "messages": 5,
+    "media": 0,
+    "system": 0,
+    "unreadable": 0,
+    "continuations": 0,
+    "fileDateOrder": null,
+    "group": false,
+    "senders": {
+      "Ifeoma Chukwu": 3,
+      "Sade (Sales)": 2
+    }
+  },
+  "ai": "Location abroad, country US, time zone America/Chicago; next action 'Book a video inspection'; no stage Inspection scheduled"
+}

@@ -1,0 +1,19 @@
+{
+  "sample": 4,
+  "parser": {
+    "format": "iphone",
+    "messages": 6,
+    "media": 0,
+    "system": 0,
+    "unreadable": 0,
+    "continuations": 0,
+    "fileDateOrder": null,
+    "dateExample": "08/12/2026",
+    "group": false,
+    "senders": {
+      "Emeka Nwosu": 4,
+      "Bola Ade": 2
+    }
+  },
+  "ai": "Language pcm; interest notes 'wants to pay in instalments'; no budget (none stated)"
+}

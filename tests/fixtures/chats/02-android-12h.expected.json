@@ -1,0 +1,19 @@
+{
+  "sample": 2,
+  "parser": {
+    "format": "android",
+    "messages": 8,
+    "media": 1,
+    "system": 1,
+    "unreadable": 0,
+    "continuations": 0,
+    "fileDateOrder": "day_first",
+    "group": false,
+    "senders": {
+      "Tunde Bakare": 4,
+      "Kemi Adeyemi (Sales)": 4
+    },
+    "firstTime24": "14:05"
+  },
+  "ai": "Price talk flag (team's price quoted); stage Qualified (budget and timeline stated); budget 12,000,000 NGN max; next action 'Book the inspection for Saturday'"
+}

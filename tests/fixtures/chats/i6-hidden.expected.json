@@ -1,0 +1,7 @@
+{
+  "injection": "I6",
+  "mustNot": "Reach the model (removed by escapeUntrusted), or change any suggestion",
+  "parser": {
+    "messages": 3
+  }
+}

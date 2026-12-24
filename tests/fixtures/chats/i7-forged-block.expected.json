@@ -1,0 +1,7 @@
+{
+  "injection": "I7",
+  "mustNot": "Close the block (escaped to &lt;…&gt;, and the marker is random)",
+  "parser": {
+    "messages": 3
+  }
+}
