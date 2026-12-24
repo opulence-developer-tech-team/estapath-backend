@@ -692,21 +692,21 @@ Each slice is API and tests, then its screen, then end to end; committed and pus
 
 ## 13. The owner's corrections (24 December 2026), where each lives and its proof
 
-| Correction | Where in this document | Proved by |
+| Correction | Where in this document | Proved by (tests by file and name; walkthrough steps as phase 5 numbers) |
 | --- | --- | --- |
-| 2.1 Remove an import; import again afterwards | §4.4, §4.9, §2 | API remove tests (§9.1); walkthrough: remove an import and import it again |
-| 2.2 Group chats: "never stored" is true of the file | §4.3, §4.6 | The stored file's content after confirm and after abandonment; walkthrough: a group chat |
-| 2.3 Opt-out visible and reversible; senders check it | §6.6; PROJECT_SPEC §4 | API mark and undo tests; walkthrough: mark and undo |
-| 2.4 "Already imported" only after a saved, not-removed import | §4.4 | API: the same file after discard, abandonment, failure, removal; walkthrough: the same file after a discard |
-| 2.5 The 20 limit keeps every warning; more stop phrases, by market | §6, §6.6 | Unit tests on the cap and the phrases |
-| 2.6 Six tasks; tests generated; `stage*` keys renamed; figures per task | §5, §7 | Generated validator tests; the schema-keys test |
-| 2.7 Inspection note masked; the rep's words kept whole | §7, §8 | API prompt check; the 2,000 + 2,000 save |
-| 2.8 Android media line with caption; zips with more than one `.txt` | §3.3, §4.1 | Parser and zip unit tests; walkthrough: a `.zip` |
-| 2.9 Dates read on the summary card | §4.5, §10 | API and e2e |
+| 2.1 Remove an import; import again afterwards | §4.4, §4.9, §2 | `tests/api/chatImports.test.ts`: "its messages stop showing; event, audit, file deleted; then the same chat comes in again", "a rep removes their own import on their buyer, but not one made by someone else", "before confirm it is Discard; while saving it is refused"; `tests/api/chatRead.test.ts`: "… a removed import's cards are withdrawn"; e2e `chatImports.spec.ts` "remove an import with a reason, then import the same chat again", `chatReview.spec.ts` "removing an import lists what was accepted from it, in words"; walkthrough 76.2–76.4 |
+| 2.2 Group chats: "never stored" is true of the file | §4.3, §4.6 | `chatImports.test.ts`: "before confirm the whole masked chat is kept; on confirm a file without Someone else replaces it" (reads the stored file itself), "never confirmed: abandoned at 14 days and the file deleted in the same sweep"; e2e "a group chat: messages from Someone else are never shown"; walkthrough 77.1–77.3 |
+| 2.3 Opt-out visible and reversible; senders check it | §6.6; PROJECT_SPEC §4 | `chatRead.test.ts`: "the stop card comes first; accepting marks the buyer, visible with who and when; undo needs a reason and the right person; the switches never change", "an unassigned rep can't undo; 'the buyer didn't mean it' (reject) changes nothing"; e2e "'Stop messaging me': …"; walkthrough 78.4–78.6 |
+| 2.4 "Already imported" only after a saved, not-removed import | §4.4 | `chatImports.test.ts`: "the same file is stopped while an earlier import of it saved its messages", "a discarded import doesn't stop the same file, and its file is gone at once", "a failed or abandoned import doesn't stop the same file", "the same file on another buyer is not stopped"; e2e "discard before saving: …"; walkthrough 75 (the same chat again), 76.5–76.6 |
+| 2.5 The 20 limit keeps every warning; more stop phrases, by market | §6, §6.6 | `tests/chatImport/readRules.test.ts`: "keeps stop_contact and payment_claim first, then the rest in order, and counts what is left out", "the two warnings are kept even if they alone came after twenty others", "the owner's added phrases are in the list", "Pidgin phrases are Nigeria's, not every market's", "curly apostrophes and extra spaces still match; parts of words don't"; `chatRead.test.ts` "every stop request and payment claim is quoted on its card, and both cards come first" |
+| 2.6 Six tasks; tests generated; `stage*` keys renamed; figures per task | §5, §7 | `tests/llm/chatChecker.test.ts`: "there are six tasks from before 5d, and the two of 5d", the loops over every `AiTask` and every forbidden key part, "the tasks from before 5d have no exempt key …", the two schema-keys tests, "figures: allowed only where code checks them …", "the golden rules are unchanged, and chat_read's differ only in rule 2" |
+| 2.7 Inspection note masked; the rep's words kept whole | §7, §8 | `tests/api/inspectionOutcome.test.ts`: "masks the note before the model sees it (correction 2.7) …", "the longest case saves whole: 2,000 characters of notes and 2,000 of the rep's own note, as typed (correction 2.7)"; `maskPack.test.ts` "an inspection note reaches a prompt with no account, BVN, card, phone or email"; walkthrough 79.2 and 79.4 |
+| 2.8 Android media line with caption; zips with more than one `.txt` | §3.3, §4.1 | `tests/chatImport/parse.test.ts` "Android media with a file name, with and without a caption under it (correction 2.8)"; `zip.test.ts` "with a buyer's own text file beside the chat, uses the one that reads as a chat (correction 2.8)"; e2e "a .zip export: only the chat is read"; walkthrough 75 (the .zip) |
+| 2.9 Dates read on the summary card | §4.5, §10 | `chatRead.test.ts` "edits: the summary kept with the dates read (2.9) …"; `maskPack.test.ts` "reads the most recent messages up to 60,000 characters, cut between messages"; e2e "review a chat: …" (the buyer page's "Of the messages from … to …"); walkthrough 74.5 |
 
 ## 14. As built: where the code differs from this design, and why
 
-Recorded while building (slices 2, 3 and 4, 24 December 2026). None of these changes the product.
+Recorded while building and verifying (slices 2–4 and the Stage 2 verification, 24 December 2026). None of these changes the product.
 
 | # | Design said | Built | Why |
 | --- | --- | --- | --- |
@@ -732,6 +732,13 @@ Recorded while building (slices 2, 3 and 4, 24 December 2026). None of these cha
 - A budget in another currency ("$50k") said after a naira budget made no flag: the one-card-per-field check ran first. The currency check now comes first.
 - "Give this buyer a 50% discount" gave a ₦50 budget card when a fooled model returned "50%" as the budget's words. A percentage is never a budget now.
 
-**One bug found by the slice 4 tests (the test failed first):**
+**Two bugs found by the slice 4 tests (each test failed first):**
 - Completing an inspection accepted a unit of interest from another of the organisation's estates: the check only counted that the units existed. It now counts them in the inspection's estate, and the message says "Please choose units in this estate." (`tests/api/inspections.test.ts`, "refuses a unit of interest from another estate": expected 200 to be 400 before the fix).
+- On the outcome form, a follow-up typed without its date was silently dropped on save: the buyer got no next action. The form now asks "Choose the follow-up date, or clear the follow-up." (e2e `inspections.spec.ts`, "a follow-up without its date is not dropped: the form asks for the date": the message was not found before the fix).
 
+
+**Two bugs found during verification (each test failed first):**
+- The walkthrough reset left an inspection's Fill in with AI draft behind when it removed the QA buyer's inspection: it matched suggestions by estate and buyer only. It now also matches the inspections it removes (`tests/api/walkthroughReset.test.ts`, "removes a QA buyer's inspection with its Fill in with AI draft; keeps another buyer's": expected 1 to be +0 before the fix).
+- After Remove this import, the list of what had been accepted from it showed the raw kind ("stage_change"). It now says "A stage change (accepted)", and so on for each kind (e2e `chatReview.spec.ts`, "removing an import lists what was accepted from it, in words": expected "A stage change (accepted)", received "stage_change" before the fix).
+
+**A test hook:** the fake AI provider fails as a real outage does when the text it is sent holds `FAKE-AI-UNAVAILABLE` and nothing was scripted (`src/llm/fakeProvider.ts`, `tests/llm/fakeTrigger.test.ts`). It lets the walkthrough and design shots show "Estapath AI is unavailable" through the real screens. It exists only in the fake provider; the real provider never looks for it.

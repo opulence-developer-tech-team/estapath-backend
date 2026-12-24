@@ -18,7 +18,7 @@ The whole design is fixed now; each phase creates only its own models, and later
 | 10 Dec: estate photos and page | `EstatePhoto`, `EstateShare`, `EstatePageVisit` | `Estate.page { published, slug, searchEngines, changedBy, changedAt }`; `PropertyInfoVersion.content.photos`, `.videos`; `Organization.settings.salesPhone`; `Campaign.destinationChannel` `estate_page` (all defaulted, no migration needed) |
 | 5b AI import | `ImportBatch`, `ImportRow` (design: 09-import-design.md) | `importBatchId`, `importRef` on `Buyer`, `Unit`, `Sale`, `Payment` |
 | 5c Receipts | — (uses `Payment`, `StoredFile`, `AiSuggestion`) | — |
-| 5d Chat AI | `ChatImport`; `TimelineEvent` kind `imported_message` | `Buyer.aiSummary` |
+| 5d Chat AI and inspection notes | `ChatImport`; `TimelineEvent` kind `imported_message` | `Buyer.aiSummary`, `Buyer.optedOutBy`; `AiSuggestion.chat`, `.editedChat`, `.inspection`, `.editedInspection`; `Inspection.outcome.repNote` (all optional, no migration needed) |
 | 6 Daily list | `TimelineEvent` kind `conversation_message` (outbound, `logged_by_rep`) | — |
 | 7 Dashboard | `MetricBaseline` | — |
 | 9 WhatsApp & Meta Lead Ads | `ChannelConnection`, `LeadSourceConnection`, `WebhookEvent`, `MessageTemplate`, `OutboundMessage`, `MessageRate`, `MessageCostEntry`, `ConsentEvent`; `TimelineEvent` kind `lead_submission` | `BuyerContact.lastInboundAt` |
@@ -285,13 +285,13 @@ Implemented in P2-S4 (4 December 2026): infrastructure `status` is `done`, `in_p
 | lastContactAt | Date | |
 | enquiredAt | Date | required (first contact time) |
 | preferredChannel | enum | `whatsapp` (default), `sms`, `call`, `messenger`, `instagram` |
-| optedOut, optedOutAt | Boolean, Date | global opt-out; cache of `ConsentEvent` (P9) |
+| optedOut, optedOutAt, optedOutBy | Boolean, Date, ObjectId → User | global opt-out; cache of `ConsentEvent` (P9). 5d: set from a chat's stop request, shown with the date and who marked it, and undone with a reason (correction 2.3) |
 | salesAutomation | Boolean | default false |
 | paymentReminders | Boolean | default false; validator: true only if `hasSale` |
 | paymentRemindersPausedUntil, pauseReason | Date, String | reason required when paused |
 | hasSale | Boolean | set true at the first sale (P4) |
 | notes | String | max 2000 (spec field; longer notes are timeline notes) |
-| aiSummary | { text, updatedAt, aiRunId } | (P5d) |
+| aiSummary | { text (max 600), keptAt, keptBy, aiRunId, chatImportId, chatImportIds, readFrom, readTo, readMessages, ofMessages } | (5d) the chat summary a person kept, with the dates read (13 §4.5, correction 2.9); cleared when its import is removed |
 | qualification | { score, breakdown: [{ rule, points }] (max 20), ruleSetVersion, computedAt } | (P10) |
 | mergedIntoBuyerId, mergedBuyerIds | | (P11), max 20 |
 | anonymisedAt | Date | |
@@ -344,13 +344,13 @@ Base: `organizationId`, `buyerId`, `kind`, `occurredAt` (required), `actorType` 
 | `call` | 3 (manual), 12 (telephony) | `direction` (`inbound`, `outbound`), `fromE164`, `toE164`, `startedAt`, `durationSeconds`, `outcome` (`answered`, `no_answer`, `busy`, `voicemail`, `failed`), `source` (`manual_log`, `telephony`), `notes`, (P12) `provider`, `externalCallId`, `recordingFileId`, `consentNoticePlayed`, `transcriptFileId`, `aiSummary` | (P12) `{ provider: 1, externalCallId: 1 }` unique partial on `kind: "call"` + `externalCallId` exists | recording, transcript and summary filled once |
 | `conversation_message` | 6 (outbound logged), 9 (API) | `channel` (`whatsapp`, `sms`, `messenger`, `instagram`), `direction` (`in`, `out`), `author` (`buyer`, `ai`, `user`, `system`), `authorUserId`, `body` (max 4096), `attachments` [{ storedFileId, mimeType }] (max 10), `externalMessageId`, `templateName`, `deliveryStatus` (`logged_by_rep`, `queued`, `sent`, `delivered`, `read`, `failed`, `received`), `deliveryStatusAt`, `failureReason`, `outboundMessageId`, `refCodeDetected` | `{ channel: 1, externalMessageId: 1 }` unique partial on `kind` + `externalMessageId` exists | only delivery fields change |
 | `lead_submission` | 9 | `platform`, `leadSourceConnectionId`, `campaignId`, `adId`, `formId`, `externalLeadId`, `fields` [{ name, value }] (max 50), `submittedAt`, `receivedAt` | `{ platform: 1, externalLeadId: 1 }` unique partial | append-only |
-| `imported_message` | 5d | `chatImportId`, `sentAt`, `senderLabel`, `senderRole` (`buyer`, `staff`, `unknown`), `body`, `lineNumber` | `{ organizationId: 1, chatImportId: 1, lineNumber: 1 }` unique partial | append-only |
+| `imported_message` | 5d | `chatImportId`, `seq`, `lineNumber`, `senderLabel`, `senderRole` (`buyer`, `staff`; "Someone else" is never saved), `body` (max 4096), `marker` (media, deleted …), `edited`, `messageKey` (SHA-256, for the same chat again); `occurredAt` is when it was sent | `{ organizationId: 1, chatImportId: 1, seq: 1 }` and `{ …, messageKey: 1 }` unique partial; `{ organizationId: 1, chatImportId: 1, occurredAt: -1, _id: -1 }` for the messages page | append-only; hidden everywhere once its import is removed (13 §4.9) |
 
 Reports pick kinds explicitly: enquiries count `lead_submission` and buyer creation; response times use `conversation_message` only; imported messages never count.
 
 ### Inspection — soft delete
 
-`organizationId`, `buyerId`, `estateId`, `unitId` (optional), `type` (`physical`, `video`), `scheduledAt` (UTC), `timezone` (display zone, default buyer's), `status` (`scheduled`, `completed`, `no_show`, `cancelled`), `statusChangedAt`, `cancelReason`, `outcome { interestLevel (high, medium, low, none), objections: [String] (max 10), notes, unitIdsOfInterest (max 5), nextAction, nextActionAt, aiSuggestionId }`, `handledByUserId`, `createdBy`. Indexes: `{ organizationId: 1, handledByUserId: 1, scheduledAt: 1 }`; `{ organizationId: 1, buyerId: 1, scheduledAt: -1 }`; `{ organizationId: 1, status: 1, scheduledAt: 1 }`.
+`organizationId`, `buyerId`, `estateId`, `unitId` (optional), `type` (`physical`, `video`), `scheduledAt` (UTC), `timezone` (display zone, default buyer's), `status` (`scheduled`, `completed`, `no_show`, `cancelled`), `statusChangedAt`, `cancelReason`, `outcome { interestLevel (high, medium, low, none), objections: [String] (max 10), notes, unitIdsOfInterest (max 5), nextAction, nextActionAt, aiSuggestionId, repNote (5d: the rep's own words, max 2,000, kept exactly as typed) }`, `handledByUserId`, `createdBy`. Indexes: `{ organizationId: 1, handledByUserId: 1, scheduledAt: 1 }`; `{ organizationId: 1, buyerId: 1, scheduledAt: -1 }`; `{ organizationId: 1, status: 1, scheduledAt: 1 }`.
 
 ### Counter
 
@@ -469,7 +469,7 @@ Indexes: `{ organizationId: 1, saleId: 1, effectiveAt: 1 }`; `{ organizationId: 
 | Field | Type | Rules |
 | --- | --- | --- |
 | organizationId, buyerId | | buyer optional |
-| kind | enum | `import_row`, `chat_update`, `receipt_match`, `next_action`, `draft_message`, `inspection_outcome`, `buyer_field_update` |
+| kind | enum | as built: `buyer_question` (5a), `receipt_match` (5c), `chat_summary`, `stage_change`, `next_action`, `buyer_field_update`, `chat_flag`, `inspection_outcome` (5d). Later phases add theirs (`draft_message` …) |
 | subjectEntity, subjectId | | what it would change |
 | inputRef | { storedFileId, timelineEventIds (max 50), importRowId, chatImportId } | |
 | aiRunId | ObjectId → AiRun | |
@@ -478,6 +478,8 @@ Indexes: `{ organizationId: 1, saleId: 1, effectiveAt: 1 }`; `{ organizationId: 
 | reasons | [String] | max 10, shown to the user |
 | status | enum | `pending`, `accepted`, `edited`, `rejected`, `expired` |
 | editedOutput | Mixed | when edited before acceptance |
+| chat, editedChat | { chatImportId, slot, proposal, quote … }, Mixed | (5d) what a chat read proposes, checked by code; one suggestion per slot of an import (`{ organizationId: 1, "chat.chatImportId": 1, "chat.slot": 1 }` unique partial) |
+| inspection, editedInspection | { inspectionId, proposal, unitsNotFound, dropped }, Mixed | (5d) an inspection's outcome filled in from the rep's masked note; immutable once made |
 | appliedEffects | [{ entity, entityId, action }] | max 20 |
 | decidedBy, decidedAt | | |
 | expiresAt | Date | |
@@ -522,7 +524,11 @@ Indexes: `{ organizationId: 1, status: 1, kind: 1, createdAt: -1 }`; `{ organiza
 
 ### ChatImport (5d)
 
-`organizationId`, `buyerId`, `storedFileId` (export or pasted text saved as a file), `status` (`parsing`, `ready_for_review`, `reviewed`, `failed`), `messageCount`, `firstMessageAt`, `lastMessageAt`, `parseWarnings` (max 20), `aiSuggestionIds` (max 20), `createdBy`, `originalPurgeAt` (Q49). Index `{ organizationId: 1, buyerId: 1, createdAt: -1 }`.
+As built (24 December 2026); every field and why is in [13-chat-notes-design.md](13-chat-notes-design.md) §4.5.
+
+`organizationId`, `buyerId`, `createdBy`, `source` (file, zip, paste), `originalName`, `fileSha256`, `storedFileId` (the export, or the pasted text saved as a file), `othersRemovedAt` (a group chat's file replaced by one without "Someone else", correction 2.2), `status` (`parsed`, `saving`, `reading`, `ready_for_review`, `reviewed`, `failed`, `abandoned`, `discarded`, `removed`), `format`, `group`, `job` (the worker's claim), `progress`, `dateOrder`, `dateOrderFrom`, `timezone`, `senders` (max 50: label, count, role, suggested role), `counts`, `unreadableLines`, `firstMessageAt`, `lastMessageAt`, `read` (the dates and number of messages read, correction 2.9), `readProblem`, `aiOutput`, `aiRunIds` (max 5), `aiSuggestionIds` (max 20), `suggestionsLeftOut`, `confirmedAt/By`, `reviewedAt`, `removedAt/By`, `removeReason` (correction 2.1), `originalPurgeAt`, `originalPurgedAt` (Q49: the file is deleted 30 days after review, 14 days after an abandoned import, at once on removal).
+
+Indexes: `{ organizationId: 1, buyerId: 1, createdAt: -1 }`; `{ organizationId: 1, buyerId: 1, fileSha256: 1 }` (the same chat again, correction 2.4); one save at a time per buyer (`{ organizationId: 1, buyerId: 1 }` unique, partial on `status: saving`); `{ "job.state": 1, "job.queuedAt": 1 }`; `{ status: 1, updatedAt: 1 }`; `{ originalPurgeAt: 1 }` partial. Never deleted: removed imports are marked, not erased.
 
 ---
 
@@ -615,7 +621,7 @@ Each line is one `transactionUtil.run` call; every one also writes its `AuditEve
 | Deactivate / status | Organization, User, PlatformAdmin, Invitation, SupportAccessGrant, ChannelConnection, LeadSourceConnection, MessageTemplate, TrackedLink |
 | TTL | Session, IdempotencyRecord, LinkClick (400 d), AiRun (400 d), EstatePageVisit (400 d), WebhookEvent (30 d) |
 | Anonymise on request | Buyer, BuyerContact, PaymentParty, TimelineEvent bodies, User |
-| File purge by retention (record kept) | StoredFile (receipts kept as long as the payment; chat exports 30 days after review) |
+| File purge by retention (record kept) | StoredFile (receipts kept as long as the payment; chat exports 30 days after review, 14 days after an abandoned import, at once when the import is removed) |
 
 ## 12. Database users (correction 8)
 

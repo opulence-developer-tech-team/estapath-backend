@@ -530,3 +530,25 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
 **Database roles (you, §8a).** `importbatches` (`find`, `insert`, `update`) and `importrows` (`find`, `insert`, `update`, `remove`) are in the `estapathApp` role (§8). The app removes an import's rows when it reads the file again; it never removes an import record.
 
 **The walkthrough reset** removes imports into QA estates, their rows, files, and the buyers, sales and payments they created.
+
+## 16. WhatsApp chats and inspection notes (5d, 24 December 2026)
+
+**What it is.** On a buyer's page, **Import a WhatsApp chat** takes an exported chat (`.txt` or `.zip`) or pasted text. The person says who is who (the buyer, our team, someone else); only the buyer's and the team's messages are saved, apart from the timeline (**View messages**). Estapath AI then reads the chat and suggests a summary, a stage, a next action and buyer details, and flags money talk and a stop request. Nothing changes until a person accepts each card. On an inspection, **Completed → Fill in with AI** fills the outcome form from the rep's note; the rep checks it and saves. Design and every decision: [13-chat-notes-design.md](docs/architecture/13-chat-notes-design.md).
+
+**The worker saves and reads.** Saving the messages and the AI read are jobs on the import (`chatimports.job`), claimed by the worker as the 5b imports are; `IMPORT_JOBS_IN_API=true` runs them in the API (e2e only). If the worker is down, an import stays at "Saving the messages…".
+
+**Limits** (`src/chatImport/constants.ts`): a file up to 20 MB, 5 MB of text, 150,000 pasted characters, 20,000 messages, 50 people, 20 imports per buyer a day, 20 cards per read (a stop request and a payment claim are always kept). The AI reads the most recent 60,000 characters; the word check covers every saved message.
+
+**How long things are kept.** The import record and its messages: until the buyer is anonymised; a removed import is marked, never erased, and its messages stop showing everywhere. The stored file (the parsed, masked chat, never the raw export): deleted 30 days after review, 14 days after an import nobody confirmed or reviewed, and at once when the import is discarded or removed. A group chat's file is replaced on confirm by one without "Someone else".
+
+**Masking.** Bank, card, BVN and NIN numbers are removed before anything is stored. Phone numbers and emails become `[phone]` and `[email]` in what the model reads. An inspection note is masked the same way before the model sees it; the rep's own words are saved as typed (`outcome.repNote`).
+
+**Stop requests.** "Mark as not to be contacted" sets `Buyer.optedOut` with the date and who marked it, shown on the buyer's page and in the list. An Owner/Admin or the assigned rep can undo it with a reason. Every later sender (Phase 6 onward) checks `optedOut` first (PROJECT_SPEC §4).
+
+**AI.** Reading a chat uses Sonnet 5.5 (`chat_read`), the inspection note Haiku 5.5 (`inspection_outcome`), metered like any AI call (§12). Over the organisation's allowance the messages are saved and "read next month"; unavailable, they are saved with **Read again**. The manual path always works. The local stacks use the fake provider; a text holding `FAKE-AI-UNAVAILABLE` makes the fake fail as a real outage does (a test hook, fake provider only).
+
+**Database role (you, §8a).** `chatimports` (`find`, `insert`, `update`) is in `estapathApp`; imported messages go into `timelineevents`. Added on the test project on 24 December 2026.
+
+**Checks.** `DESIGN_SET=5d DESIGN_SHOTS=after npm run design:shots` takes the 23 states of these screens on phone, tablet and desktop. `perf:pages` also times the chat review and imported messages screens (measured, not under the 2.5 s budget: they are not built server-first) and, on the phone project, saving and reading a short and a long chat with the fake provider (`perf-results/<label>-chat-read-phone.json`; the fake's times are the app's own work, not a real model's). The live check is `tests/live/chat.live.ts` (§12; you run it).
+
+**The walkthrough reset** removes chat imports on QA buyers, their messages, files and suggestions, and an inspection's Fill in with AI draft with its inspection.

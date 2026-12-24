@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (14 December 2026)
+## Current state (24 December 2026: 5d built and verified, waiting for review; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -611,6 +611,27 @@ How I read 04 and 07 where they leave room (please check):
 **Later items (not in 5d):**
 - Editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3), so the AI helper works there too.
 
+## 5d Stage 2: WhatsApp chats and inspection notes, built and verified (24 December 2026, waiting for review)
+
+**What was built** (design: [13-chat-notes-design.md](docs/architecture/13-chat-notes-design.md); RUNBOOK §16):
+- **Import a WhatsApp chat** on a buyer's page, by file (`.txt`, `.zip`) or paste: who is who, the messages saved apart from the timeline, the same chat again (only new messages), remove an import with a reason and import it again, discard before saving, group chats without "Someone else".
+- **Estapath AI reads the chat** (`chat_read`, Sonnet 5.5): a summary with the dates read, a stage, a next action, buyer details, and flags (money talk, a payment claim that changes no money, a stop request first). Each card is accepted, edited or rejected; the buyer's page, timeline and Activity log show each decision.
+- **"Not to be contacted"**: marked from a stop request, shown with who and when, undone with a reason.
+- **Fill in with AI** on an inspection's outcome (`inspection_outcome`, Haiku 5.5): the rep's note, masked, fills the form; units matched in the estate; the rep's words kept as typed.
+- Over the AI allowance or with the AI unavailable, the messages are saved and the outcome saves by hand.
+
+**Commits.** Backend: `2b3f14c` (doc corrections), `a8123ec` (slice 1), `c425f49` and `d639175` (slice 2), `93ac1be` (slice 3), `ce3f75e` (slice 4), `bc416d5` (the live check, RUNBOOK §12), `49e2b7b` (the reset fix and the fake outage marker), and this docs commit. Frontend: `4f19a2a` (slice 2), `00944ce` (slice 3), `31c68cb` (slice 4), `f6534e2` (bug 6), `62ab40d` (walkthrough scenarios 74–81), `8f96fef` (design shots and speed checks).
+
+**Verification** (the figures and where each was read are in [docs/qa/phase-5-walkthrough.md](docs/qa/phase-5-walkthrough.md), "24 December: 5d"):
+- Backend 1,246 tests pass (run in three parts on this 8 GB machine); typecheck clean. Frontend 112 unit tests, lint, typecheck, 196 e2e: all pass.
+- Four full passes on the local database, each from the reset, on the final code: development phone 634/634, development desktop 637/637, production phone 634/634, production desktop 637/637.
+- Atlas check (production, phone, `DB_PRIVILEGE_CHECK=true`): no `Database privileges:` line, no "not authorized"; 114 of 117 steps passed, one accepted under rule B (a database stall cut a buyer's creation off at 15 s), two not run because they needed that buyer.
+- Seeded money unchanged: local `a6c4e9a6156a368c`, Atlas `4f4ee5b03eb35ee1`, before and after.
+- Design shots `docs/design/5d/after/`: 23 states on phone, tablet and desktop; axe 0, small targets 0, missing "e.g." 0, clipped 0, nothing under the FAB.
+- Speed (production, slow 3G, labels `5d-final`, `-2`, `-3`): content within 2.5 s on the six screens (2,305–2,366 ms). "Usable" on "A buyer" is about 180 ms slower than Stage 1 (median 7,469 against 7,292 ms; under its 7,600 ms limit); see the walkthrough report.
+
+**Bugs found, each with a test that failed first:** six (doc 13 §14): two in the chat read's rules, a unit of interest from another estate, a follow-up dropped without its date, the reset leaving inspection drafts, and the accepted list after removal showing raw kinds.
+
 ## Design C: content before the JavaScript (24 December 2026, approved 24 December 2026)
 
 **Approved by the owner on 24 December 2026, with two conditions. Both are closed:**
@@ -938,9 +959,11 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The owner reviews Stage 1 of the 5d prompt: the "₦" result (all six screens still MISS the pre-design-C "usable" target by 201–420 ms, doc 10 §8.13), the spec change, designs 13 and 14 with their questions (13 §11), and makes the Atlas role change of 13 §4.8 before the Stage 2 Atlas check. 5d is built only after "APPROVED: BUILD 5D".
-2. The owner runs `npm run test:live` (RUNBOOK §12), which now includes `tests/live/receipt.live.ts`: it reads the sample receipts with the real models and checks the cost per receipt.
-3. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8), CI, staging and the security review (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
+1. The owner reviews 5d Stage 2 (the report, doc 13 §13–§14, the walkthrough report's 5d section), including the open speed point: "usable" on "A buyer" is about 180 ms slower than Stage 1, and two small layout points from the design shots.
+2. The owner runs `npm run test:live` (RUNBOOK §12), now with `tests/live/chat.live.ts`: it reads the sample chats with Sonnet 5.5 and Haiku 5.5 and the inspection notes, and prints the cards, the scores and the cost. Send the printout: it decides whether `chat_read` can move to a cheaper model.
+3. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
+4. Phase 6 only after the owner's approval of 5d.
+5. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8, now with `chatimports`), cut the first visit's JavaScript, CI, staging and the security review (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
 
 ## Open questions
 

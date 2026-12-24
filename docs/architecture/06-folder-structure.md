@@ -97,6 +97,11 @@ estapath-backend/
     ├── estatePage/           (10 Dec) the public estate page view, visits, WhatsApp taps, shares, stats;
     │                              /public/estate-pages routes; propertyInfo/media.ts holds the video host allowlist
     ├── aiImport/             (P5b, design in 09-import-design.md)   receipt/ (P5c)   chatImport/ (P5d)
+    │                         (5d, design in 13-chat-notes-design.md) chatImport/: parse.ts (the export formats),
+    │                              zip.ts, mask.ts, pack.ts (what the model reads), read.ts (the code checks of
+    │                              the answer), decide.ts (accept, edit, reject), phrases.ts (stop phrases by
+    │                              market), jobs.ts (save and read in the worker); buyer/optOut.ts (marked and
+    │                              undone); inspection/outcome.ts (Fill in with AI: masked note, checks, draft)
     ├── actionList/  draftMessage/  reminderEligibility/                     (P6)
     ├── dashboard/  metrics/  baseline/                                      (P7, one aggregation module)
     ├── channel/              (P9) messaging adapter interface
@@ -132,6 +137,7 @@ estapath-frontend/
     │   │   ├── settings/organization/  settings/team/  settings/security/    (P1)
     │   │   ├── estates/  estates/[id]/  property-info/                       (P2)
     │   │   ├── buyers/  buyers/[id]/  campaigns/  inspections/              (P3)
+    │   │   │   buyers/[id]/chat-import/ and buyers/[id]/messages/        (5d) import, who is who, review; imported messages
     │   │   ├── sales/[id]/  payments/  payments/unmatched/  collections/    (P4)
     │   │   ├── suggestions/  imports/                                        (P5)
     │   │   └── channels/  templates/                                         (P9+)

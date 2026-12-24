@@ -29,7 +29,7 @@ The table lives in the code, `src/config/appRole.ts` (`APP_ROLE`). The tests che
 | Collections | Actions | Why |
 | --- | --- | --- |
 | `auditevents`, `timelineevents`, `buyerattributions`, `linkclicks`, `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`, `airuns`, `aispendalerts`, `estateshares`, `estatepagevisits` (13) | `find`, `insert` | History and money: written once, never changed or removed |
-| `platformadmins`, `supportaccessgrants`, `estates`, `units`, `paymentplans`, `propertyinfoversions`, `estatephotos`, `buyers`, `buyercontacts`, `campaigns`, `trackedlinks`, `inspections`, `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles`, `aisuggestions`, `importbatches` (19) | `find`, `insert`, `update` | Changed in place (soft delete, version-locked caches, decisions), **never removed** |
+| `platformadmins`, `supportaccessgrants`, `estates`, `units`, `paymentplans`, `propertyinfoversions`, `estatephotos`, `buyers`, `buyercontacts`, `campaigns`, `trackedlinks`, `inspections`, `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles`, `aisuggestions`, `importbatches`, `chatimports` (20) | `find`, `insert`, `update` | Changed in place (soft delete, version-locked caches, decisions), **never removed** |
 | `organizations`, `users`, `invitations` | `find`, `insert`, `update`, `remove` | An unverified sign-up taken over, or cleaned up after 7 days |
 | `sessions` | `find`, `insert`, `update`, `remove` | Signing out ends sessions |
 | `auththrottles` | `find`, `insert`, `update`, `remove` | A good sign-in clears its throttle |
@@ -39,6 +39,7 @@ The table lives in the code, `src/config/appRole.ts` (`APP_ROLE`). The tests che
 Changes from RUNBOOK §8 as it stood:
 - **Remove is taken away** from 11 collections the app never removes from: `platformadmins`, `supportaccessgrants`, `estates`, `units`, `paymentplans`, `propertyinfoversions`, `buyers`, `buyercontacts`, `campaigns`, `trackedlinks`, `inspections`.
 - **Added:** the collections from Phase 5b and A1: `importbatches`, `importrows`, `publicidempotencyrecords`.
+- **Added in 5d (24 December 2026):** `chatimports` (`find`, `insert`, `update`; never removed: a removed import is marked, 13 §4.8). The owner added it to `estapathApp` on the test project on 24 December 2026, checked in the Atlas Custom Roles page; the Atlas check that day started with `DB_PRIVILEGE_CHECK=true` and logged no `Database privileges:` line. Imported messages go into `timelineevents` (`find`, `insert`, already there).
 
 Expiring records need no `remove` right. These are sessions, keys, throttles, AI runs, page visits and purged import rows. MongoDB's own TTL monitor removes them, not the app's user.
 
