@@ -1,4 +1,4 @@
-import { AiTask, LlmProviderName } from "./enum";
+import { AiErrorCode, AiTask, LlmProviderName } from "./enum";
 import { FakeAnswer, ILlmProvider, ILlmRequest, ILlmResponse, LlmError } from "./interface";
 import { fakeMapping, fakeReadPhoto, fakeReadRows } from "../importBatch/fakeAnswers";
 import { fakeReceiptImage, fakeReceiptText } from "../receipt/fakeAnswers";
@@ -29,6 +29,12 @@ const DEFAULT_ANSWERS: Record<AiTask, (request: ILlmRequest) => unknown> = {
   [AiTask.InspectionOutcome]: fakeInspectionOutcome,
 };
 
+// 5d: the walkthrough's way to show "Estapath AI is unavailable" on the
+// Docker stack: text sent holding this marker makes the fake fail as a real
+// outage does. Only the fake reads it; production never runs the fake
+// (config refuses it unless APP_URL is localhost).
+export const FAKE_UNAVAILABLE = "FAKE-AI-UNAVAILABLE";
+
 // About four characters to a token, as a stand-in for real counts.
 const estimateTokens = (text: string) => Math.max(1, Math.ceil(text.length / 4));
 
@@ -57,6 +63,7 @@ export class FakeProvider implements ILlmProvider {
     const next = this.queue.shift();
     const answer = typeof next === "function" ? next(request) : next;
     if (answer instanceof LlmError) throw answer;
+    if (!next && request.content.includes(FAKE_UNAVAILABLE)) throw new LlmError(AiErrorCode.Unavailable, "fake outage (marker in the text)");
 
     const text = answer?.text ?? JSON.stringify(DEFAULT_ANSWERS[request.task](request));
     return {

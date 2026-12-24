@@ -411,4 +411,24 @@ describe("the walkthrough reset: chat imports", () => {
     expect(await native(TimelineEvent).countDocuments({ chatImportId: keptImport._id })).toBe(keptImport.counts.added);
     expect(await inOrg(demoOrgId, () => chatImportService.readChat(keptImport.storedFileId))).not.toBeNull();
   });
+
+  // 5d slice 4: a Fill in with AI draft's subject is the inspection, not the
+  // buyer: it goes with the QA buyer's inspection.
+  it("removes a QA buyer's inspection with its Fill in with AI draft; keeps another buyer's", async () => {
+    const estateId = (await demo.post("/api/v1/estates").send({ name: "Reset Note Estate" })).body.data.estate.id as string;
+    const draftFor = async (buyerName: string) => {
+      const buyerId = (await addBuyer(demo, buyerName)).body.data.buyer.id as string;
+      const booked = await demo.post("/api/v1/inspections").send({ buyerId, estateId, type: "physical", scheduledAt: new Date(Date.now() + 86_400_000).toISOString() });
+      expect(booked.status, booked.body.description).toBe(201);
+      const drafted = await demo.post(`/api/v1/inspections/${booked.body.data.inspection.id}/outcome-draft`).send({ note: "liked the corner plot" });
+      expect(drafted.status, drafted.body.description).toBe(201);
+      return drafted.body.data.draft.suggestionId as string;
+    };
+    const qaDraft = await draftFor("QA Note desktop abc");
+    const keptDraft = await draftFor("Note Keeper");
+
+    await removeWalkthroughRecords(await demoOrganizationIds());
+    expect(await native(AiSuggestion).countDocuments({ _id: new Types.ObjectId(qaDraft) })).toBe(0);
+    expect(await native(AiSuggestion).countDocuments({ _id: new Types.ObjectId(keptDraft) })).toBe(1);
+  });
 });

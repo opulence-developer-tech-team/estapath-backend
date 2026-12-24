@@ -204,7 +204,8 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
   const chatFiles = (await native(StoredFile)
     .find({ ...inOrgs, _id: { $in: chatImports.map((row) => row.storedFileId) } }, { projection: { _id: 1, storageKey: 1, purgedAt: 1 } })
     .toArray()) as { _id: Types.ObjectId; storageKey: string; purgedAt?: Date }[];
-  const suggestions = await find(AiSuggestion, { ...inOrgs, subjectId: { $in: [...estates, ...buyers] } });
+  // An inspection's Fill in with AI draft has the inspection as its subject.
+  const suggestions = await find(AiSuggestion, { ...inOrgs, subjectId: { $in: [...estates, ...buyers, ...inspections] } });
   // 10 December: a QA estate's photos (records and every size's file), and
   // the shares and page visits of QA estates or made by QA people.
   const photos = (await native(EstatePhoto)
