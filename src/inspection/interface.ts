@@ -1,5 +1,5 @@
 import { ClientSession, Document, Types } from "mongoose";
-import { InspectionStatus, InspectionType, InterestLevel } from "./enum";
+import { InspectionStatus, InspectionType, InterestLevel, OutcomeField } from "./enum";
 
 export interface IInspectionOutcome {
   interestLevel?: InterestLevel;
@@ -8,6 +8,9 @@ export interface IInspectionOutcome {
   unitIdsOfInterest: Types.ObjectId[];
   nextAction?: string;
   nextActionAt?: Date;
+  // 5d (correction 2.7): the rep's own note, exactly as typed, never cut.
+  repNote?: string;
+  // The suggestion that filled the form, when the rep used Fill in with AI.
   aiSuggestionId?: Types.ObjectId;
 }
 
@@ -56,12 +59,49 @@ export interface IOutcomeInput {
   unitIdsOfInterest?: string[];
   nextAction?: string;
   nextActionAt?: Date;
+  repNote?: string;
 }
 
 export interface IInspectionStatusInput {
   status: InspectionStatus;
   cancelReason?: string;
   outcome?: IOutcomeInput;
+  // 5d (13 §8): the Fill in with AI suggestion this outcome came from.
+  outcomeSuggestionId?: string;
+}
+
+export interface IOutcomeDraftInput {
+  note: string;
+}
+
+// 5d (13 §8): an outcome as Estapath AI proposed it from a rep's note, after
+// code checked it, or as the rep saved it. Ids as strings; no note.
+export interface IInspectionProposal {
+  interestLevel: InterestLevel | null;
+  objections: string[];
+  notes: string | null;
+  unitIdsOfInterest: string[];
+  nextAction: string | null;
+  nextActionAt: Date | null;
+}
+
+// What an inspection_outcome suggestion keeps.
+export interface IInspectionSuggestion {
+  inspectionId: Types.ObjectId;
+  proposal: IInspectionProposal;
+  // The units the note names that this estate doesn't have.
+  unitsNotFound: string[];
+  // Fields left empty because they held a figure not in the note, or a
+  // date that isn't after today.
+  dropped: OutcomeField[];
+}
+
+export interface IPublicOutcomeDraft {
+  suggestionId: string;
+  proposal: Omit<IInspectionProposal, "unitIdsOfInterest"> & { units: { id: string; label: string }[] };
+  unitsNotFound: string[];
+  dropped: OutcomeField[];
+  expiresAt: Date;
 }
 
 export interface IListInspectionsQuery {
@@ -90,6 +130,8 @@ export interface IPublicInspection {
     unitIdsOfInterest: string[];
     nextAction?: string;
     nextActionAt?: Date;
+    repNote?: string;
+    aiSuggestionId?: string;
   };
   handledBy?: { id: string; name: string };
   createdAt: Date;

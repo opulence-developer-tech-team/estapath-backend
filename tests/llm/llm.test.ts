@@ -44,6 +44,8 @@ describe("pricing (Anthropic pricing page, 7 Dec 2026)", () => {
       [AiTask.ReceiptReadText]: AiModel.Haiku55,
       // 5d: the owner's decision (24 December 2026), until the live check shows a cheaper model scores as well.
       [AiTask.ChatRead]: AiModel.Sonnet55,
+      // 5d (13 §7): a short note into a fixed form.
+      [AiTask.InspectionOutcome]: AiModel.Haiku55,
     });
     for (const model of Object.values(config.ai.models)) expect(Object.values(AiModel)).toContain(model);
   });

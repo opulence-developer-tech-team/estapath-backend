@@ -4,6 +4,7 @@ import { AiEffect, AiSuggestionKind, AiSuggestionStatus, ALLOWED_EFFECTS } from 
 import { IAiSuggestion, IAppliedEffect, IBuyerQuestionOutput, IPublicAiSuggestion } from "./interface";
 import { AiModel } from "../llm/enum";
 import { IChatSuggestionEdit } from "../chatImport/interface";
+import { IInspectionProposal } from "../inspection/interface";
 import { AppError } from "../utils/error";
 import { PropertyInfoVersion } from "../propertyInfo/entity";
 import { PropertyInfoStatus } from "../propertyInfo/enum";
@@ -125,7 +126,7 @@ class AiSuggestionService {
   // nothing matches and the whole transaction (effects included) is undone.
   public async decide(
     suggestion: IAiSuggestion,
-    decision: { status: AiSuggestionStatus; decidedBy: Types.ObjectId; editedOutput?: IBuyerQuestionOutput; editedChat?: IChatSuggestionEdit; appliedEffects?: IAppliedEffect[] },
+    decision: { status: AiSuggestionStatus; decidedBy: Types.ObjectId; editedOutput?: IBuyerQuestionOutput; editedChat?: IChatSuggestionEdit; editedInspection?: IInspectionProposal; appliedEffects?: IAppliedEffect[] },
     session: ClientSession
   ) {
     const decided = await AiSuggestion.findOneAndUpdate(
@@ -138,6 +139,7 @@ class AiSuggestionService {
           appliedEffects: decision.appliedEffects ?? [],
           ...(decision.editedOutput && { editedOutput: decision.editedOutput }),
           ...(decision.editedChat && { editedChat: decision.editedChat }),
+          ...(decision.editedInspection && { editedInspection: decision.editedInspection }),
         },
       },
       { session, returnDocument: "after" }

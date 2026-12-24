@@ -3,6 +3,7 @@ import { FakeAnswer, ILlmProvider, ILlmRequest, ILlmResponse, LlmError } from ".
 import { fakeMapping, fakeReadPhoto, fakeReadRows } from "../importBatch/fakeAnswers";
 import { fakeReceiptImage, fakeReceiptText } from "../receipt/fakeAnswers";
 import { fakeChatRead } from "../chatImport/fakeAnswers";
+import { fakeInspectionOutcome } from "../inspection/fakeAnswers";
 
 // What the fake provider answers when nothing is scripted: a believable,
 // valid answer for each task, so local development and the walkthrough
@@ -24,6 +25,8 @@ const DEFAULT_ANSWERS: Record<AiTask, (request: ILlmRequest) => unknown> = {
   [AiTask.ReceiptReadText]: fakeReceiptText,
   // 5d: read from the packed chat lines (quotes are always in their message).
   [AiTask.ChatRead]: fakeChatRead,
+  // 5d: read from the rep's (masked) note; it never invents a figure.
+  [AiTask.InspectionOutcome]: fakeInspectionOutcome,
 };
 
 // About four characters to a token, as a stand-in for real counts.

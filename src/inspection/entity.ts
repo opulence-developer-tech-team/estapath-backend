@@ -21,6 +21,8 @@ const outcomeSchema = new Schema(
     },
     nextAction: { type: String, trim: true, maxlength: INSPECTION_LIMITS.nextAction },
     nextActionAt: { type: Date },
+    // Exactly as typed: no trim, never cut (correction 2.7).
+    repNote: { type: String, maxlength: INSPECTION_LIMITS.repNote },
     aiSuggestionId: { type: Schema.Types.ObjectId },
   },
   { _id: false }

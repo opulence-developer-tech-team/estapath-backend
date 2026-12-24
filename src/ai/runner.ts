@@ -33,7 +33,7 @@ export type ImportAiTask = AiTask.ImportMapColumns | AiTask.ImportReadRows | AiT
 // (5b) and receipts (5c).
 // 5d: an imported chat (13 §7) is the organisation's data too: no estate
 // information goes into its prompt, so it has no estate gate.
-export type DataAiTask = ImportAiTask | AiTask.ReceiptReadImage | AiTask.ReceiptReadText | AiTask.ChatRead;
+export type DataAiTask = ImportAiTask | AiTask.ReceiptReadImage | AiTask.ReceiptReadText | AiTask.ChatRead | AiTask.InspectionOutcome;
 
 interface IRunDataTask<T extends DataAiTask> {
   task: T;

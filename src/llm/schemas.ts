@@ -3,6 +3,7 @@ import { AiTask } from "./enum";
 import { DateOrder, ImportField } from "../importBatch/enum";
 import { ChatDetailField, ChatFlagType } from "../chatImport/enum";
 import { BuyerStage, LostReason } from "../buyer/enum";
+import { InterestLevel } from "../inspection/enum";
 
 // Zod is for LLM output only (Q2); HTTP input stays on Joi. Every object is
 // strict: a key we didn't ask for fails the answer. Lengths aren't enforced
@@ -137,6 +138,22 @@ export const chatReadSchema = z
 
 export type IChatReadOutput = z.infer<typeof chatReadSchema>;
 
+// 5d (13 §7, §8): a rep's inspection note into the outcome form. Only
+// "nextAction" holds a forbidden part, exempt by its exact name. Units are
+// text: code matches them against the inspection's estate.
+export const inspectionOutcomeSchema = z
+  .object({
+    interest: z.enum(InterestLevel).nullable(),
+    concerns: z.array(z.string().min(1).max(120)).max(10),
+    tidyNotes: z.string().max(2000).nullable(),
+    unitsText: z.array(z.string().min(1).max(60)).max(5),
+    nextAction: z.string().max(280).nullable(),
+    nextDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  })
+  .strict();
+
+export type IInspectionOutcomeOutput = z.infer<typeof inspectionOutcomeSchema>;
+
 export const OUTPUT_SCHEMAS = {
   [AiTask.SuggestBuyerQuestions]: suggestBuyerQuestionsSchema,
   [AiTask.ImportMapColumns]: importMapColumnsSchema,
@@ -145,6 +162,7 @@ export const OUTPUT_SCHEMAS = {
   [AiTask.ReceiptReadImage]: receiptReadSchema,
   [AiTask.ReceiptReadText]: receiptReadSchema,
   [AiTask.ChatRead]: chatReadSchema,
+  [AiTask.InspectionOutcome]: inspectionOutcomeSchema,
 } satisfies Record<AiTask, z.ZodType>;
 
 export interface ITaskOutputs {
@@ -155,4 +173,5 @@ export interface ITaskOutputs {
   [AiTask.ReceiptReadImage]: IReceiptReadOutput;
   [AiTask.ReceiptReadText]: IReceiptReadOutput;
   [AiTask.ChatRead]: IChatReadOutput;
+  [AiTask.InspectionOutcome]: IInspectionOutcomeOutput;
 }

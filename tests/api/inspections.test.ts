@@ -204,6 +204,17 @@ describe("what happened", () => {
     expect((await inOrg(() => Inspection.findById(inspectionId).lean()))?.status).toBe("scheduled");
   });
 
+  // 5d (13 §8): units of interest must be in the inspection's own estate,
+  // not only exist somewhere in the organisation.
+  it("refuses a unit of interest from another estate", async () => {
+    const buyer = await addBuyer(rep);
+    const inspectionId = (await book(rep, buyer.id)).body.data.inspection.id;
+    const res = await rep.patch(`/api/v1/inspections/${inspectionId}/status`).send({ status: "completed", outcome: { unitIdsOfInterest: [unitId, otherUnitId] } });
+    expect(res.status).toBe(400);
+    expect(res.body.description).toBe("Please choose units in this estate.");
+    expect((await inOrg(() => Inspection.findById(inspectionId).lean()))?.status).toBe("scheduled");
+  });
+
   it("rescheduling changes the time and type while it's still to come, on the timeline", async () => {
     const buyer = await addBuyer(rep);
     const inspectionId = (await book(rep, buyer.id)).body.data.inspection.id;

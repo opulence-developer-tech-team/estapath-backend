@@ -14,6 +14,8 @@ export enum AiSuggestionKind {
   // Something a person must handle; "Got it" changes nothing, except a
   // stop request, whose main action marks the buyer not to be contacted.
   ChatFlag = "chat_flag",
+  // 5d (13 §8): an inspection's outcome filled in from the rep's note.
+  InspectionOutcome = "inspection_outcome",
 }
 
 export enum AiSuggestionStatus {
@@ -42,6 +44,9 @@ export enum AiEffect {
   SetNextAction = "set_next_action",
   SetBuyerField = "set_buyer_field",
   MarkOptedOut = "mark_opted_out",
+  // 5d (13 §8): the outcome the rep saved through the existing "Mark as
+  // completed" route. The suggestion only filled the form.
+  SaveInspectionOutcome = "save_inspection_outcome",
 }
 
 // Each kind's allowed effects: accepting can do these and nothing else.
@@ -54,6 +59,7 @@ export const ALLOWED_EFFECTS: Record<AiSuggestionKind, AiEffect[]> = {
   [AiSuggestionKind.BuyerFieldUpdate]: [AiEffect.SetBuyerField],
   // Only a stop_contact flag; every other flag has no effect at all.
   [AiSuggestionKind.ChatFlag]: [AiEffect.MarkOptedOut],
+  [AiSuggestionKind.InspectionOutcome]: [AiEffect.SaveInspectionOutcome],
 };
 
 // 5d: the chat kinds, whose suggestion carries `chat`.

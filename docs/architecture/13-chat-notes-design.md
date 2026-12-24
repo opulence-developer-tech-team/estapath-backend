@@ -706,7 +706,7 @@ Each slice is API and tests, then its screen, then end to end; committed and pus
 
 ## 14. As built: where the code differs from this design, and why
 
-Recorded while building (slices 2 and 3, 24 December 2026). None of these changes the product.
+Recorded while building (slices 2, 3 and 4, 24 December 2026). None of these changes the product.
 
 | # | Design said | Built | Why |
 | --- | --- | --- | --- |
@@ -720,8 +720,18 @@ Recorded while building (slices 2 and 3, 24 December 2026). None of these change
 | 8 | Edit on every card | Edit on the summary, stage, next action, city, interest notes, channel and language; country, unit types, estates and budget are Accept or Reject | Those values are made by code from the buyer's words (a country code, an enum, an estate id, a parsed amount); a person who wants another value changes the buyer by hand. The API refuses an edit the kind doesn't take |
 | 9 | The 20-card limit | `keepSuggestions`: stop and payment cards first, then the order of §6. With today's rules a read makes at most 19 cards (7 flag types, summary, stage, next action, 8 detail fields), so the limit is a guard for later fields | The rule is tested as a pure function (`tests/chatImport/readRules.test.ts`) and the merging of 30 warnings into two cards through the API |
 | 10 | "Ada already accepted this at 14:03" | Also "You already accepted this at 14:03" when it was the same person | Plain words for the person who tapped twice |
+| 11 | Fill in with AI drops a field whose figure isn't in the note | The draft also says which fields were left empty (`dropped`: notes, concerns, next action, its date) | The form can say "left empty: it had a figure that isn't in your note" instead of an unexplained blank |
+| 12 | The next action's date "after today, or left empty" | A day after today is set for 09:00 that day in the organisation's time zone, as a chat's (row 6) | One rule for every AI date; the rep can change it in the form |
+| 13 | One suggestion per draft | A new draft for the same inspection withdraws (expires) the last one nobody saved; saving with a withdrawn or expired draft is refused (409) with "save again to keep it as it is", and the form keeps what the rep typed | The outcome must name the draft it came from, decided in the save's transaction; a silent save without it would lose that link |
+| 14 | Units "matched by code against that estate's units" | Exact (case and spaces ignored), or else unique once a leading "plot", "unit", "house", "flat", "no." is set aside; at most 5,000 of the estate's labels are read, in one indexed query | "12" and "Plot 12" name the same plot; two possible matches choose neither. No developer's estate comes near 5,000 units |
+| 15 | Unmatched units "added to the notes" | Added as one line, "Not found in this estate: plot 40.", only while the notes stay within 2,000 characters; they are always listed beside the form | The notes' limit is never broken, and the units are never lost |
+| 16 | `repNote` kept whole | Not trimmed either: the note is saved byte for byte, and only a note of spaces counts as none | "Exactly as typed" (correction 2.7) |
+| 17 | The suggestion records the outcome | `editedInspection` holds what was saved when it differed, without the rep's note | The note can hold numbers the model never saw (the masked copy was sent); the suggestion keeps only what the model and the form held |
 
 **Two bugs found by the slice 3 tests (each test failed first):**
 - A budget in another currency ("$50k") said after a naira budget made no flag: the one-card-per-field check ran first. The currency check now comes first.
 - "Give this buyer a 50% discount" gave a ₦50 budget card when a fooled model returned "50%" as the budget's words. A percentage is never a budget now.
+
+**One bug found by the slice 4 tests (the test failed first):**
+- Completing an inspection accepted a unit of interest from another of the organisation's estates: the check only counted that the units existed. It now counts them in the inspection's estate, and the message says "Please choose units in this estate." (`tests/api/inspections.test.ts`, "refuses a unit of interest from another estate": expected 200 to be 400 before the fix).
 

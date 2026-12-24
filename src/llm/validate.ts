@@ -30,6 +30,11 @@ export const OUTPUT_POLICY: Record<AiTask, { maxChars: number; figures: boolean;
   // message, and flags change nothing. Two exact keys are exempt: the stage,
   // only to its four values, and the next action's text.
   [AiTask.ChatRead]: { maxChars: 30_000, figures: true, exemptKeys: { stage: CHAT_READ_STAGES, nextAction: "text" } },
+  // 5d (13 §5): figures allowed, because a rep's note says "budget about
+  // 20m" or "wants 10% off". Code is the guard: every figure in the tidied
+  // notes, a concern or the next action must be in the rep's note, or that
+  // field is dropped. One exact key is exempt: the next action's text.
+  [AiTask.InspectionOutcome]: { maxChars: MAX_OUTPUT_CHARS, figures: true, exemptKeys: { nextAction: "text" } },
 };
 
 // Keys that would mean the answer is trying to change money, prices or a

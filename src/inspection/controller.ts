@@ -22,7 +22,8 @@ import { timelineService } from "../timeline/service";
 import { SystemEventType } from "../timeline/enum";
 import { inspectionService } from "./service";
 import { InspectionStatus } from "./enum";
-import { IInspection, IInspectionStatusInput, IListInspectionsQuery, IRescheduleInput, IScheduleInspectionInput } from "./interface";
+import { IInspection, IInspectionStatusInput, IListInspectionsQuery, IOutcomeDraftInput, IRescheduleInput, IScheduleInspectionInput } from "./interface";
+import { inspectionOutcomeService } from "./outcome";
 
 const NOT_FOUND = "Inspection not found.";
 const BUYER_NOT_FOUND = "Buyer not found.";
@@ -193,10 +194,15 @@ class InspectionController {
       const completed = input.status === InspectionStatus.Completed;
       const outcome = completed ? input.outcome ?? {} : undefined;
       const unitIds = (outcome?.unitIdsOfInterest ?? []).map((unitId) => new Types.ObjectId(unitId));
-      if (unitIds.length && (await Unit.countDocuments({ _id: { $in: unitIds } }).session(session)) !== unitIds.length) {
-        throw new AppError(400, "Please choose units from your estates.");
+      // Units of interest are in this inspection's estate (13 §8).
+      if (unitIds.length && (await Unit.countDocuments({ _id: { $in: unitIds }, estateId: inspection.estateId }).session(session)) !== unitIds.length) {
+        throw new AppError(400, "Please choose units in this estate.");
       }
       const nextAction = blank(outcome?.nextAction);
+      // 5d (13 §8): the Fill in with AI draft this outcome came from.
+      const suggestion = completed && input.outcomeSuggestionId ? await inspectionOutcomeService.loadFor(inspection, input.outcomeSuggestionId, session) : null;
+      // The rep's note exactly as typed (correction 2.7); only blank is none.
+      const repNote = outcome?.repNote && outcome.repNote.trim() ? outcome.repNote : undefined;
 
       inspection.set({
         status: input.status,
@@ -210,17 +216,27 @@ class InspectionController {
               unitIdsOfInterest: unitIds,
               nextAction,
               nextActionAt: nextAction ? outcome.nextActionAt : undefined,
+              repNote,
+              aiSuggestionId: suggestion?._id,
             }
           : undefined,
       });
       await inspection.save({ session });
+      const decided = suggestion ? await inspectionOutcomeService.decide(suggestion, inspection, req.user!._id, session) : null;
 
       const data = { inspectionId: String(inspection._id), status: input.status, ...(outcome?.interestLevel && { interestLevel: outcome.interestLevel }) };
       await timelineService.recordSystem(
         [{ buyerId: buyer._id, eventType: SystemEventType.InspectionStatusChanged, data, relatedEntity: "Inspection", relatedEntityId: inspection._id }],
         session
       );
-      await auditEventService.record(audit(AuditAction.InspectionStatusChanged, inspection, { from: InspectionStatus.Scheduled, to: input.status }), session);
+      await auditEventService.record(
+        audit(AuditAction.InspectionStatusChanged, inspection, {
+          from: InspectionStatus.Scheduled,
+          to: input.status,
+          ...(decided && { aiSuggestionId: String(decided._id), suggestion: decided.status }),
+        }),
+        session
+      );
 
       if (completed) {
         await advanceStage(buyer, BuyerStage.InspectionCompleted, "inspection", session);
@@ -242,6 +258,21 @@ class InspectionController {
     });
 
     return respond(res, 200, STATUS_SAVED[input.status], inspection, buyer);
+  }
+
+  // 5d (13 §8): Estapath AI fills in the outcome form from the rep's note.
+  // Nothing is saved but the suggestion; the rep checks it and saves.
+  public async outcomeDraft(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const { note }: IOutcomeDraftInput = req.body;
+    const draft = await inspectionOutcomeService.draft(req.user!, req.organization!, id, note);
+    return utils.customResponse({
+      status: 201,
+      res,
+      message: MessageResponse.Success,
+      description: "Estapath AI filled in the form. Check each field before you save.",
+      data: { draft },
+    });
   }
 }
 

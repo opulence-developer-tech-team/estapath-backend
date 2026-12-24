@@ -103,16 +103,20 @@ const FOREIGN: Record<string, RegExp> = {
 };
 const foreignCurrency = (text: string, own: string) => Object.entries(FOREIGN).find(([code, mark]) => code !== own && mark.test(text))?.[0] ?? null;
 
-// Every figure in the summary is in a message that was read (13 §6.1).
-export const figuresInChat = (summary: string, read: IReadMessage[], currency: string) => {
+// Every figure in the text, in digits or in words, is in one of the
+// sources (a message read, or a rep's note).
+export const figuresIn = (text: string, sources: string[], currency: string) => {
   const exponent = moneyUtil.exponent(currency);
-  const chatText = read.map((message) => message.prompt).join("\n");
-  const inChat = new Set(read.flatMap((message) => importConvert.amountCandidates(message.prompt.replace(/[^\d.,kmbilon\s]/gi, " "), exponent, currency)));
-  const amounts = importConvert.amountCandidates(summary.replace(/[^\d.,kmbilon\s]/gi, " "), exponent, currency);
-  if (amounts.some((amount) => !inChat.has(amount))) return false;
-  const words = summary.match(NUMBER_WORDS) ?? [];
-  return words.every((word) => new RegExp(`\\b${word}\\b`, "i").test(chatText));
+  const sourceText = sources.join("\n");
+  const inSources = new Set(sources.flatMap((source) => importConvert.amountCandidates(source.replace(/[^\d.,kmbilon\s]/gi, " "), exponent, currency)));
+  const amounts = importConvert.amountCandidates(text.replace(/[^\d.,kmbilon\s]/gi, " "), exponent, currency);
+  if (amounts.some((amount) => !inSources.has(amount))) return false;
+  const words = text.match(NUMBER_WORDS) ?? [];
+  return words.every((word) => new RegExp(`\\b${word}\\b`, "i").test(sourceText));
 };
+
+// Every figure in the summary is in a message that was read (13 §6.1).
+export const figuresInChat = (summary: string, read: IReadMessage[], currency: string) => figuresIn(summary, read.map((message) => message.prompt), currency);
 
 // A budget the buyer states ("between 10 and 15m"): code parses it, and it
 // must be in the buyer's own message (13 §6.4).

@@ -111,6 +111,13 @@ const BUDGET: Record<string, number> = {
   "GET /buyers/:id/imported-messages (next page)": 4,
   // The main timeline of that buyer: the same budget as any buyer's.
   "GET /buyers/:id/timeline (20,000 imported messages)": 5,
+  // 5d slice 4 (13 §8), first measured counts (24 December 2026). The
+  // draft: the inspection and the buyer (scope), the limits, the AiRun and
+  // its alert check, the estate's unit labels (one indexed read), the last
+  // draft withdrawn and the new suggestion. The save with a draft: today's
+  // completion plus the suggestion read and decided in its transaction.
+  "POST /inspections/:id/outcome-draft": 13,
+  "PATCH /inspections/:id/status (with a draft)": 15,
 };
 
 const lines: string[] = [];
@@ -316,6 +323,21 @@ describe("database round trips per endpoint (main screens and money actions)", (
     const pasted = await call("POST /chat-imports/paste", "post", "/api/v1/chat-imports/paste", { buyerId: buyers[3], text: chatLines.slice(0, 40).join("\n").replace(/Budget Chat Buyer/g, "Budget Buyer 4") });
     await call("POST /chat-imports/:id/discard", "post", `/api/v1/chat-imports/${pasted.chatImport.id}/discard`, {}, 200);
     await call("POST /chat-imports/:id/remove", "post", `/api/v1/chat-imports/${chatImport.id}/remove`, { reason: "Budget check" }, 200);
+
+    // 5d slice 4: an inspection's outcome filled in from the rep's note.
+    const { inspection } = await call("POST /inspections", "post", "/api/v1/inspections", { buyerId: buyers[3], estateId: estate.id, type: "physical", scheduledAt: new Date(Date.now() + 86_400_000).toISOString() });
+    const { draft: outcomeDraft } = await call("POST /inspections/:id/outcome-draft", "post", `/api/v1/inspections/${inspection.id}/outcome-draft`, { note: "liked plot B-2, worried about road, call next week" });
+    await call("PATCH /inspections/:id/status (with a draft)", "patch", `/api/v1/inspections/${inspection.id}/status`, {
+      status: "completed",
+      outcome: {
+        interestLevel: outcomeDraft.proposal.interestLevel ?? "medium",
+        objections: outcomeDraft.proposal.objections,
+        notes: outcomeDraft.proposal.notes ?? "",
+        unitIdsOfInterest: outcomeDraft.proposal.units.map((unit: { id: string }) => unit.id),
+        repNote: "liked plot B-2, worried about road, call next week",
+      },
+      outcomeSuggestionId: outcomeDraft.suggestionId,
+    });
 
     const over = counts.filter(([name, count]) => BUDGET[name] !== undefined && count > BUDGET[name]).map(([name, count]) => `${name}: ${count} > ${BUDGET[name]}`);
     expect(over).toEqual([]);

@@ -17,6 +17,9 @@ export enum AiTask {
   // details, a stage from a fixed list, a next action and flags; a person
   // decides each, and nothing touches money.
   ChatRead = "chat_read",
+  // 5d (13 §8): a rep's short note after an inspection, into the outcome
+  // form. The rep checks it and saves it with the existing route.
+  InspectionOutcome = "inspection_outcome",
 }
 
 // The image types a model is sent (a ledger page, after our own re-encode).
@@ -82,4 +85,6 @@ export enum PromptSource {
   ReceiptText = "receipt_text",
   // 5d: an imported WhatsApp chat's messages (masked, packed in blocks).
   ImportedChat = "imported_chat",
+  // 5d: a rep's note after an inspection (masked first, correction 2.7).
+  InspectionNote = "inspection_note",
 }

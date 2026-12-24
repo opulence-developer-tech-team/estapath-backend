@@ -1,6 +1,8 @@
 export const INSPECTION_LIMITS = {
   cancelReason: 300,
   notes: 2000,
+  // 5d (correction 2.7): the rep's note, kept whole beside the notes.
+  repNote: 2000,
   objection: 120,
   objections: 10,
   unitsOfInterest: 5,

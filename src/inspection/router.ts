@@ -44,3 +44,16 @@ InspectionRouter.patch("/:id", [inspectionValidator.reschedule], utils.wrapAsync
  * @access Owner/Admin; the buyer's assigned sales rep
  */
 InspectionRouter.patch("/:id/status", [inspectionValidator.status], utils.wrapAsync(inspectionController.setStatus.bind(inspectionController)));
+
+/**
+ * @route POST /api/v1/inspections/:id/outcome-draft
+ * @desc 5d (13 §8): Estapath AI fills in the outcome form from the rep's
+ * note (masked first). Changes nothing: the rep checks it and saves it with
+ * PATCH /:id/status.
+ * @access Owner/Admin; the buyer's assigned sales rep
+ */
+InspectionRouter.post(
+  "/:id/outcome-draft",
+  [inspectionValidator.outcomeDraft, idempotencyKey],
+  utils.wrapAsync(inspectionController.outcomeDraft.bind(inspectionController))
+);

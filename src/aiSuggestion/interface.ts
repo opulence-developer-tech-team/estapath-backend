@@ -3,6 +3,7 @@ import { AiEffect, AiSuggestionKind, AiSuggestionStatus } from "./enum";
 import { AiModel } from "../llm/enum";
 import { IReceiptSuggestionEdit, IReceiptSuggestionOutput } from "../receipt/interface";
 import { IChatSuggestion, IChatSuggestionEdit } from "../chatImport/interface";
+import { IInspectionProposal, IInspectionSuggestion } from "../inspection/interface";
 
 export interface IBuyerQuestionOutput {
   question: string;
@@ -33,6 +34,9 @@ export interface IAiSuggestion extends Document {
   // 5d chat kinds only (13 §6).
   chat?: IChatSuggestion;
   editedChat?: IChatSuggestionEdit;
+  // 5d inspection_outcome only (13 §8).
+  inspection?: IInspectionSuggestion;
+  editedInspection?: IInspectionProposal;
   schemaVersion: number;
   reasons: string[];
   status: AiSuggestionStatus;

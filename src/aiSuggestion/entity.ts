@@ -50,6 +50,18 @@ const aiSuggestionSchema = new Schema<IAiSuggestion>(
     },
     // What the person accepted when they changed it first.
     editedChat: { type: Schema.Types.Mixed },
+    // 5d (13 §8): an inspection's outcome as proposed from the rep's note
+    // and checked by code (units matched in the estate, figures in the note).
+    // Never the note itself: that stays on the inspection, as typed.
+    inspection: {
+      type: Schema.Types.Mixed,
+      immutable: true,
+      required: function (this: IAiSuggestion) {
+        return this.kind === AiSuggestionKind.InspectionOutcome;
+      },
+    },
+    // What the rep saved, when it differed from the proposal.
+    editedInspection: { type: Schema.Types.Mixed },
     schemaVersion: { type: Number, required: true, min: 1, immutable: true },
     reasons: { type: [{ type: String, maxlength: 300 }], default: [], validate: { validator: (value: unknown[]) => value.length <= 10, message: "At most 10 reasons." } },
     status: { type: String, enum: Object.values(AiSuggestionStatus), default: AiSuggestionStatus.Pending, required: true },

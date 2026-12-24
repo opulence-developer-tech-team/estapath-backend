@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { InspectionStatus, InspectionType, InterestLevel } from "./enum";
 import { INSPECTION_LIMITS } from "./constants";
-import { IInspectionStatusInput, IListInspectionsQuery, IOutcomeInput, IRescheduleInput, IScheduleInspectionInput } from "./interface";
+import { IInspectionStatusInput, IListInspectionsQuery, IOutcomeDraftInput, IOutcomeInput, IRescheduleInput, IScheduleInspectionInput } from "./interface";
 
 const params = commonValidator.idParams("Inspection");
 
@@ -48,6 +48,8 @@ const outcome = Joi.object<IOutcomeInput>({
   unitIdsOfInterest: Joi.array().items(commonValidator.id("Unit")).max(INSPECTION_LIMITS.unitsOfInterest).unique(),
   nextAction: Joi.string().trim().max(INSPECTION_LIMITS.nextAction).allow(""),
   nextActionAt: Joi.date().iso().min("2000-01-01").max("2100-01-01").messages({ "date.base": "Please choose a valid follow-up date." }),
+  // Kept exactly as typed, so not trimmed (correction 2.7).
+  repNote: Joi.string().max(INSPECTION_LIMITS.repNote).allow("").messages({ "string.max": `Your note can be at most ${INSPECTION_LIMITS.repNote} characters.` }),
 }).and("nextAction", "nextActionAt");
 
 class InspectionValidator {
@@ -93,6 +95,28 @@ class InspectionValidator {
         then: outcome,
         otherwise: Joi.forbidden().messages({ "any.unknown": "Only a completed inspection has an outcome." }),
       }),
+      outcomeSuggestionId: Joi.when("status", {
+        is: InspectionStatus.Completed,
+        then: commonValidator.id("Suggestion"),
+        otherwise: Joi.forbidden().messages({ "any.unknown": "Only a completed inspection has an outcome." }),
+      }),
+    });
+    return commonValidator.validate({ body: schema, params }, req, res, next);
+  }
+
+  // 5d (13 §8): the rep's note for Fill in with AI.
+  public outcomeDraft(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IOutcomeDraftInput>({
+      note: Joi.string()
+        .trim()
+        .min(1)
+        .max(INSPECTION_LIMITS.repNote)
+        .required()
+        .messages({
+          "any.required": "Type a short note about the inspection first.",
+          "string.empty": "Type a short note about the inspection first.",
+          "string.max": `Your note can be at most ${INSPECTION_LIMITS.repNote} characters.`,
+        }),
     });
     return commonValidator.validate({ body: schema, params }, req, res, next);
   }

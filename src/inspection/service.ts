@@ -80,6 +80,8 @@ class InspectionService {
             unitIdsOfInterest: (outcome.unitIdsOfInterest ?? []).map(String),
             nextAction: outcome.nextAction,
             nextActionAt: outcome.nextActionAt,
+            repNote: outcome.repNote,
+            aiSuggestionId: id(outcome.aiSuggestionId),
           }
         : undefined,
       handledBy: handledBy ? { id: handledBy, name: names.users.get(handledBy) ?? "" } : undefined,

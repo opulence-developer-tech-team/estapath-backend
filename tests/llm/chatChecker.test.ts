@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AiErrorCode, AiTask, PromptSource } from "../../src/llm/enum";
 import { EXEMPTABLE_PARTS, FORBIDDEN_KEY_PARTS, OUTPUT_POLICY, forbiddenEffect, validateOutput } from "../../src/llm/validate";
-import { CHAT_READ_STAGES, chatReadSchema } from "../../src/llm/schemas";
+import { CHAT_READ_STAGES, chatReadSchema, inspectionOutcomeSchema } from "../../src/llm/schemas";
 import { GOLDEN_RULES, TASK_PROMPTS, goldenRules } from "../../src/llm/rules";
 import { buildPrompt } from "../../src/llm/promptBuilder";
 
@@ -10,10 +10,12 @@ import { buildPrompt } from "../../src/llm/promptBuilder";
 // AiTask enum and FORBIDDEN_KEY_PARTS, so a new task or a new part is
 // covered without anyone writing a test for it. The six tasks that existed
 // before 5d refuse everything they refused, their prompts are unchanged
-// byte for byte, and chat_read may hold only its two exact exempt keys.
+// byte for byte, chat_read may hold only its two exact exempt keys, and
+// inspection_outcome (slice 4) only its one.
 
 const TASKS = Object.values(AiTask);
-const BEFORE_5D = TASKS.filter((task) => task !== AiTask.ChatRead);
+const FIVE_D = [AiTask.ChatRead, AiTask.InspectionOutcome];
+const BEFORE_5D = TASKS.filter((task) => !FIVE_D.includes(task));
 
 // The system prompt of each task before 5d, with the random marker replaced,
 // as measured on the code before chat_read was added (24 December 2026).
@@ -46,9 +48,10 @@ const schemaKeys = (schema: unknown): string[] => {
 const plain = (key: string) => key.toLowerCase().replace(/[^a-z]/g, "");
 
 describe("the answer checker, generated from the enum (correction 2.6)", () => {
-  it("there are six tasks from before 5d, and chat_read", () => {
+  it("there are six tasks from before 5d, and the two of 5d", () => {
     expect(BEFORE_5D).toHaveLength(6);
-    expect(TASKS).toContain(AiTask.ChatRead);
+    expect(TASKS).toEqual(expect.arrayContaining(FIVE_D));
+    expect(TASKS).toHaveLength(8);
   });
 
   // Every task × every forbidden part: a key holding the part is refused,
@@ -88,6 +91,14 @@ describe("the answer checker, generated from the enum (correction 2.6)", () => {
       }
     }
     expect(OUTPUT_POLICY[AiTask.ChatRead].exemptKeys).toEqual({ stage: CHAT_READ_STAGES, nextAction: "text" });
+    expect(OUTPUT_POLICY[AiTask.InspectionOutcome].exemptKeys).toEqual({ nextAction: "text" });
+  });
+
+  it("the inspection_outcome schema's keys hold no forbidden part, except nextAction", () => {
+    const keys = [...new Set(schemaKeys(inspectionOutcomeSchema))];
+    expect(keys.sort()).toEqual(["concerns", "interest", "nextAction", "nextDay", "tidyNotes", "unitsText"]);
+    const holding = keys.filter((key) => FORBIDDEN_KEY_PARTS.some((part) => plain(key).includes(part)));
+    expect(holding).toEqual(["nextAction"]);
   });
 
   it("the chat_read schema's keys hold no forbidden part, except the two exempt names", () => {
@@ -100,6 +111,7 @@ describe("the answer checker, generated from the enum (correction 2.6)", () => {
   it("figures: allowed only where code checks them (chat_read, the imports, receipts), never in buyer questions", () => {
     expect(OUTPUT_POLICY[AiTask.SuggestBuyerQuestions].figures).toBe(false);
     expect(OUTPUT_POLICY[AiTask.ChatRead].figures).toBe(true);
+    expect(OUTPUT_POLICY[AiTask.InspectionOutcome].figures).toBe(true);
     expect(forbiddenEffect({ questions: [{ question: "Is it ₦5m?" }] }, false)).toBe("money or a percentage in the text");
   });
 });
@@ -148,6 +160,31 @@ describe("chat_read: the stage and the next action, and nothing else", () => {
   it("refuses an exempt name nested where it doesn't belong only by the schema (nothing else is allowed)", () => {
     const result = validateOutput(AiTask.ChatRead, answer({ flags: [{ type: "price_talk", quote: "10m", ref: "m1", stage: "lost" }] }));
     expect(result.ok).toBe(false);
+  });
+});
+
+describe("inspection_outcome: the next action's text, and nothing else", () => {
+  const answer = (patch: Record<string, unknown>) =>
+    JSON.stringify({ interest: null, concerns: [], tidyNotes: null, unitsText: [], nextAction: null, nextDay: null, ...patch });
+
+  it("accepts an answer with a next action", () => {
+    expect(validateOutput(AiTask.InspectionOutcome, answer({ interest: "high", nextAction: "Call the buyer", nextDay: "2026-12-30" })).ok).toBe(true);
+  });
+
+  it.each(["stage", "newStage", "status", "salePrice", "amountPaid", "discountOffer", "paymentStatus", "next_action", "nextActionAt", "saleUpdate"])("refuses the key %s", (key) => {
+    const result = validateOutput(AiTask.InspectionOutcome, answer({ [key]: "x" }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.code).toBe(AiErrorCode.ForbiddenEffect);
+  });
+
+  it("refuses a next action that is not text, and an interest level not in the list", () => {
+    for (const patch of [{ nextAction: { text: "x" } }, { nextAction: 5 }, { interest: "very_high" }, { unitsText: ["x".repeat(61)] }]) {
+      expect(validateOutput(AiTask.InspectionOutcome, answer(patch)).ok, JSON.stringify(patch)).toBe(false);
+    }
+  });
+
+  it("uses the golden rules unchanged (it proposes no stage)", () => {
+    expect(goldenRules(AiTask.InspectionOutcome)).toBe(GOLDEN_RULES);
   });
 });
 
