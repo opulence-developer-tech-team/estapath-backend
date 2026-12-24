@@ -186,10 +186,13 @@ export interface IPublicChatSuggestion {
   status: AiSuggestionStatus;
   proposal: IChatProposal;
   before?: unknown;
-  quotes: { eventId: string; senderRole: ChatSenderRole; senderLabel: string; at: Date; text: string; source: ChatFlagSource }[];
+  // removed: the message's import was removed, so text is "Message removed".
+  quotes: { eventId: string; senderRole: ChatSenderRole; senderLabel: string; at: Date; text: string; source: ChatFlagSource; removed?: boolean }[];
   confidence?: number;
   why?: string;
   edited?: IChatSuggestionEdit;
+  // The card cites a removed message: its words and figures are left out.
+  fromRemoved?: boolean;
   decidedAt?: Date;
   decidedBy?: { id: string; name?: string };
   expiresAt: Date;

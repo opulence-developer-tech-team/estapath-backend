@@ -636,6 +636,37 @@ describe("scope, isolation and removal", () => {
     expect((await buyerOf(rep, buyerId)).stage).toBe("enquiry");
   });
 
+  it("a removed import's messages are never read back, on any card of any import (fault 1.2, correction 2.1)", async () => {
+    const buyerId = await addBuyer(owner, "Yusuf Garba");
+    const first = await imported(owner, buyerId, "08-payment-claim.txt", "Yusuf Garba", ["Zainab (Accounts)"]);
+    const longer = Buffer.concat([fixture("08-payment-claim.txt"), Buffer.from("[12/12/2026, 09:00:00] Yusuf Garba: Have you seen it? I have paid 5 million\n")]);
+    const second = await imported(owner, buyerId, longer, "Yusuf Garba", ["Zainab (Accounts)"]);
+    for (const chatImport of [first, second]) {
+      const claim = cardOf(chatImport, "chat_flag", "payment_claim");
+      expect(claim, JSON.stringify(chatImport.suggestions.map((card: Json) => card.kind))).toBeDefined();
+      expect((await accept(owner, chatImport.id, claim.id)).status).toBe(200);
+    }
+    const removedIds = (await inOrg(() => ImportedMessage.find({ chatImportId: first.id }).select("_id body").lean())) as unknown as { _id: Types.ObjectId; body: string }[];
+    expect(removedIds.length).toBeGreaterThan(0);
+    expect((await owner.post(`/api/v1/chat-imports/${first.id}/remove`).send({ reason: "Wrong buyer" })).status).toBe(200);
+    const stored: Json[] = await inOrg(() => AiSuggestion.find({ "chat.chatImportId": { $in: [new Types.ObjectId(first.id), new Types.ObjectId(second.id)] } }).lean());
+
+    for (const id of [first.id, second.id]) {
+      const res = await owner.get(`/api/v1/chat-imports/${id}`);
+      expect(res.status).toBe(200);
+      const text = JSON.stringify(res.body);
+      for (const message of removedIds) expect(text, `${id} still shows "${message.body}"`).not.toContain(message.body);
+      const quotes = (res.body.data.chatImport.suggestions as Json[]).flatMap((card) => card.quotes as Json[]);
+      const gone = quotes.filter((one) => removedIds.some((message) => String(message._id) === one.eventId));
+      expect(gone.length, `${id} has no quote of a removed message`).toBeGreaterThan(0);
+      for (const quote of gone) expect(quote).toMatchObject({ text: "Message removed", removed: true });
+    }
+    // The stored suggestions keep their quotes, for the record, and the accepted list stays.
+    expect(await inOrg(() => AiSuggestion.find({ "chat.chatImportId": { $in: [new Types.ObjectId(first.id), new Types.ObjectId(second.id)] } }).lean())).toEqual(stored);
+    expect(stored.length, "stored cards").toBeGreaterThan(0);
+    expect(stored.some((card) => (card.chat.quotes as Json[]).some((one) => String(one.text).includes("I have paid 5 million")))).toBe(true);
+  });
+
   it("no 5d path in this file changed any money record", async () => {
     expect(await moneyDigest()).toBe(digestAtStart);
   });

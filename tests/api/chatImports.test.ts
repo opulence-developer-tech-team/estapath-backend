@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import TestAgent from "supertest/lib/agent";
 import { Types } from "mongoose";
 import { inviteSalesRep, signUpVerified } from "../helpers/api";
@@ -473,6 +473,77 @@ describe("group chats: Someone else is never kept (correction 2.2)", () => {
     expect(await fileGone(row.storedFileId)).toBe(true);
     // Then the same file again is allowed (2.4).
     expect((await upload(owner, buyerId, fixture("12-group.txt"))).status).toBe(201);
+  });
+});
+
+describe("a failed save keeps no file (fault 1.1, correction 2.2)", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const groupImport = async () => {
+    const buyerId = await addBuyer(owner, "Ikenna Okoro");
+    const chatImport = await uploaded(owner, buyerId, fixture("12-group.txt"));
+    return { buyerId, chatImport, roles: rolesFor(chatImport, "Ikenna Okoro", ["Ada Okafor", "Femi Ade"]) };
+  };
+  const confirmAndDrain = async (id: string, roles: { index: number; role: string }[]) => {
+    expect((await confirm(owner, id, roles)).status).toBe(202);
+    await chatImportJobs.drain();
+    return storedChat(id);
+  };
+
+  it("fails before the file without Someone else is stored: the first file (with Obinna) is deleted at once", async () => {
+    const { buyerId, chatImport, roles } = await groupImport();
+    const first = (await storedChat(chatImport.id)).row.storedFileId;
+    vi.spyOn(chatImportService, "storeChat").mockRejectedValueOnce(new Error("disk full"));
+    const after = await confirmAndDrain(chatImport.id, roles);
+    expect(after.row.status).toBe(ChatImportStatus.Failed);
+    expect(after.row.closedAt).toBeInstanceOf(Date);
+    expect(after.row.originalPurgedAt).toBeInstanceOf(Date);
+    expect(after.chat).toBeNull();
+    expect(await fileGone(first)).toBe(true);
+    // The same chat can be imported again.
+    expect((await upload(owner, buyerId, fixture("12-group.txt"))).status).toBe(201);
+  });
+
+  it("fails after the file is replaced: the replacement is deleted at once, and so is the first", async () => {
+    const { chatImport, roles } = await groupImport();
+    const first = (await storedChat(chatImport.id)).row.storedFileId;
+    vi.spyOn(ImportedMessage, "insertMany").mockRejectedValueOnce(new Error("write refused"));
+    const after = await confirmAndDrain(chatImport.id, roles);
+    expect(after.row.status).toBe(ChatImportStatus.Failed);
+    expect(String(after.row.storedFileId)).not.toBe(String(first));
+    expect(after.row.othersRemovedAt).toBeInstanceOf(Date);
+    expect(after.chat).toBeNull();
+    expect(await fileGone(after.row.storedFileId)).toBe(true);
+    expect(await fileGone(first)).toBe(true);
+  });
+
+  it("when deleting the file fails too, the sweep deletes it", async () => {
+    const { chatImport, roles } = await groupImport();
+    vi.spyOn(chatImportService, "storeChat").mockRejectedValueOnce(new Error("disk full"));
+    vi.spyOn(storageUtil, "remove").mockRejectedValueOnce(new Error("storage down"));
+    const after = await confirmAndDrain(chatImport.id, roles);
+    expect(after.row.status).toBe(ChatImportStatus.Failed);
+    expect(after.row.originalPurgedAt).toBeUndefined();
+    // Still there, with Obinna's messages, until the sweep.
+    expect(JSON.stringify(after.chat)).toMatch(/Obinna Okoro/);
+    vi.restoreAllMocks();
+    await chatImportJobs.sweep(new Date());
+    const swept = await storedChat(chatImport.id);
+    expect(swept.chat).toBeNull();
+    expect(swept.row.originalPurgedAt).toBeInstanceOf(Date);
+    expect(await fileGone(swept.row.storedFileId)).toBe(true);
+  });
+
+  it("the sweep also deletes the file of a failed import made before this fix", async () => {
+    const { chatImport } = await groupImport();
+    // As the old code left it: failed, with no closing date and no purge date.
+    await inOrg(() => ChatImport.updateOne({ _id: chatImport.id }, { $set: { status: ChatImportStatus.Failed, notice: "failed" }, $unset: { closedAt: 1, originalPurgeAt: 1 } }));
+    expect((await storedChat(chatImport.id)).chat).not.toBeNull();
+    await chatImportJobs.sweep(new Date());
+    const swept = await storedChat(chatImport.id);
+    expect(swept.chat).toBeNull();
+    expect(swept.row.closedAt).toBeInstanceOf(Date);
+    expect(swept.row.originalPurgedAt).toBeInstanceOf(Date);
+    expect(await fileGone(swept.row.storedFileId)).toBe(true);
   });
 });
 

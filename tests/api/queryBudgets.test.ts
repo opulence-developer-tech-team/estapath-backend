@@ -90,7 +90,12 @@ const BUDGET: Record<string, number> = {
   "POST /chat-imports/paste": 11,
   // 5d slice 3: was 4. +1 for the review's cards (one read; the accepted
   // list is made from them, not read again).
-  "GET /chat-imports/:id": 5,
+  // Closing fix 1.2 (25 December 2026): +1 on every answer that holds the
+  // cards (GET, accept, reject, done), to find the buyer's removed imports, so
+  // no quote of a removed message is sent back. A second query (which quoted
+  // messages are removed) runs only when the buyer has a removed import, which
+  // this measurement doesn't have.
+  "GET /chat-imports/:id": 6,
   "POST /chat-imports/:id/confirm": 8,
   "POST /chat-imports/:id/discard": 12,
   // 5d slice 3: was 16, measured on an import with no suggestions. The
@@ -100,10 +105,11 @@ const BUDGET: Record<string, number> = {
   // 5d slice 3, measured: the decisions (each one transaction: the
   // suggestion from pending, the change, timeline event, audit), Done,
   // Read again, and the opt-out undo.
-  "POST /chat-imports/:id/suggestions/:sid/accept (stage)": 13,
-  "POST /chat-imports/:id/suggestions/:sid/accept (stop request)": 13,
-  "POST /chat-imports/:id/suggestions/:sid/reject": 11,
-  "POST /chat-imports/:id/done": 10,
+  // Closing fix 1.2: each was 1 lower (13, 13, 11, 10); +1, as for GET above.
+  "POST /chat-imports/:id/suggestions/:sid/accept (stage)": 14,
+  "POST /chat-imports/:id/suggestions/:sid/accept (stop request)": 14,
+  "POST /chat-imports/:id/suggestions/:sid/reject": 12,
+  "POST /chat-imports/:id/done": 11,
   "POST /chat-imports/:id/read-again": 9,
   "POST /buyers/:id/opt-out/undo": 8,
   "GET /buyers/:id/chat-imports": 4,

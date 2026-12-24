@@ -35,3 +35,8 @@ export const CHAT_LIMITS = {
   sniffLines: 50,
   pageSize: 50,
 } as const;
+
+// What a card shows in place of a removed import's message, and of its own
+// words made from one (correction 2.1, fault 1.2).
+export const REMOVED_MESSAGE = "Message removed";
+export const REMOVED_WORDS = "Left out: made from messages that were removed.";

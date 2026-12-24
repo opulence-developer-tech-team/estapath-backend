@@ -5,7 +5,7 @@ import { ChatImport } from "./entity";
 import { IChatImport, IChatImportCounts, IChatSender, IConfirmChatInput, IPublicChatImport, IPublicChatSuggestion, IPublicImportedMessage, IStoredChat } from "./interface";
 import { IAiSuggestion } from "../aiSuggestion/interface";
 import { ChatImportSource, ChatImportStatus, ChatJobKind, ChatJobState, ChatSenderRole, DateOrderFrom } from "./enum";
-import { CHAT_LIMITS, SAVED_STATUSES } from "./constants";
+import { CHAT_LIMITS, REMOVED_MESSAGE, REMOVED_WORDS, SAVED_STATUSES } from "./constants";
 import { chatParser } from "./parse";
 import { chatText, NOT_A_CHAT } from "./zip";
 import { maskBody, readLabel } from "./mask";
@@ -34,7 +34,7 @@ import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { nameReason } from "../receipt/match";
 import { MatchReasonKind } from "../receipt/interface";
 import { AiSuggestion } from "../aiSuggestion/entity";
-import { AiSuggestionStatus } from "../aiSuggestion/enum";
+import { AiSuggestionKind, AiSuggestionStatus } from "../aiSuggestion/enum";
 import { Buyer } from "../buyer/entity";
 import Logging from "../utils/loggin";
 
@@ -422,28 +422,79 @@ class ChatImportService {
       .lean<IAiSuggestion[]>();
   }
 
-  public publicSuggestion(suggestion: IAiSuggestion, names: Map<string, string>): IPublicChatSuggestion {
+  // Which of the cards' quoted messages belong to a removed import
+  // (correction 2.1, fault 1.2), and which imports are removed. No query
+  // when there is no card; one more only when the buyer has a removed import.
+  public async removedOf(chatImport: Pick<IChatImport, "buyerId">, suggestions: IAiSuggestion[]) {
+    const none = { imports: new Set<string>(), messages: new Set<string>() };
+    if (!suggestions.length) return none;
+    const removed = await ChatImport.find({ buyerId: chatImport.buyerId, status: ChatImportStatus.Removed }).select("_id").lean();
+    if (!removed.length) return none;
+    const quoted = suggestions.flatMap((suggestion) => suggestion.chat?.quotes.map((quote) => quote.eventId) ?? []);
+    const messages = quoted.length
+      ? await ImportedMessage.find({ _id: { $in: quoted }, chatImportId: { $in: removed.map((row) => row._id) } }).select("_id").lean()
+      : [];
+    return { imports: new Set(removed.map((row) => String(row._id))), messages: new Set(messages.map((row) => String(row._id))) };
+  }
+
+  public publicSuggestion(suggestion: IAiSuggestion, names: Map<string, string>, removed?: { messages: Set<string>; summaryFromRemoved: boolean }): IPublicChatSuggestion {
     const chat = suggestion.chat!;
     const expired = suggestion.status === AiSuggestionStatus.Pending && suggestion.expiresAt <= new Date();
+    // A removed message is never read back: its quote says "Message removed",
+    // and the card's own words and figures made from it are left out. The
+    // stored suggestion keeps them, for the record (fault 1.2).
+    const gone = (eventId: Types.ObjectId) => Boolean(removed?.messages.has(String(eventId)));
+    const fromRemoved = chat.quotes.some((quote) => gone(quote.eventId)) || (suggestion.kind === AiSuggestionKind.ChatSummary && Boolean(removed?.summaryFromRemoved));
+    const proposal = fromRemoved ? this.withoutRemovedWords(chat.proposal) : chat.proposal;
     return {
       id: String(suggestion._id),
       kind: suggestion.kind,
       status: expired ? AiSuggestionStatus.Expired : suggestion.status,
-      proposal: chat.proposal,
+      proposal,
       ...(chat.before !== undefined && { before: chat.before }),
-      quotes: chat.quotes.map((quote) => ({ eventId: String(quote.eventId), senderRole: quote.senderRole, senderLabel: quote.senderLabel, at: quote.at, text: quote.text, source: quote.source })),
+      quotes: chat.quotes.map((quote) => ({
+        eventId: String(quote.eventId),
+        senderRole: quote.senderRole,
+        senderLabel: quote.senderLabel,
+        at: quote.at,
+        text: gone(quote.eventId) ? REMOVED_MESSAGE : quote.text,
+        source: quote.source,
+        ...(gone(quote.eventId) && { removed: true }),
+      })),
       ...(chat.confidence !== undefined && { confidence: chat.confidence }),
-      ...(chat.why && { why: chat.why }),
-      ...(suggestion.editedChat && { edited: suggestion.editedChat }),
+      ...(chat.why && { why: fromRemoved ? REMOVED_WORDS : chat.why }),
+      ...(suggestion.editedChat && { edited: fromRemoved ? this.withoutRemovedWords(suggestion.editedChat) : suggestion.editedChat }),
+      ...(fromRemoved && { fromRemoved: true }),
       ...(suggestion.decidedAt && { decidedAt: suggestion.decidedAt }),
       ...(suggestion.decidedBy && { decidedBy: { id: String(suggestion.decidedBy), name: names.get(String(suggestion.decidedBy)) } }),
       expiresAt: suggestion.expiresAt,
     };
   }
 
+  // The words and figures of a proposal (or an edit) made from removed
+  // messages; the kind, the stage, the field and the day stay.
+  private withoutRemovedWords<T extends { text?: string; nextAction?: string; lostNote?: string; display?: string; value?: unknown; claimMinor?: number }>(proposal: T): T {
+    const kept = { ...proposal };
+    if (kept.text !== undefined) kept.text = REMOVED_WORDS;
+    if (kept.lostNote !== undefined) kept.lostNote = REMOVED_WORDS;
+    if (kept.nextAction !== undefined) kept.nextAction = REMOVED_WORDS;
+    if (kept.value !== undefined || kept.display !== undefined) {
+      delete kept.value;
+      kept.display = REMOVED_WORDS;
+    }
+    delete kept.claimMinor;
+    return kept;
+  }
+
   public async toPublic(chatImport: IChatImport, user: IUser, withLines = false, known?: Map<string, string>, suggestions?: IAiSuggestion[]): Promise<IPublicChatImport> {
     const people = [...this.peopleOf(chatImport), ...(suggestions ?? []).flatMap((suggestion) => (suggestion.decidedBy ? [suggestion.decidedBy] : []))];
     const names = known ?? (await userService.namesByIds(people));
+    let removed: { messages: Set<string>; summaryFromRemoved: boolean } | undefined;
+    if (suggestions?.length) {
+      const found = await this.removedOf(chatImport, suggestions);
+      const read = [String(chatImport._id), ...(chatImport.read?.importIds ?? []).map(String)];
+      removed = { messages: found.messages, summaryFromRemoved: read.some((id) => found.imports.has(id)) };
+    }
     let unreadableLines: { line: number; text?: string }[] = chatImport.unreadableLines.map((line) => ({ line }));
     const fileKept = !chatImport.originalPurgedAt;
     if (withLines && fileKept && unreadableLines.length) {
@@ -483,7 +534,7 @@ class ChatImportService {
       canRemove: this.canRemove(user, chatImport),
       suggestionsLeftOut: chatImport.suggestionsLeftOut,
       summaryLeftOut: Boolean(chatImport.summaryLeftOut),
-      ...(suggestions && { suggestions: suggestions.map((suggestion) => this.publicSuggestion(suggestion, names)) }),
+      ...(suggestions && { suggestions: suggestions.map((suggestion) => this.publicSuggestion(suggestion, names, removed)) }),
     };
   }
 

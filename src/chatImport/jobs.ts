@@ -1,4 +1,5 @@
 import config from "../config";
+import { Types } from "mongoose";
 import { ChatImport } from "./entity";
 import { IChatImport } from "./interface";
 import { ChatImportStatus, ChatJobKind, ChatJobState, ChatMarker, ChatReadProblem, ChatSenderRole } from "./enum";
@@ -141,7 +142,26 @@ class ChatImportJobs {
     const status = kind === ChatJobKind.Read ? ChatImportStatus.ReadyForReview : ChatImportStatus.Failed;
     // A read that failed can be tried again (Read again), as when the AI is unavailable.
     const problem = kind === ChatJobKind.Read ? { readProblem: ChatReadProblem.Unavailable } : {};
-    await ChatImport.updateOne({ _id: chatImport._id, status: { $ne: ChatImportStatus.Removed } }, { $set: { status, notice: message.slice(0, 500), ...problem } });
+    // Fault 1.1 (correction 2.2): a failed save can't be resumed, so its file
+    // (which may still hold "Someone else") is deleted at once; the same chat
+    // can be imported again. If the deletion fails, the sweep does it.
+    const now = new Date();
+    const closing = kind === ChatJobKind.Read ? {} : { closedAt: now, originalPurgeAt: now };
+    await ChatImport.updateOne({ _id: chatImport._id, status: { $ne: ChatImportStatus.Removed } }, { $set: { status, notice: message.slice(0, 500), ...problem, ...closing } });
+    if (kind !== ChatJobKind.Read) await this.purgeFailed(chatImport._id);
+  }
+
+  // The file of a failed import, and the first file if the replacement was
+  // stored before the failure. A deletion that fails is left to the sweep.
+  private async purgeFailed(id: Types.ObjectId) {
+    const row = await ChatImport.findById(id).select("storedFileId status originalPurgedAt").lean();
+    if (!row || row.status !== ChatImportStatus.Failed || row.originalPurgedAt) return;
+    try {
+      await chatImportService.purgeFile(row.storedFileId);
+      await ChatImport.updateOne({ _id: id, originalPurgedAt: { $exists: false } }, { $set: { originalPurgedAt: new Date() } });
+    } catch (error) {
+      Logging.error(`Chat import ${String(id)}: the failed import's file could not be deleted yet; the clean-up will: ${(error as Error).message}`);
+    }
   }
 
   private async heartbeat(chatImport: IChatImport, done: number, total: number) {
@@ -320,8 +340,17 @@ class ChatImportJobs {
           await auditEventService.record({ action: AuditAction.ChatImportAbandoned, entity: AuditEntity.ChatImport, entityId: abandoned._id, details: { buyerId: String(abandoned.buyerId), confirmed: true } });
         });
       }
-      // Q49: the file 30 days after review (or abandonment), and any removal
-      // whose file couldn't be deleted at the time.
+      // Fault 1.1: a failed save from before the fix has no purge date; it
+      // gets one now, so its file goes below.
+      await unscoped(() =>
+        ChatImport.updateMany(
+          { status: ChatImportStatus.Failed, originalPurgeAt: { $exists: false }, originalPurgedAt: { $exists: false } },
+          { $set: { closedAt: now, originalPurgeAt: now } }
+        ).setOptions({ unscoped: UnscopedReason.SchedulerSweep })
+      );
+      // Q49: the file 30 days after review (or abandonment), at once for a
+      // failed save, and any removal or failure whose file couldn't be
+      // deleted at the time.
       const due = await unscoped(() =>
         ChatImport.find({ originalPurgeAt: { $lte: now }, originalPurgedAt: { $exists: false } })
           .setOptions({ unscoped: UnscopedReason.SchedulerSweep })
