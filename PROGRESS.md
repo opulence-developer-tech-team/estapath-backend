@@ -64,7 +64,9 @@
 
 **14 December: 5b was approved (with decision B), and Parts A–E of the next prompt were built, verified and approved the same day.** A: fixes (idempotency on every web-app write, import polling, fewer confirm queries, dropdown arrows). B: the local test database, the verification rules, CLAUDE.md and AGENTS.md, the Phase 8 notes. C: phone first-visit speed. D: 5c receipt reading. E: four local passes with zero failures on the final build, the Atlas check under the new least-privilege users, and the seeded money unchanged on both databases. The owner approved A–E with the receipt reading, the doc 10 §8 design and the report-writer fix. The next prompt builds doc 10 §8 design C. 5d has not started. See the section "5b approved; Parts A–E (14 December 2026)" below.
 
-**24 December: design C (doc 10 §8) is built and verified, waiting for review.** The six main screens (dashboard, collections, buyers, payments, a sale, a buyer) arrive with the page: content on a phone on slow 3G in 2.35–2.37 s instead of 7.4–8.7 s. Four local passes with zero failures, the Atlas check (two steps accepted under rule B, server-log proof) and the seeded money unchanged on both databases. 5d has not started. See the section "Design C" below.
+**24 December: design C (doc 10 §8) is built and verified, and was approved on 24 December with two conditions, both closed (the section "Design C" below).** The six main screens (dashboard, collections, buyers, payments, a sale, a buyer) arrive with the page: content on a phone on slow 3G in 2.35–2.37 s instead of 7.4–8.7 s. Four local passes with zero failures, the Atlas check (two steps accepted under rule B, server-log proof) and the seeded money unchanged on both databases. 5d has not started. See the section "Design C" below.
+
+**24 December: the 5d prompt, Stage 1 is done, waiting for review.** The "₦" font fix and one full e2e run (the design C conditions, above); the spec change (the reply copilot in §4 and §7 Stage 3 item 4, with notes for Phases 9 and 10; the API beside its database in the Phase 8 notes); the screenshot rule in RUNBOOK §3; and two design documents waiting for approval: [13-chat-notes-design.md](docs/architecture/13-chat-notes-design.md) (5d) and [14-product-principles.md](docs/architecture/14-product-principles.md). No 5d code is written; Stage 2 starts only on the owner's "APPROVED: BUILD 5D".
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -595,7 +597,12 @@ How I read 04 and 07 where they leave room (please check):
   - `process.env` is read only in `src/config/index.ts`.
   - The frontend reads it only in `src/lib/config.ts` (playwright.config.ts excepted).
 
-## Design C: content before the JavaScript (24 December 2026, waiting for review)
+## Design C: content before the JavaScript (24 December 2026, approved 24 December 2026)
+
+**Approved by the owner on 24 December 2026, with two conditions. Both are closed:**
+1. **One full e2e run on the final code.** The last full run had been 180/181, with only `serverData.spec` run again after its fix. On the final code (frontend 6be50b0, backend unchanged in app code) `npm run test:e2e` ran in full once: **183 passed (14.0m)**, 0 failed, 0 skipped, 0 flaky (no retries are configured). The two extra tests are the new font tests (below). Also: frontend `npm test` 107 passed (18 files), `lint` and `typecheck` clean; backend `npm test` 833 passed (63 files), `typecheck` clean.
+2. **The "₦" font fix.** "₦" is now drawn by the system font (frontend 6c8f3b0): no font face covers U+20A6, so the five money screens no longer download Inter's 58 KB latin-ext file in the middle of the scripts. Tests failing first: `tests/unit/fonts.test.ts` and `e2e/fonts.spec.ts`. Measured three runs before and after (doc 10 §8.13): latin-ext is requested on none of the six screens, and "usable" is 1.0–1.2 s earlier on the five "₦" screens (dashboard 8,136 → 6,968 ms, medians). **All six screens still miss the pre-design-C target by 201–420 ms**, reported as a MISS: the trace shows the cause is the 11–15 KB larger HTML (the screen and its data), not the font. Content stays within 2.5 s on all six. The design shots and a close-up of "₦79,000,000" at every weight and money size have 0 findings; on this Mac "₦" is drawn by SF, on phones by their own system font. The owner decides on the remaining time at the Stage 1 review.
+
 
 Doc 10 §8 design C as approved, with the four requirements A–D recorded in §8.11 before building. The design, measurements and open items are in [10-first-load-speed.md](docs/architecture/10-first-load-speed.md) §8.12.
 
@@ -917,7 +924,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The owner reviews design C (above), including the "₦" font open item. 5d is not started until the owner says so.
+1. The owner reviews Stage 1 of the 5d prompt: the "₦" result (all six screens still MISS the pre-design-C "usable" target by 201–420 ms, doc 10 §8.13), the spec change, designs 13 and 14 with their questions (13 §11), and makes the Atlas role change of 13 §4.8 before the Stage 2 Atlas check. 5d is built only after "APPROVED: BUILD 5D".
 2. The owner runs `npm run test:live` (RUNBOOK §12), which now includes `tests/live/receipt.live.ts`: it reads the sample receipts with the real models and checks the cost per receipt.
 3. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8), CI, staging and the security review (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
 

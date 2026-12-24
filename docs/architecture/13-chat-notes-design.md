@@ -118,7 +118,7 @@ A line is first cleaned of invisible marks: U+200E, U+200F, U+202A–202E, U+206
 
 **Date order** (day-first or month-first):
 1. **From the file:** any date whose first number is over 12 means day-first; any whose second is over 12 means month-first. Both in one file means those lines are unreadable.
-2. **Then the market's order** (`marketConfig.dateOrder`; Nigeria is day-first) when the file can't settle it.
+2. **Then the market's order** (`marketConfig.get(country).dateOrder`; Nigeria is day-first) when the file can't settle it.
 3. **Then the person:** when the file didn't settle it, the who-is-who screen asks once, with the market's order chosen and a real example from the file: "Is 03/04/2026 the 3rd of April or March 4th?"
 
 **What else a line can be:**
