@@ -47,6 +47,8 @@ const start = async () => {
   await seedDemoData(config.seed.password);
   const { importJobs } = await import("../../src/importBatch/jobs");
   importJobs.start();
+  const { chatImportJobs } = await import("../../src/chatImport/jobs");
+  chatImportJobs.start();
   app.listen(config.app.port, () => console.log(`E2E API listening on port ${config.app.port}; demo accounts use SEED_PASSWORD`));
 
   const stop = async () => {
