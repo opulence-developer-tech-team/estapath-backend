@@ -15,6 +15,12 @@ Read in this order. Approved on 3 December 2026 with corrections (applied). Phas
 | [07-schema-design.md](07-schema-design.md) | Every collection: fields, types, enums, references, validators, indexes, transactions, deletion; tenant isolation (§1a); database users (§12); mandatory question (c) |
 | [../../RUNBOOK.md](../../RUNBOOK.md) | Running locally, environment, database users |
 | [08-integration-feasibility.md](08-integration-feasibility.md) | Official API requirements, approvals, permissions, costs, limits and regional restrictions for every platform, with sources |
+| [09-import-design.md](09-import-design.md) | Phase 5b: importing a developer's existing records |
+| [10-first-load-speed.md](10-first-load-speed.md) | First-visit speed on phones; design C (content before the JavaScript) |
+| [11-receipt-design.md](11-receipt-design.md) | Phase 5c: receipt reading |
+| [12-atlas-least-privilege.md](12-atlas-least-privilege.md) | Database users with least privilege |
+| [13-chat-notes-design.md](13-chat-notes-design.md) | Phase 5d: chat import and notes AI (design, waiting for approval) |
+| [14-product-principles.md](14-product-principles.md) | Product principles and the passages they are drawn from (design, waiting for approval; never in the product) |
 
 ## Phase 1 plan once approved
 

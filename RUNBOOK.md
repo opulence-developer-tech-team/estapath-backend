@@ -145,6 +145,12 @@ It prints what it removed, by kind. Phase 1's sign-ups create their own `QA …`
 
 **Partial runs never overwrite a full pass (24 December).** `npm run walkthrough`, with at most a `--project`, is a full run: it writes `walkthrough-results/` and the report, and first removes the results an earlier run left for the same projects. Any narrower run (a `--grep`, one file or line, or Playwright run directly) writes to `walkthrough-results/partial/` and writes no report, so a full pass's results are never replaced by part of one.
 
+**Which screenshots are committed (24 December 2026).** From now on, commit only:
+- the screenshots of the **final** pass of each phase's verification (the run the report counts);
+- the design shots (`npm run design:shots`) of the final build.
+
+Screenshots of earlier passes, reruns, partial runs, Atlas checks and debugging stay out of git. On 24 December the backend's history was 549.5 MiB (`git count-objects -vH`), with `docs/design` at 215 MB and `docs/qa` at 56 MB, nearly all of it images. Before staging, `git status docs/qa docs/design` should list only the final pass's and the design shots' files.
+
 ## 4. Run without Docker
 
 **API on an in-memory database with demo data.** This is also what the frontend's Playwright tests use.
