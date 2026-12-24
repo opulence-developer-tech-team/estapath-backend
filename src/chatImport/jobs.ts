@@ -2,10 +2,9 @@ import config from "../config";
 import { Types } from "mongoose";
 import { ChatImport } from "./entity";
 import { IChatImport } from "./interface";
-import { ChatImportStatus, ChatJobKind, ChatJobState, ChatMarker, ChatReadProblem, ChatSenderRole } from "./enum";
+import { ChatImportStatus, ChatJobKind, ChatJobState, ChatReadProblem, ChatSenderRole } from "./enum";
 import { CHAT_LIMITS } from "./constants";
-import { resolveStamp } from "./parse";
-import { messageKeys } from "./key";
+import { savePartsOf } from "./parts";
 import { chatImportService } from "./service";
 import { chatRead } from "./read";
 import { Organization } from "../organization/entity";
@@ -18,7 +17,6 @@ import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { ActorType, UnscopedReason } from "../utils/enum";
 import { requestContext } from "../utils/requestContext";
-import { zonedTime } from "../utils/zonedTime";
 import { AppError, isPassingDatabaseError } from "../utils/error";
 import Logging from "../utils/loggin";
 
@@ -29,20 +27,8 @@ const BATCH = 500;
 const LEASE_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
 
-const pad = (value: number) => String(value).padStart(2, "0");
 const reason = (error: unknown) => (error instanceof AppError && !isPassingDatabaseError(error) ? error.message : "Something went wrong on our side.");
 
-interface ISavePart {
-  seq: number;
-  line: number;
-  at: Date;
-  localMinute: string;
-  senderLabel: string;
-  role: ChatSenderRole.Buyer | ChatSenderRole.Staff;
-  body: string;
-  marker?: ChatMarker;
-  edited?: boolean;
-}
 
 /**
  * A chat import's background work (13 §7): saving its messages, then the AI
@@ -187,43 +173,12 @@ class ChatImportJobs {
       chatImport = (await ChatImport.findById(chatImport._id)) as IChatImport;
     }
 
-    const parts: ISavePart[] = [];
-    let unreadable = 0;
-    const kept = stored.messages.filter((message) => {
-      const role = roleOf(message.s);
-      return role === ChatSenderRole.Buyer || role === ChatSenderRole.Staff;
+    const { parts, keys, unreadable, overLimit } = savePartsOf(stored, {
+      buyerId: String(chatImport.buyerId),
+      roles: stored.senders.map((_, index) => roleOf(index)),
+      dateOrder: chatImport.dateOrder,
+      timezone: chatImport.timezone,
     });
-    // The most recent 20,000 messages (13 §3.4).
-    const overLimit = Math.max(0, kept.length - CHAT_LIMITS.messagesPerImport);
-    for (const message of kept.slice(overLimit)) {
-      const local = resolveStamp(message.stamp, chatImport.dateOrder);
-      if (!local) {
-        unreadable++;
-        continue;
-      }
-      const at = zonedTime.localInstant(local.date, local.hour, local.minute, local.second, chatImport.timezone);
-      const base = {
-        line: message.line,
-        at,
-        localMinute: `${local.date}T${pad(local.hour)}:${pad(local.minute)}`,
-        senderLabel: stored.senders[message.s].label,
-        role: roleOf(message.s) as ChatSenderRole.Buyer | ChatSenderRole.Staff,
-      };
-      // A message over 4,096 characters goes on in "continued" parts: nothing is cut (13 §3.4).
-      const chunks = message.text.length > CHAT_LIMITS.messageChars ? message.text.match(new RegExp(`[\\s\\S]{1,${CHAT_LIMITS.messageChars}}`, "g"))! : [message.text];
-      chunks.forEach((chunk, index) =>
-        parts.push({
-          ...base,
-          seq: parts.length,
-          body: chunk,
-          ...(index === 0 ? { ...(message.marker && { marker: message.marker }), ...(message.edited && { edited: true }) } : { marker: ChatMarker.Continued }),
-        })
-      );
-    }
-    const keys = messageKeys(
-      String(chatImport.buyerId),
-      parts.map((part) => ({ localMinute: part.localMinute, sender: part.senderLabel, text: part.body || `[${part.marker ?? ""}]` }))
-    );
     const others = await chatImportService.activeImportIds(chatImport.buyerId, chatImport._id);
     await this.heartbeat(chatImport, 0, parts.length);
     for (let from = 0; from < parts.length; from += BATCH) {

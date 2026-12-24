@@ -316,6 +316,34 @@ describe("the same chat again (13 §4.4, correction 2.4)", () => {
     expect(repeat.notice).toBe("Nothing new: every message in this chat was already saved.");
   });
 
+  it("after a removal the longer chat comes back: the same file is let in and adds only the missing messages (fault 1.3)", async () => {
+    const buyerId = await addBuyer(owner, "Chidinma Eze");
+    const all = fixture("01-iphone-clean.txt").toString("utf8").trimEnd().split("\n");
+    const fileA = Buffer.from(all.slice(0, 6).join("\n") + "\n");
+    const fileB = Buffer.from(all.join("\n") + "\n");
+    const a = await importSample1(owner, buyerId, fileA);
+    const b = await importSample1(owner, buyerId, fileB);
+    expect(b.counts.alreadySaved).toBe(a.counts.added);
+    const removed = await owner.post(`/api/v1/chat-imports/${a.id}/remove`).send({ reason: "Wrong buyer" });
+    expect(removed.status, removed.body.description).toBe(200);
+    expect((await allMessages(owner, buyerId)).length).toBe(b.counts.added);
+
+    // B again: A's messages are no longer showing, so B is let in.
+    const again = await upload(owner, buyerId, fileB);
+    expect(again.status, again.body.description).toBe(201);
+    const back = await saved(owner, again.body.data.chatImport.id, rolesFor(again.body.data.chatImport, "Chidinma Eze", ["Ada Okafor"]));
+    expect(back.counts.added).toBe(a.counts.added);
+    expect(back.counts.alreadySaved).toBe(b.counts.added);
+    const shown = await allMessages(owner, buyerId);
+    expect(shown.length).toBe(b.counts.messages);
+    expect(new Set(shown.map((message) => `${message.sentAt}|${message.senderLabel}|${message.body}`)).size).toBe(b.counts.messages);
+
+    // Now every message of B shows: the same file is stopped again.
+    const third = await upload(owner, buyerId, fileB);
+    expect(third.status).toBe(409);
+    expect(third.body.description).toMatch(/Nothing new\.$/);
+  });
+
   it("a discarded import doesn't stop the same file, and its file is gone at once", async () => {
     const buyerId = await addBuyer(owner, "Chidinma Eze");
     const first = await uploaded(owner, buyerId, fixture("01-iphone-clean.txt"));

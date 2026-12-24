@@ -7,6 +7,7 @@ import { IAiSuggestion } from "../aiSuggestion/interface";
 import { ChatImportSource, ChatImportStatus, ChatJobKind, ChatJobState, ChatSenderRole, DateOrderFrom } from "./enum";
 import { CHAT_LIMITS, REMOVED_MESSAGE, REMOVED_WORDS, SAVED_STATUSES } from "./constants";
 import { chatParser } from "./parse";
+import { savePartsOf } from "./parts";
 import { chatText, NOT_A_CHAT } from "./zip";
 import { maskBody, readLabel } from "./mask";
 import { IBuyer } from "../buyer/interface";
@@ -160,8 +161,6 @@ class ChatImportService {
       if (!chatParser.looksLikeChat(text)) throw new AppError(415, NOT_A_CHAT);
       fileSha256 = sha256(text.normalize("NFC").replace(/\r\n?/g, "\n").trim());
     }
-    await this.refuseAlreadyImported(buyer, fileSha256, organization);
-
     const chat = chatParser.parse(text);
     if (chat.messages.length === 0) throw new AppError(415, NOT_A_CHAT);
     if (chat.senders.length > CHAT_LIMITS.senders) throw new AppError(413, `This chat has more than ${CHAT_LIMITS.senders} people in it. Export a smaller chat.`);
@@ -184,6 +183,7 @@ class ChatImportService {
       })),
       unreadable: chat.unreadable.map((line) => ({ line: line.line, text: maskBody(line.text) })),
     };
+    await this.refuseAlreadyImported(buyer, fileSha256, organization, stored);
     const file = await this.storeChat(user._id, stored, input.name);
     try {
       const chatImport = await ChatImport.create({
@@ -233,12 +233,31 @@ class ChatImportService {
   // Correction 2.4: only an earlier import of the same file for this buyer
   // that saved its messages and isn't removed stops it. A discarded,
   // abandoned, failed or removed one doesn't.
-  private async refuseAlreadyImported(buyer: IBuyer, fileSha256: string, organization: IOrganization) {
+  // The same file is stopped only while every message it would save still
+  // shows on the buyer (13 §4.4, correction 2.4, fault 1.3): after an
+  // import is removed, a longer export that also held its messages is let
+  // in again, and adds only the missing ones. An earlier import still saving
+  // stops it as before. No extra query unless the same file was imported.
+  private async refuseAlreadyImported(buyer: IBuyer, fileSha256: string, organization: IOrganization, stored: IStoredChat) {
     const earlier = await ChatImport.findOne({ buyerId: buyer._id, fileSha256, status: { $in: SAVED_STATUSES } })
       .sort({ createdAt: -1 })
-      .select("_id createdAt status")
+      .select("_id createdAt status senders dateOrder timezone")
       .lean();
     if (!earlier) return;
+    if (earlier.status !== ChatImportStatus.Saving) {
+      const roleByLabel = new Map(earlier.senders.map((sender) => [sender.label, sender.role]));
+      const { keys } = savePartsOf(stored, {
+        buyerId: String(buyer._id),
+        roles: stored.senders.map((sender) => roleByLabel.get(sender.label)),
+        dateOrder: earlier.dateOrder,
+        timezone: earlier.timezone,
+      });
+      const wanted = new Set(keys);
+      const showing = wanted.size
+        ? await ImportedMessage.distinct("messageKey", { buyerId: buyer._id, messageKey: { $in: [...wanted] }, chatImportId: { $in: await this.activeImportIds(buyer._id) } })
+        : [];
+      if (showing.length < wanted.size) return;
+    }
     throw new AppError(409, `This chat was already imported on ${dateText(earlier.createdAt, organization.timezone)}. Nothing new.`, MessageResponse.Conflict, {
       chatImport: { id: String(earlier._id), status: earlier.status },
     });
