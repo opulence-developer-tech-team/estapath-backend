@@ -1,0 +1,275 @@
+{
+  "project": "tablet",
+  "amount": "₦79,000,000",
+  "fonts": {
+    "400": {
+      "sign": [
+        ".SF NS (.SFNS-Regular) ×1"
+      ],
+      "digit": [
+        "Inter (Inter-Regular) ×1"
+      ]
+    },
+    "500": {
+      "sign": [
+        ".SF NS (.SFNS-Regular) ×1"
+      ],
+      "digit": [
+        "Inter (Inter-Regular_Medium) ×1"
+      ]
+    },
+    "600": {
+      "sign": [
+        ".SF NS (.SFNS-Regular) ×1"
+      ],
+      "digit": [
+        "Inter (Inter-Regular_SemiBold) ×1"
+      ]
+    },
+    "700": {
+      "sign": [
+        ".SF NS (.SFNS-Regular) ×1"
+      ],
+      "digit": [
+        "Inter (Inter-Regular_Bold) ×1"
+      ]
+    }
+  },
+  "widths": {
+    "12-400": {
+      "sign": 7.6,
+      "digit": 7.8,
+      "amount": 76.3,
+      "signHeight": 15,
+      "digitHeight": 15
+    },
+    "12-500": {
+      "sign": 7.6,
+      "digit": 7.8,
+      "amount": 76.2,
+      "signHeight": 15,
+      "digitHeight": 15
+    },
+    "12-600": {
+      "sign": 7.6,
+      "digit": 7.8,
+      "amount": 76.1,
+      "signHeight": 15,
+      "digitHeight": 15
+    },
+    "12-700": {
+      "sign": 7.6,
+      "digit": 7.8,
+      "amount": 76.1,
+      "signHeight": 15,
+      "digitHeight": 15
+    },
+    "14-400": {
+      "sign": 8.7,
+      "digit": 9.1,
+      "amount": 88.8,
+      "signHeight": 17,
+      "digitHeight": 17
+    },
+    "14-500": {
+      "sign": 8.7,
+      "digit": 9.1,
+      "amount": 88.8,
+      "signHeight": 17,
+      "digitHeight": 17
+    },
+    "14-600": {
+      "sign": 8.7,
+      "digit": 9.1,
+      "amount": 88.7,
+      "signHeight": 17,
+      "digitHeight": 17
+    },
+    "14-700": {
+      "sign": 8.7,
+      "digit": 9.1,
+      "amount": 88.6,
+      "signHeight": 17,
+      "digitHeight": 17
+    },
+    "16-400": {
+      "sign": 9.8,
+      "digit": 10.4,
+      "amount": 101.4,
+      "signHeight": 20,
+      "digitHeight": 20
+    },
+    "16-500": {
+      "sign": 9.8,
+      "digit": 10.4,
+      "amount": 101.3,
+      "signHeight": 20,
+      "digitHeight": 20
+    },
+    "16-600": {
+      "sign": 9.8,
+      "digit": 10.4,
+      "amount": 101.2,
+      "signHeight": 20,
+      "digitHeight": 20
+    },
+    "16-700": {
+      "sign": 9.8,
+      "digit": 10.3,
+      "amount": 101.1,
+      "signHeight": 20,
+      "digitHeight": 20
+    },
+    "18-400": {
+      "sign": 10.9,
+      "digit": 11.7,
+      "amount": 113.9,
+      "signHeight": 21,
+      "digitHeight": 21
+    },
+    "18-500": {
+      "sign": 10.9,
+      "digit": 11.7,
+      "amount": 113.9,
+      "signHeight": 21,
+      "digitHeight": 21
+    },
+    "18-600": {
+      "sign": 10.9,
+      "digit": 11.7,
+      "amount": 113.8,
+      "signHeight": 21,
+      "digitHeight": 21
+    },
+    "18-700": {
+      "sign": 10.9,
+      "digit": 11.6,
+      "amount": 113.7,
+      "signHeight": 21,
+      "digitHeight": 21
+    },
+    "20-400": {
+      "sign": 12,
+      "digit": 13,
+      "amount": 126.5,
+      "signHeight": 24,
+      "digitHeight": 24
+    },
+    "20-500": {
+      "sign": 12,
+      "digit": 13,
+      "amount": 126.4,
+      "signHeight": 24,
+      "digitHeight": 24
+    },
+    "20-600": {
+      "sign": 12,
+      "digit": 13,
+      "amount": 126.3,
+      "signHeight": 24,
+      "digitHeight": 24
+    },
+    "20-700": {
+      "sign": 12,
+      "digit": 12.9,
+      "amount": 126.2,
+      "signHeight": 24,
+      "digitHeight": 24
+    },
+    "24-400": {
+      "sign": 14.7,
+      "digit": 15.6,
+      "amount": 152.1,
+      "signHeight": 29,
+      "digitHeight": 29
+    },
+    "24-500": {
+      "sign": 14.7,
+      "digit": 15.5,
+      "amount": 152,
+      "signHeight": 29,
+      "digitHeight": 29
+    },
+    "24-600": {
+      "sign": 14.7,
+      "digit": 15.5,
+      "amount": 151.8,
+      "signHeight": 29,
+      "digitHeight": 29
+    },
+    "24-700": {
+      "sign": 14.7,
+      "digit": 15.5,
+      "amount": 151.7,
+      "signHeight": 29,
+      "digitHeight": 29
+    },
+    "30-400": {
+      "sign": 18.5,
+      "digit": 19.5,
+      "amount": 190.3,
+      "signHeight": 36,
+      "digitHeight": 36
+    },
+    "30-500": {
+      "sign": 18.5,
+      "digit": 19.4,
+      "amount": 190.1,
+      "signHeight": 36,
+      "digitHeight": 36
+    },
+    "30-600": {
+      "sign": 18.5,
+      "digit": 19.4,
+      "amount": 190,
+      "signHeight": 36,
+      "digitHeight": 36
+    },
+    "30-700": {
+      "sign": 18.5,
+      "digit": 19.4,
+      "amount": 189.8,
+      "signHeight": 36,
+      "digitHeight": 36
+    }
+  },
+  "clipped": [],
+  "applied": [
+    "12-400: 12px Inter-Regular",
+    "12-500: 12px Inter-Medium",
+    "12-600: 12px Inter-SemiBold",
+    "12-700: 12px Inter-Bold",
+    "14-400: 14px Inter-Regular",
+    "14-500: 14px Inter-Medium",
+    "14-600: 14px Inter-SemiBold",
+    "14-700: 14px Inter-Bold",
+    "16-400: 16px Inter-Regular",
+    "16-500: 16px Inter-Medium",
+    "16-600: 16px Inter-SemiBold",
+    "16-700: 16px Inter-Bold",
+    "18-400: 18px Inter-Regular",
+    "18-500: 18px Inter-Medium",
+    "18-600: 18px Inter-SemiBold",
+    "18-700: 18px Inter-Bold",
+    "20-400: 20px Inter-Regular",
+    "20-500: 20px Inter-Medium",
+    "20-600: 20px Inter-SemiBold",
+    "20-700: 20px Inter-Bold",
+    "24-400: 24px Inter-Regular",
+    "24-500: 24px Inter-Medium",
+    "24-600: 24px Inter-SemiBold",
+    "24-700: 24px Inter-Bold",
+    "30-400: 30px Inter-Regular",
+    "30-500: 30px Inter-Medium",
+    "30-600: 30px Inter-SemiBold",
+    "30-700: 30px Inter-Bold"
+  ],
+  "layoutShift": {
+    "/dashboard": 0,
+    "/collections": 0,
+    "/buyers": 0,
+    "/payments": 0.0109,
+    "/sales/6b2ce7e70ee66cf5223e3329": 0,
+    "/buyers/6b2ce7e60ee66cf5223e3320": 0
+  }
+}

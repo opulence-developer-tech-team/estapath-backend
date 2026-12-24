@@ -362,7 +362,7 @@ Labels: before `dc-before`, after each slice `dc-slice1` … `dc-slice6`, and on
 
 **Why content takes 2.3 s, not about 1 s.** The HTML now carries the frame, the screen and the data React needs to take over (each screen's data twice). On slow 3G's 50 KB/s, that and the CSS and font files take about 2.3 s. The estate page is smaller.
 
-**Why "usable" is later on five screens (open item for the owner).**
+**Why "usable" is later on five screens** (closed on 24 December 2026: "₦" is now drawn by the system font; measured in §8.13).
 - The screens that show money now draw "₦" before the scripts arrive. "₦" (U+20A6) is in Inter's latin-ext file, not its latin file, so the browser downloads that 58 KB file in the middle of the script download. Before, it came after.
 - The proof: the buyers list, which shows no amount, is only 0.2 s later (7.0 s). With that font file blocked, the dashboard's usable time was 7.2 s instead of 8.2 s (measured while building slice 1).
 - The fix is a font file holding only "₦" (a few hundred bytes), or "₦" drawn in a system font. Making the subset file needs `fonttools`, which could not be installed here. It is the owner's call, since it changes how "₦" looks or needs a new tool.
@@ -390,4 +390,72 @@ Labels: before `dc-before`, after each slice `dc-slice1` … `dc-slice6`, and on
 **Verification (24 December 2026, final build: frontend bbc275c, backend unchanged since 35b79b9).** Four full walkthrough passes on the local database from the reset, zero failed steps counted from the results JSON: production phone 590/590, production desktop 593/593, development phone 590/590, development desktop 593/593 (phase 5 includes scenarios 69–73 for design C). The Atlas check (production, phone, `DB_PRIVILEGE_CHECK=true`) passed 118 of 120 steps; the other two (70.7 and 73.1, "one read per view") were the web server's read of a sale's payments taking over 3 s on the distant test database, so it fell back to the browser as §8.6 intends (its log: `fallback - reason: [timeout] - screen: [sale] - path: [/api/v1/sales/:id/payments]`). Accepted under rule B; no figure was wrong. That read takes 2.1–3.0 s on Atlas from here, so production must keep the API next to the database (§8.6), or the sale page will often fall back.
 
 **Where the walkthrough can't reach.** The Docker stacks have no fault switch (`ENABLE_TEST_OUTBOX` is off there), so the walkthrough covers the expired cookie, a revoked session, a 403 and a 404. The slow (over 3 s), down, 5xx, dropped-connection and one-of-several-failing cases are covered by `serverData.spec` against the real API with the fault switch.
+
+### 8.13 "₦" in the system font (24 December 2026)
+
+**The change** (frontend 6c8f3b0). In `src/app/globals.css`, the four `Inter-latin-ext` faces (Regular, Medium, SemiBold, Bold) no longer cover U+20A6: `U+20A0-20AB` became `U+20A0-20A5, U+20A7-20AB`. No face covers "₦", so the browser draws it with the system font next in each `--font-inter-*` stack. The rest of the range is unchanged, so ṣ, ǹ and the other letters of names still use Inter. No `@font-face` with `src: local(...)` was added: when the named font isn't on the device, Chromium falls back to the other matching face and downloads latin-ext after all (the owner's instructions record this trial in Chromium: the range change alone stopped the download, the `local()` version did not).
+
+**Tests, each failing first:**
+- `tests/unit/fonts.test.ts`: no `@font-face` range covers U+20A6, and every latin-ext face still covers U+1E63 (ṣ) and the other currency signs. It failed on the old CSS: all four latin-ext faces covered "₦".
+- `e2e/fonts.spec.ts`: a seeded sale (amounts in "₦", no accented letters, checked on the page) must not request `Inter-latin-ext.woff2`. It failed on the old CSS (requested `Inter-latin.woff2` and `Inter-latin-ext.woff2`). A QA buyer named "QA Aṣake Font …" must still request it, and does, before and after.
+
+**Measured** with `npm run perf:pages` (production build, local database, phone on slow 3G), three runs on the code before the change (`naira-before-1` to `-3`) and three after (`naira-after-1` to `-3`), the same machine, one after another, nothing else using the stack. `perf:pages` now also records the font files each view requested, their bytes, and the characters on screen that a latin-ext face covers (frontend a778669).
+
+| Screen | Usable before design C (`dc-before`, target) | `dc-final` | Before the fix: runs 1, 2, 3 (median) | After the fix: runs 1, 2, 3 (median) | After − target | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dashboard | 6,738 ms | 8,022 ms | 8,200, 8,136, 8,120 (8,136) | 6,936, 6,968, 6,987 (6,968) | +230 ms | **MISS** |
+| Collections | 6,537 ms | 8,030 ms | 8,079, 8,101, 8,066 (8,079) | 7,076, 6,943, 6,957 (6,957) | +420 ms | **MISS** |
+| Buyers list | 6,766 ms | 6,993 ms | 7,017, 6,944, 7,018 (7,017) | 7,074, 6,967, 6,928 (6,967) | +201 ms | **MISS** |
+| Payments | 6,737 ms | 8,071 ms | 8,178, 8,072, 8,086 (8,086) | 7,092, 6,967, 6,990 (6,990) | +253 ms | **MISS** |
+| A sale | 6,680 ms | 8,082 ms | 8,201, 8,187, 8,091 (8,187) | 6,946, 6,943, 6,958 (6,946) | +266 ms | **MISS** |
+| A buyer | 7,081 ms | 8,450 ms | 8,368, 8,400, 8,468 (8,400) | 7,292, 7,377, 7,248 (7,292) | +211 ms | **MISS** |
+
+| Screen | Content, first visit: before → after (median ms) | Return visit | In-app tap | latin-ext requested (before → after, 3 runs each) | Font bytes downloaded (before → after) |
+| --- | --- | --- | --- | --- | --- |
+| Dashboard | 2,350 → 2,357 | 909 → 928 | 1,009 → 975 | YYY → NNN | 93.1 KB → 35.2 KB |
+| Collections | 2,355 → 2,360 | 934 → 929 | 807 → 806 | YYY → NNN | 93.1 KB → 35.2 KB |
+| Buyers list | 2,341 → 2,347 | 919 → 982 | 814 → 820 | NNN → NNN | 35.2 KB → 35.2 KB |
+| Payments | 2,338 → 2,354 | 938 → 931 | 808 → 809 | YYY → NNN | 93.1 KB → 35.2 KB |
+| A sale | 2,340 → 2,359 | 934 → 925 | 824 → 817 | YYY → NNN | 93.1 KB → 35.2 KB |
+| A buyer | 2,364 → 2,353 | 936 → 933 | 840 → 827 | YYY → NNN | 93.1 KB → 35.2 KB |
+
+All runs, every visit kind (content / usable ms):
+- before 1 (`naira-before-1`): Dashboard 2,350/8,200, return 895, tap 1,048, expired 8,185; Collections 2,355/8,079, return 975, tap 806, expired 8,186; Buyers list 2,341/7,017, return 906, tap 808, expired 8,715; Payments 2,090/8,178, return 938, tap 808, expired 8,320; A sale 2,340/8,201, return 1,044, tap 821, expired 8,416; A buyer 2,352/8,368, return 897, tap 840, expired 9,686
+- before 2 (`naira-before-2`): Dashboard 2,334/8,136, return 937, tap 965, expired 8,663; Collections 2,347/8,101, return 934, tap 807, expired 8,104; Buyers list 2,331/6,944, return 919, tap 814, expired 8,659; Payments 2,338/8,072, return 903, tap 807, expired 8,688; A sale 2,330/8,187, return 932, tap 824, expired 8,403; A buyer 2,380/8,400, return 943, tap 825, expired 9,223
+- before 3 (`naira-before-3`): Dashboard 2,376/8,120, return 909, tap 1,009, expired 8,669; Collections 2,362/8,066, return 903, tap 849, expired 8,122; Buyers list 2,353/7,018, return 964, tap 822, expired 8,676; Payments 2,349/8,086, return 989, tap 834, expired 8,676; A sale 2,349/8,091, return 934, tap 874, expired 8,383; A buyer 2,364/8,468, return 936, tap 845, expired 9,199
+- after 1 (`naira-after-1`): Dashboard 2,359/6,936, return 922, tap 946, expired 8,694; Collections 2,360/7,076, return 939, tap 804, expired 8,401; Buyers list 2,347/7,074, return 1,191, tap 832, expired 8,671; Payments 2,395/7,092, return 945, tap 809, expired 8,685; A sale 2,358/6,946, return 953, tap 817, expired 8,450; A buyer 2,350/7,292, return 938, tap 831, expired 9,241
+- after 2 (`naira-after-2`): Dashboard 2,346/6,968, return 928, tap 975, expired 8,183; Collections 2,346/6,943, return 929, tap 807, expired 8,073; Buyers list 2,392/6,967, return 934, tap 820, expired 8,670; Payments 2,343/6,967, return 931, tap 812, expired 8,685; A sale 2,359/6,943, return 903, tap 822, expired 8,408; A buyer 2,353/7,377, return 933, tap 827, expired 9,260
+- after 3 (`naira-after-3`): Dashboard 2,357/6,987, return 935, tap 1,312, expired 8,689; Collections 2,379/6,957, return 908, tap 806, expired 8,110; Buyers list 2,341/6,928, return 982, tap 811, expired 8,672; Payments 2,354/6,990, return 923, tap 805, expired 8,735; A sale 2,387/6,958, return 925, tap 813, expired 8,395; A buyer 2,395/7,248, return 914, tap 826, expired 9,186
+
+- **latin-ext is no longer requested on any of the six screens.** None of the seeded screens shows a character that needs it (the "latin-ext chars" list is empty on every first visit after the change). A screen showing a name with ṣ, ǹ or similar still requests it, as it should.
+- **Content within 2.5 s:** all six, 2,341–2,395 ms in every run (the budget is enforced by `pageSpeed.spec`).
+- **Return visits and in-app taps** are unchanged within a run's spread (in-app taps ±40 ms; one return visit of the buyers list took 1,191 ms in run 1 and 934 and 982 ms in the others).
+- **"Usable" moved 1.0–1.2 s earlier on the five "₦" screens**, but **all six are still 201–420 ms later than before design C**, so each is reported as a **MISS** against that target.
+
+**Why the remaining 0.2–0.4 s: the larger HTML.** A trace of one first load per screen (the DevTools network log, phone, slow 3G), once with a fresh session and once without the access cookie (the web server then sends the skeleton without data, close to the page before design C):
+
+| Screen | HTML (compressed), with data / skeleton | JavaScript | Last script finished, with data / skeleton | Usable, with data / skeleton |
+| --- | --- | --- | --- | --- |
+| Dashboard | 19.0 / 5.5 KB | 218.4 KB | 6,712 / 6,453 ms | 7,048 / 7,581 ms |
+| Collections | 16.6 / 5.5 KB | 215.1 KB | 6,598 / 6,389 ms | 6,787 / 7,520 ms |
+| Buyers list | 20.4 / 5.5 KB | 218.1 KB | 6,682 / 6,454 ms | 7,014 / 7,655 ms |
+| Payments | 17.9 / 7.2 KB | 218.5 KB | 6,653 / 6,481 ms | 6,944 / 7,729 ms |
+| A sale | 17.8 / 5.6 KB | 220.0 KB | 6,687 / 6,536 ms | 7,017 / 7,704 ms |
+| A buyer | 19.3 / 7.4 KB | 233.0 KB | 6,950 / 6,774 ms | 7,188 / 7,936 ms |
+
+- The page now carries 11–15 KB more HTML: the screen and the data React needs to take over (each screen's data twice, §8.12). Slow 3G here is 400 kbit/s (50 KB/s), so that is about 0.22–0.30 s more before the scripts can finish, and the last script does finish 0.15–0.26 s later than without the data.
+- Without the data the scripts finish sooner, but the screen then reads its data in the browser, so "usable" (a button responding once the screen is drawn) comes later still (the right-hand column).
+- The JavaScript is the same size as or smaller than before design C (dashboard 239 → 246 KB, buyers list 267 → 241 KB, a buyer 254 → 263 KB, from `dc-before` and `naira-after-2`), so it is not the cause.
+- Collections' gap (+420 ms) is larger than its extra HTML explains (about 0.22 s). Its target, `dc-before`, is a single run, and the lowest of the six (6,537 ms); the rest of that gap is not explained by the trace.
+
+No other speed work was started; the owner decides at the Stage 1 review.
+
+**How it looks** (design shots, `DESIGN_SET=design-c DESIGN_SHOTS=naira` and `DESIGN_SET=naira`, in `docs/design/design-c/naira` and `docs/design/naira/after`):
+- On this machine (macOS, Chromium) "₦" is drawn by **.SF NS**, Apple's system font, at every weight (Chromium's own answer, `CSS.getPlatformFontsForNode`); the digits stay Inter. Phones use their own system font: Roboto or the maker's font on Android, SF on iPhone.
+- In the close-up of "₦79,000,000" at weights 400, 500, 600 and 700 and at every money size (12, 14, 16, 18, 20, 24 and 30 px): a real glyph at every size and weight (no box), on the digits' baseline, its weight following the digits'. At 400 and the largest sizes it reads a little heavier than Inter's thin digits; Inter's own "₦" was wider with heavier bars, so amounts are a few pixels narrower. No amount wraps or is cut off (checked by code: 0 of 28 per size).
+- The six screens, skeleton, before the scripts and streamed, on phone, tablet and desktop: 0 axe violations, 0 small touch targets, 0 missing "e.g." examples, 0 clipped figures, nothing under the FAB, 0 controls enabled before the scripts.
+- **Layout shift** after a first load: 0 on five screens. Payments shows 0.0017–0.0116 (a card moving about 0.2 s in), and the same figure with the old CSS put back (rerun with the served CSS rewritten to the old range: 0.0038 on a phone and 0.009–0.012 on a tablet, both ways), so it is not from this change. It is well under 0.1, the usual "good" mark.
+- The shots looked right, so preloading latin-ext was not tried.
+
+**A build that kept the old CSS.** One `next build` (in the e2e run straight after the edit) served the old range, though it ran after the change; the next build had the new range. Its cause wasn't found; the Turbopack cache in `.next/cache` is the likely place. The Docker image builds without `.next` (`.dockerignore`), and the stack measured here served the new range (checked before measuring).
 

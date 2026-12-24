@@ -478,6 +478,7 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
 
 **Screens read on the web server (doc 10 §8, 24 December).** The dashboard, collections, buyers list, payments, a sale and a buyer arrive with their content in the HTML.
 - `perf:pages` reports for each: content visible, usable (scripts run and a button responds), return visit, in-app tap, and a first visit with an expired access cookie. It counts the calls the API logged during each view (`serverCalls`) beside the browser's (`apiCalls`).
+- It also records, per view, the font files requested, their bytes, and the characters on screen that Inter's latin-ext face covers (24 December). On the six screens latin-ext should not be requested unless a name on screen has a letter such as ṣ or ǹ: "₦" is drawn by the system font (doc 10 §8.13).
 - **The 2.5 s budget is enforced**: the run fails if a screen in `SERVER_FIRST_SCREENS` (`e2e/perf/screens.ts`) shows its content later than `CONTENT_BUDGET_MS` on a first visit with a fresh session.
 - Use a new `PERF_LABEL` for every measurement; never reuse an old one.
 - **The web server's log** has one line per screen read, with no cookie, token or personal data: `[server data] server data used - screen: [dashboard] - status: [200]`, or `[server data] fallback - reason: [timeout|network|status|no-cookie|…] - screen: [...] - path: [/api/v1/…/:id] - status: [n|none]`. Read it with `docker compose logs web` (or `web-production`).

@@ -1,0 +1,20 @@
+{
+  "1-dashboard-skeleton": [],
+  "1-dashboard-before-scripts": [],
+  "1-dashboard-streamed": [],
+  "2-collections-skeleton": [],
+  "2-collections-before-scripts": [],
+  "2-collections-streamed": [],
+  "3-buyers-skeleton": [],
+  "3-buyers-before-scripts": [],
+  "3-buyers-streamed": [],
+  "4-payments-skeleton": [],
+  "4-payments-before-scripts": [],
+  "4-payments-streamed": [],
+  "5-sale-skeleton": [],
+  "5-sale-before-scripts": [],
+  "5-sale-streamed": [],
+  "6-buyer-skeleton": [],
+  "6-buyer-before-scripts": [],
+  "6-buyer-streamed": []
+}
