@@ -1,6 +1,6 @@
 import { ClientSession, Types } from "mongoose";
 import { CallLog, InternalNote, SystemEvent, TimelineEvent } from "./entity";
-import { SystemEventType, TimelineActorType, TimelineKind } from "./enum";
+import { MAIN_TIMELINE_KINDS, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
 import { ICallInput, ICallLog, IInternalNote, IPublicTimelineEvent, ISystemEvent, ISystemEventInput, ITimelineEvent, ITimelinePage } from "./interface";
 import { requestContext } from "../utils/requestContext";
 import { ActorType } from "../utils/enum";
@@ -54,9 +54,10 @@ class TimelineService {
   }
 
   // Newest first; hidden notes are left out (their "hidden" event stays).
+  // Imported chat messages have their own view (13 §4.5).
   public async page(buyerId: Types.ObjectId, limit: number, cursor?: string): Promise<ITimelinePage> {
     const [rows, hidden] = await Promise.all([
-      TimelineEvent.find({ buyerId, ...cursorUtil.before("occurredAt", cursor) })
+      TimelineEvent.find({ buyerId, kind: { $in: MAIN_TIMELINE_KINDS }, ...cursorUtil.before("occurredAt", cursor) })
         .sort({ occurredAt: -1, _id: -1 })
         .limit(limit + 1)
         .lean<AnyTimelineEvent[]>(),

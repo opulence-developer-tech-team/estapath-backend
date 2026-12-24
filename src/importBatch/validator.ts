@@ -2,8 +2,6 @@ import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import config from "../config";
 import { commonValidator } from "../utils/validator";
-import { utils } from "../utils";
-import { MessageResponse } from "../utils/enum";
 import { oneTerms, terms } from "../sale/validator";
 import { BulkRowAction, DateOrder, ImportConfidence, ImportField, ImportIssue, ImportRowDecision, ImportSourceKind } from "./enum";
 import { IAddPageQuery, IBulkRowsInput, IEditRowInput, IPlanChoiceInput, ISaveMappingInput, IUndoInput, IUploadImportQuery } from "./interface";
@@ -16,18 +14,7 @@ const enumOf = <T extends Record<string, string>>(values: T, message: string) =>
     .valid(...Object.values(values))
     .messages({ "any.only": message });
 
-// The body is the file's bytes (express.raw on the route), not JSON.
-const withBytes = (schemas: Parameters<typeof commonValidator.validate>[0], empty: string) => (req: Request, res: Response, next: NextFunction) => {
-  if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
-    return utils.customResponse({ status: 400, res, message: MessageResponse.Error, description: empty, data: null });
-  }
-  const bytes: Buffer = req.body;
-  req.body = {};
-  return commonValidator.validate(schemas, req, res, () => {
-    req.body = bytes;
-    next();
-  });
-};
+const withBytes = commonValidator.withBytes;
 
 class ImportBatchValidator {
   public upload = withBytes(

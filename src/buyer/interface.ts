@@ -10,6 +10,20 @@ export interface IBuyerInterests {
   notes?: string;
 }
 
+// 5d (13 §4.5): a chat summary a person kept, and what the AI read for it.
+export interface IBuyerAiSummary {
+  text: string;
+  keptAt: Date;
+  keptBy: Types.ObjectId;
+  aiRunId: Types.ObjectId;
+  chatImportId: Types.ObjectId;
+  chatImportIds: Types.ObjectId[];
+  readFrom?: Date;
+  readTo?: Date;
+  readMessages?: number;
+  ofMessages?: number;
+}
+
 export interface IBuyer extends Document {
   _id: Types.ObjectId;
   organizationId: Types.ObjectId;
@@ -40,6 +54,8 @@ export interface IBuyer extends Document {
   preferredChannel: PreferredChannel;
   optedOut: boolean;
   optedOutAt?: Date;
+  optedOutBy?: Types.ObjectId;
+  aiSummary?: IBuyerAiSummary;
   salesAutomation: boolean;
   paymentReminders: boolean;
   paymentRemindersPausedUntil?: Date;
@@ -148,6 +164,9 @@ export interface IPublicBuyer extends IPublicBuyerSummary {
   lostNote?: string;
   preferredChannel: PreferredChannel;
   optedOut: boolean;
+  optedOutAt?: Date;
+  optedOutBy?: { id: string; name?: string };
+  aiSummary?: { text: string; keptAt: Date; keptBy: { id: string; name?: string }; chatImportId: string; readFrom?: Date; readTo?: Date; readMessages?: number; ofMessages?: number };
   salesAutomation: boolean;
   paymentReminders: boolean;
   hasSale: boolean;

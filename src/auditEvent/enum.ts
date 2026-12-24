@@ -29,6 +29,8 @@ export enum AuditEntity {
   AiUsage = "ai_usage",
   // Phase 5b: imports
   ImportBatch = "import_batch",
+  // Phase 5d: chat imports
+  ChatImport = "chat_import",
 }
 
 // entity.verb, one value per action recorded (Phase 1; later phases add theirs).
@@ -148,4 +150,20 @@ export enum AuditAction {
   ImportFailed = "import.failed",
   ImportUndone = "import.undone",
   ImportAbandoned = "import.abandoned",
+  // Phase 5d: a WhatsApp chat put on a buyer (13 §4, §4.9), its AI
+  // suggestions decided (13 §6), and a buyer's request not to be contacted
+  // (13 §6.6, correction 2.3).
+  ChatImportUploaded = "chat_import.uploaded",
+  ChatImportConfirmed = "chat_import.confirmed",
+  ChatImportSaved = "chat_import.saved",
+  ChatImportDiscarded = "chat_import.discarded",
+  ChatImportAbandoned = "chat_import.abandoned",
+  ChatImportRemoved = "chat_import.removed",
+  ChatImportReviewed = "chat_import.reviewed",
+  ChatSuggestionAccepted = "chat_import.suggestion_accepted",
+  ChatSuggestionRejected = "chat_import.suggestion_rejected",
+  BuyerOptedOut = "buyer.opted_out",
+  BuyerOptOutUndone = "buyer.opt_out_undone",
+  BuyerSummaryKept = "buyer.summary_kept",
+  InspectionOutcomeDrafted = "inspection.outcome_drafted",
 }

@@ -47,6 +47,27 @@ const buyerSchema = new Schema<IBuyer>(
     preferredChannel: { type: String, enum: Object.values(PreferredChannel), default: PreferredChannel.WhatsApp, required: true },
     optedOut: { type: Boolean, default: false, required: true },
     optedOutAt: { type: Date },
+    // 5d (13 §6.6, correction 2.3): who marked it, shown with the date.
+    optedOutBy: { type: Schema.Types.ObjectId, ref: "User" },
+    // 5d (13 §4.5): the chat summary a person kept, with the dates read.
+    aiSummary: {
+      _id: false,
+      type: new Schema(
+        {
+          text: { type: String, required: true, maxlength: 600 },
+          keptAt: { type: Date, required: true },
+          keptBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+          aiRunId: { type: Schema.Types.ObjectId, ref: "AiRun", required: true },
+          chatImportId: { type: Schema.Types.ObjectId, ref: "ChatImport", required: true },
+          chatImportIds: { type: [{ type: Schema.Types.ObjectId, ref: "ChatImport" }], default: [] },
+          readFrom: { type: Date },
+          readTo: { type: Date },
+          readMessages: { type: Number, min: 0 },
+          ofMessages: { type: Number, min: 0 },
+        },
+        { _id: false }
+      ),
+    },
     salesAutomation: { type: Boolean, default: false, required: true },
     // Never on before the buyer has a sale (spec §4): checked below.
     paymentReminders: { type: Boolean, default: false, required: true },

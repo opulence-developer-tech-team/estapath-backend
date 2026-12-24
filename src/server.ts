@@ -8,6 +8,7 @@ import { redisClient } from "./config/redis";
 import { marketConfig } from "./config/market";
 import Logging from "./utils/loggin";
 import { importJobs } from "./importBatch/jobs";
+import { chatImportJobs } from "./chatImport/jobs";
 
 const startServer = async () => {
   await connectDB();
@@ -17,7 +18,10 @@ const startServer = async () => {
   Logging.info(`Markets loaded: ${marketConfig.countries().join(", ")}`);
 
   // Normally the worker runs imports; IMPORT_JOBS_IN_API runs them here.
-  if (config.import.jobsInApi) importJobs.start();
+  if (config.import.jobsInApi) {
+    importJobs.start();
+    chatImportJobs.start();
+  }
 
   const server: HttpServer = app.listen(config.app.port, () => {
     Logging.info(`Estapath API is running on port ${config.app.port} 🔥🔧`);

@@ -48,6 +48,9 @@ import { EstatePageVisit, EstateShare } from "../../src/estatePage/entity";
 import { ImportBatch } from "../../src/importBatch/entity";
 import { ImportRow } from "../../src/importRow/entity";
 import { importJobs } from "../../src/importBatch/jobs";
+import { ChatImport } from "../../src/chatImport/entity";
+import { chatImportJobs } from "../../src/chatImport/jobs";
+import { chatImportService } from "../../src/chatImport/service";
 
 // Straight to the collection: soft-deleted records count too.
 const native = (model: { collection: { countDocuments: (filter: object) => Promise<number> } }) => model.collection;
@@ -370,5 +373,42 @@ describe("the walkthrough reset: imports", () => {
     expect(await native(StoredFile).countDocuments({ _id: fileId })).toBe(0);
     expect(await inOrg(demoOrgId, () => AuditEvent.countDocuments({ entityId: batchId }))).toBe(0);
     expect(await names(demoOrgId)).toEqual(othersBefore.filter((name) => !["Amaka Obi", "Bayo Adeyemi", "Chidi Eze", "Dupe Martins", "Emeka Nwosu", "Funke Bello", "Gbenga Ola"].includes(name)));
+  });
+});
+
+// 5d: a QA buyer's chat imports go with the buyer: the imports, their stored
+// chats (bytes and records), the imported messages and the buyer's AI
+// suggestions. A chat on a buyer the walkthrough didn't make stays.
+describe("the walkthrough reset: chat imports", () => {
+  const chat = fs.readFileSync(path.resolve(__dirname, "../fixtures/chats/01-iphone-clean.txt"));
+  const importChat = async (buyerId: string) => {
+    const uploaded = await demo.post("/api/v1/chat-imports").query({ buyerId, name: "WhatsApp Chat.txt" }).set("Content-Type", "application/octet-stream").send(chat);
+    expect(uploaded.status, uploaded.body.description).toBe(201);
+    const chatImport = uploaded.body.data.chatImport;
+    const roles = chatImport.senders.map((sender: { index: number; label: string }) => ({ index: sender.index, role: sender.label === "Ada Okafor" ? "staff" : "buyer" }));
+    expect((await demo.post(`/api/v1/chat-imports/${chatImport.id}/confirm`).send({ roles })).status).toBe(202);
+    await chatImportJobs.drain();
+    return inOrg(demoOrgId, async () => (await ChatImport.findById(chatImport.id).lean())!);
+  };
+
+  it("removes a QA buyer's chat imports, files and messages; keeps another buyer's", async () => {
+    const qa = (await addBuyer(demo, "QA Chat desktop abc")).body.data.buyer.id as string;
+    const kept = (await addBuyer(demo, "Chat Keeper")).body.data.buyer.id as string;
+    const qaImport = await importChat(qa);
+    const keptImport = await importChat(kept);
+    const qaFile = (await StoredFile.collection.findOne({ _id: qaImport.storedFileId })) as unknown as { storageKey: string };
+    expect(await native(TimelineEvent).countDocuments({ chatImportId: qaImport._id })).toBeGreaterThan(0);
+
+    const counts = await removeWalkthroughRecords(await demoOrganizationIds());
+    expect(counts.chatImports).toBe(1);
+    expect(await native(ChatImport).countDocuments({ _id: qaImport._id })).toBe(0);
+    expect(await native(TimelineEvent).countDocuments({ chatImportId: qaImport._id })).toBe(0);
+    expect(await native(StoredFile).countDocuments({ _id: qaImport.storedFileId })).toBe(0);
+    expect(await storageUtil.get(qaFile.storageKey)).toBeNull();
+    expect(await inOrg(demoOrgId, () => AuditEvent.countDocuments({ entityId: qaImport._id }))).toBe(0);
+    // The other buyer's import is untouched.
+    expect(await native(ChatImport).countDocuments({ _id: keptImport._id })).toBe(1);
+    expect(await native(TimelineEvent).countDocuments({ chatImportId: keptImport._id })).toBe(keptImport.counts.added);
+    expect(await inOrg(demoOrgId, () => chatImportService.readChat(keptImport.storedFileId))).not.toBeNull();
   });
 });

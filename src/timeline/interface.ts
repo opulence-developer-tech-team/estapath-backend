@@ -1,5 +1,6 @@
 import { Document, Types } from "mongoose";
 import { CallDirection, CallOutcome, CallSource, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
+import { ChatMarker, ChatSenderRole } from "../chatImport/enum";
 
 export interface ITimelineEvent extends Document {
   _id: Types.ObjectId;
@@ -33,6 +34,18 @@ export interface ICallLog extends ITimelineEvent {
   outcome: CallOutcome;
   source: CallSource;
   notes?: string;
+}
+
+export interface IImportedMessage extends ITimelineEvent {
+  chatImportId: Types.ObjectId;
+  seq: number;
+  lineNumber: number;
+  senderLabel: string;
+  senderRole: ChatSenderRole.Buyer | ChatSenderRole.Staff;
+  body: string;
+  marker?: ChatMarker;
+  edited?: boolean;
+  messageKey: string;
 }
 
 export interface ISystemEventInput {

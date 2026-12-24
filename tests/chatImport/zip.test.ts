@@ -3,61 +3,12 @@ import { describe, expect, it } from "vitest";
 import { chatText, decodeText } from "../../src/chatImport/zip";
 import { CHAT_LIMITS } from "../../src/chatImport/constants";
 import { AppError } from "../../src/utils/error";
+import { makeZip } from "../helpers/zip";
 
 // 13 §3.3, §3.5 and correction 2.8: a zip is read from its own directory
 // first, only `.txt` entries are unpacked and never past the limit (all of
 // them together), and a text file beside the chat doesn't stop it.
 
-interface IEntry {
-  name: string;
-  data: Buffer;
-  method?: 0 | 8;
-  // Lie about the unpacked size in the directory.
-  claimSize?: number;
-  flags?: number;
-}
-
-// A small zip writer for tests (local headers, central directory, end record).
-export const makeZip = (entries: IEntry[]): Buffer => {
-  const locals: Buffer[] = [];
-  const centrals: Buffer[] = [];
-  let offset = 0;
-  for (const entry of entries) {
-    const method = entry.method ?? 8;
-    const body = method === 8 ? zlib.deflateRawSync(entry.data) : entry.data;
-    const name = Buffer.from(entry.name, "utf8");
-    const size = entry.claimSize ?? entry.data.length;
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(entry.flags ?? 0, 6);
-    local.writeUInt16LE(method, 8);
-    local.writeUInt32LE(body.length, 18);
-    local.writeUInt32LE(size, 22);
-    local.writeUInt16LE(name.length, 26);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt16LE(entry.flags ?? 0, 8);
-    central.writeUInt16LE(method, 10);
-    central.writeUInt32LE(body.length, 20);
-    central.writeUInt32LE(size, 24);
-    central.writeUInt16LE(name.length, 28);
-    central.writeUInt32LE(offset, 42);
-    locals.push(local, name, body);
-    centrals.push(central, name);
-    offset += 30 + name.length + body.length;
-  }
-  const directory = Buffer.concat(centrals);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(entries.length, 8);
-  end.writeUInt16LE(entries.length, 10);
-  end.writeUInt32LE(directory.length, 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, directory, end]);
-};
 
 const CHAT = "[24/12/2026, 14:05:33] Ada Obi: Good morning\n[24/12/2026, 14:06:00] Bola: Hello\n";
 const status = (fn: () => unknown) => {

@@ -104,6 +104,20 @@ class CommonValidator {
     return next();
   }
 
+  // The body is the file's bytes (express.raw on the route), not JSON: the
+  // other parts are checked, and the bytes are put back.
+  public withBytes = (schemas: IRequestSchemas, empty: string) => (req: Request, res: Response, next: NextFunction) => {
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return utils.customResponse({ status: 400, res, message: MessageResponse.Error, description: empty, data: null });
+    }
+    const bytes: Buffer = req.body;
+    req.body = {};
+    return this.validate(schemas, req, res, () => {
+      req.body = bytes;
+      next();
+    });
+  };
+
   // For routes that take no input at all (cookies only).
   public none = (req: Request, res: Response, next: NextFunction) => this.validate({}, req, res, next);
 

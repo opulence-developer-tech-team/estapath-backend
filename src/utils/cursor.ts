@@ -28,6 +28,15 @@ class CursorUtil {
     const after = this.parse(cursor);
     return { $or: [{ [field]: { $lt: after.time } }, { [field]: after.time, _id: { $lt: after.id } }] };
   }
+
+  // The same rows, with the time also bounded outside the $or, so MongoDB
+  // walks one index range from the cursor instead of one per branch (5d:
+  // the imported-messages page read 101 rows for a page of 50 without it).
+  public beforeBounded(field: string, cursor?: string) {
+    if (!cursor) return {};
+    const after = this.parse(cursor);
+    return { [field]: { $lte: after.time }, ...this.before(field, cursor) };
+  }
 }
 
 export const cursorUtil = new CursorUtil();

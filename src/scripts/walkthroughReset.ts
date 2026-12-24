@@ -39,6 +39,7 @@ import { UnitStatus } from "../unit/enum";
 import { ledgerService } from "../ledger/service";
 import { requestContext } from "../utils/requestContext";
 import { ImportBatch } from "../importBatch/entity";
+import { ChatImport } from "../chatImport/entity";
 import { ImportRow } from "../importRow/entity";
 import { SEED_ORGANIZATIONS } from "./seedData";
 import { SEED_ESTATES } from "./seedEstates";
@@ -195,7 +196,15 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
   const users = await find(User, { ...inOrgs, email: { $regex: WALKTHROUGH_RESET.emailPrefix, $nin: keys.emails } });
   const links = await find(TrackedLink, { ...inOrgs, campaignId: { $in: campaigns } });
   const inspections = await find(Inspection, { ...inOrgs, $or: [{ buyerId: { $in: buyers } }, { estateId: { $in: estates } }] });
-  const suggestions = await find(AiSuggestion, { ...inOrgs, subjectId: { $in: estates } });
+  // 5d: a QA buyer's chat imports, their stored chats and the buyer's
+  // Estapath AI suggestions. Imported messages go with the timeline.
+  const chatImports = (await native(ChatImport)
+    .find({ ...inOrgs, buyerId: { $in: buyers } }, { projection: { _id: 1, storedFileId: 1 } })
+    .toArray()) as { _id: Types.ObjectId; storedFileId: Types.ObjectId }[];
+  const chatFiles = (await native(StoredFile)
+    .find({ ...inOrgs, _id: { $in: chatImports.map((row) => row.storedFileId) } }, { projection: { _id: 1, storageKey: 1, purgedAt: 1 } })
+    .toArray()) as { _id: Types.ObjectId; storageKey: string; purgedAt?: Date }[];
+  const suggestions = await find(AiSuggestion, { ...inOrgs, subjectId: { $in: [...estates, ...buyers] } });
   // 10 December: a QA estate's photos (records and every size's file), and
   // the shares and page visits of QA estates or made by QA people.
   const photos = (await native(EstatePhoto)
@@ -203,8 +212,9 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
     .toArray()) as { _id: Types.ObjectId; variants: { storageKey: string }[] }[];
   const shares = await find(EstateShare, { ...inOrgs, $or: [{ estateIds: { $in: estates } }, { sharedBy: { $in: users } }] });
   const money = await removeWalkthroughMoney(inOrgs, buyers, estates, users);
-  const removedIds = [...buyers, ...campaigns, ...estates, ...users, ...links, ...inspections, ...suggestions, ...ids(photos), ...money.removedIds, ...batchIds];
+  const removedIds = [...buyers, ...campaigns, ...estates, ...users, ...links, ...inspections, ...suggestions, ...ids(photos), ...money.removedIds, ...batchIds, ...ids(chatImports)];
   for (const file of importFiles) await storageUtil.remove(file.storageKey);
+  for (const file of chatFiles) if (!file.purgedAt) await storageUtil.remove(file.storageKey);
   for (const photo of photos) for (const variant of photo.variants) await storageUtil.remove(variant.storageKey);
 
   const counts: IResetCounts = {
@@ -237,8 +247,9 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
     ...money.counts,
     importBatches: await remove(ImportBatch, { _id: { $in: batchIds } }),
     importRows: await remove(ImportRow, { ...inOrgs, batchId: { $in: batchIds } }),
+    chatImports: await remove(ChatImport, { _id: { $in: ids(chatImports) } }),
   };
-  counts.storedFiles += await remove(StoredFile, { _id: { $in: ids(importFiles) } });
+  counts.storedFiles += await remove(StoredFile, { _id: { $in: [...ids(importFiles), ...ids(chatFiles)] } });
   await remove(Buyer, { _id: { $in: buyers } });
   await remove(Campaign, { _id: { $in: campaigns } });
   await remove(Estate, { _id: { $in: estates } });

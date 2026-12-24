@@ -9,6 +9,8 @@ import { dbConnectOptions, watchCommands } from "../../src/config/db";
 import Logging from "../../src/utils/loggin";
 import { zonedTime } from "../../src/utils/zonedTime";
 import { importJobs } from "../../src/importBatch/jobs";
+import { chatImportJobs } from "../../src/chatImport/jobs";
+import { MAIN_TIMELINE_KINDS } from "../../src/timeline/enum";
 import { newAgent, signUpVerified } from "../helpers/api";
 
 // Part B (11 December): a query budget per API endpoint used by the main
@@ -77,6 +79,21 @@ const BUDGET: Record<string, number> = {
   "GET /imports": 3,
   "GET /imports/:id": 4,
   "GET /imports/:id/rows": 4,
+  // 5d (13 §4.5): the chat import screens, measured with a buyer who has
+  // 20,000 imported messages. Set to the first measured counts (24 December 2026). Remove
+  // is one transaction (the import, its suggestions, the summary, the event
+  // and the audit) and then the file.
+  "POST /chat-imports": 11,
+  "POST /chat-imports/paste": 11,
+  "GET /chat-imports/:id": 4,
+  "POST /chat-imports/:id/confirm": 8,
+  "POST /chat-imports/:id/discard": 12,
+  "POST /chat-imports/:id/remove": 16,
+  "GET /buyers/:id/chat-imports": 4,
+  "GET /buyers/:id/imported-messages": 4,
+  "GET /buyers/:id/imported-messages (next page)": 4,
+  // The main timeline of that buyer: the same budget as any buyer's.
+  "GET /buyers/:id/timeline (20,000 imported messages)": 5,
 };
 
 const lines: string[] = [];
@@ -234,6 +251,35 @@ describe("database round trips per endpoint (main screens and money actions)", (
     expect((await visitor.get(`/api/v1/public/estate-pages/${slug}`)).status).toBe(200);
     counts.push(["GET /public/estate-pages/:slug", queriesFor("GET", `/api/v1/public/estate-pages/${slug}`)]);
 
+    // 5d: a buyer with 20,000 imported messages (the most one import saves).
+    const { buyer: chatBuyer } = await owner.post("/api/v1/buyers").set("Idempotency-Key", key()).send({ name: "Budget Chat Buyer", phone: "08079000001", source: "referral" }).then((res) => res.body.data);
+    const pad = (value: number) => String(value).padStart(2, "0");
+    const chatLines: string[] = [];
+    for (let index = 0; index < 20_000; index++) {
+      const at = new Date(Date.UTC(2025, 0, 1, 8) + index * 30 * 60_000);
+      const stamp = `[${pad(at.getUTCDate())}/${pad(at.getUTCMonth() + 1)}/${at.getUTCFullYear()}, ${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}:00]`;
+      chatLines.push(`${stamp} ${index % 2 ? "Ada Okafor" : "Budget Chat Buyer"}: Message ${index + 1} about the plot`);
+    }
+    const chatFile = Buffer.from(chatLines.join("\n") + "\n");
+    const chatQuery = { buyerId: chatBuyer.id, name: "WhatsApp Chat.txt" };
+    reading = null;
+    const chatUpload = await owner.post("/api/v1/chat-imports").query(chatQuery).set("Idempotency-Key", key()).set("Content-Type", "application/octet-stream").send(chatFile);
+    expect(chatUpload.status, chatUpload.body.description).toBe(201);
+    counts.push(["POST /chat-imports", queriesFor("POST", "/api/v1/chat-imports")]);
+    const chatImport = chatUpload.body.data.chatImport;
+    const roles = chatImport.senders.map((sender: { index: number; label: string }) => ({ index: sender.index, role: sender.label === "Ada Okafor" ? "staff" : "buyer" }));
+    await call("POST /chat-imports/:id/confirm", "post", `/api/v1/chat-imports/${chatImport.id}/confirm`, { roles }, 202);
+    await chatImportJobs.drain();
+    await call("GET /chat-imports/:id", "get", `/api/v1/chat-imports/${chatImport.id}`);
+    await call("GET /buyers/:id/chat-imports", "get", `/api/v1/buyers/${chatBuyer.id}/chat-imports`);
+    const firstPage = await call("GET /buyers/:id/imported-messages", "get", `/api/v1/buyers/${chatBuyer.id}/imported-messages`);
+    expect(firstPage.messages).toHaveLength(50);
+    await call("GET /buyers/:id/imported-messages (next page)", "get", `/api/v1/buyers/${chatBuyer.id}/imported-messages?cursor=${firstPage.nextCursor}`);
+    await call("GET /buyers/:id/timeline (20,000 imported messages)", "get", `/api/v1/buyers/${chatBuyer.id}/timeline`);
+    const pasted = await call("POST /chat-imports/paste", "post", "/api/v1/chat-imports/paste", { buyerId: buyers[3], text: chatLines.slice(0, 40).join("\n").replace(/Budget Chat Buyer/g, "Budget Buyer 4") });
+    await call("POST /chat-imports/:id/discard", "post", `/api/v1/chat-imports/${pasted.chatImport.id}/discard`, {}, 200);
+    await call("POST /chat-imports/:id/remove", "post", `/api/v1/chat-imports/${chatImport.id}/remove`, { reason: "Budget check" }, 200);
+
     const over = counts.filter(([name, count]) => BUDGET[name] !== undefined && count > BUDGET[name]).map(([name, count]) => `${name}: ${count} > ${BUDGET[name]}`);
     expect(over).toEqual([]);
     expect(Object.keys(BUDGET).filter((name) => !counts.some(([counted]) => counted === name))).toEqual([]);
@@ -267,5 +313,28 @@ describe("database round trips per endpoint (main screens and money actions)", (
     expect([...new Set(scans)]).toEqual([]);
     // Every plan was read (an empty one would hide a scan).
     expect(unread).toEqual([]);
+  });
+
+  // 13 §4.5: a buyer's main timeline reads at most limit + 1 rows per kind,
+  // however many imported messages the buyer has; the imported-messages
+  // page reads at most limit + 1 of them.
+  it("20,000 imported messages don't make the timeline or the messages view read more", async () => {
+    const db = mongoose.connection.db!;
+    const examined = async (endpoint: string) => {
+      const read = reads.find((entry) => entry.endpoint === endpoint && entry.collection === "timelineevents" && entry.method === "find");
+      expect(read, endpoint).toBeDefined();
+      // Mongoose logs find as (filter, options).
+      const [filter, options] = read!.args as [Record<string, unknown>, Record<string, any> | undefined];
+      const plan = await db.collection("timelineevents").find(filter, { sort: options?.sort, limit: options?.limit }).explain("executionStats");
+      if (process.env.QUERY_COUNTS) process.stdout.write(`\nREAD ${endpoint} ${JSON.stringify(read!.args).slice(0, 400)}\n`);
+      return { docs: plan.executionStats.totalDocsExamined as number, keys: plan.executionStats.totalKeysExamined as number, limit: options?.limit as number };
+    };
+    const timeline = await examined("GET /buyers/:id/timeline (20,000 imported messages)");
+    // limit + 1 rows per main kind at most (three kinds today), plus the index's boundary keys.
+    expect(timeline.docs).toBeLessThanOrEqual(timeline.limit * MAIN_TIMELINE_KINDS.length);
+    expect(timeline.keys).toBeLessThanOrEqual(timeline.limit * MAIN_TIMELINE_KINDS.length + MAIN_TIMELINE_KINDS.length);
+    const page = await examined("GET /buyers/:id/imported-messages (next page)");
+    // The page, plus the row the cursor stands on (read and left out).
+    expect(page.docs).toBeLessThanOrEqual(page.limit + 1);
   });
 });

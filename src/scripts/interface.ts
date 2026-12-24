@@ -125,6 +125,7 @@ export interface IResetCounts {
   // 5b: imports into QA estates and their rows.
   importBatches: number;
   importRows: number;
+  chatImports: number;
 }
 
 // ---- Phase 4 seed (spec §11): sales in every state, payments in every status ----

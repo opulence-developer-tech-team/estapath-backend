@@ -41,4 +41,5 @@ import "../estatePhoto/entity";
 import "../estatePage/entity";
 // Phase 5b: importing records.
 import "../importBatch/entity";
+import "../chatImport/entity";
 import "../importRow/entity";

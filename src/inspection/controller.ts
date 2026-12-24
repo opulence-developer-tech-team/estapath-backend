@@ -83,7 +83,7 @@ const loadInspection = async (req: CustomRequest, id: string, session?: ClientSe
 const respond = async (res: Response, status: number, description: string, inspection: IInspection, buyer?: IBuyer) => {
   const [names, buyerNames] = await Promise.all([
     inspectionService.names([inspection]),
-    buyer ? userService.namesByIds(buyer.assignedUserId ? [buyer.assignedUserId] : []) : Promise.resolve(new Map<string, string>()),
+    buyer ? userService.namesByIds([buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy].filter((id): id is Types.ObjectId => Boolean(id))) : Promise.resolve(new Map<string, string>()),
   ]);
   return utils.customResponse({
     status,

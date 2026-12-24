@@ -239,7 +239,7 @@ class BuyerController {
       res,
       message: MessageResponse.Success,
       description: "Buyer added.",
-      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy)) },
     });
   }
 
@@ -252,7 +252,7 @@ class BuyerController {
       res,
       message: MessageResponse.Success,
       description: "Buyer fetched successfully.",
-      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy)) },
     });
   }
 
@@ -308,7 +308,7 @@ class BuyerController {
       res,
       message: MessageResponse.Success,
       description: "Buyer saved.",
-      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy)) },
     });
   }
 
@@ -343,7 +343,7 @@ class BuyerController {
       res,
       message: MessageResponse.Success,
       description: "Stage changed.",
-      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy)) },
     });
   }
 
@@ -371,7 +371,7 @@ class BuyerController {
       res,
       message: MessageResponse.Success,
       description: buyer.assignedUserId ? "Buyer assigned." : "Buyer unassigned.",
-      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy)) },
     });
   }
 
@@ -399,7 +399,7 @@ class BuyerController {
       res,
       message: MessageResponse.Success,
       description: nextAction ? "Next action saved." : "Next action cleared.",
-      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy)) },
     });
   }
 
@@ -435,7 +435,7 @@ class BuyerController {
       res,
       message: MessageResponse.Success,
       description: "Saved.",
-      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy)) },
     });
   }
 
@@ -525,7 +525,7 @@ class BuyerController {
       description: "Call logged.",
       data: {
         event: await timelineService.publicOne(call),
-        buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)),
+        buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy)),
       },
     });
   }
@@ -566,7 +566,7 @@ class BuyerController {
       res,
       message: MessageResponse.Success,
       description: "Campaign linked.",
-      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId)) },
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy)) },
     });
   }
 

@@ -7,6 +7,8 @@ import { Role } from "../user/enum";
 import { buyerController } from "./controller";
 import { buyerValidator } from "./validator";
 import { idempotencyKey } from "../middleware/idempotency";
+import { chatImportController } from "../chatImport/controller";
+import { chatImportValidator } from "../chatImport/validator";
 
 export const BuyerRouter = Router();
 
@@ -41,6 +43,20 @@ BuyerRouter.get("/:id", [buyerValidator.buyerId], utils.wrapAsync(buyerControlle
  * @access Owner/Admin; the assigned sales rep
  */
 BuyerRouter.get("/:id/timeline", [buyerValidator.timeline], utils.wrapAsync(buyerController.timeline.bind(buyerController)));
+
+/**
+ * @route GET /api/v1/buyers/:id/chat-imports
+ * @desc The buyer's chat imports, newest first
+ * @access Owner/Admin; sales reps (their assigned buyers)
+ */
+BuyerRouter.get("/:id/chat-imports", [chatImportValidator.buyerId], utils.wrapAsync(chatImportController.listForBuyer.bind(chatImportController)));
+
+/**
+ * @route GET /api/v1/buyers/:id/imported-messages?limit=&cursor=
+ * @desc The buyer's imported WhatsApp messages, newest first (not removed imports)
+ * @access Owner/Admin; sales reps (their assigned buyers)
+ */
+BuyerRouter.get("/:id/imported-messages", [chatImportValidator.messages], utils.wrapAsync(chatImportController.messages.bind(chatImportController)));
 
 /**
  * @route PATCH /api/v1/buyers/:id

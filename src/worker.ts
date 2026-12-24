@@ -4,6 +4,7 @@ import { redisClient } from "./config/redis";
 import Logging from "./utils/loggin";
 import { unverifiedCleanupJob } from "./unverifiedAccount/job";
 import { importJobs } from "./importBatch/jobs";
+import { chatImportJobs } from "./chatImport/jobs";
 
 // Background jobs process: the daily removal of unverified sign-ups (Phase 1)
 // and the import jobs (5b), whose queue is kept on each ImportBatch. Every
@@ -14,12 +15,14 @@ const startWorker = async () => {
   await redisClient.connect();
   unverifiedCleanupJob.start();
   importJobs.start();
-  Logging.info("Estapath worker is running (daily: unverified sign-up clean-up; imports)");
+  chatImportJobs.start();
+  Logging.info("Estapath worker is running (daily: unverified sign-up clean-up; imports; chat imports)");
 
   const shutdown = async (signal: string) => {
     Logging.warn(`${signal} received: stopping worker`);
     unverifiedCleanupJob.stop();
     importJobs.stop();
+    chatImportJobs.stop();
     await redisClient.disconnect();
     await mongoose.connection.close();
     process.exit(0);

@@ -1,10 +1,19 @@
 // The kinds stay separate (spec §8); later kinds arrive in later phases:
-// conversation_message (6, 9), lead_submission (9), imported_message (5d).
+// conversation_message (6, 9), lead_submission (9).
 export enum TimelineKind {
   SystemEvent = "system_event",
   InternalNote = "internal_note",
   Call = "call",
+  // 5d: a message from an imported WhatsApp chat (13 §4.5). Never on the
+  // main timeline (one chat_imported event stands for the import), never
+  // counted as contact or in response times.
+  ImportedMessage = "imported_message",
 }
+
+// The kinds the buyer's main timeline shows (13 §4.5): every kind but
+// imported messages, which have their own view.
+// Worked out, so a kind added later shows unless it is left out here too.
+export const MAIN_TIMELINE_KINDS: readonly TimelineKind[] = Object.values(TimelineKind).filter((kind) => kind !== TimelineKind.ImportedMessage);
 
 export enum TimelineActorType {
   Buyer = "buyer",
@@ -30,6 +39,12 @@ export enum SystemEventType {
   SaleCancelled = "sale_cancelled",
   UnappliedApplied = "unapplied_applied",
   SaleReallocated = "sale_reallocated",
+  // Phase 5d (13 §4.5, §4.9, §6, §6.6).
+  ChatImported = "chat_imported",
+  ChatImportRemoved = "chat_import_removed",
+  SuggestionAccepted = "suggestion_accepted",
+  OptedOut = "opted_out",
+  OptOutUndone = "opt_out_undone",
 }
 
 export enum CallDirection {
