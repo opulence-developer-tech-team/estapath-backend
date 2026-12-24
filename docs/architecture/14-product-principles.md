@@ -51,7 +51,7 @@ Estapath is not a religious app. It serves customers of every belief, and the ru
 - Pending payments never count as paid (04 §2), and reports never add different currencies (spec §2a).
 - The AI never computes money: the import and receipt tasks return text, and code parses it and checks it against its source (09 §9.3, 11 §5).
 
-**Gap (proposal only).** None found in the money code. For the AI: every figure in an AI summary must appear in its source text, checked by code (13 §6.4).
+**Gap (proposal only).** None found in the money code. For the AI: every figure in an AI summary must appear in its source text, checked by code (13 §6.1).
 
 ### 2. Know the state of the business, and keep working at it
 
@@ -89,7 +89,7 @@ Estapath is not a religious app. It serves customers of every belief, and the ru
 - An import runs a dry run with the real ledger operations and shows the totals before anyone confirms (09 §6).
 - The AI allowance warns at 80% and stops with a clear message at 100%; a photo import asks before it would pass the allowance (spec §15 item 3; RUNBOOK §12).
 
-**Gap (proposal only).** A long chat import should say before reading it that it will be read in several parts (13 §6.7).
+**Gap (proposal only).** A long chat import should say before reading it that only its most recent part will be read by the AI, and which dates that covers (13 §6.7; the approved design reads only the most recent 60,000 characters, with a word check of every message).
 
 ### 4. Records that last
 
@@ -227,7 +227,7 @@ Estapath is not a religious app. It serves customers of every belief, and the ru
 | --- | --- |
 | 1. The figure shown is the true figure | A summary never states a figure that isn't in the chat (checked by code); a budget is parsed by code from the buyer's own message |
 | 2. Know the state of the business | The summary and next action keep the buyer's record current; a buyer who says "not now" gets a next action, not Lost |
-| 3. Count the cost | A long chat says it will be read in parts and which dates were read; cost per chat is estimated and metered |
+| 3. Count the cost | A long chat says that only its most recent part is read, and which dates were read; cost per chat is estimated and metered |
 | 4. Records that last | Imported messages are append-only and kept apart from live messages; nothing silently dropped (unreadable lines counted and shown) |
 | 5. Faithful with money | No 5d path creates or changes a payment, sale or balance (tested) |
 | 6. See for yourself | "I have paid" in a chat is a claim: "check the bank", with a link to record a payment by hand; who is who is confirmed by a person before anything is attributed to the buyer |

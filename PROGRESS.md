@@ -66,7 +66,7 @@
 
 **24 December: design C (doc 10 §8) is built and verified, and was approved on 24 December with two conditions, both closed (the section "Design C" below).** The six main screens (dashboard, collections, buyers, payments, a sale, a buyer) arrive with the page: content on a phone on slow 3G in 2.35–2.37 s instead of 7.4–8.7 s. Four local passes with zero failures, the Atlas check (two steps accepted under rule B, server-log proof) and the seeded money unchanged on both databases. 5d has not started. See the section "Design C" below.
 
-**24 December: the 5d prompt, Stage 1 is done, waiting for review.** The "₦" font fix and one full e2e run (the design C conditions, above); the spec change (the reply copilot in §4 and §7 Stage 3 item 4, with notes for Phases 9 and 10; the API beside its database in the Phase 8 notes); the screenshot rule in RUNBOOK §3; and two design documents waiting for approval: [13-chat-notes-design.md](docs/architecture/13-chat-notes-design.md) (5d) and [14-product-principles.md](docs/architecture/14-product-principles.md). No 5d code is written; Stage 2 starts only on the owner's "APPROVED: BUILD 5D".
+**24 December: the 5d prompt, Stage 1 approved; Stage 2 (build 5d) in progress.** The owner wrote "APPROVED: BUILD 5D" on 24 December 2026. Stage 1 was accepted: the "₦" font fix, the one full e2e run on the final code (183 passed, which closed design C's first condition), the spec change, the screenshot rule, and designs [13-chat-notes-design.md](docs/architecture/13-chat-notes-design.md) and [14-product-principles.md](docs/architecture/14-product-principles.md), both approved with the owner's decisions and corrections (the section "5d: approval and decisions" below).
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -596,6 +596,20 @@ How I read 04 and 07 where they leave room (please check):
   - No `Model.collection.*` driver calls and no raw DB handles in `src/`.
   - `process.env` is read only in `src/config/index.ts`.
   - The frontend reads it only in `src/lib/config.ts` (playwright.config.ts excepted).
+
+## 5d: approval and decisions (owner, 24 December 2026)
+
+**Approved:** "APPROVED: BUILD 5D", 24 December 2026. Stage 1 accepted; designs 13 and 14 approved with the decisions and corrections below, written into the documents first (doc 13 §13 lists each correction, where it lives and its proof).
+
+**Decisions:**
+- **"Usable" time.** The remaining 201–420 ms after the "₦" fix is accepted as the cost of design C showing the content about 5 s sooner. The MISS stays recorded (doc 10 §8.13) with the decision; no other speed work in 5d. `pageSpeed.spec` now fails when first-visit "usable" on the phone goes over 7,300 ms (dashboard, collections, buyers list, payments, a sale) or 7,600 ms (a buyer): limits against getting worse, not the goal. Phase 8 notes: cut the first visit's JavaScript (about 215–233 KB compressed) and measure it on staging; check "₦" on a real Android phone and a real iPhone.
+- **Doc 13 §11:** 1 yes, the stop-contact flag's main action marks the buyer as opted out, visible and reversible (correction 2.3); 2 yes, the most recent 60,000 characters, with the word check over every saved message; 3 no edit of a completed inspection's outcome in 5d (later items, below); 4 yes, `.zip`; 5 yes, only the buyer's and the team's messages, with correction 2.2; 6 Sonnet 5.5 for `chat_read` until the live check shows a cheaper model scores as well.
+- **Corrections to doc 13:** 2.1 remove an import (and import it again); 2.2 group chats' stored file; 2.3 opt-out visible and reversible, and PROJECT_SPEC §4: every later sender checks `optedOut` first; 2.4 "already imported" only after a saved, not-removed import; 2.5 the 20-suggestion limit never drops a warning, more stop phrases in one file by market; 2.6 six existing AI tasks, checker tests generated from the enum, `stage*` keys renamed, figures stated per task; 2.7 inspection notes masked before the model, the rep's words kept whole in their own field; 2.8 Android media lines and zips with more than one `.txt`; 2.9 the dates read on the summary card.
+- **Other documents:** doc 14 principles 1 and 3 and its table corrected; doc 10 §8.13's "₦" weight sentence corrected (the sign is drawn at the regular weight beside bold digits).
+- **Design C's first condition** (one full e2e run on the final code) was closed by Stage 1's run: 183 passed, 0 failed, 0 skipped, 0 flaky.
+
+**Later items (not in 5d):**
+- Editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3), so the AI helper works there too.
 
 ## Design C: content before the JavaScript (24 December 2026, approved 24 December 2026)
 

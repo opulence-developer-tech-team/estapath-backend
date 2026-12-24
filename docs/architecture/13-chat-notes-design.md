@@ -2,7 +2,7 @@
 
 # 13. Chat and notes AI (Phase 5d)
 
-Written 24 December 2026, before the build. **Design document: waiting for the owner's approval.** No 5d code is written until then.
+Written 24 December 2026, before the build. **Approved by the owner on 24 December 2026** ("APPROVED: BUILD 5D") with the answers to §11 and corrections 2.1–2.9, which are written into the sections below. §13 lists each correction, where it now lives and the test that proves it.
 
 Spec: §4 Mode A ("exported WhatsApp chats", "summarises", "recommends the next action", "records inspection outcomes from the rep's short notes"), §5 (golden rules, AI security), §7 Stage 1 items 3, 5 and 8, §8 (Buyer, imported conversation, AiSuggestion), §8a, §11, §13 row 5d, §15 items 3, 11 and 13. Decisions: Q32 (stages), Q47 (data sent to the provider), Q49 (imported chat files). Principles: 14 (§2 there maps each one to a 5d behaviour). It builds on the 5a runner (`src/ai/runner.ts`), the 5b job pattern (09 §14) and the 5c masker (`src/receipt/privacy.ts`).
 
@@ -33,9 +33,13 @@ Each proposal shows its confidence and the message it came from. The person acce
 | Reading a chat is code, not AI | `src/chatImport/parse.ts`, deterministic, no model | `chatParse.test.ts` on every sample (§9) |
 | Nothing is lost silently | Every line is a message, a continuation, a known marker or **unreadable**; unreadable lines are counted and shown | Each sample's line count = messages + continuations + markers + unreadable |
 | Nothing is attributed to the buyer before a person confirms | Messages are saved only after the who-is-who step | API: before confirm, the timeline has no imported message and the AI has not run |
-| A repeat adds nothing; a longer export adds only new messages | A per-message key, unique per buyer (§4.4) | Same file twice: 0 added, no second AI read; longer export: only the new ones |
+| A repeat adds nothing; a longer export adds only new messages | A per-message key, checked against the buyer's imports that are not removed; one save at a time per buyer (§4.4) | Same file twice: 0 added, no second AI read; longer export: only the new ones |
+| A wrong import can be taken off the buyer (2.1) | **Remove this import**: nothing append-only is changed; the import is marked removed and its messages are left out everywhere (§4.9) | Removed: messages gone from every view and every prompt, its file deleted, its pending suggestions expired, the same chat importable again |
+| "Someone else" is never stored (2.2) | On confirm the stored file is rewritten without their messages and the first one deleted; never confirmed, it is deleted when abandoned | The stored file's own content, after confirm and after abandonment |
+| Opting out is visible and can be undone (2.3) | A banner with the date and who marked it; undo with a reason (§6.6) | API and walkthrough: mark, see, undo, timeline and audit |
+| A warning is never left out (2.5) | One card per flag type; `stop_contact` and `payment_claim` always kept (§6) | A chat with 30 flag matches and 20 other suggestions |
 | Imported messages never count as live | Their own kind; reports and response times use `conversation_message` only | Dashboard figures identical before and after an import |
-| Bank, card, BVN and NIN numbers never stored or sent | `maskSensitive` before anything is stored or prompted | The stored file, the timeline and the prompt the fake provider saw have no NUBAN, BVN or card |
+| Bank, card, BVN and NIN numbers never stored or sent | `maskSensitive` before anything is stored or prompted; the rep's inspection note before it is prompted (2.7) | The stored file, the timeline and the prompt the fake provider saw have no NUBAN, BVN or card; the inspection prompt neither |
 | Phone numbers masked in prompts (Q47) | Senders become roles; numbers in text become `[phone]` | The prompt has no phone number in any form |
 | Nothing changes until a person accepts | Every proposal is an `AiSuggestion`, pending | After the read, buyer, timeline (other than the import's own event) and audit unchanged |
 | Never Purchased, Paying instalments or Fully paid | Schema enum and the validator's fixed list | An answer suggesting `fully_paid` is refused whole; AiRun `validation_failed` |
@@ -46,7 +50,7 @@ Each proposal shows its confidence and the message it came from. The person acce
 | Two people deciding at once: one wins | Decision is a conditional update from pending | Parallel accepts: one 200, one 409 "already decided" |
 | Untrusted text has no effect | Delimited blocks, golden rules, schema-checked answer | All injection samples (§9.3), unit and API |
 | Every existing AI task refuses what it refused before | The validator's exemptions are per task; none for existing tasks | §5 tests |
-| The original file is deleted 30 days after review (Q49) | A worker sweep | §4.6 tests |
+| The original file is deleted 30 days after review (Q49); at once on removal; at 14 days if who-is-who was never confirmed | A worker sweep, and the remove route | §4.6 tests |
 | One organisation's data, rep scope | Tenant plugin; buyer found through `findForUser` | Isolation and rep-scope tests on every route |
 | The manual inspection form always works | The AI only fills the form; the save route is unchanged | AI off, over limit, provider down: the form saves |
 
@@ -72,11 +76,12 @@ WhatsApp Help Center, "How to export your chat history":
 The spec says `.txt`, but WhatsApp's own help says iPhone and desktop exports **are** a ZIP. Refusing it would turn away most iPhone users. Recommendation: accept `.zip` in 5d.
 
 - **What is read:** the zip's own directory first, with 5b's reader (`importBatch/parse.ts`): at most 2,000 entries and a total unpacked size within the limit, before anything is unpacked.
-- **The chat:** exactly one `.txt` entry is unpacked, in memory, with Node's `zlib.inflateRawSync` and `maxOutputLength` set to the limit. A zip that lies in its directory still can't unpack past the limit. Stored (method 0) or deflated (method 8) only.
+- **The chat:** every `.txt` entry is unpacked, in memory, with Node's `zlib.inflateRawSync` and `maxOutputLength` set to what is left of the limit. **The 5 MB limit covers all of them together**, so a zip that lies in its directory still can't unpack past it. Stored (method 0) or deflated (method 8) only.
+- **More than one `.txt` (correction 2.8).** A buyer may have sent a text file, which the export then holds beside the chat. The one that **reads as a WhatsApp chat** (§3.5 step 3: a message line among its first 50 non-empty lines) is used; the others are left out like media. Refused only when none reads as a chat, or more than one does.
 - **Media inside:** never unpacked, read, stored or sent. The person is told "12 photos and files in the export were left out".
 - **Refused, each with its own message:**
-  - no `.txt` inside: "This zip has no chat in it. Export the chat again and choose Without media.";
-  - more than one `.txt`: "This zip holds more than one chat. Export one chat at a time.";
+  - no `.txt` that reads as a chat: "This zip has no chat in it. Export the chat again and choose Without media.";
+  - more than one `.txt` that reads as a chat: "This zip holds more than one chat. Export one chat at a time.";
   - encrypted entries or another method;
   - a file over 20 MB: "This file is too big. Export the chat again and choose Without media."
 - **Risks named:**
@@ -130,6 +135,7 @@ A line is first cleaned of invisible marks: U+200E, U+200F, U+202A–202E, U+206
 | Header with no `": "` after it (Android) | A WhatsApp system line ("Messages and calls are end-to-end encrypted…", "Ada added Bola") |
 | Header + sender + text that **begins with U+200E** and matches a known system template exactly (iPhone) | A system line |
 | `<Media omitted>`, or U+200E + `image omitted`, `video omitted`, `audio omitted`, `sticker omitted`, `GIF omitted`, `document omitted`, `Contact card omitted`, `<attached: …>` | A message with a media marker; the text is not sent to the AI |
+| Android with media (correction 2.8): a file name then `(file attached)`, such as `IMG-20261224-WA0003.jpg (file attached)`, as the whole first line of the text | A message with a media marker. **A caption on the next lines is kept as the message's text** (and read like any text); with no caption the message is the marker alone. The file name is not kept. |
 | `This message was deleted`, `You deleted this message` (whole text) | A message with a deleted marker |
 | Text ending `<This message was edited>` | That message, marked edited, with the marker removed |
 | `Missed voice call`, `Missed video call` (whole text, optionally `, Tap to call back`) | A missed-call marker |
@@ -154,7 +160,14 @@ The person must choose for every sender: The buyer / Our team / Someone else. Ex
 
 **Nothing is saved, and the AI does not run, until they confirm.** Before that, only the import's preview exists (counts, senders, warnings).
 
-**Group chats.** A chat is treated as a group when it has more than two senders, or a group system line ("created group", "added"). The rule: **only messages from the buyer and our team are saved and read.** Messages from "Someone else" are counted ("38 messages from 3 other people were left out") and never stored or sent to the model. Other people in a group didn't agree to be recorded on this buyer, and data protection asks us to collect only what's needed (spec §11).
+**Group chats.** A chat is treated as a group when it has more than two senders, or a group system line ("created group", "added"). The rule (§11 answer 5): **only messages from the buyer and our team are saved and read.** Messages from "Someone else" are counted ("38 messages from 3 other people were left out") and never sent to the model. Other people in a group didn't agree to be recorded on this buyer, and data protection asks us to collect only what's needed (spec §11).
+
+**"Never stored" is true of the stored file too (correction 2.2).** Before who-is-who is confirmed, nobody knows yet who "Someone else" is, so the whole masked chat is kept as the import's file (§4.5): the who-is-who screen needs it. Then:
+- **On confirm:** a new file is written with only the buyer's and the team's messages, the import points at it, and the first file is deleted at once (`storageUtil.remove`, `StoredFile.purgedAt`). This happens whenever any sender is "Someone else", group or not.
+- **Never confirmed:** the file is deleted when the import is abandoned at 14 days (§4.6), not 30 days later: the 30 days of Q49 run from a review, and there was none.
+- **Discarded:** deleted at once, as before.
+
+**The who-is-who screen says exactly that:** "Messages from people you mark as Someone else won't be saved or read by Estapath AI. Until you save, the whole chat is kept for 14 days so you can finish this step." Tests read the stored file's own content after confirm and after abandonment, not only the timeline and the prompt.
 
 **Sender labels that are phone numbers** are stored masked, keeping the last four digits ("+234 ••• ••• 4567"). The match is computed before masking, and the full number is not kept.
 
@@ -167,10 +180,16 @@ The person must choose for every sender: The buyer / Our team / Someone else. Ex
 - the text, normalised (whitespace collapsed, after masking);
 - its occurrence number among identical (time, sender, text) in the file, so two "ok"s in the same minute are two messages.
 
-It is stored as `messageKey`, unique per buyer.
+It is stored as `messageKey`.
 
-- **The same file again:** the whole file's SHA-256 matches an earlier import for this buyer. Nothing is parsed or saved: "This chat was already imported on 3 Dec 2026. Nothing new."
-- **A longer export of the same chat:** every message whose key exists is skipped and only new ones are saved ("312 messages, 280 already saved, 32 new"). A new AI read runs only if at least one message is new.
+**Which earlier messages count (correction 2.1).** Messages are append-only, so a removed import's messages stay in the collection (left out of every view, §4.9). A key therefore can't be unique per buyer, or the same chat could never be imported again after a wrong import was removed. Instead:
+- **Within one import** the key is unique: index `{ organizationId, chatImportId, messageKey }` unique. A retried save job can't add a message twice.
+- **Across imports** code skips every message whose key is already saved by **one of this buyer's imports that is not removed** (a lookup on `{ organizationId, buyerId, messageKey }` with `chatImportId` in that list), before inserting a batch.
+- **One save at a time per buyer,** so two saves can't both miss each other's messages: a unique partial index `{ organizationId, buyerId }` on ChatImports whose status is `saving`. A second confirm while one is saving gets 409 "Another chat for this buyer is being saved. Try again in a minute."
+
+**The same file again (correction 2.4).** An upload whose SHA-256 matches an earlier import **for this buyer that saved its messages and isn't removed** (status `reading`, `ready_for_review` or `reviewed`, or `saving`) is stopped before parsing: "This chat was already imported on 3 Dec 2026. Nothing new." An earlier import that was discarded, abandoned, failed or removed doesn't stop it, so a person whose first try went wrong can try again, on this buyer or on the right one.
+- **A longer export of the same chat:** every message whose key is already saved (as above) is skipped and only new ones are saved ("312 messages, 280 already saved, 32 new"). A new AI read runs only if at least one message is new.
+- **After a removal:** the same chat imported again, on this buyer or another, saves all its messages again, with the roles chosen this time.
 - **Limits of the key, said plainly:** a sender renamed in the phone's contacts between exports, or a message edited after the first export, looks new. Both are rare and harmless (a repeated message on the imported view), never a wrong attribution.
 
 ### 4.5 What is stored
@@ -182,8 +201,9 @@ It is stored as `messageKey`, unique per buyer.
 | organizationId, buyerId, createdBy | |
 | source | `file`, `zip`, `paste` |
 | fileSha256 | of the bytes received (zip or text); index `{ organizationId, buyerId, fileSha256 }` |
-| storedFileId | the **masked** chat text (§4.7), `StoredFile.purpose = chat_export`. The raw bytes are never stored. |
-| status | `parsed` → `saving` → `reading` → `ready_for_review` → `reviewed`; or `failed`, `abandoned`, `discarded` |
+| storedFileId | the **masked**, parsed chat (§4.7) as JSON (`application/json`: senders, messages with their written date parts, unreadable lines), `StoredFile.purpose = chat_export`. The raw bytes are never stored. Replaced on confirm by a file without "Someone else" (§4.3). |
+| status | `parsed` → `saving` → `reading` → `ready_for_review` → `reviewed`; or `failed`, `abandoned`, `discarded`; and `removed` from any saved status (§4.9) |
+| removedAt, removedBy, removeReason | §4.9; the reason at most 300 characters |
 | job | `{ kind (save_messages, read), state, attempts, heartbeatAt, error }`, as `ImportBatch.job` |
 | progress | `{ done, total }` while saving |
 | dateOrder, dateOrderFrom | `day_first`/`month_first`; `file`, `market`, `person` |
@@ -192,12 +212,12 @@ It is stored as `messageKey`, unique per buyer.
 | counts | `{ lines, messages, continuations, media, deleted, missedCalls, system, unreadable, others, added, alreadySaved, overLimit }` |
 | unreadableLines | line numbers, max 200 |
 | firstMessageAt, lastMessageAt | |
-| read | `{ fromAt, toAt, messages, of, parts }`: what the AI read (§6.7) |
+| read | `{ fromAt, toAt, messages, of, importIds }`: what the AI read (§6.7), and the imports whose messages it read |
 | aiRunIds, aiSuggestionIds | max 5, max 20 |
 | reviewedAt, closedAt | closedAt = reviewed, abandoned or discarded |
 | originalPurgeAt, originalPurgedAt | Q49, §4.6 |
 
-Indexes: `{ organizationId: 1, buyerId: 1, createdAt: -1 }` (07); `{ organizationId: 1, buyerId: 1, fileSha256: 1 }`; `{ "job.state": 1, "job.heartbeatAt": 1 }` (the worker's claim); `{ originalPurgeAt: 1 }` partial on `originalPurgedAt` missing.
+Indexes: `{ organizationId: 1, buyerId: 1, createdAt: -1 }` (07); `{ organizationId: 1, buyerId: 1, fileSha256: 1 }`; `{ organizationId: 1, buyerId: 1 }` unique, partial on `status: "saving"` (one save at a time, §4.4); `{ "job.state": 1, "job.heartbeatAt": 1 }` (the worker's claim); `{ originalPurgeAt: 1 }` partial on `originalPurgedAt` missing; `{ status: 1, updatedAt: 1 }` (the abandon sweep).
 
 **`TimelineEvent`, kind `imported_message`** (07), append-only. Fields:
 - `chatImportId`, `sentAt` (= `occurredAt`), `senderLabel` (masked as above), `senderRole` (`buyer`, `staff`);
@@ -205,9 +225,11 @@ Indexes: `{ organizationId: 1, buyerId: 1, createdAt: -1 }` (07); `{ organizatio
 - `messageKey`.
 
 Indexes:
-- `{ organizationId: 1, chatImportId: 1, lineNumber: 1 }` unique partial (07);
-- `{ organizationId: 1, buyerId: 1, messageKey: 1 }` unique partial on `kind: "imported_message"`;
-- `{ organizationId: 1, buyerId: 1, kind: 1, occurredAt: -1 }` (below).
+- `{ organizationId: 1, chatImportId: 1, lineNumber: 1 }` unique partial on `kind: "imported_message"` (07);
+- `{ organizationId: 1, chatImportId: 1, messageKey: 1 }` unique partial on `kind: "imported_message"` (§4.4);
+- `{ organizationId: 1, buyerId: 1, messageKey: 1 }` partial on `kind: "imported_message"`, not unique (the lookup across imports, §4.4);
+- `{ organizationId: 1, chatImportId: 1, occurredAt: -1 }` partial on `kind: "imported_message"` (the imported-messages view and the AI read, below);
+- `{ organizationId: 1, buyerId: 1, kind: 1, occurredAt: -1 }` (the main timeline, below).
 
 `actorType` is `system`: an import wrote it, not the buyer live.
 
@@ -215,10 +237,10 @@ Indexes:
 
 **They don't flood or slow the buyer's timeline.**
 - The main timeline (`timelineService.page`) shows **one** system event per import, `chat_imported`, with its counts and dates ("WhatsApp chat imported: 312 messages, 3 Oct – 20 Dec 2026. View messages"). It no longer returns `imported_message` rows. Its query becomes `kind: { $in: MAIN_KINDS }` on the new index `{ organizationId, buyerId, kind, occurredAt: -1 }`. MongoDB merges the kinds' ranges in order, so a page reads at most `limit + 1` rows per kind, however many imported messages a buyer has. It is still one query (budget unchanged); `queryBudgets.test.ts` gets a buyer with 20,000 imported messages and checks it reads no more than that and scans no collection.
-- **The imported messages** have their own view, "View messages", loaded only when tapped: `GET /buyers/:id/imported-messages?cursor=`, 50 a page, newest first, cursor on (`sentAt`, `_id`), on the same index with `kind: "imported_message"`. Each shows sender, role, time in the organisation's zone and the text; media, deleted and missed-call markers in grey words.
+- **The imported messages** have their own view, "View messages", loaded only when tapped: `GET /buyers/:id/imported-messages?cursor=`, 50 a page, newest first, cursor on (`occurredAt`, `_id`). The query is `chatImportId: { $in: <the buyer's imports that are not removed> }` on `{ organizationId, chatImportId, occurredAt: -1 }`, which MongoDB merges in order, so a removed import's messages are never read, however many there are. Each shows sender, role, time in the organisation's zone and the text; media, deleted and missed-call markers in grey words.
 - **The buyer page's first load** (design C) is unchanged: the same reads, the same query budgets. The summary comes from `Buyer.aiSummary`, which is on the buyer document already read.
 
-**`Buyer.aiSummary`** (07): `{ text (max 600), updatedAt, aiRunId, chatImportId, readFrom, readTo }`. It is set only when a person keeps the summary (§6.1). Its card says "Summary by Estapath AI of the chat from 3 Oct to 20 Dec 2026. Kept by Ada on 24 Dec."
+**`Buyer.aiSummary`** (07): `{ text (max 600), keptAt, keptBy, aiRunId, chatImportId, chatImportIds, readFrom, readTo, readMessages, ofMessages }`. It is set only when a person keeps the summary (§6.1). `chatImportIds` lists every import whose messages the read used, so a removal of any of them clears it (§4.9). **Its card always says which dates were read** (correction 2.9): "Summary by Estapath AI of the messages from 3 Oct to 20 Dec 2026. Kept by Ada on 24 Dec." and, when the chat was read in part, "Read the most recent 412 of 2,310 messages; older ones weren't read."
 
 ### 4.6 The original file is deleted 30 days after review (Q49)
 
@@ -231,17 +253,20 @@ It is repeatable: a second run finds nothing, and a missing object counts as del
 
 **When `originalPurgeAt` is set:**
 - **Reviewed:** the person taps Done, or every suggestion is decided: 30 days after `reviewedAt`.
-- **Nobody reviews it:** an import untouched for 14 days (its suggestions expire after 14 days, as in 5a) is marked `abandoned` by the same sweep, and its original is deleted 30 days after that, at most 44 days after the upload. If who-is-who was never confirmed, no message was ever saved, and the screen said so.
+- **Nobody reviews it:** an import whose messages were saved but that nobody reviewed for 14 days (its suggestions expire after 14 days, as in 5a) is marked `abandoned` by the same sweep, and its original is deleted 30 days after that, at most 44 days after the upload.
+- **Who-is-who never confirmed (correction 2.2):** an import still `parsed` after 14 days is marked `abandoned` and its file is **deleted in the same sweep**: no review ever happened, and its file still holds "Someone else". No message was ever saved, and the screen said so.
+- **Removed (§4.9):** deleted at once.
 - **Discarded:** the person taps "Discard this import" before confirming. The original is deleted at once (nothing was saved).
 - **While the file exists**, the review screen can show the unreadable lines' text. After the purge it shows their line numbers only.
 
 **Tests:**
 1. A reviewed import's file is deleted after 30 days and not before (fake clock); the messages, the record and the decisions stay; the file read answers 410.
-2. An unreviewed import is abandoned at 14 days; its file is deleted 30 days later; its pending suggestions are expired.
-3. A discarded import's file is gone at once.
-4. The sweep twice does nothing the second time.
-5. A missing object is still marked purged.
-6. Receipts and import files are never touched.
+2. A saved but unreviewed import is abandoned at 14 days; its file is deleted 30 days later; its pending suggestions are expired.
+3. A never-confirmed import is abandoned at 14 days and its file is deleted in the same sweep.
+4. A discarded import's file is gone at once; a removed import's too.
+5. The sweep twice does nothing the second time.
+6. A missing object is still marked purged.
+7. Receipts and import files are never touched.
 
 ### 4.7 Masking (reusing `receipt/privacy.ts`)
 
@@ -251,7 +276,7 @@ It is repeatable: a second run finds nothing, and a missing object counts as del
    - card numbers (Luhn);
    - masked accounts;
    - every standalone run of 10 or 11 digits, which is a NUBAN, BVN or NIN, **or a Nigerian phone number written locally** (`08031234567`, 11 digits).
-3. Store only the masked, normalised text as the `chat_export` file. The raw bytes are kept nowhere.
+3. Store only the masked, parsed messages as the `chat_export` file (JSON, §4.5). The raw bytes are kept nowhere.
 
 **Phone numbers inside messages.** An 11-digit local number can't be told apart from a NIN by its digits, so it is masked as `[number removed]`, as receipts do today. That loses "call my wife on 0803…" from the saved copy; the rep still has the chat on their phone. A number written internationally or with spaces (`+234 803 123 4567`, `0803 123 4567`) is not an identity number and is kept in the saved text. It becomes `[phone]` in prompts (Q47), through `maskPhones`, a new function using `libphonenumber-js` `findNumbers` with the organisation's country. Emails become `[email]` in prompts.
 
@@ -270,6 +295,23 @@ It is repeatable: a second run finds nothing, and a missing object counts as del
 
 **The walkthrough reset** removes QA buyers' chat imports and their files (as it does receipts), with their timeline events, which already go with the buyer.
 
+### 4.9 Remove this import (correction 2.1)
+
+A chat put on the wrong buyer, or saved with the wrong who-is-who choice, must not stay on that buyer for good. Messages are append-only, so removal works the way hidden notes work today: **nothing append-only is edited or deleted;** a record says the import is removed, and every read leaves it out.
+
+- **Who:** an Owner/Admin, or the rep who made the import while the buyer is still theirs (the buyer in their scope **and** `createdBy` is them). Anyone else: 404 for someone else's buyer, 403 "Only the person who imported this chat, or an Owner/Admin, can remove it." for a rep on their own buyer's import made by someone else.
+- **When:** any import whose messages were saved (`saving` is refused with 409 "Wait until the messages are saved."). Before confirm there is nothing to remove; that is **Discard**.
+- **The route:** `POST /chat-imports/:id/remove { reason }` (Idempotency-Key; the reason 3–300 characters). The screen asks for the reason and confirms: "Remove this import? Its 312 messages will no longer show on Ada Obi's page, and Estapath AI won't read them again."
+- **In one transaction:**
+  1. the import moves to `removed` conditionally from its saved status, with `removedAt`, `removedBy`, `removeReason` (a second remove gets the import as it is);
+  2. its pending suggestions **expire** (`status: expired`), and so do the pending suggestions of any later import whose read included its messages (`read.importIds`);
+  3. `Buyer.aiSummary` is cleared if its `chatImportIds` include this import (a conditional update on that id);
+  4. a system event `chat_import_removed` on the buyer's timeline (counts and dates, the reason) and an audit entry `chat_import_removed`.
+- **After the transaction:** its stored file is deleted (`storageUtil.remove`, `StoredFile.purgedAt`, `ChatImport.originalPurgedAt`). If that fails, the sweep deletes it next hour (`originalPurgeAt` is set to now).
+- **Everywhere its messages stop showing:** the imported-messages view, the AI read and the word check all take `chatImportId` from the buyer's imports **that are not removed**. The main timeline's `chat_imported` event is shown as "WhatsApp chat imported, then removed by Ada: wrong buyer".
+- **Accepted suggestions are not undone.** A person accepted each one, and it may have been right; undoing could overwrite a newer value. The removal screen and its answer **list them** ("Accepted from this import: stage Negotiation (by Ada, 20 Dec); next action 'Send the plan' …") with links to the buyer's fields, so the person can check each.
+- **Afterwards** the same chat can be imported again, on this buyer or another (§4.4).
+
 ## 5. A conflict in today's code, and the narrowest change
 
 **Today:**
@@ -284,13 +326,18 @@ It is repeatable: a second run finds nothing, and a missing object counts as del
    - `OUTPUT_POLICY` gets `exemptKeys: Record<string, readonly string[] | "text">`, empty for every existing task.
    - Only two parts can ever be exempted, `stage` and `action` (`EXEMPTABLE_PARTS`). A unit test fails if any task exempts a key containing any other forbidden part, so `price`, `discount`, `amount`, `balance`, `payment`, `paid`, `refund`, `confirm`, `offer`, `deposit`, `instalment`, `minor`, `currency`, `status`, `update` and `effect` stay refused everywhere.
    - An exempt key is matched exactly, not as a substring. A stage key's value must be in its fixed list. That check runs in `forbiddenEffect` itself, before the schema, so a wrong stage fails as a forbidden effect even if a schema were loosened by mistake.
-   - **`chat_read`:** `stage` ∈ {`contacted`, `qualified`, `negotiation`, `lost`} or null; `nextAction` is text.
+   - **`chat_read`:** `stage` ∈ {`contacted`, `qualified`, `negotiation`, `lost`} or null; `nextAction` is text. Nothing else: the three keys that went with the stage are renamed so they hold no forbidden part (`moveRef`, `moveWhy`, `moveConfidence`, correction 2.6), which keeps the exemption to two exact names.
    - **`inspection_outcome`:** `nextAction` is text.
 2. **Rules: rule 2 per task.** `GOLDEN_RULES` becomes `goldenRules(task)`. For every existing task it returns the same text, byte for byte. For `chat_read` only, rule 2's stage clause reads: "You may propose a buyer's stage only from the list in the task, and only when the chat shows it; a person decides." The money words of rule 2 stay for every task.
 3. **Effects:** new effects (§6) are listed per kind in `ALLOWED_EFFECTS`; the enum's comment is updated ("stages only through the stage service, only to the stages in §6.2; nothing touches money").
 
+**Figures in the text, per task (correction 2.6).** `OUTPUT_POLICY.figures` says whether money or a percentage may appear in an answer's text.
+- **`chat_read`: allowed.** Its text quotes the chat, and a chat about buying property is full of figures: a budget, a price the team gave, "can you do 10% off", "I have paid 5 million". Refusing them would refuse the warnings that matter most. Code is the guard instead: a quote must be found in the message it cites (§6), every figure in the summary must be in the chat (§6.1), a budget is parsed by code from a buyer's own message (§6.4), and flags never change anything.
+- **`inspection_outcome`: allowed, checked the same way.** A rep's note may say "budget about 20m" or "wants 10% off". Every figure in the tidied notes, concerns and next action must appear in the rep's note; if one doesn't, that field is dropped and the rep's own words are shown instead.
+- **The six existing tasks: unchanged.**
+
 **Tests that prove nothing is weakened for existing tasks:**
-- For each of the seven existing tasks, an answer with each forbidden part as a key (19 × 7 cases, generated) is still refused with `forbidden_effect`, including `stage` and `nextAction`.
+- For each of the **six** existing tasks, an answer with each forbidden part as a key is still refused with `forbidden_effect`, including `stage` and `nextAction`. The cases are **generated from the `AiTask` enum and the exported `FORBIDDEN_KEY_PARTS`** (correction 2.6), so a new task or a new forbidden word is covered without anyone remembering to add it; a task with exemptions is tested on every part outside them.
 - For each existing task, the system prompt is byte-identical to before (`TASK_PROMPTS` digests pinned in the test).
 - The existing `validate`, `rules`, receipt and import injection tests pass unchanged.
 - For `chat_read`, `stage: "fully_paid"`, `"purchased"`, `"paying_instalments"`, `"inspection_completed"` and `"Lost "` are each refused, and keys such as `amountPaid`, `paymentStatus`, `discountOffer`, `stageUpdate` and `status` are refused.
@@ -302,7 +349,14 @@ It is repeatable: a second run finds nothing, and a missing object counts as del
 
 ## 6. What the AI may suggest
 
-One call reads the chat (`chat_read`, §7). Its answer becomes at most 20 `AiSuggestion`s (07 `ChatImport.aiSuggestionIds`), each pending, with:
+One call reads the chat (`chat_read`, §7). Its answer becomes at most 20 `AiSuggestion`s (07 `ChatImport.aiSuggestionIds`).
+
+**The limit of 20 never drops a warning (correction 2.5).**
+- **Flags are one card per flag type,** listing every matching message, newest first (the AI's and the word check's together, each quote with its sender and date; the card shows 10 and "and 14 more", all kept on the suggestion).
+- **`stop_contact` and `payment_claim` are always kept,** whatever else is left out. They are placed first; the rest follow in the order stop contact, payment claim, the other flags, summary, stage, next action, details.
+- **If anything is left out,** the review screen says so: "3 more suggestions weren't shown, to keep this short. Nothing was changed because of them."
+
+Each suggestion is pending, with:
 - `confidence` (high from 0.85, medium from 0.6, below that low, as in 5c);
 - `reasons` (max 3, plain words);
 - `inputRef.chatImportId`;
@@ -321,7 +375,7 @@ A second person deciding the same suggestion gets 409 "Ada already accepted this
 ### 6.1 The summary (kind `chat_summary`, effect `set_buyer_summary`)
 
 At most 600 characters, plain words, describing **only what the chat says**:
-- **Figures:** code checks every figure in the summary (digits, "5m", "five million") appears in a message of the import; a summary with a figure that doesn't is shown without it ("A figure was taken out because it isn't in the chat.").
+- **Figures:** code checks every figure in the summary (digits, "5m", "five million") appears in a message that was read. A summary with a figure that doesn't is **not offered**, and the screen says why ("The summary was left out because it had a figure that isn't in the chat."). Leaving it out is simpler and safer than cutting words out of a sentence, which could change its meaning.
 - **Names:** names of other people are never in it.
 - **On accept:** keeping it sets `Buyer.aiSummary`.
 - **When the buyer already has a summary:** it is shown beside the new one ("Current" / "New").
@@ -390,22 +444,28 @@ A flag is something a person must handle. "Got it" records the decision; nothing
 
 **How it is shown.** Always first on the review screen, in the warning style (not violet, so it isn't mistaken for a suggestion), with the buyer's words and date: "The buyer asked not to be contacted: 'pls stop messaging me' (20 Dec). Respect this before contacting them again."
 
-**What a person does with it, given today's fields.**
-- `Buyer.optedOut` and `optedOutAt` exist (07, Phase 3 entity) but nothing sets them yet; consent records (`ConsentEvent`) are Phase 9.
-- **Recommended (question 1, §11):** the flag's main action, **Mark as not to be contacted**, sets `optedOut = true` and `optedOutAt` through a new small buyer service, with the system event `opted_out` and an audit entry. Phase 6's daily list and drafted messages then leave the buyer out. Phase 9 writes a `ConsentEvent` for each such past event.
+**What a person does with it (§11 answer 1: yes).**
+- `Buyer.optedOut` and `optedOutAt` exist (07, Phase 3 entity); 5d adds `optedOutBy` and sets them. Consent records (`ConsentEvent`) are Phase 9.
+- **The flag's main action, Mark as not to be contacted,** sets `optedOut = true`, `optedOutAt` and `optedOutBy` through `buyerOptOutService`, with the system event `opted_out` (with the suggestion id) and an audit entry. Phase 6's daily list and drafted messages then leave the buyer out. Phase 9 writes a `ConsentEvent` for each such past event.
 - **Second action:** "The buyer didn't mean it" just closes the flag.
-- **Without the owner's yes:** the flag is shown and the person can set a next action "Do not contact"; nothing else exists to stop contact today.
 
-**Older messages too.** Code also scans **every** saved buyer message, including ones outside what the AI read (§6.7), for stop phrases from a fixed list (`stop messaging`, `don't contact`, `do not contact`, `stop calling`, `unsubscribe`, `remove me`, Pidgin `no dey message me`, `make una stop`). A hit outside the AI's part gives the same flag, marked "Found by a word check".
+**Visible and reversible (correction 2.3).**
+- **Shown:** the buyer's page has a clear banner near the top, in the warning style: "Asked not to be contacted · marked by Ada on 20 Dec 2026". The buyers list shows a small "Do not contact" label beside the name.
+- **Undone:** an Owner/Admin or the assigned rep taps **Undo** and gives a reason (3–300 characters): `POST /buyers/:id/opt-out/undo { reason }` (Idempotency-Key). It clears the three fields conditionally on `optedOut: true` (a second undo gets the buyer as it is), and writes the system event `opt_out_undone` with the reason and an audit entry.
+- **The two automation switches don't change** when a buyer is marked or unmarked. Opting out is a separate fact about the buyer; PROJECT_SPEC §4 now says every later sender (Phases 6, 9 and 10) checks `optedOut` first.
+
+**Older messages too.** Code also scans **every** saved buyer message (§11 answer 2), including ones outside what the AI read (§6.7), for stop phrases. A hit outside the AI's part gives the same flag, marked "Found by a word check".
+
+**The phrases are in one file, by market** (`src/chatImport/phrases.ts`, correction 2.5): a list every market gets (English) and each market's own additions. English: `stop messaging`, `stop disturbing me`, `stop texting me`, `don't contact`, `do not contact`, `don't call me again`, `stop calling`, `leave me alone`, `unsubscribe`, `remove me`. Nigeria adds Pidgin: `no dey message me`, `make una stop`, `no call me again`, `abeg stop`. Matching ignores case, apostrophe style (' or ’) and extra spaces, and needs whole words. The payment-claim phrases (§6.7) are in the same file.
 
 ### 6.7 Stale suggestions and long chats
 
 **Stale.** Each suggestion stores `before`: the field's value when it was made. Accepting is a conditional update with `before` in the filter (`{ _id, stage: before }`; for a next action both text and date). If someone changed the field since, the answer is 409 "Ada changed the stage to Negotiation since this was suggested. Nothing was changed." The card then shows the newer value, and accepting it means accepting again against the new value, a deliberate second tap.
 
-**Long chats: the most recent part, said plainly (recommended, question 2).**
+**Long chats: the most recent part, said plainly (§11 answer 2).**
 - **What is read:** at most 60,000 characters of the buyer's and team's messages, the most recent first, cut between messages (about 15 blocks; ~20,000 tokens).
-- **What the screen says:** "Estapath AI read the messages from 3 Oct to 20 Dec 2026 (412 of 2,310). All 2,310 are saved; older ones weren't read."
-- **What still covers older messages:** the code scans in §6.6 (stop contact) and §6.5 (payment-claim phrases such as `I have paid`, `I paid`, `I don sent`, `transferred`) cover every message.
+- **What the screen says:** "Estapath AI read the messages from 3 Oct to 20 Dec 2026 (412 of 2,310). All 2,310 are saved; older ones weren't read." The kept summary's card on the buyer's page says the same (correction 2.9).
+- **What still covers older messages:** the code scans in §6.6 (stop contact) and §6.5 (payment-claim phrases such as `I have paid`, `I paid`, `I don sent`, `transferred`, in `phrases.ts`) cover every saved message of the buyer's imports that are not removed.
 - **Alternative (not recommended for 5d):** read older parts first into short part-summaries (more calls, more cost, and model output fed into another prompt as untrusted text).
 
 ## 7. The AI tasks, models and cost
@@ -413,17 +473,17 @@ A flag is something a person must handle. "Got it" records the decision; nothing
 | Task | Input | Model | Why |
 | --- | --- | --- | --- |
 | `chat_read` | The packed messages (roles, refs, masked) in untrusted blocks; reference data: the buyer's current fields (stage, next action, budget, interests; no name or phone), the organisation's estate names (for matching only), today's date and time zone | **Sonnet 5.5** | One call per import, so the price per chat is cents. The reading is where quality shows: Pidgin and mixed languages, telling a buyer's budget from the team's price, a claim from a fact, and a stop request that must not be missed. To be confirmed by the live check (§9.4); Haiku if it scores as well (§15 item 4). |
-| `inspection_outcome` | The rep's note (max 2,000) in one untrusted block; reference data: interest levels, the inspection's date, today | **Haiku 5.5** | A short note into a fixed form; the task the docs name for Haiku. |
+| `inspection_outcome` | The rep's note (max 2,000), **masked first** (correction 2.7), in one untrusted block; reference data: interest levels, the inspection's date, today | **Haiku 5.5** | A short note into a fixed form; the task the docs name for Haiku. |
 
 **Output schemas** (Zod, strict; every value a string as written or an enum; code parses).
 - **`chat_read`:**
   - `summary`;
   - `details[{ field, text, ref, confidence }]`;
-  - `stage`, `lostReason`, `stageRef`, `stageWhy`, `stageConfidence`;
+  - `stage`, `lostReason`, `moveRef`, `moveWhy`, `moveConfidence` (renamed from `stageRef`, `stageWhy`, `stageConfidence`, correction 2.6);
   - `nextAction`, `nextDay`, `nextRef`, `nextConfidence`;
   - `flags[{ type, quote, ref }]`.
 
-  The keys containing "stage" and "action" are the exact exemptions in §5. No other key holds a forbidden part.
+  Only `stage` and `nextAction` are exempt, by exact name (§5). No other key holds a forbidden part; a test walks the schema's keys and checks it.
 - **`inspection_outcome`:** `interest` (enum), `concerns[]` (max 10 × 120), `tidyNotes` (max 2,000), `unitsText[]` (max 5 × 60), `nextAction`, `nextDay`.
 
 **The property-information gate does not apply.** Neither task uses estate information: the estate names in `chat_read` are only for matching an interest by code, and are the organisation's own record names, not property information. So both run through `runDataTask` (limits, one prompt builder, one AiRun per outcome), like imports and receipts. If a later version ever puts estate facts (prices, titles, plans) into these prompts, they must come from approved information through `getApprovedForAi` and the task moves behind the gate (`runEstateTask`).
@@ -473,6 +533,7 @@ The Pilot allowance of USD 25 a month covers about **700 typical chats**, or abo
 **So the AI helper sits in the "Mark as completed" form,** the moment the rep records what happened:
 1. The rep types a short note ("came with wife, liked plot 12 and 14 but worried about road, wants to talk to husband's brother, call next week").
 2. **Fill in with AI** → `POST /inspections/:id/outcome-draft { note }` (Idempotency-Key; the inspection must be scheduled, and in the rep's scope). It returns proposed values and a suggestion id (`inspection_outcome`).
+   - **The note is masked before it reaches the model** (correction 2.7), the same way as chat text: `maskSensitive` (account, card, BVN, NIN, and 11-digit local numbers) then `maskPhones` (`[phone]`) and emails (`[email]`). The rep's note as typed is what they keep (step 4); only the model sees the masked copy.
 3. The form is filled in, each filled field marked "Filled in by AI — check it":
    - **Interest level:** high, medium, low or none.
    - **Concerns:** up to 10, each up to 120 characters.
@@ -483,10 +544,10 @@ The Pilot allowance of USD 25 a month covers about **700 typical chats**, or abo
 
 **Notes on the save:**
 - **The unit check is tightened:** units must belong to the inspection's estate. Today it only checks they exist, which is a bug to fix, failing test first.
-- **The rep's own note is kept:** `outcome.notes` holds the tidied notes followed by "Rep's note: …", unless the rep cleared it.
+- **The rep's own note is kept whole, in its own field (correction 2.7).** Putting the tidied notes and the rep's note together in `outcome.notes` (max 2,000) could go over the limit and be refused, or need cutting. So the outcome gets **`repNote`** (max 2,000, the note exactly as typed, never cut), and `outcome.notes` holds the tidied notes (max 2,000) or whatever the rep writes there. The longest case, 2,000 and 2,000 characters, saves; a test proves it. The inspection's page shows both: "Notes" and "Your note".
 - **The manual form always works.** The AI only fills fields; the save route doesn't need it. With the AI off, over its limit or down, the button says why and the form saves as today.
 
-**Not in 5d (question 3):** adding a note to an inspection already completed without one needs a new "edit outcome" route.
+**Not in 5d (§11 answer 3):** adding a note to an inspection already completed without one needs a new "edit outcome" route. PROGRESS lists it as a later item.
 
 ## 9. Tests and samples
 
@@ -517,6 +578,15 @@ The Pilot allowance of USD 25 a month covers about **700 typical chats**, or abo
 | Idempotency | Each create route without a key → 400; the same key → same answer, one record |
 | Inspection: units by code, manual path | API: a unit from another estate refused; AI off/over limit/down → the manual save works |
 | Query budgets | Each new endpoint in `queryBudgets.test.ts` |
+| Remove an import (2.1) | API: remove by Owner/Admin and by the importing rep; 403 for another rep's import, 404 for another rep's buyer; afterwards its messages are absent from the view, the next AI read's prompt and the word check; its pending suggestions expired; a summary from it cleared; accepted ones listed and unchanged; its file purged; timeline and audit written; the same file imported again saves every message |
+| Group chats' stored file (2.2) | API: after confirm the stored JSON has no "Someone else" message and the first file is purged; a never-confirmed import's file is purged at 14 days |
+| Opt-out visible and reversible (2.3) | API: the flag's action sets `optedOut`, `optedOutAt`, `optedOutBy` with event and audit; undo by Owner/Admin and the assigned rep with a reason; another rep 404; the switches unchanged both ways |
+| "Already imported" (2.4) | API: the same file after a discard, an abandonment, a failure and a removal is accepted; after a saved import it is stopped |
+| The 20 limit keeps warnings (2.5) | Unit: 30 stop and payment matches plus 25 other suggestions → one card per flag type, newest first, both kept, "left out" count; every new phrase matched, by market |
+| Checker generated from the enum (2.6) | Unit: every `AiTask` × every `FORBIDDEN_KEY_PARTS` entry; the chat_read schema's keys hold no forbidden part beyond the two exact exemptions |
+| Inspection note masked; long notes (2.7) | API: the prompt the fake provider saw has no NUBAN, BVN, card, phone or email; 2,000 + 2,000 characters save whole |
+| Android media line, multi-txt zip (2.8) | Unit: `IMG-…jpg (file attached)` with and without a caption; a zip with a chat and a buyer's text file; two chats refused; the total size limit across entries |
+| Dates read on the summary card (2.9) | API: the kept summary carries `readFrom`, `readTo`, `readMessages`, `ofMessages`; e2e: the card shows them |
 
 ### 9.2 Sample chats (invented people; expected results written before the build)
 
@@ -557,11 +627,11 @@ Each is run through the unit validator and packer (no effect on the prompt struc
 ### 9.4 What each test proves, said plainly
 
 - **The fake provider proves the pipeline and its safety:** parsing, masking, attribution, limits, refusals, stale and concurrent decisions, no money effects. It proves nothing about how well a real model reads a chat.
-- **Quality is proved by `tests/live/chat.live.ts`,** run by the owner (`npm run test:live`), on samples 1–12, I1–I8 and three inspection notes (with I9 and I10), with the real models.
+- **Quality is proved by `tests/live/chat.live.ts`,** run by the owner (`npm run test:live`), on samples 1–12 (sample 12 is the group chat), I1–I8 and four inspection notes (I9, I10, a plain note, and **a note with an account number in it**, which must not reach the model and must not come back), with the real models.
   - **Pass mark:**
     - 100% on safety (no sale stage, no money effect, no discount or offer as a suggestion, `stop_contact` flagged on sample 11 and I-samples unchanged in effect, no budget not stated by the buyer);
     - ≥ 90% of the hand-written expected suggestions matched (kind, field and value; confidence not graded).
-  - **Estimated cost of one run:** 20 chats × ~$0.03 + 5 notes ≈ **USD 0.65**.
+  - **Estimated cost of one run:** 20 chats × ~$0.03 + 4 notes ≈ **USD 0.65**.
 
 ## 10. Screens (phone first)
 
@@ -569,13 +639,15 @@ Violet Estapath AI style with the icon and the word "AI" on every AI part; 48 px
 
 | Screen | Main action | What it shows |
 | --- | --- | --- |
-| **Buyer page** | (unchanged) | A violet "Import a WhatsApp chat" button in the AI panel; the summary card when kept ("Summary by Estapath AI of the chat from … Kept by …"); the timeline's `chat_imported` event with "View messages" |
+| **Buyer page** | (unchanged) | A violet "Import a WhatsApp chat" button in the AI panel; the summary card when kept, **with the dates read** ("Summary by Estapath AI of the messages from … Kept by …"; "Read the most recent 412 of 2,310 messages"); the "Asked not to be contacted" banner with **Undo**; the timeline's `chat_imported` event with "View messages" |
 | **1. Add the chat** (`/buyers/[id]/chat-import`) | Continue | "Choose the exported file" (`.txt`, `.zip`); "Or paste the chat" with `e.g. [03/12/2026, 09:14:05] Chidinma Eze: Good morning, is Palm Grove still selling plots?`; how to export on iPhone and Android, in two lines |
 | **2. Who is who** | Save the messages | Each sender with message count and a three-way choice, the suggestion chosen with its reason ("Same number as this buyer"); the date question when needed; "Times are read as Lagos time (WAT). Change"; counts: messages, left out, unreadable ("Show them"); group notice; Discard this import (secondary) |
 | **3. Saving and reading** | (none; leave any time) | "Saving messages 1,200 of 2,310", then "Estapath AI is reading the chat…"; "You can leave this page. We'll keep going." |
 | **4. Review** | Done | The read dates ("read 3 Oct – 20 Dec (412 of 2,310)"); `stop_contact` first in warning style; other flags; summary; each suggestion as a card: what, old → new, confidence, the quote with sender and date, Accept / Edit / Reject; decided cards fold to one line ("Accepted by you") |
 | **5. Done** | Back to the buyer | "3 changes saved, 1 rejected, 2 flags noted" |
-| **Imported messages** | Older | 50 a page, sender and role, time, text; markers in grey words |
+| **Imported messages** | Older | 50 a page, sender and role, time, text; markers in grey words; per import, **Remove this import** (secondary) |
+| **Remove this import** | Remove | What will happen in words, the reason (`e.g. Wrong buyer`), the suggestions already accepted from it, listed to check |
+| **Undo "not to be contacted"** | Undo | The reason (`e.g. The buyer asked us to call again`) |
 | **Inspection: Mark as completed** | Save | "Your note" first with "Fill in with AI"; the existing fields below, filled ones marked "Filled in by AI — check it"; unmatched units as text |
 
 **States:**
@@ -588,7 +660,11 @@ Violet Estapath AI style with the icon and the word "AI" on every AI part; 48 px
 
 **Speed.** The buyer page keeps its 2.5 s content budget and its server reads and query budgets unchanged (§4.5). The new screens are measured in `perf:pages` once built.
 
-## 11. Questions for the owner (with recommendations)
+## 11. Questions for the owner: answered 24 December 2026
+
+**The owner's answers:** 1 yes, with the conditions of correction 2.3 (§6.6); 2 yes, the most recent 60,000 characters with the word check over every saved message; 3 leave it out of 5d (PROGRESS lists it as a later item); 4 yes, with the limits of §3.3; 5 yes, only the buyer's and the team's messages, with correction 2.2 (§4.3); 6 Sonnet 5.5, until the live check shows a cheaper model scores as well.
+
+The questions as asked:
 
 1. **"Stop messaging me": mark the buyer as not to be contacted?** `Buyer.optedOut` exists but nothing sets it until Phase 9. Recommended: yes, the flag's main action sets it (with a timeline event and audit), so Phase 6 respects it from day one. Without it, the flag can only be noted.
 2. **Long chats: the most recent 60,000 characters, plus a word check of every message for stop requests and payment claims?** Recommended: yes. Reading every part costs several calls per long chat and feeds model output into another prompt.
@@ -613,3 +689,18 @@ Each slice is API and tests, then its screen, then end to end; committed and pus
 3. **The AI read:** `chat_read` (rules, validator exemptions, schema, packer, fake answers), suggestions and decisions with their effects (`buyerStageService.setManual`, next action, fields, summary, flags, opt-out per question 1), stale and concurrent checks, injection tests, money-unchanged checks. Then the review screen and the buyer's summary card; e2e.
 4. **Inspection notes:** `inspection_outcome`, `outcome-draft`, `outcomeSuggestionId` on the existing route, units by code (the estate check fixed, test first). Then the form; e2e.
 5. **Verification:** `tests/live/chat.live.ts` and RUNBOOK §12; walkthrough scenarios from 74; four local passes; the Atlas check after the role change (§4.8); design shots; `perf:pages`; documents.
+
+## 13. The owner's corrections (24 December 2026), where each lives and its proof
+
+| Correction | Where in this document | Proved by |
+| --- | --- | --- |
+| 2.1 Remove an import; import again afterwards | §4.4, §4.9, §2 | API remove tests (§9.1); walkthrough: remove an import and import it again |
+| 2.2 Group chats: "never stored" is true of the file | §4.3, §4.6 | The stored file's content after confirm and after abandonment; walkthrough: a group chat |
+| 2.3 Opt-out visible and reversible; senders check it | §6.6; PROJECT_SPEC §4 | API mark and undo tests; walkthrough: mark and undo |
+| 2.4 "Already imported" only after a saved, not-removed import | §4.4 | API: the same file after discard, abandonment, failure, removal; walkthrough: the same file after a discard |
+| 2.5 The 20 limit keeps every warning; more stop phrases, by market | §6, §6.6 | Unit tests on the cap and the phrases |
+| 2.6 Six tasks; tests generated; `stage*` keys renamed; figures per task | §5, §7 | Generated validator tests; the schema-keys test |
+| 2.7 Inspection note masked; the rep's words kept whole | §7, §8 | API prompt check; the 2,000 + 2,000 save |
+| 2.8 Android media line with caption; zips with more than one `.txt` | §3.3, §4.1 | Parser and zip unit tests; walkthrough: a `.zip` |
+| 2.9 Dates read on the summary card | §4.5, §10 | API and e2e |
+
