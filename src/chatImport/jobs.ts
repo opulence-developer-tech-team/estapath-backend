@@ -1,11 +1,12 @@
 import config from "../config";
 import { ChatImport } from "./entity";
 import { IChatImport } from "./interface";
-import { ChatImportStatus, ChatJobKind, ChatJobState, ChatMarker, ChatSenderRole } from "./enum";
+import { ChatImportStatus, ChatJobKind, ChatJobState, ChatMarker, ChatReadProblem, ChatSenderRole } from "./enum";
 import { CHAT_LIMITS } from "./constants";
 import { resolveStamp } from "./parse";
 import { messageKeys } from "./key";
 import { chatImportService } from "./service";
+import { chatRead } from "./read";
 import { Organization } from "../organization/entity";
 import { IOrganization } from "../organization/interface";
 import { ImportedMessage } from "../timeline/entity";
@@ -138,7 +139,9 @@ class ChatImportJobs {
     // A failed read leaves the saved messages and ends at review with no
     // suggestions (13 §7); a failed save is a failed import.
     const status = kind === ChatJobKind.Read ? ChatImportStatus.ReadyForReview : ChatImportStatus.Failed;
-    await ChatImport.updateOne({ _id: chatImport._id, status: { $ne: ChatImportStatus.Removed } }, { $set: { status, notice: message.slice(0, 500) } });
+    // A read that failed can be tried again (Read again), as when the AI is unavailable.
+    const problem = kind === ChatJobKind.Read ? { readProblem: ChatReadProblem.Unavailable } : {};
+    await ChatImport.updateOne({ _id: chatImport._id, status: { $ne: ChatImportStatus.Removed } }, { $set: { status, notice: message.slice(0, 500), ...problem } });
   }
 
   private async heartbeat(chatImport: IChatImport, done: number, total: number) {
@@ -268,7 +271,7 @@ class ChatImportJobs {
   private async read(chatImport: IChatImport, organization: IOrganization) {
     if (chatImport.status !== ChatImportStatus.Reading) return;
     if (this.readHandler) return this.readHandler(chatImport, organization);
-    await ChatImport.updateOne({ _id: chatImport._id, status: ChatImportStatus.Reading }, { $set: { status: ChatImportStatus.ReadyForReview } });
+    await chatRead.run(chatImport, organization);
   }
 
   // ---- the sweep (13 §4.6, Q49, correction 2.2) ---------------------------------------

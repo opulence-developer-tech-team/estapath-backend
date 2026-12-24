@@ -92,6 +92,9 @@ const chatImportSchema = new Schema<IChatImport>(
       validate: { validator: (value: unknown[]) => value.length <= CHAT_LIMITS.suggestions, message: `At most ${CHAT_LIMITS.suggestions} suggestions.` },
     },
     suggestionsLeftOut: { type: Number, default: 0, min: 0 },
+    // After "Read again" (13 §7), the new read's suggestions start at this slot.
+    slotBase: { type: Number, min: 0 },
+    summaryLeftOut: { type: Boolean },
     notice: { type: String, maxlength: 500 },
     confirmedAt: { type: Date },
     confirmedBy: { type: Schema.Types.ObjectId, ref: "User" },

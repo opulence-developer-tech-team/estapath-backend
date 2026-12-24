@@ -3,6 +3,7 @@ import { AiSuggestion } from "./entity";
 import { AiEffect, AiSuggestionKind, AiSuggestionStatus, ALLOWED_EFFECTS } from "./enum";
 import { IAiSuggestion, IAppliedEffect, IBuyerQuestionOutput, IPublicAiSuggestion } from "./interface";
 import { AiModel } from "../llm/enum";
+import { IChatSuggestionEdit } from "../chatImport/interface";
 import { AppError } from "../utils/error";
 import { PropertyInfoVersion } from "../propertyInfo/entity";
 import { PropertyInfoStatus } from "../propertyInfo/enum";
@@ -124,7 +125,7 @@ class AiSuggestionService {
   // nothing matches and the whole transaction (effects included) is undone.
   public async decide(
     suggestion: IAiSuggestion,
-    decision: { status: AiSuggestionStatus; decidedBy: Types.ObjectId; editedOutput?: IBuyerQuestionOutput; appliedEffects?: IAppliedEffect[] },
+    decision: { status: AiSuggestionStatus; decidedBy: Types.ObjectId; editedOutput?: IBuyerQuestionOutput; editedChat?: IChatSuggestionEdit; appliedEffects?: IAppliedEffect[] },
     session: ClientSession
   ) {
     const decided = await AiSuggestion.findOneAndUpdate(
@@ -136,6 +137,7 @@ class AiSuggestionService {
           decidedAt: new Date(),
           appliedEffects: decision.appliedEffects ?? [],
           ...(decision.editedOutput && { editedOutput: decision.editedOutput }),
+          ...(decision.editedChat && { editedChat: decision.editedChat }),
         },
       },
       { session, returnDocument: "after" }

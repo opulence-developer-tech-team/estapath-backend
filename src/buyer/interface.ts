@@ -121,6 +121,11 @@ export interface IAssignInput {
   assignedUserId: string | null;
 }
 
+// 5d (correction 2.3): why a person undoes "asked not to be contacted".
+export interface IUndoOptOutInput {
+  reason: string;
+}
+
 export interface INextActionInput {
   nextAction: string | null;
   nextActionAt: Date | null;
@@ -148,6 +153,7 @@ export interface IPublicBuyerSummary {
   lastContactAt?: Date;
   enquiredAt: Date;
   updatedAt: Date;
+  optedOut: boolean;
 }
 
 export interface IPublicBuyer extends IPublicBuyerSummary {
@@ -163,7 +169,6 @@ export interface IPublicBuyer extends IPublicBuyerSummary {
   lostReason?: LostReason;
   lostNote?: string;
   preferredChannel: PreferredChannel;
-  optedOut: boolean;
   optedOutAt?: Date;
   optedOutBy?: { id: string; name?: string };
   aiSummary?: { text: string; keptAt: Date; keptBy: { id: string; name?: string }; chatImportId: string; readFrom?: Date; readTo?: Date; readMessages?: number; ofMessages?: number };

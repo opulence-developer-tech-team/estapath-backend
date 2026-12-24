@@ -87,3 +87,25 @@ export enum ChatReadProblem {
   Unavailable = "unavailable",
   Unusable = "unusable",
 }
+
+// The buyer details chat_read may propose (13 §6.4), as values, never keys.
+// Name and phone are never among them.
+export enum ChatDetailField {
+  Country = "country",
+  City = "city",
+  Language = "language",
+  UnitType = "unit_type",
+  Estate = "estate",
+  InterestNotes = "interest_notes",
+  Channel = "channel",
+  Budget = "budget",
+}
+
+// The languages a buyer's own messages can show (13 §6.4).
+export enum ChatLanguage {
+  English = "en",
+  Pidgin = "pcm",
+  Yoruba = "yo",
+  Hausa = "ha",
+  Igbo = "ig",
+}

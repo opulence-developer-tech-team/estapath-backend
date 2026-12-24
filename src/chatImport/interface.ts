@@ -1,6 +1,8 @@
 import { Document, Types } from "mongoose";
-import { ChatFormat, ChatImportSource, ChatImportStatus, ChatJobKind, ChatJobState, ChatMarker, ChatReadProblem, ChatSenderRole, DateOrderFrom } from "./enum";
+import { ChatDetailField, ChatFlagSource, ChatFlagType, ChatFormat, ChatImportSource, ChatImportStatus, ChatJobKind, ChatJobState, ChatMarker, ChatReadProblem, ChatSenderRole, DateOrderFrom } from "./enum";
+import { BuyerStage, LostReason } from "../buyer/enum";
 import { DateOrder } from "../importBatch/enum";
+import { AiSuggestionKind, AiSuggestionStatus } from "../aiSuggestion/enum";
 import { IChatStamp } from "./parse";
 
 export interface IChatSender {
@@ -88,6 +90,10 @@ export interface IChatImport extends Document {
   aiSuggestionIds: Types.ObjectId[];
   // Suggestions left out to stay within 20 (correction 2.5).
   suggestionsLeftOut: number;
+  // After "Read again", the new read's suggestions start at this slot.
+  slotBase?: number;
+  // The summary had a figure that isn't in the chat, so it isn't offered (13 §6.1).
+  summaryLeftOut?: boolean;
   notice?: string;
   confirmedAt?: Date;
   confirmedBy?: Types.ObjectId;
@@ -169,6 +175,24 @@ export interface IPublicChatImport {
   fileKept: boolean;
   canRemove: boolean;
   suggestionsLeftOut: number;
+  summaryLeftOut: boolean;
+  suggestions?: IPublicChatSuggestion[];
+}
+
+// One card on the review screen (13 §10 step 4).
+export interface IPublicChatSuggestion {
+  id: string;
+  kind: AiSuggestionKind;
+  status: AiSuggestionStatus;
+  proposal: IChatProposal;
+  before?: unknown;
+  quotes: { eventId: string; senderRole: ChatSenderRole; senderLabel: string; at: Date; text: string; source: ChatFlagSource }[];
+  confidence?: number;
+  why?: string;
+  edited?: IChatSuggestionEdit;
+  decidedAt?: Date;
+  decidedBy?: { id: string; name?: string };
+  expiresAt: Date;
 }
 
 export interface IPublicImportedMessage {
@@ -180,4 +204,76 @@ export interface IPublicImportedMessage {
   body: string;
   marker?: ChatMarker;
   edited?: boolean;
+}
+
+// ---- 5d slice 3: what a chat read proposes (13 §6) ---------------------------
+
+// A quoted message: shown with its sender and time.
+export interface IChatQuote {
+  eventId: Types.ObjectId;
+  ref?: string;
+  senderRole: ChatSenderRole;
+  senderLabel: string;
+  at: Date;
+  // The message's words (masked), or the AI's exact quote from it.
+  text: string;
+  source: ChatFlagSource;
+}
+
+// The value a suggestion would set, by kind.
+export interface IChatProposal {
+  // chat_summary
+  text?: string;
+  // stage_change
+  stage?: BuyerStage;
+  lostReason?: LostReason;
+  // next_action ("YYYY-MM-DD" in the organisation's zone, or none)
+  nextAction?: string;
+  nextDay?: string;
+  // buyer_field_update: the field and the value code made from the words
+  field?: ChatDetailField;
+  value?: unknown;
+  // What the screen shows for the value ("₦10,000,000 – ₦15,000,000", "Ibadan").
+  display?: string;
+  // chat_flag
+  flagType?: ChatFlagType;
+  // A payment claim's figure, only when code finds it in the message.
+  claimMinor?: number;
+}
+
+export interface IChatSuggestion {
+  chatImportId: Types.ObjectId;
+  slot: number;
+  proposal: IChatProposal;
+  // The field's value when the suggestion was made (the stale check, 13 §6.7).
+  before?: unknown;
+  quotes: IChatQuote[];
+  confidence?: number;
+  why?: string;
+}
+
+// What a person changed before accepting.
+export interface IChatSuggestionEdit {
+  text?: string;
+  stage?: BuyerStage;
+  lostReason?: LostReason;
+  lostNote?: string;
+  nextAction?: string;
+  nextActionAt?: Date | null;
+  value?: unknown;
+}
+
+export interface ISuggestionParams {
+  id: string;
+  sid: string;
+}
+
+export interface IChatDecisionInput {
+  text?: string;
+  stage?: BuyerStage;
+  lostReason?: LostReason;
+  lostNote?: string;
+  nextAction?: string;
+  nextActionAt?: Date | null;
+  value?: unknown;
 }

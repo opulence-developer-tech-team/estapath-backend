@@ -2,7 +2,8 @@ import { transactionUtil } from "../utils/transaction";
 import crypto from "node:crypto";
 import { ClientSession, Types } from "mongoose";
 import { ChatImport } from "./entity";
-import { IChatImport, IChatImportCounts, IChatSender, IConfirmChatInput, IPublicChatImport, IPublicImportedMessage, IStoredChat } from "./interface";
+import { IChatImport, IChatImportCounts, IChatSender, IConfirmChatInput, IPublicChatImport, IPublicChatSuggestion, IPublicImportedMessage, IStoredChat } from "./interface";
+import { IAiSuggestion } from "../aiSuggestion/interface";
 import { ChatImportSource, ChatImportStatus, ChatJobKind, ChatJobState, ChatSenderRole, DateOrderFrom } from "./enum";
 import { CHAT_LIMITS, SAVED_STATUSES } from "./constants";
 import { chatParser } from "./parse";
@@ -405,8 +406,44 @@ class ChatImportService {
     return [chatImport.createdBy, ...(chatImport.removedBy ? [chatImport.removedBy] : [])];
   }
 
-  public async toPublic(chatImport: IChatImport, user: IUser, withLines = false, known?: Map<string, string>): Promise<IPublicChatImport> {
-    const names = known ?? (await userService.namesByIds(this.peopleOf(chatImport)));
+  // No query when the import never had a suggestion (an earlier read's
+  // count only after Read again, which sets slotBase).
+  private hadSuggestions(chatImport: Pick<IChatImport, "aiSuggestionIds" | "slotBase">) {
+    return chatImport.aiSuggestionIds.length > 0 || chatImport.slotBase !== undefined;
+  }
+
+  // The import's cards (13 §10 step 4), in slot order; those withdrawn (the
+  // import removed, or read again) are left out.
+  public async suggestionsOf(chatImport: Pick<IChatImport, "_id" | "aiSuggestionIds" | "slotBase">) {
+    if (!this.hadSuggestions(chatImport)) return [];
+    return AiSuggestion.find({ "chat.chatImportId": chatImport._id, status: { $ne: AiSuggestionStatus.Expired } })
+      .sort({ "chat.slot": 1 })
+      .limit(CHAT_LIMITS.suggestions * 3)
+      .lean<IAiSuggestion[]>();
+  }
+
+  public publicSuggestion(suggestion: IAiSuggestion, names: Map<string, string>): IPublicChatSuggestion {
+    const chat = suggestion.chat!;
+    const expired = suggestion.status === AiSuggestionStatus.Pending && suggestion.expiresAt <= new Date();
+    return {
+      id: String(suggestion._id),
+      kind: suggestion.kind,
+      status: expired ? AiSuggestionStatus.Expired : suggestion.status,
+      proposal: chat.proposal,
+      ...(chat.before !== undefined && { before: chat.before }),
+      quotes: chat.quotes.map((quote) => ({ eventId: String(quote.eventId), senderRole: quote.senderRole, senderLabel: quote.senderLabel, at: quote.at, text: quote.text, source: quote.source })),
+      ...(chat.confidence !== undefined && { confidence: chat.confidence }),
+      ...(chat.why && { why: chat.why }),
+      ...(suggestion.editedChat && { edited: suggestion.editedChat }),
+      ...(suggestion.decidedAt && { decidedAt: suggestion.decidedAt }),
+      ...(suggestion.decidedBy && { decidedBy: { id: String(suggestion.decidedBy), name: names.get(String(suggestion.decidedBy)) } }),
+      expiresAt: suggestion.expiresAt,
+    };
+  }
+
+  public async toPublic(chatImport: IChatImport, user: IUser, withLines = false, known?: Map<string, string>, suggestions?: IAiSuggestion[]): Promise<IPublicChatImport> {
+    const people = [...this.peopleOf(chatImport), ...(suggestions ?? []).flatMap((suggestion) => (suggestion.decidedBy ? [suggestion.decidedBy] : []))];
+    const names = known ?? (await userService.namesByIds(people));
     let unreadableLines: { line: number; text?: string }[] = chatImport.unreadableLines.map((line) => ({ line }));
     const fileKept = !chatImport.originalPurgedAt;
     if (withLines && fileKept && unreadableLines.length) {
@@ -445,6 +482,8 @@ class ChatImportService {
       fileKept,
       canRemove: this.canRemove(user, chatImport),
       suggestionsLeftOut: chatImport.suggestionsLeftOut,
+      summaryLeftOut: Boolean(chatImport.summaryLeftOut),
+      ...(suggestions && { suggestions: suggestions.map((suggestion) => this.publicSuggestion(suggestion, names)) }),
     };
   }
 
@@ -513,13 +552,20 @@ class ChatImportService {
   }
 
   // Suggestions from this import a person accepted: not undone, listed to check.
-  public async acceptedFrom(chatImport: Pick<IChatImport, "aiSuggestionIds">, session?: ClientSession) {
-    if (!chatImport.aiSuggestionIds.length) return [];
-    const rows = await AiSuggestion.find({ _id: { $in: chatImport.aiSuggestionIds }, status: { $in: [AiSuggestionStatus.Accepted, AiSuggestionStatus.Edited] } })
+  // Every read of the import counts, a read again included.
+  public async acceptedFrom(chatImport: Pick<IChatImport, "_id" | "aiSuggestionIds" | "slotBase">, session?: ClientSession) {
+    if (!this.hadSuggestions(chatImport)) return [];
+    const rows = await AiSuggestion.find({ "chat.chatImportId": chatImport._id, status: { $in: [AiSuggestionStatus.Accepted, AiSuggestionStatus.Edited] } })
       .select("kind status decidedAt decidedBy chat")
       .session(session ?? null)
       .lean();
-    return rows.map((row) => ({ id: String(row._id), kind: row.kind, status: row.status, decidedAt: row.decidedAt, decidedBy: row.decidedBy ? String(row.decidedBy) : undefined }));
+    return this.acceptedOf(rows);
+  }
+
+  public acceptedOf(rows: Pick<IAiSuggestion, "_id" | "kind" | "status" | "decidedAt" | "decidedBy">[]) {
+    return rows
+      .filter((row) => row.status === AiSuggestionStatus.Accepted || row.status === AiSuggestionStatus.Edited)
+      .map((row) => ({ id: String(row._id), kind: row.kind, status: row.status, decidedAt: row.decidedAt, decidedBy: row.decidedBy ? String(row.decidedBy) : undefined }));
   }
 }
 

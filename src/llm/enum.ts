@@ -13,6 +13,10 @@ export enum AiTask {
   // matches buyers and records nothing until a person does.
   ReceiptReadImage = "receipt_read_image",
   ReceiptReadText = "receipt_read_text",
+  // Phase 5d: an imported WhatsApp chat (13 §7). Proposes a summary, buyer
+  // details, a stage from a fixed list, a next action and flags; a person
+  // decides each, and nothing touches money.
+  ChatRead = "chat_read",
 }
 
 // The image types a model is sent (a ledger page, after our own re-encode).
@@ -76,4 +80,6 @@ export enum PromptSource {
   // 5c: a receipt screenshot or photo, or a pasted bank alert (masked first).
   ReceiptImage = "receipt_image",
   ReceiptText = "receipt_text",
+  // 5d: an imported WhatsApp chat's messages (masked, packed in blocks).
+  ImportedChat = "imported_chat",
 }

@@ -11,6 +11,9 @@ import { zonedTime } from "../../src/utils/zonedTime";
 import { importJobs } from "../../src/importBatch/jobs";
 import { chatImportJobs } from "../../src/chatImport/jobs";
 import { MAIN_TIMELINE_KINDS } from "../../src/timeline/enum";
+import { fakeProvider } from "../../src/llm/provider";
+import { LlmError } from "../../src/llm/interface";
+import { AiErrorCode } from "../../src/llm/enum";
 import { newAgent, signUpVerified } from "../helpers/api";
 
 // Part B (11 December): a query budget per API endpoint used by the main
@@ -85,10 +88,24 @@ const BUDGET: Record<string, number> = {
   // and the audit) and then the file.
   "POST /chat-imports": 11,
   "POST /chat-imports/paste": 11,
-  "GET /chat-imports/:id": 4,
+  // 5d slice 3: was 4. +1 for the review's cards (one read; the accepted
+  // list is made from them, not read again).
+  "GET /chat-imports/:id": 5,
   "POST /chat-imports/:id/confirm": 8,
   "POST /chat-imports/:id/discard": 12,
-  "POST /chat-imports/:id/remove": 16,
+  // 5d slice 3: was 16, measured on an import with no suggestions. The
+  // import now has cards (the AI read runs): +1 to withdraw the pending
+  // ones, +1 to list the accepted ones to check (correction 2.1).
+  "POST /chat-imports/:id/remove": 18,
+  // 5d slice 3, measured: the decisions (each one transaction: the
+  // suggestion from pending, the change, timeline event, audit), Done,
+  // Read again, and the opt-out undo.
+  "POST /chat-imports/:id/suggestions/:sid/accept (stage)": 13,
+  "POST /chat-imports/:id/suggestions/:sid/accept (stop request)": 13,
+  "POST /chat-imports/:id/suggestions/:sid/reject": 11,
+  "POST /chat-imports/:id/done": 10,
+  "POST /chat-imports/:id/read-again": 9,
+  "POST /buyers/:id/opt-out/undo": 8,
   "GET /buyers/:id/chat-imports": 4,
   "GET /buyers/:id/imported-messages": 4,
   "GET /buyers/:id/imported-messages (next page)": 4,
@@ -260,6 +277,8 @@ describe("database round trips per endpoint (main screens and money actions)", (
       const stamp = `[${pad(at.getUTCDate())}/${pad(at.getUTCMonth() + 1)}/${at.getUTCFullYear()}, ${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}:00]`;
       chatLines.push(`${stamp} ${index % 2 ? "Ada Okafor" : "Budget Chat Buyer"}: Message ${index + 1} about the plot`);
     }
+    // The buyer's last message asks to stop: the review has a stop card.
+    chatLines[19_998] = chatLines[19_998].replace(/Message 19999 about the plot$/, "please stop messaging me");
     const chatFile = Buffer.from(chatLines.join("\n") + "\n");
     const chatQuery = { buyerId: chatBuyer.id, name: "WhatsApp Chat.txt" };
     reading = null;
@@ -276,6 +295,24 @@ describe("database round trips per endpoint (main screens and money actions)", (
     expect(firstPage.messages).toHaveLength(50);
     await call("GET /buyers/:id/imported-messages (next page)", "get", `/api/v1/buyers/${chatBuyer.id}/imported-messages?cursor=${firstPage.nextCursor}`);
     await call("GET /buyers/:id/timeline (20,000 imported messages)", "get", `/api/v1/buyers/${chatBuyer.id}/timeline`);
+    // 5d slice 3: the review's decisions, the opt-out undo and Done.
+    const review = (await owner.get(`/api/v1/chat-imports/${chatImport.id}`)).body.data.chatImport;
+    const card = (kind: string, flagType?: string) => review.suggestions.find((item: { kind: string; proposal: { flagType?: string } }) => item.kind === kind && (!flagType || item.proposal.flagType === flagType)).id;
+    const decide = `/api/v1/chat-imports/${chatImport.id}/suggestions`;
+    await call("POST /chat-imports/:id/suggestions/:sid/accept (stage)", "post", `${decide}/${card("stage_change")}/accept`, {}, 200);
+    await call("POST /chat-imports/:id/suggestions/:sid/reject", "post", `${decide}/${card("chat_summary")}/reject`, undefined, 200);
+    await call("POST /chat-imports/:id/suggestions/:sid/accept (stop request)", "post", `${decide}/${card("chat_flag", "stop_contact")}/accept`, {}, 200);
+    await call("POST /buyers/:id/opt-out/undo", "post", `/api/v1/buyers/${chatBuyer.id}/opt-out/undo`, { reason: "Budget check" }, 200);
+    await call("POST /chat-imports/:id/done", "post", `/api/v1/chat-imports/${chatImport.id}/done`, undefined, 200);
+    // Read again, after the AI was unavailable (a short chat on another buyer).
+    const short = await call("POST /chat-imports/paste (read again)", "post", "/api/v1/chat-imports/paste", { buyerId: buyers[2], text: chatLines.slice(0, 40).join("\n").replace(/Budget Chat Buyer/g, "Budget Buyer 3") });
+    const shortRoles = short.chatImport.senders.map((sender: { index: number; label: string }) => ({ index: sender.index, role: sender.label === "Ada Okafor" ? "staff" : "buyer" }));
+    expect((await owner.post(`/api/v1/chat-imports/${short.chatImport.id}/confirm`).set("Idempotency-Key", key()).send({ roles: shortRoles })).status).toBe(202);
+    fakeProvider.script(new LlmError(AiErrorCode.Unavailable, "down"));
+    await chatImportJobs.drain();
+    await call("POST /chat-imports/:id/read-again", "post", `/api/v1/chat-imports/${short.chatImport.id}/read-again`, undefined, 202);
+    await chatImportJobs.drain();
+
     const pasted = await call("POST /chat-imports/paste", "post", "/api/v1/chat-imports/paste", { buyerId: buyers[3], text: chatLines.slice(0, 40).join("\n").replace(/Budget Chat Buyer/g, "Budget Buyer 4") });
     await call("POST /chat-imports/:id/discard", "post", `/api/v1/chat-imports/${pasted.chatImport.id}/discard`, {}, 200);
     await call("POST /chat-imports/:id/remove", "post", `/api/v1/chat-imports/${chatImport.id}/remove`, { reason: "Budget check" }, 200);

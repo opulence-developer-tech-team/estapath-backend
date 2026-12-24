@@ -24,7 +24,9 @@ import { CapturedVia } from "../buyerAttribution/enum";
 import { ATTRIBUTION_PLATFORM } from "../buyerAttribution/constants";
 import { buyerService } from "./service";
 import { BuyerLocationType, BuyerStage, BuyerSwitch, PreferredChannel } from "./enum";
-import { SALE_STAGES } from "./constants";
+import { setManualStage } from "./stage";
+import { setNextAction } from "./nextAction";
+import { buyerOptOutService } from "./optOut";
 import {
   IAssignInput,
   IBuyer,
@@ -39,13 +41,13 @@ import {
   INoteParams,
   IStageInput,
   ISwitchesInput,
+  IUndoOptOutInput,
 } from "./interface";
 
 const NOT_FOUND = "Buyer not found.";
 const PHONE_TAKEN = "A buyer with this phone number already exists.";
 const BAD_PHONE = "Please enter a valid phone number.";
 const BAD_ASSIGNEE = "Please choose an active member of your team.";
-const SALE_STAGE = "This buyer has a sale; their stage follows the sale and its payments.";
 const NOTE_NOT_FOUND = "Note not found.";
 const REMINDERS_NEED_SALE = "Payment reminders can be turned on only after the buyer's first sale.";
 
@@ -320,21 +322,7 @@ class BuyerController {
 
     const buyer = await transactionUtil.run(async (session) => {
       const existing = await loadBuyer(req, id, session);
-      if (SALE_STAGES.includes(existing.stage)) throw new AppError(409, SALE_STAGE);
-      const lostNote = blankToUndefined(input.lostNote);
-      if (existing.stage === input.stage && existing.lostReason === input.lostReason && existing.lostNote === lostNote) return existing;
-
-      const from = existing.stage;
-      existing.set({
-        stage: input.stage,
-        stageChangedAt: new Date(),
-        lostReason: input.stage === BuyerStage.Lost ? input.lostReason : undefined,
-        lostNote: input.stage === BuyerStage.Lost ? lostNote : undefined,
-      });
-      await existing.save({ session });
-      const data = { from, to: input.stage, ...(input.lostReason && { lostReason: input.lostReason }) };
-      await timelineService.recordSystem([{ buyerId: existing._id, eventType: SystemEventType.StageChanged, data }], session);
-      await auditEventService.record(audit(AuditAction.BuyerStageChanged, existing, data), session);
+      await setManualStage(existing, input, session);
       return existing;
     });
 
@@ -343,6 +331,26 @@ class BuyerController {
       res,
       message: MessageResponse.Success,
       description: "Stage changed.",
+      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy)) },
+    });
+  }
+
+  // 5d (13 §6.6, correction 2.3): the buyer may be contacted again.
+  public async undoOptOut(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const { reason }: IUndoOptOutInput = req.body;
+
+    const result = await transactionUtil.run(async (session) => {
+      const existing = await loadBuyer(req, id, session);
+      return buyerOptOutService.undo(existing, req.user!, reason, session);
+    });
+    const buyer = result.buyer;
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: result.changed ? "The buyer may be contacted again." : "The buyer was not marked; nothing changed.",
       data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy)) },
     });
   }
@@ -383,14 +391,7 @@ class BuyerController {
 
     const buyer = await transactionUtil.run(async (session) => {
       const existing = await loadBuyer(req, id, session);
-      const nextActionAt = input.nextActionAt ?? undefined;
-      if (existing.nextAction === nextAction && existing.nextActionAt?.getTime() === nextActionAt?.getTime()) return existing;
-      existing.set({ nextAction, nextActionAt });
-      await existing.save({ session });
-      await auditEventService.record(
-        audit(AuditAction.BuyerNextActionSet, existing, { cleared: !nextAction, ...(nextActionAt && { nextActionAt: nextActionAt.toISOString() }) }),
-        session
-      );
+      await setNextAction(existing, { nextAction, nextActionAt: input.nextActionAt ?? undefined }, session);
       return existing;
     });
 

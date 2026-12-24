@@ -195,6 +195,8 @@ const config = {
       // Sonnet; a pasted alert is short plain text, so Haiku.
       [AiTask.ReceiptReadImage]: AiModel.Sonnet55,
       [AiTask.ReceiptReadText]: AiModel.Haiku55,
+      // 5d (13 §7, owner 24 December 2026): Sonnet until the live check shows a cheaper model scores as well.
+      [AiTask.ChatRead]: AiModel.Sonnet55,
     } satisfies Record<AiTask, AiModel>,
     // A call that takes longer is abandoned (the SDK retries rate limits and
     // overloads with backoff, honouring retry-after, this many times).

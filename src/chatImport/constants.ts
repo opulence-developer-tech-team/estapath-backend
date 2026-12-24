@@ -23,6 +23,8 @@ export const CHAT_LIMITS = {
   blockChars: 3_800,
   // Suggestions per read, and quotes per flag card (correction 2.5).
   suggestions: 20,
+  // A kept summary (Buyer.aiSummary.text, 13 §6.1).
+  summaryChars: 600,
   quotesPerFlag: 50,
   removeReason: 300,
   // Days before an untouched import is abandoned, and before a reviewed or

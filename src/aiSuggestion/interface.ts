@@ -2,6 +2,7 @@ import { Document, Types } from "mongoose";
 import { AiEffect, AiSuggestionKind, AiSuggestionStatus } from "./enum";
 import { AiModel } from "../llm/enum";
 import { IReceiptSuggestionEdit, IReceiptSuggestionOutput } from "../receipt/interface";
+import { IChatSuggestion, IChatSuggestionEdit } from "../chatImport/interface";
 
 export interface IBuyerQuestionOutput {
   question: string;
@@ -29,6 +30,9 @@ export interface IAiSuggestion extends Document {
   // receipt_match only (11 §9).
   receipt?: IReceiptSuggestionOutput;
   editedReceipt?: IReceiptSuggestionEdit;
+  // 5d chat kinds only (13 §6).
+  chat?: IChatSuggestion;
+  editedChat?: IChatSuggestionEdit;
   schemaVersion: number;
   reasons: string[];
   status: AiSuggestionStatus;

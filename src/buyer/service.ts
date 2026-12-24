@@ -125,6 +125,8 @@ class BuyerService {
       lastContactAt: buyer.lastContactAt,
       enquiredAt: buyer.enquiredAt,
       updatedAt: buyer.updatedAt,
+      // 5d (correction 2.3): the list shows "Do not contact".
+      optedOut: buyer.optedOut,
     };
   }
 

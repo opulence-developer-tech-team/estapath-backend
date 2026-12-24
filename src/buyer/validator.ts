@@ -18,6 +18,7 @@ import {
   INoteInput,
   INoteParams,
   IStageInput,
+  IUndoOptOutInput,
   ISwitchesInput,
 } from "./interface";
 
@@ -157,6 +158,20 @@ class BuyerValidator {
         .allow("")
         .when("stage", { is: BuyerStage.Lost, otherwise: Joi.forbidden() })
         .messages({ "any.unknown": "Only a lost buyer has a reason." }),
+    });
+    return commonValidator.validate({ body: schema, params }, req, res, next);
+  }
+
+  // 5d (correction 2.3): the reason is kept on the timeline and in the audit log.
+  public undoOptOut(req: Request, res: Response, next: NextFunction) {
+    const reason = "Say why the buyer may be contacted again.";
+    const schema = Joi.object<IUndoOptOutInput>({
+      reason: Joi.string().trim().min(3).max(BUYER_LIMITS.optOutUndoReason).required().messages({
+        "any.required": reason,
+        "string.empty": reason,
+        "string.min": reason,
+        "string.max": `The reason must be at most ${BUYER_LIMITS.optOutUndoReason} characters.`,
+      }),
     });
     return commonValidator.validate({ body: schema, params }, req, res, next);
   }

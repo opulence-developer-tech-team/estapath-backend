@@ -1,6 +1,6 @@
 import mongoose, { Query, Schema } from "mongoose";
 import { IAiSuggestion } from "./interface";
-import { AiEffect, AiSuggestionKind, AiSuggestionStatus } from "./enum";
+import { AiEffect, AiSuggestionKind, AiSuggestionStatus, CHAT_SUGGESTION_KINDS } from "./enum";
 import { AiModel } from "../llm/enum";
 import { tenantPlugin } from "../plugins/tenant";
 import { AppError } from "../utils/error";
@@ -38,6 +38,18 @@ const aiSuggestionSchema = new Schema<IAiSuggestion>(
       },
     },
     editedReceipt: { type: Schema.Types.Mixed },
+    // 5d (13 §6): what a chat read proposes, checked by code: its import and
+    // slot, the proposal, the field's value when it was made (`before`, the
+    // stale check), and the quoted messages. Masked text only.
+    chat: {
+      type: Schema.Types.Mixed,
+      immutable: true,
+      required: function (this: IAiSuggestion) {
+        return CHAT_SUGGESTION_KINDS.includes(this.kind);
+      },
+    },
+    // What the person accepted when they changed it first.
+    editedChat: { type: Schema.Types.Mixed },
     schemaVersion: { type: Number, required: true, min: 1, immutable: true },
     reasons: { type: [{ type: String, maxlength: 300 }], default: [], validate: { validator: (value: unknown[]) => value.length <= 10, message: "At most 10 reasons." } },
     status: { type: String, enum: Object.values(AiSuggestionStatus), default: AiSuggestionStatus.Pending, required: true },
@@ -76,5 +88,11 @@ aiSuggestionSchema.plugin(tenantPlugin);
 
 aiSuggestionSchema.index({ organizationId: 1, subjectEntity: 1, subjectId: 1, status: 1, createdAt: -1 });
 aiSuggestionSchema.index({ organizationId: 1, aiRunId: 1 });
+// 5d: one suggestion per slot of a chat import, so a retried read only
+// creates the missing ones (13 §7).
+aiSuggestionSchema.index(
+  { organizationId: 1, "chat.chatImportId": 1, "chat.slot": 1 },
+  { unique: true, name: "chat_suggestion_slot", partialFilterExpression: { "chat.chatImportId": { $exists: true } } }
+);
 
 export const AiSuggestion = mongoose.model<IAiSuggestion>("AiSuggestion", aiSuggestionSchema);

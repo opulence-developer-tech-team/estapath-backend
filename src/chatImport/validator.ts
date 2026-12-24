@@ -5,10 +5,13 @@ import { cursorUtil } from "../utils/cursor";
 import { DateOrder } from "../importBatch/enum";
 import { ChatSenderRole } from "./enum";
 import { CHAT_LIMITS } from "./constants";
-import { IConfirmChatInput, IImportedMessagesQuery, IPasteChatInput, IRemoveChatInput, IUploadChatQuery } from "./interface";
+import { IChatDecisionInput, IConfirmChatInput, IImportedMessagesQuery, IPasteChatInput, IRemoveChatInput, ISuggestionParams, IUploadChatQuery } from "./interface";
+import { BuyerStage, LostReason } from "../buyer/enum";
+import { BUYER_LIMITS } from "../buyer/constants";
 
 const params = commonValidator.idParams("Chat import");
 const buyerParams = commonValidator.idParams("Buyer");
+const suggestionParams = Joi.object<ISuggestionParams>({ id: commonValidator.id("Chat import").required(), sid: commonValidator.id("Suggestion").required() });
 
 class ChatImportValidator {
   // The file's bytes are the body; the buyer and the file's name are in the query.
@@ -69,6 +72,34 @@ class ChatImportValidator {
         .messages({ "any.required": "Say why you are removing it.", "string.empty": "Say why you are removing it.", "string.min": "Say why you are removing it." }),
     });
     return commonValidator.validate({ body: schema, params }, req, res, next);
+  }
+
+  // Accept, with what the person changed first (13 §6). Which keys a kind
+  // takes, and each value, is checked by the decision service.
+  public accept(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IChatDecisionInput>({
+      text: Joi.string().trim().min(1).max(CHAT_LIMITS.summaryChars).messages({
+        "string.empty": "Please write the summary.",
+        "string.max": `The summary must be at most ${CHAT_LIMITS.summaryChars} characters.`,
+      }),
+      stage: Joi.string().valid(...Object.values(BuyerStage)),
+      lostReason: Joi.string().valid(...Object.values(LostReason)),
+      lostNote: Joi.string().trim().max(BUYER_LIMITS.lostNote).allow(""),
+      nextAction: Joi.string().trim().min(1).max(BUYER_LIMITS.nextAction).messages({
+        "string.empty": "Please write the next action.",
+        "string.max": `The next action must be at most ${BUYER_LIMITS.nextAction} characters.`,
+      }),
+      nextActionAt: Joi.date().iso().min("2000-01-01").max("2100-01-01").allow(null).messages({ "date.base": "Please choose a real date.", "date.format": "Please choose a real date." }),
+      value: Joi.alternatives().try(
+        Joi.string().trim().max(BUYER_LIMITS.interestNotes),
+        Joi.object({ budgetMinMinor: Joi.number().integer().min(0).allow(null), budgetMaxMinor: Joi.number().integer().min(0).allow(null) })
+      ),
+    });
+    return commonValidator.validate({ body: schema, params: suggestionParams }, req, res, next);
+  }
+
+  public reject(req: Request, res: Response, next: NextFunction) {
+    return commonValidator.validate({ params: suggestionParams }, req, res, next);
   }
 
   public importId(req: Request, res: Response, next: NextFunction) {

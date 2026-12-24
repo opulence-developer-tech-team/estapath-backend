@@ -33,6 +33,7 @@ export const BUYER_LIMITS = {
   noteBody: 5000,
   callNotes: 2000,
   callDurationSeconds: 86_400,
+  optOutUndoReason: 300,
 } as const;
 
 // How a person links a buyer to a campaign: chosen from the list, or found

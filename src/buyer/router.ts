@@ -87,6 +87,13 @@ BuyerRouter.patch("/:id/assignment", [owner, buyerValidator.assign], utils.wrapA
 BuyerRouter.patch("/:id/next-action", [buyerValidator.nextAction], utils.wrapAsync(buyerController.setNextAction.bind(buyerController)));
 
 /**
+ * @route POST /api/v1/buyers/:id/opt-out/undo
+ * @desc Undo "asked not to be contacted", with a reason (13 §6.6)
+ * @access Owner/Admin; the assigned sales rep
+ */
+BuyerRouter.post("/:id/opt-out/undo", [buyerValidator.undoOptOut, idempotencyKey], utils.wrapAsync(buyerController.undoOptOut.bind(buyerController)));
+
+/**
  * @route PATCH /api/v1/buyers/:id/switches
  * @desc Turn sales automation or payment reminders on or off (reminders need a sale)
  * @access Owner/Admin; the assigned sales rep

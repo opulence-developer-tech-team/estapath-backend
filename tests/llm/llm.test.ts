@@ -42,6 +42,8 @@ describe("pricing (Anthropic pricing page, 7 Dec 2026)", () => {
       [AiTask.ImportReadPhoto]: AiModel.Opus55,
       [AiTask.ReceiptReadImage]: AiModel.Sonnet55,
       [AiTask.ReceiptReadText]: AiModel.Haiku55,
+      // 5d: the owner's decision (24 December 2026), until the live check shows a cheaper model scores as well.
+      [AiTask.ChatRead]: AiModel.Sonnet55,
     });
     for (const model of Object.values(config.ai.models)) expect(Object.values(AiModel)).toContain(model);
   });

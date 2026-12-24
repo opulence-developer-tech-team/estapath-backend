@@ -3,7 +3,9 @@ import { CustomRequest, IQueryId } from "../utils/interface";
 import { MessageResponse, RequestSource } from "../utils/enum";
 import { utils } from "../utils";
 import { chatImportService } from "./service";
-import { IChatImport, IConfirmChatInput, IImportedMessagesQuery, IPasteChatInput, IRemoveChatInput, IUploadChatQuery } from "./interface";
+import { IChatDecisionInput, IChatImport, IConfirmChatInput, IImportedMessagesQuery, IPasteChatInput, IRemoveChatInput, ISuggestionParams, IUploadChatQuery } from "./interface";
+import { chatDecisionService } from "./decide";
+import { IAiSuggestion } from "../aiSuggestion/interface";
 import { IUser } from "../user/interface";
 import { userService } from "../user/service";
 
@@ -12,8 +14,10 @@ const ok = (res: Response, description: string, data: unknown, status = 200) => 
 // The chat import screens (13 §10). Every route checks the buyer's scope
 // through the service: a rep sees only their own buyers.
 class ChatImportController {
-  private async send(res: Response, description: string, chatImport: IChatImport, user: IUser, status = 200, extra: Record<string, unknown> = {}) {
-    return ok(res, description, { chatImport: await chatImportService.toPublic(chatImport, user, true), ...extra }, status);
+  // The import with its cards: one read of the suggestions, one of the names.
+  private async send(res: Response, description: string, chatImport: IChatImport, user: IUser, status = 200, extra: Record<string, unknown> = {}, loaded?: IAiSuggestion[]) {
+    const suggestions = loaded ?? (await chatImportService.suggestionsOf(chatImport));
+    return ok(res, description, { chatImport: await chatImportService.toPublic(chatImport, user, true, undefined, suggestions), ...extra }, status);
   }
 
   public async upload(req: CustomRequest, res: Response) {
@@ -31,8 +35,10 @@ class ChatImportController {
   public async get(req: CustomRequest, res: Response) {
     const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     const { chatImport } = await chatImportService.findForUser(id, req.user!);
-    const accepted = await chatImportService.acceptedFrom(chatImport);
-    return this.send(res, "Chat import fetched.", chatImport, req.user!, 200, { accepted });
+    // The cards are read once; the accepted ones are listed from them.
+    const suggestions = await chatImportService.suggestionsOf(chatImport);
+    const accepted = chatImportService.acceptedOf(suggestions);
+    return this.send(res, "Chat import fetched.", chatImport, req.user!, 200, { accepted }, suggestions);
   }
 
   public async confirm(req: CustomRequest, res: Response) {
@@ -52,7 +58,33 @@ class ChatImportController {
     const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     const { reason } = utils.input<IRemoveChatInput>(res, RequestSource.Body);
     const { chatImport, accepted } = await chatImportService.remove(req.user!, id, reason);
-    return this.send(res, "Import removed. Its messages no longer show.", chatImport, req.user!, 200, { accepted });
+    // Its pending cards were withdrawn; the accepted ones are listed to check.
+    return this.send(res, "Import removed. Its messages no longer show.", chatImport, req.user!, 200, { accepted }, []);
+  }
+
+  public async accept(req: CustomRequest, res: Response) {
+    const { id, sid } = utils.input<ISuggestionParams>(res, RequestSource.Params);
+    const body = utils.input<IChatDecisionInput>(res, RequestSource.Body);
+    const { chatImport } = await chatDecisionService.accept(req.user!, req.organization!, id, sid, body);
+    return this.send(res, "Saved.", chatImport, req.user!);
+  }
+
+  public async reject(req: CustomRequest, res: Response) {
+    const { id, sid } = utils.input<ISuggestionParams>(res, RequestSource.Params);
+    const { chatImport } = await chatDecisionService.reject(req.user!, req.organization!, id, sid);
+    return this.send(res, "Rejected. Nothing was changed.", chatImport, req.user!);
+  }
+
+  public async done(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const { chatImport } = await chatDecisionService.done(req.user!, id);
+    return this.send(res, "Review finished.", chatImport, req.user!);
+  }
+
+  public async readAgain(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const { chatImport } = await chatDecisionService.readAgain(req.user!, id);
+    return this.send(res, "Estapath AI is reading the chat again.", chatImport, req.user!, 202);
   }
 
   public async listForBuyer(req: CustomRequest, res: Response) {

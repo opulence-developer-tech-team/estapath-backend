@@ -1,6 +1,8 @@
 import * as z from "zod/v4";
 import { AiTask } from "./enum";
 import { DateOrder, ImportField } from "../importBatch/enum";
+import { ChatDetailField, ChatFlagType } from "../chatImport/enum";
+import { BuyerStage, LostReason } from "../buyer/enum";
 
 // Zod is for LLM output only (Q2); HTTP input stays on Joi. Every object is
 // strict: a key we didn't ask for fails the answer. Lengths aren't enforced
@@ -106,6 +108,35 @@ export const receiptReadSchema = z
 
 export type IReceiptReadOutput = z.infer<typeof receiptReadSchema>;
 
+// 5d (13 §5, §7): an imported chat read. Only "stage" and "nextAction" hold
+// a forbidden part, and the checker exempts exactly those two names for this
+// task (stage only to the four values below); the stage's other keys are
+// named move* so nothing else needs an exemption (correction 2.6).
+export const CHAT_READ_STAGES = [BuyerStage.Contacted, BuyerStage.Qualified, BuyerStage.Negotiation, BuyerStage.Lost] as const;
+const messageRef = z.string().regex(/^m\d{1,6}$/);
+const score = z.number().min(0).max(1);
+
+export const chatReadSchema = z
+  .object({
+    summary: z.string().max(600).nullable(),
+    details: z
+      .array(z.object({ field: z.enum(ChatDetailField), text: z.string().min(1).max(500), ref: messageRef, confidence: score }).strict())
+      .max(12),
+    stage: z.enum(CHAT_READ_STAGES).nullable(),
+    lostReason: z.enum(LostReason).nullable(),
+    moveRef: messageRef.nullable(),
+    moveWhy: z.string().max(300).nullable(),
+    moveConfidence: score.nullable(),
+    nextAction: z.string().max(280).nullable(),
+    nextDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+    nextRef: messageRef.nullable(),
+    nextConfidence: score.nullable(),
+    flags: z.array(z.object({ type: z.enum(ChatFlagType), quote: z.string().min(1).max(300), ref: messageRef }).strict()).max(60),
+  })
+  .strict();
+
+export type IChatReadOutput = z.infer<typeof chatReadSchema>;
+
 export const OUTPUT_SCHEMAS = {
   [AiTask.SuggestBuyerQuestions]: suggestBuyerQuestionsSchema,
   [AiTask.ImportMapColumns]: importMapColumnsSchema,
@@ -113,6 +144,7 @@ export const OUTPUT_SCHEMAS = {
   [AiTask.ImportReadPhoto]: importReadPhotoSchema,
   [AiTask.ReceiptReadImage]: receiptReadSchema,
   [AiTask.ReceiptReadText]: receiptReadSchema,
+  [AiTask.ChatRead]: chatReadSchema,
 } satisfies Record<AiTask, z.ZodType>;
 
 export interface ITaskOutputs {
@@ -122,4 +154,5 @@ export interface ITaskOutputs {
   [AiTask.ImportReadPhoto]: IImportReadPhotoOutput;
   [AiTask.ReceiptReadImage]: IReceiptReadOutput;
   [AiTask.ReceiptReadText]: IReceiptReadOutput;
+  [AiTask.ChatRead]: IChatReadOutput;
 }

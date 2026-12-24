@@ -31,7 +31,9 @@ const UNUSABLE = "Estapath AI gave an answer we couldn't use, so nothing was sho
 export type ImportAiTask = AiTask.ImportMapColumns | AiTask.ImportReadRows | AiTask.ImportReadPhoto;
 // Tasks on data the organisation gives us, with no estate gate: imports
 // (5b) and receipts (5c).
-export type DataAiTask = ImportAiTask | AiTask.ReceiptReadImage | AiTask.ReceiptReadText;
+// 5d: an imported chat (13 §7) is the organisation's data too: no estate
+// information goes into its prompt, so it has no estate gate.
+export type DataAiTask = ImportAiTask | AiTask.ReceiptReadImage | AiTask.ReceiptReadText | AiTask.ChatRead;
 
 interface IRunDataTask<T extends DataAiTask> {
   task: T;
@@ -43,6 +45,8 @@ interface IRunDataTask<T extends DataAiTask> {
   images?: ILlmImage[];
   // What the answer holds, for AiRun.suggestionCount (cells, lines, columns).
   count: (value: ITaskOutputs[T]) => number;
+  // 5d: refuse, rather than cut, an untrusted block over the cap (13 §5).
+  strict?: boolean;
 }
 
 interface IRunEstateTask {
@@ -181,7 +185,7 @@ class AiRunner {
     };
     await this.checkLimits(organization, base);
 
-    const prompt = buildPrompt(task, input.reference, input.untrusted);
+    const prompt = buildPrompt(task, input.reference, input.untrusted, { strict: input.strict });
     const ran: IAiRunInput = { ...base, inputDigest: prompt.inputDigest, untrustedSections: prompt.untrustedSections + (input.images?.length ?? 0) };
     const started = Date.now();
     let response;

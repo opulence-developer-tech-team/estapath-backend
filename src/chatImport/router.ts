@@ -71,3 +71,31 @@ ChatImportRouter.post("/:id/discard", [chatImportValidator.importId, idempotency
  * @access Owner/Admin; the rep who made it while the buyer is theirs
  */
 ChatImportRouter.post("/:id/remove", [chatImportValidator.remove, idempotencyKey], handle(chatImportController.remove));
+
+/**
+ * @route POST /api/v1/chat-imports/:id/suggestions/:sid/accept
+ * @desc Accept one AI suggestion, changed first or as it is; the change goes through the service that owns the field
+ * @access Owner/Admin; sales reps (their assigned buyers)
+ */
+ChatImportRouter.post("/:id/suggestions/:sid/accept", [chatImportValidator.accept, idempotencyKey], handle(chatImportController.accept));
+
+/**
+ * @route POST /api/v1/chat-imports/:id/suggestions/:sid/reject
+ * @desc Reject one AI suggestion; nothing changes
+ * @access Owner/Admin; sales reps (their assigned buyers)
+ */
+ChatImportRouter.post("/:id/suggestions/:sid/reject", [chatImportValidator.reject, idempotencyKey], handle(chatImportController.reject));
+
+/**
+ * @route POST /api/v1/chat-imports/:id/done
+ * @desc Finish the review; the original file is deleted 30 days later
+ * @access Owner/Admin; sales reps (their assigned buyers)
+ */
+ChatImportRouter.post("/:id/done", [chatImportValidator.importId, idempotencyKey], handle(chatImportController.done));
+
+/**
+ * @route POST /api/v1/chat-imports/:id/read-again
+ * @desc Have Estapath AI read the chat again, after it was unavailable or over the limit
+ * @access Owner/Admin; sales reps (their assigned buyers)
+ */
+ChatImportRouter.post("/:id/read-again", [chatImportValidator.importId, idempotencyKey], handle(chatImportController.readAgain));

@@ -6,6 +6,14 @@ export enum AiSuggestionKind {
   BuyerQuestion = "buyer_question",
   // 5c: a receipt read, with the buyers it may belong to (11 §9).
   ReceiptMatch = "receipt_match",
+  // 5d: from an imported WhatsApp chat (13 §6).
+  ChatSummary = "chat_summary",
+  StageChange = "stage_change",
+  NextAction = "next_action",
+  BuyerFieldUpdate = "buyer_field_update",
+  // Something a person must handle; "Got it" changes nothing, except a
+  // stop request, whose main action marks the buyer not to be contacted.
+  ChatFlag = "chat_flag",
 }
 
 export enum AiSuggestionStatus {
@@ -18,17 +26,41 @@ export enum AiSuggestionStatus {
 }
 
 // The only changes a suggestion can make, and only when a person accepts it.
-// Nothing here touches money, prices, payments, balances or stages.
+// Nothing here touches money, prices, payments or balances. Stages only
+// through the stage service, only to the stages in 13 §6.2 (never a sale
+// stage, never Enquiry or the inspection stages).
 export enum AiEffect {
   // Add the question (unanswered) to the estate's property information draft.
   AddDraftQuestion = "add_draft_question",
   // 5c: a payment recorded from the receipt, pending verification. Never
   // confirmed by a suggestion: only a person's verification does that.
   RecordPendingPayment = "record_pending_payment",
+  // 5d (13 §6): keep the summary on the buyer; move the stage; set the next
+  // action; set one buyer detail; mark the buyer not to be contacted.
+  SetBuyerSummary = "set_buyer_summary",
+  MoveBuyerStage = "move_buyer_stage",
+  SetNextAction = "set_next_action",
+  SetBuyerField = "set_buyer_field",
+  MarkOptedOut = "mark_opted_out",
 }
 
 // Each kind's allowed effects: accepting can do these and nothing else.
 export const ALLOWED_EFFECTS: Record<AiSuggestionKind, AiEffect[]> = {
   [AiSuggestionKind.BuyerQuestion]: [AiEffect.AddDraftQuestion],
   [AiSuggestionKind.ReceiptMatch]: [AiEffect.RecordPendingPayment],
+  [AiSuggestionKind.ChatSummary]: [AiEffect.SetBuyerSummary],
+  [AiSuggestionKind.StageChange]: [AiEffect.MoveBuyerStage],
+  [AiSuggestionKind.NextAction]: [AiEffect.SetNextAction],
+  [AiSuggestionKind.BuyerFieldUpdate]: [AiEffect.SetBuyerField],
+  // Only a stop_contact flag; every other flag has no effect at all.
+  [AiSuggestionKind.ChatFlag]: [AiEffect.MarkOptedOut],
 };
+
+// 5d: the chat kinds, whose suggestion carries `chat`.
+export const CHAT_SUGGESTION_KINDS: readonly AiSuggestionKind[] = [
+  AiSuggestionKind.ChatSummary,
+  AiSuggestionKind.StageChange,
+  AiSuggestionKind.NextAction,
+  AiSuggestionKind.BuyerFieldUpdate,
+  AiSuggestionKind.ChatFlag,
+];

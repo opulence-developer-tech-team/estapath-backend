@@ -242,9 +242,12 @@ describe("metering and the organisation's allowance", () => {
     expect(usage.plan).toBe("pilot");
     // 5b (D4): Sonnet maps columns, Haiku reads cells, Opus reads ledger photos;
     // 5c: Sonnet reads receipt images, Haiku pasted alerts.
+    // 5d (§11 answer 6): Sonnet reads imported chats until the live check
+    // shows a cheaper model scores as well.
     expect(usage.models).toEqual({ suggest_buyer_questions: "claude-haiku-5-5", import_map_columns: "claude-sonnet-5-5", import_read_rows: "claude-haiku-5-5", import_read_photo: "claude-opus-5-5",
       receipt_read_image: "claude-sonnet-5-5",
       receipt_read_text: "claude-haiku-5-5",
+      chat_read: "claude-sonnet-5-5",
     });
     expect(usage.runs[0]).toMatchObject({ task: "suggest_buyer_questions", model: "claude-haiku-5-5", outcome: "ok", estate: { id: estateId, name: "Metered Estate" } });
     expect(usage.runs[0].requestedBy.name).toBe("Ada Obi");
