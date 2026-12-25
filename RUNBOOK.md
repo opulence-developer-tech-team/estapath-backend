@@ -539,7 +539,14 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
 
 **Limits** (`src/chatImport/constants.ts`): a file up to 20 MB, 5 MB of text, 150,000 pasted characters, 20,000 messages, 50 people, 20 imports per buyer a day, 20 cards per read (a stop request and a payment claim are always kept). The AI reads the most recent 60,000 characters; the word check covers every saved message.
 
-**How long things are kept.** The import record and its messages: until the buyer is anonymised; a removed import is marked, never erased, and its messages stop showing everywhere. The stored file (the parsed, masked chat, never the raw export): deleted 30 days after review, 14 days after an import nobody confirmed or reviewed, and at once when the import is discarded or removed. A group chat's file is replaced on confirm by one without "Someone else".
+**How long things are kept.** The import record and its messages: until the buyer is anonymised; a removed import is marked, never erased, and its messages stop showing everywhere. The stored file (the parsed, masked chat, never the raw export) is deleted (corrected 25 December 2026):
+- **never confirmed** (who is who not saved): the import is abandoned and its file deleted at 14 days;
+- **confirmed but not reviewed** (the AI's cards never finished): the import is abandoned at 14 days, and its file deleted 30 days later;
+- **reviewed**: 30 days after the review;
+- **discarded or removed**: at once;
+- **failed** (the save finally failed, closing fix 1.1): at once; if that deletion fails, the next hourly sweep deletes it, and the sweep also deletes the files of failed imports from before the fix.
+
+A group chat's file is replaced on confirm by one without "Someone else".
 
 **Masking.** Bank, card, BVN and NIN numbers are removed before anything is stored. Phone numbers and emails become `[phone]` and `[email]` in what the model reads. An inspection note is masked the same way before the model sees it; the rep's own words are saved as typed (`outcome.repNote`).
 
