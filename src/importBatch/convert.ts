@@ -24,7 +24,12 @@ const foreignMark = (text: string, currency: string) => Object.entries(CURRENCY_
 const ownMarks = (currency: string) => CURRENCY_MARKS[currency] ?? /(?!)/g;
 const MULTIPLIERS: Record<string, number> = { k: 1_000, m: 1_000_000, mn: 1_000_000, million: 1_000_000, b: 1_000_000_000, bn: 1_000_000_000, billion: 1_000_000_000 };
 // One amount: 1,200,000 / 1200000 / 1.2m / 600k / 4.8 million, with an optional sign or brackets.
-const AMOUNT_TOKEN = /(\()?\s*(-)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(k|mn|m|million|bn|b|billion)?\b\s*(\))?/gi;
+// Final fix 1.1: the number alone, starting where a run of digits starts.
+// The old pattern also took an optional "(", "-" and ")" around it, which
+// nothing read; with its spaces on both sides of each, a long run of spaces
+// (or of digits before a letter) was tried from every character, so 60,000
+// characters took 19 s. The same numbers are found.
+const AMOUNT_TOKEN = /(?<!\d)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:\s*(k|mn|m|million|bn|b|billion))?\b/gi;
 
 export interface IAmountReading {
   minor: number;
@@ -94,7 +99,7 @@ class ImportConvert {
     const plain = this.cleanText(text).replace(ownMarks(currency), " ");
     const found = new Set<number>();
     for (const match of plain.matchAll(AMOUNT_TOKEN)) {
-      const [, , , whole, fraction, suffix] = match;
+      const [, whole, fraction, suffix] = match;
       const minor = this.toMinor(whole, fraction, suffix, exponent);
       if (minor) found.add(minor);
     }

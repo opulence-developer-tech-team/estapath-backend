@@ -60,7 +60,10 @@ const ATTACHED = /^<attached: [^<>]{1,200}>$/;
 const FILE_ATTACHED = /^[^\s/\\][^/\\]{0,200}\.[A-Za-z0-9]{1,5} \(file attached\)$/;
 const DELETED = /^(?:This message was deleted|You deleted this message)\.?$/;
 const MISSED = /^Missed (?:group )?(?:voice|video) call(?:, Tap to call back)?\.?$/;
-const EDITED = /\s*<This message was edited>$/;
+// Read without a pattern (final fix 1.1): "\s*<…>$" tried every start in a
+// long run of spaces, and a line can be 5 MB.
+const EDITED_MARK = "<This message was edited>";
+const withoutEdited = (body: string) => (body.endsWith(EDITED_MARK) ? body.slice(0, -EDITED_MARK.length).trimEnd() : null);
 
 export interface IChatStamp {
   // The date's first and second numbers as written, and the year (2000 +
@@ -272,8 +275,9 @@ class ChatParser {
       }
 
       const message: IParsedMessage = { seq: messages.length, line: lineNumber, span: 1, stamp: header.stamp, sender, text: body };
-      if (EDITED.test(body)) {
-        body = body.replace(EDITED, "");
+      const unedited = withoutEdited(body);
+      if (unedited !== null) {
+        body = unedited;
         message.text = body;
         message.edited = true;
         counts.edited++;

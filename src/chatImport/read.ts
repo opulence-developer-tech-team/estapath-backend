@@ -107,7 +107,8 @@ const foreignCurrency = (text: string, own: string) => Object.entries(FOREIGN).f
 // are figures of their own (fault 1.5): each must be in a source as the
 // same kind, and is taken out before amounts are read, so "3pm" is never
 // three million and "20%" never matches "20 plots".
-const PERCENT = /(\d+(?:\.\d+)?)\s*(?:%|per\s?cent\b)/gi;
+// Not inside a longer number (final fix 1.1: one try per number, not one per digit).
+const PERCENT = /(?<!\d)(\d+(?:\.\d+)?)\s*(?:%|per\s?cent\b)/gi;
 const TIME = /\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b|\b(\d{1,2}):(\d{2})\b/gi;
 const timeOf = (match: RegExpMatchArray) => {
   if (match[3]) return `${Number(match[1]) % 12 + (match[3].toLowerCase() === "pm" ? 12 : 0)}:${match[2] ?? "00"}`;

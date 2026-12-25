@@ -9,7 +9,35 @@ import { phoneUtil } from "../utils/phone";
 
 export const PHONE = "[phone]";
 export const EMAIL = "[email]";
-const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// An email, tried at one place in each run of the characters before "@"
+// (final fix 1.1). Tried from every character, a long run of them took
+// time growing with the square of its length; from anywhere in one run the
+// answer is the same (the part before "@" always reaches the run's end), so
+// one try per run finds the same emails.
+const EMAIL_AT = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/y;
+const isLocal = (char: string) => /[A-Za-z0-9._%+-]/.test(char);
+export const withoutEmails = (text: string) => {
+  const parts: string[] = [];
+  let kept = 0;
+  let i = 0;
+  while (i < text.length) {
+    if (!isLocal(text[i])) {
+      i++;
+      continue;
+    }
+    EMAIL_AT.lastIndex = i;
+    const found = EMAIL_AT.exec(text);
+    if (found) {
+      parts.push(text.slice(kept, i), EMAIL);
+      i += found[0].length;
+      kept = i;
+      continue;
+    }
+    while (i < text.length && isLocal(text[i])) i++;
+  }
+  parts.push(text.slice(kept));
+  return parts.join("");
+};
 const PHONE_LABEL = /^[+\d][\d\s().-]{5,24}$/;
 
 // A message body as it is stored.
@@ -29,7 +57,7 @@ export const readLabel = (label: string, country: string): { e164: string | null
 
 // Phone numbers and emails out of text for a prompt (after maskBody).
 export const maskForPrompt = (text: string, country: string): string => {
-  let out = text.replace(EMAIL_PATTERN, EMAIL);
+  let out = withoutEmails(text);
   const found = findPhoneNumbersInText(out, country as CountryCode);
   for (const number of [...found].sort((a, b) => b.startsAt - a.startsAt)) out = `${out.slice(0, number.startsAt)}${PHONE}${out.slice(number.endsAt)}`;
   return out;
