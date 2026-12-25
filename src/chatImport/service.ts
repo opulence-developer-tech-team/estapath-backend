@@ -553,6 +553,7 @@ class ChatImportService {
       canRemove: this.canRemove(user, chatImport),
       suggestionsLeftOut: chatImport.suggestionsLeftOut,
       summaryLeftOut: Boolean(chatImport.summaryLeftOut),
+      figuresLeftOut: chatImport.figuresLeftOut ?? 0,
       ...(suggestions && { suggestions: suggestions.map((suggestion) => this.publicSuggestion(suggestion, names, removed)) }),
     };
   }

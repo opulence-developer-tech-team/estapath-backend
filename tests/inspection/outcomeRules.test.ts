@@ -64,6 +64,12 @@ describe("the answer checked against the rep's note", () => {
     expect(result.dropped.sort()).toEqual([OutcomeField.NextAction, OutcomeField.Notes, OutcomeField.Objections].sort());
   });
 
+  it("an invented percentage is caught, even when the number is in the note (fault 1.5)", () => {
+    const result = check({ tidyNotes: "Wants 15% off.", concerns: ["Asked for 2% less"], nextAction: "Offer 15% off" }, "wants 15 plots, asked for a discount");
+    expect(result.proposal).toMatchObject({ notes: null, objections: [], nextAction: null });
+    expect(result.dropped.sort()).toEqual([OutcomeField.NextAction, OutcomeField.Notes, OutcomeField.Objections].sort());
+  });
+
   it("a figure in words must be in the note too", () => {
     expect(check({ tidyNotes: "Wants three plots." }, "wants two plots").proposal.notes).toBeNull();
     expect(check({ tidyNotes: "Wants two plots." }, "wants two plots").proposal.notes).toBe("Wants two plots.");

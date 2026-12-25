@@ -103,16 +103,48 @@ const FOREIGN: Record<string, RegExp> = {
 };
 const foreignCurrency = (text: string, own: string) => Object.entries(FOREIGN).find(([code, mark]) => code !== own && mark.test(text))?.[0] ?? null;
 
+// A percentage ("10%", "10 per cent") and a clock time ("3pm", "15:30")
+// are figures of their own (fault 1.5): each must be in a source as the
+// same kind, and is taken out before amounts are read, so "3pm" is never
+// three million and "20%" never matches "20 plots".
+const PERCENT = /(\d+(?:\.\d+)?)\s*(?:%|per\s?cent\b)/gi;
+const TIME = /\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b|\b(\d{1,2}):(\d{2})\b/gi;
+const timeOf = (match: RegExpMatchArray) => {
+  if (match[3]) return `${Number(match[1]) % 12 + (match[3].toLowerCase() === "pm" ? 12 : 0)}:${match[2] ?? "00"}`;
+  return `${Number(match[4])}:${match[5]}`;
+};
+const figureParts = (text: string) => {
+  const percents = [...text.matchAll(PERCENT)].map((match) => String(Number(match[1])));
+  const withoutPercents = text.replace(PERCENT, " ");
+  const times = [...withoutPercents.matchAll(TIME)].map(timeOf);
+  return { percents, times, rest: withoutPercents.replace(TIME, " ") };
+};
+
 // Every figure in the text, in digits or in words, is in one of the
 // sources (a message read, or a rep's note).
 export const figuresIn = (text: string, sources: string[], currency: string) => {
   const exponent = moneyUtil.exponent(currency);
   const sourceText = sources.join("\n");
-  const inSources = new Set(sources.flatMap((source) => importConvert.amountCandidates(source.replace(/[^\d.,kmbilon\s]/gi, " "), exponent, currency)));
-  const amounts = importConvert.amountCandidates(text.replace(/[^\d.,kmbilon\s]/gi, " "), exponent, currency);
+  const own = figureParts(text);
+  const from = sources.map(figureParts);
+  const percents = new Set(from.flatMap((part) => part.percents));
+  const times = new Set(from.flatMap((part) => part.times));
+  if (own.percents.some((percent) => !percents.has(percent))) return false;
+  if (own.times.some((time) => !times.has(time))) return false;
+  const inSources = new Set(from.flatMap((part) => importConvert.amountCandidates(part.rest.replace(/[^\d.,kmbilon\s]/gi, " "), exponent, currency)));
+  const amounts = importConvert.amountCandidates(own.rest.replace(/[^\d.,kmbilon\s]/gi, " "), exponent, currency);
   if (amounts.some((amount) => !inSources.has(amount))) return false;
   const words = text.match(NUMBER_WORDS) ?? [];
   return words.every((word) => new RegExp(`\\b${word}\\b`, "i").test(sourceText));
+};
+
+// A next action never suggests a price or a discount (fault 1.5). Code
+// can't tell "repeat the buyer's ask" from "offer a price", so a next
+// action holding a price, a percentage or a discount is left out.
+const PRICE = /[₦$£€]|\b(?:ngn|naira|usd|dollars?|pounds?|euros?)\b|\d[\d,.]*\s*(?:k|m|mn|million|bn|b|billion)\b|\b\d{1,3}(?:,\d{3})+\b|\b\d{5,}\b|\b(?:discount|rebate|price\s+(?:cut|reduction|drop)|(?:reduce|lower|cut|drop)\s+the\s+price)\b|\d\s*off\b/i;
+export const holdsPrice = (text: string) => {
+  const { percents, rest } = figureParts(text);
+  return percents.length > 0 || PRICE.test(rest);
 };
 
 // Every figure in the summary is in a message that was read (13 §6.1).
@@ -155,6 +187,9 @@ export const keepSuggestions = <T extends { kind: AiSuggestionKind; order: numbe
   const kept = [...first, ...rest].slice(0, Math.max(CHAT_LIMITS.suggestions, first.length));
   return { kept, leftOut: list.length - kept.length };
 };
+
+// The fields whose words are kept as written.
+const FREE_TEXT_FIELDS = [ChatDetailField.City, ChatDetailField.InterestNotes, ChatDetailField.Estate];
 
 // ---- countries -------------------------------------------------------------------
 
@@ -341,7 +376,7 @@ class ChatRead {
     }
 
     const candidates = await this.candidates(output ?? null, { buyer, organization, chatImport, refs, readRefs, read, all });
-    await this.save(chatImport, buyer, candidates.list, runId, output ? candidates.summaryLeftOut : false);
+    await this.save(chatImport, buyer, candidates.list, runId, output ? candidates.summaryLeftOut : false, output ? candidates.figuresLeftOut : 0);
   }
 
   // Code checks each proposal against its source (13 §6) and gives the cards in order.
@@ -393,6 +428,7 @@ class ChatRead {
     // Buyer details (13 §6.4), one per field, from the buyer's own messages.
     const details: ICandidate[] = [];
     const seen = new Set<ChatDetailField>();
+    let detailsLeftOut = 0;
     const estates = output?.details.some((detail) => detail.field === ChatDetailField.Estate) ? await Estate.find().select("name").limit(200).lean() : [];
     for (const detail of output?.details ?? []) {
       const message = cited(detail.ref);
@@ -404,6 +440,12 @@ class ChatRead {
         continue;
       }
       if (seen.has(detail.field)) continue;
+      // Words kept as written (the city, the interest notes, an estate not
+      // matched): a figure in them must be in the chat (fault 1.5).
+      if (FREE_TEXT_FIELDS.includes(detail.field) && !figuresInChat(detail.text, read, organization.currency)) {
+        detailsLeftOut++;
+        continue;
+      }
       const proposal = this.detail(detail.field, detail.text, message, buyer, organization, estates);
       if (proposal === "foreign_budget") {
         addFlag(ChatFlagType.PriceTalk, quoteOf(message, ChatFlagSource.Ai, detail.ref));
@@ -428,7 +470,11 @@ class ChatRead {
     }
 
     // The summary: offered only if every figure in it is in the chat (13 §6.1).
+    // So is every other card's own text (fault 1.5); what is left out for a
+    // figure is counted for the review screen.
     let summaryLeftOut = false;
+    let figuresLeftOut = 0;
+    const fits = (text: string) => figuresInChat(text, read, currency);
     if (output?.summary) {
       if (figuresInChat(output.summary, read, currency)) {
         list.push({ kind: AiSuggestionKind.ChatSummary, order: 10, proposal: { text: output.summary.trim() }, before: buyer.aiSummary?.text ?? null, quotes: [] });
@@ -447,13 +493,17 @@ class ChatRead {
           before: buyer.stage,
           quotes: [quoteOf(message, ChatFlagSource.Ai, output.moveRef!)],
           confidence: output.moveConfidence ?? undefined,
-          why: output.moveWhy ?? undefined,
+          // A reason with a figure not in the chat: the stage stays, the reason goes.
+          why: output.moveWhy && fits(output.moveWhy) ? output.moveWhy : undefined,
         });
+        if (output.moveWhy && !fits(output.moveWhy)) figuresLeftOut++;
       }
     }
 
     // The next action (13 §6.3): a date only after today and within 366 days.
-    if (output?.nextAction?.trim()) {
+    const nextAction = output?.nextAction?.trim();
+    if (nextAction && (!fits(nextAction) || holdsPrice(nextAction))) figuresLeftOut++;
+    else if (output?.nextAction?.trim()) {
       const message = cited(output.nextRef);
       const today = zonedTime.calendarDate(new Date(), organization.timezone);
       const latest = zonedTime.addCalendarDays(today, 366);
@@ -469,7 +519,7 @@ class ChatRead {
     }
     details.forEach((detail, index) => list.push({ ...detail, order: 20 + index }));
     list.sort((a, b) => a.order - b.order);
-    return { list, summaryLeftOut };
+    return { list, summaryLeftOut, figuresLeftOut: figuresLeftOut + detailsLeftOut };
   }
 
   // One buyer detail as a value code made, with the field's current value.
@@ -543,7 +593,7 @@ class ChatRead {
   // At most 20 suggestions; stop_contact and payment_claim always kept
   // (they come first); what's left out is counted (correction 2.5). Then
   // the import is ready for review.
-  private async save(chatImport: IChatImport, buyer: IBuyer, list: ICandidate[], runId: Types.ObjectId | undefined, summaryLeftOut: boolean) {
+  private async save(chatImport: IChatImport, buyer: IBuyer, list: ICandidate[], runId: Types.ObjectId | undefined, summaryLeftOut: boolean, figuresLeftOut: number) {
     const { kept, leftOut } = keepSuggestions(list);
     const ids: Types.ObjectId[] = [];
     if (kept.length && runId) {
@@ -584,7 +634,7 @@ class ChatRead {
     }
     await ChatImport.updateOne(
       { _id: chatImport._id, status: ChatImportStatus.Reading },
-      { $set: { status: ChatImportStatus.ReadyForReview, aiSuggestionIds: ids, suggestionsLeftOut: leftOut, ...(summaryLeftOut && { summaryLeftOut: true }) } }
+      { $set: { status: ChatImportStatus.ReadyForReview, aiSuggestionIds: ids, suggestionsLeftOut: leftOut, figuresLeftOut, ...(summaryLeftOut && { summaryLeftOut: true }) } }
     );
   }
 }

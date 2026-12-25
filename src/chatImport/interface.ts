@@ -94,6 +94,9 @@ export interface IChatImport extends Document {
   slotBase?: number;
   // The summary had a figure that isn't in the chat, so it isn't offered (13 §6.1).
   summaryLeftOut?: boolean;
+  // Other cards, or a stage's reason, left out for a figure not in the
+  // chat, or a next action with a price or a percentage (fault 1.5).
+  figuresLeftOut?: number;
   notice?: string;
   confirmedAt?: Date;
   confirmedBy?: Types.ObjectId;
@@ -176,6 +179,7 @@ export interface IPublicChatImport {
   canRemove: boolean;
   suggestionsLeftOut: number;
   summaryLeftOut: boolean;
+  figuresLeftOut: number;
   suggestions?: IPublicChatSuggestion[];
 }
 

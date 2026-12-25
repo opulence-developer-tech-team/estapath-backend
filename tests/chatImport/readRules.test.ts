@@ -79,4 +79,19 @@ describe("a summary's figures must be in the chat (13 §6.1)", () => {
     expect(figuresInChat("The buyer has ₦90,000,000.", chat, "NGN")).toBe(false);
     expect(figuresInChat("The buyer wants five plots.", chat, "NGN")).toBe(false);
   });
+
+  it("a percentage is a figure of its own: in the chat as a percentage, or left out (fault 1.5)", () => {
+    expect(figuresInChat("Wants 10% off.", [read("can I get 10% off?")], "NGN")).toBe(true);
+    expect(figuresInChat("Wants 10 percent off.", [read("can I get 10% off?")], "NGN")).toBe(true);
+    expect(figuresInChat("Wants 20% off.", [read("I want 20 plots")], "NGN")).toBe(false);
+    expect(figuresInChat("Wants 15% off.", [read("can I get a discount?")], "NGN")).toBe(false);
+    expect(figuresInChat("Wants 20 plots.", [read("I want 20% off")], "NGN")).toBe(false);
+  });
+
+  it("a time is a figure too, and \"3pm\" is not three million (fault 1.5)", () => {
+    expect(figuresInChat("Call her at 3pm.", [read("call me by 3pm")], "NGN")).toBe(true);
+    expect(figuresInChat("Call her at 3 pm.", [read("call me by 3pm")], "NGN")).toBe(true);
+    expect(figuresInChat("Call her at 4pm.", [read("call me by 3pm")], "NGN")).toBe(false);
+    expect(figuresInChat("The budget is 3m.", [read("call me by 3pm")], "NGN")).toBe(false);
+  });
 });

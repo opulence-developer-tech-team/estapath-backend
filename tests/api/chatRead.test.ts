@@ -235,6 +235,62 @@ describe("the AI read: suggestions checked by code, nothing changed", () => {
     expect(details[0].proposal.value).toEqual(["plot"]);
   });
 
+  it("a made-up figure is left out of every card, not only the summary; a next action never holds a price (fault 1.5)", async () => {
+    const chat = [
+      "[10/12/2026, 09:00:00] Kemi Adewale: Good morning, can I get 10% off the 25m plot?",
+      "[10/12/2026, 09:05:00] Ada Okafor: Let me ask the office",
+      "[10/12/2026, 09:06:00] Kemi Adewale: I live in Lekki and I want to inspect on Saturday at 3pm",
+    ].join("\n");
+    const run = async (make: (request: ILlmRequest) => Record<string, unknown>) => {
+      const buyerId = await addBuyer(owner, "Kemi Adewale");
+      scripted(make);
+      return imported(owner, buyerId, Buffer.from(chat + "\n"), "Kemi Adewale", ["Ada Okafor"]);
+    };
+
+    // Figures not in the chat: the next action, the stage's reason, the interest notes and the city.
+    const invented = await run((request) => ({
+      summary: "Kemi asked for 10% off the 25m plot and wants to inspect on Saturday at 3pm.",
+      stage: "qualified",
+      moveRef: refOf(request, "want to inspect on Saturday"),
+      moveWhy: "She has 40 million ready and wants to inspect at 4pm",
+      moveConfidence: 0.8,
+      nextAction: "Call her at 11am to confirm the visit",
+      nextRef: refOf(request, "want to inspect on Saturday"),
+      nextConfidence: 0.8,
+      details: [
+        { field: "interest_notes", text: "Wants 3 plots near the gate", ref: refOf(request, "10% off"), confidence: 0.8 },
+        { field: "city", text: "Lekki Phase 2", ref: refOf(request, "I live in Lekki"), confidence: 0.9 },
+      ],
+    }));
+    expect(cardOf(invented, "chat_summary")).toBeDefined();
+    expect(cardOf(invented, "next_action")).toBeUndefined();
+    const stage = cardOf(invented, "stage_change");
+    expect(stage.proposal.stage).toBe("qualified");
+    expect(stage.why).toBeUndefined();
+    expect((invented.suggestions as Json[]).filter((card) => card.kind === "buyer_field_update")).toEqual([]);
+    expect(invented.figuresLeftOut).toBe(4);
+
+    // The same figures as the chat are kept, but a next action with a price or a percentage never is.
+    for (const nextAction of ["Offer her 10% off the plot", "Tell her the 25m price stands", "Offer her a discount"]) {
+      const priced = await run((request) => ({
+        moveWhy: null,
+        nextAction,
+        nextRef: refOf(request, "10% off"),
+        nextConfidence: 0.8,
+        details: [
+          { field: "interest_notes", text: "Asked for 10% off the 25m plot", ref: refOf(request, "10% off"), confidence: 0.8 },
+          { field: "city", text: "Lekki", ref: refOf(request, "I live in Lekki"), confidence: 0.9 },
+        ],
+      }));
+      expect(cardOf(priced, "next_action"), nextAction).toBeUndefined();
+      expect((priced.suggestions as Json[]).filter((card) => card.kind === "buyer_field_update").map((card) => card.proposal.field).sort()).toEqual(["city", "interest_notes"]);
+      expect(priced.figuresLeftOut).toBe(1);
+    }
+    const plain = await run((request) => ({ nextAction: "Confirm the Saturday 3pm visit", nextRef: refOf(request, "want to inspect on Saturday"), nextConfidence: 0.8 }));
+    expect(cardOf(plain, "next_action").proposal.nextAction).toBe("Confirm the Saturday 3pm visit");
+    expect(plain.figuresLeftOut).toBe(0);
+  });
+
   it("a budget only from the buyer's own words; another currency is a flag, never a figure", async () => {
     const buyerId = await addBuyer(owner, "Tunde Bakare");
     const chat = [

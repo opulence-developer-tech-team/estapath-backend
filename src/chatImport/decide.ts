@@ -458,7 +458,7 @@ class ChatDecisionService {
     const queued = await ChatImport.findOneAndUpdate(
       { _id: chatImport._id, status: ChatImportStatus.ReadyForReview, aiOutput: { $exists: false }, "job.state": { $exists: false } },
       {
-        $set: { status: ChatImportStatus.Reading, slotBase, aiSuggestionIds: [], suggestionsLeftOut: 0, job: { kind: ChatJobKind.Read, state: ChatJobState.Queued, by: user._id, queuedAt: now, attempts: 0 } },
+        $set: { status: ChatImportStatus.Reading, slotBase, aiSuggestionIds: [], suggestionsLeftOut: 0, figuresLeftOut: 0, job: { kind: ChatJobKind.Read, state: ChatJobState.Queued, by: user._id, queuedAt: now, attempts: 0 } },
         $unset: { readProblem: 1, notice: 1, summaryLeftOut: 1 },
       },
       { returnDocument: "after" }

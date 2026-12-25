@@ -95,6 +95,8 @@ const chatImportSchema = new Schema<IChatImport>(
     // After "Read again" (13 §7), the new read's suggestions start at this slot.
     slotBase: { type: Number, min: 0 },
     summaryLeftOut: { type: Boolean },
+    // Cards or a stage's reason left out for a figure not in the chat, or a next action with a price (fault 1.5).
+    figuresLeftOut: { type: Number, default: 0, min: 0 },
     notice: { type: String, maxlength: 500 },
     confirmedAt: { type: Date },
     confirmedBy: { type: Schema.Types.ObjectId, ref: "User" },
