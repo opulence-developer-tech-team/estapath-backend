@@ -96,9 +96,9 @@ describe("the packer (13 §5): nothing is ever cut without saying so", () => {
 });
 
 describe("stop and payment phrases, by market (13 §6.6, correction 2.5)", () => {
-  // Fault 1.4: an entry may end in a condition (<end>); the sentence is the words without it.
+  // Fault 1.4: an entry may end in a condition (<end>, <unless-when>); the sentence is the words without it.
   it.each(phrases.lists("NG").stop)("NG stop: %s", (phrase) => {
-    expect(phrases.asksToStop(`Hello. ${phrase.replace(/ <end>$/, "").toUpperCase()} please`, "NG")).toBe(true);
+    expect(phrases.asksToStop(`Hello. ${phrase.replace(/ <[a-z-]+>$/, "").toUpperCase()} please`, "NG")).toBe(true);
   });
 
   it("the owner's added phrases are in the list", () => {
@@ -178,7 +178,6 @@ describe("more ways of saying stop and paid, with or without the apostrophe (fau
       "Dont call me now, I'm in a meeting",
       "do not call me on Sunday please",
       "don't text me after 9, call instead",
-      "don't message me on WhatsApp, use email",
       "I have sent the form",
       "Ive sent the documents you asked for",
       "I have sent my brother to see the site",
@@ -198,6 +197,61 @@ describe("more ways of saying stop and paid, with or without the apostrophe (fau
     expect(phrases.claimsPayment("I have sent 2m to the account", "NG")).toBe(true);
     expect(phrases.claimsPayment("I have sent ₦500,000", "NG")).toBe(true);
     expect(phrases.claimsPayment("ive paid the balance", "NG")).toBe(true);
+  });
+});
+
+describe("don't call, message or text me is a stop request unless a time or a condition follows (final fix 1.3)", () => {
+  const both = (text: string) => [text, text.replace(/'/g, "")];
+  it.each(
+    [
+      "Don't message me, I'm not interested",
+      "Dont call me 🙏",
+      "don't text me or call me",
+      "do not message me on this number",
+      "Don't call me I am not interested",
+      "Do not call me again, please",
+      "don't message me on WhatsApp, use email",
+      "don't call me again before 5pm",
+      "don't call me anymore after this",
+      "don't call me",
+      "do not text me!!",
+      "don't call me back",
+      "don't msg me",
+      "don't call me, before you ask I'm not buying",
+    ].flatMap(both)
+  )("stop: %s", (text) => {
+    expect(phrases.asksToStop(text, "NG")).toBe(true);
+    expect(phrases.asksToStop(text, "GH")).toBe(true);
+  });
+
+  it.each(
+    [
+      "don't call me before 5pm",
+      "don't call me now I'm driving",
+      "don't call me right now",
+      "don't text me until tomorrow",
+      "don't call me till evening",
+      "do not call me after 6",
+      "don't call me today",
+      "don't call me tonight",
+      "don't call me tomorrow, call Friday",
+      "don't call me this morning",
+      "don't call me this afternoon",
+      "don't call me this evening",
+      "don't call me while I'm at work",
+      "don't call me when I'm at work",
+      "don't call me if it's about the old plot",
+      "don't call me unless the price changes",
+      "don't call me at 3pm",
+      "don't call me at 10:30",
+      "don't call me by 9",
+      "do not call me on Monday",
+      "don't message me on sundays",
+      "don't call me on weekends",
+      "don't call me during work hours",
+    ].flatMap(both)
+  )("not a stop: %s", (text) => {
+    expect(phrases.asksToStop(text, "NG")).toBe(false);
   });
 });
 

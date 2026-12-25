@@ -11,7 +11,16 @@
 //            "anymore", "please", "o" ("don't call me." but not "don't call
 //            me before 5pm");
 //   <money>  only before a sum or a money word ("I have sent the money",
-//            "I have sent 2m", but not "I have sent the form").
+//            "I have sent 2m", but not "I have sent the form");
+//   <unless-when>  always, unless a time or a condition follows straight
+//            after (final fix 1.3): before, until, till, after, now, right
+//            now, today, tonight, tomorrow, this morning/afternoon/evening,
+//            while, when, if, unless, during, "at" or "by" with a time, "on"
+//            a named day or weekends. "Don't call me, I'm not interested",
+//            "don't text me or call me" and "do not message me on this
+//            number" match; "don't call me before 5pm" and "don't call me
+//            now I'm driving" don't. With "again" or "anymore" it always
+//            matches.
 // A wrong stop card costs one tap; a missed one breaks a buyer's request,
 // so when words can't be told apart, they match.
 
@@ -32,12 +41,14 @@ const COMMON: IPhraseList = {
     "don't contact",
     "do not contact",
     "don't call me again",
-    "don't call me <end>",
-    "do not call me <end>",
-    "don't message me <end>",
-    "do not message me <end>",
-    "don't text me <end>",
-    "do not text me <end>",
+    "don't call me <unless-when>",
+    "do not call me <unless-when>",
+    "don't message me <unless-when>",
+    "do not message me <unless-when>",
+    "don't msg me <unless-when>",
+    "do not msg me <unless-when>",
+    "don't text me <unless-when>",
+    "do not text me <unless-when>",
     "stop calling",
     "leave me alone",
     "take me off your list",
@@ -88,11 +99,15 @@ const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const END = "(?:\\s+(?:again|anymore|any\\s+more|ever|please|pls|abeg|o))*\\s*(?:[.!?]|$)";
 const MONEY = "\\s+(?:(?:the|my|your|it\\s+to\\s+the)\\s+)?(?:money|payment|transfer|balance|deposit|funds|cash|amount|naira|₦|n?\\d)";
 
+const DAY = "(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?|weekends?";
+const WHEN = `\\s+(?:(?:before|until|till|after|now|right\\s+now|today|tonight|tomorrow|this\\s+(?:morning|afternoon|evening)|while|when|if|unless|during|on\\s+(?:${DAY}))(?![\\p{L}\\p{N}])|(?:at|by)\\s+(?:\\d|(?:noon|midnight|night)(?![\\p{L}\\p{N}])))`;
+
 const pattern = (phrase: string) => {
-  const [words, condition] = phrase.split(/ (?=<(?:end|money)>$)/);
+  const [words, condition] = phrase.split(/ (?=<(?:end|money|unless-when)>$)/);
   const body = escape(normalise(words)).replace(/ /g, "\\s+");
   if (condition === "<end>") return `${body}${END}`;
   if (condition === "<money>") return `${body}(?=${MONEY})`;
+  if (condition === "<unless-when>") return `${body}(?![\\p{L}\\p{N}])(?!${WHEN})`;
   // Whole words: "remove me" doesn't match inside "remove meat", nor "stop calling" in "nonstop calling".
   return `${body}(?![\\p{L}\\p{N}])`;
 };

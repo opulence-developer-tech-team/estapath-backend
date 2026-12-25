@@ -589,6 +589,34 @@ describe("the AI over its limit or unavailable: the messages are saved, the manu
     expect(twice.body.description).toBe("Estapath AI already read this chat.");
   });
 
+  // Final fix 1.3: "don't" or "do not", then call, message or text, then
+  // "me" is a stop request unless a time or a condition follows straight after.
+  it.each([
+    ["Don't message me, I'm not interested", true],
+    ["Dont call me 🙏", true],
+    ["don't text me or call me", true],
+    ["do not message me on this number", true],
+    ["Don't call me I am not interested", true],
+    ["Do not call me again, please", true],
+    ["don't message me on WhatsApp, use email", true],
+    ["Dont msg me again", true],
+    ["don't call me before 5pm", false],
+    ["don't call me now I'm driving", false],
+    ["do not text me until Monday", false],
+    ["Don't call me on Sunday please", false],
+    ["dont call me at 2, I have a meeting", false],
+  ])("unavailable: the word check reads %j as a stop request: %s", async (words, stop) => {
+    const buyerId = await addBuyer(owner, `Word Check ${phoneCounter}`);
+    const name = `Word Check ${phoneCounter}`;
+    fakeProvider.script(new LlmError(AiErrorCode.Unavailable, "down"));
+    const chat = Buffer.from(`[03/12/2026, 09:14:05] Tola (Sales): Good morning, are you still interested in Palm Grove?\n[03/12/2026, 09:20:11] ${name}: ${words}\n`);
+    const chatImport = await imported(owner, buyerId, chat, name, ["Tola (Sales)"]);
+    expect(chatImport.readProblem).toBe(ChatReadProblem.Unavailable);
+    const card = cardOf(chatImport, "chat_flag", "stop_contact");
+    if (stop) expect(card?.quotes[0].source, words).toBe(ChatFlagSource.WordCheck);
+    else expect(card, words).toBeUndefined();
+  });
+
   it("over the organisation's limit: 'read next month', nothing read, the messages saved", async () => {
     const buyerId = await addBuyer(owner, "Chidinma Eze");
     await requestContext.runAsPlatform(() => Organization.updateOne({ _id: orgId }, { $set: { "ai.monthlyAllowanceMicroUsd": 0 } }));
