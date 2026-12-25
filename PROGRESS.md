@@ -611,6 +611,73 @@ How I read 04 and 07 where they leave room (please check):
 **Later items (not in 5d):**
 - Editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3), so the AI helper works there too.
 
+## 5d closing fixes (25 December 2026, waiting for review)
+
+The owner's review of Stage 2 found six faults in the chat import (doc 13, "The closing fixes"). Each fix began with a test that failed first.
+
+**The fixes:**
+- **1.1 A failed save kept the file.** When a save finally fails, the stored file is deleted. If that delete fails, the sweep deletes it, and the sweep also cleans up `failed` imports that already exist.
+- **1.2 Removed messages could still be read in cards.** No answer holds a quote from a removed import's message, on any card of any import; it reads "Message removed". A card or summary made from removed messages keeps its kind and status, but its words read "Left out: made from messages that were removed." The stored suggestion and the accepted list are kept.
+- **1.3 The same file again.** The same file is refused only when every message it would save still shows on the buyer.
+- **1.4 Phrases.**
+  - Matching works with or without the apostrophe.
+  - The listed stop and payment phrases were added, with whole-word matching, in one file by market.
+  - "don't call me before 5pm" and "I have sent the form" don't match.
+- **1.5 Figures.**
+  - The summary's figure check now covers the next action, moveWhy (only the reason is left out), interest notes, city and estate. Percentages and times count.
+  - A next action holding a price or a percentage is left out.
+  - The review screen says when something was left out.
+  - The inspection form catches an invented percentage.
+- **1.6 Grouped numbers.** 10- and 11-digit numbers grouped with spaces or dashes are masked in chats, inspection notes and pasted receipts. Money and dates are kept.
+- **Section 2:**
+  - the RUNBOOK §16 14-day rule, with the failed case;
+  - the PROJECT_SPEC "Proxy hops" bold closed;
+  - the two layout points: the summary uses the full width, and the divider sits above the name;
+  - WebP screenshots and design shots (RUNBOOK, "Images are WebP");
+  - connection errors printed without the host (`src/utils/redact.ts`).
+
+**Commits:**
+- Backend:
+  - `a3d17b5` (1.1, 1.2)
+  - `d5b80da` (1.3)
+  - `d0132ed` (1.4)
+  - `bccfd36` (1.5)
+  - `e82f20e` (1.6)
+  - `beb920c` (2.5)
+  - `3847d76` (2.1, 2.2)
+  - this docs commit
+- Frontend:
+  - `8c53cb7` (1.2)
+  - `1d3109d` (1.5)
+  - `bab51e2` (2.3)
+  - `e91cd28` (scenarios 75 and 78)
+  - `427f967` (2.4 WebP)
+  - `08489df` (the speed check's taps from the buyer)
+  - `c6adc2f` (an e2e locator; reason below)
+
+**Query budgets raised, each with its reason beside it:** read an import 5→6; accept, for the stage and for the stop request, 13→14; reject 11→12; Done 10→11. Each gained one query, which finds the buyer's removed imports (fault 1.2).
+
+**Existing tests changed:**
+- `maskPack` "NG stop: %s" now strips the ` <end>` condition marker from a list entry before checking it.
+- The e2e payment-claim test reads the visible "No sale yet." only: Next's streaming leaves a hidden copy, which a probe test showed.
+
+**Verification** (figures in [docs/qa/phase-5-walkthrough.md](docs/qa/phase-5-walkthrough.md), "25 December: 5d closing fixes"):
+- **Tests.**
+  - Backend: 1,346 tests (341 + 268 + 737) and typecheck clean.
+  - Frontend: 112 unit tests, lint and typecheck clean, and 198 e2e passed.
+- **Four local passes from the reset, zero failed steps:**
+
+  | Pass | Steps |
+  | --- | --- |
+  | Development, phone | 640 |
+  | Development, desktop | 643 |
+  | Production, phone | 640 |
+  | Production, desktop | 643 |
+
+- **Atlas check:** 60 of 60 steps passed. 35.6–35.8 ran, and no step needed rule B.
+- **Seeded money** was unchanged before and after: local `a6c4e9a6156a368c`, Atlas `4f4ee5b03eb35ee1`.
+- **Speed.** Three of six phone runs went over a usable limit once each. No limit was raised. "A buyer" is recorded in the PROJECT_SPEC Phase 8 notes, and so are Chat review and Imported messages.
+
 ## 5d Stage 2: WhatsApp chats and inspection notes, built and verified (24 December 2026, waiting for review)
 
 **What was built** (design: [13-chat-notes-design.md](docs/architecture/13-chat-notes-design.md); RUNBOOK §16):

@@ -151,6 +151,12 @@ It prints what it removed, by kind. Phase 1's sign-ups create their own `QA …`
 
 Screenshots of earlier passes, reruns, partial runs, Atlas checks and debugging stay out of git. On 24 December the backend's history was 549.5 MiB (`git count-objects -vH`), with `docs/design` at 215 MB and `docs/qa` at 56 MB, nearly all of it images. Before staging, `git status docs/qa docs/design` should list only the final pass's and the design shots' files.
 
+**Images are WebP (25 December 2026, closing correction 2.4).** From now on every committed screenshot and design shot is WebP at quality 80 (text stays readable): the walkthrough and the design shots convert Playwright's PNG with `sharp` before saving (`e2e/shotFile.ts`; the logo set stays PNG, being pixel-exact icons). Commit only:
+- the new final pass's screenshots;
+- the design shots of the screens that changed (not the whole set again).
+
+Earlier PNGs stay where they are: history is never rewritten, and deleting them now would not make the repository smaller. When a report links an image, link the `.webp`. Write in the report the size the commit adds (`git diff --cached --stat` and the files' total).
+
 ## 4. Run without Docker
 
 **API on an in-memory database with demo data.** This is also what the frontend's Playwright tests use.

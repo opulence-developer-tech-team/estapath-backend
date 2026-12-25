@@ -487,7 +487,9 @@ Each user is restricted to the production cluster. There is no reset user, and n
 
 **The API in the same region as the database (24 December 2026, doc 10 §8.12).** The API (and the web server, which reads from it) must run in the same region as the production database. From here to the test database in another region, a sale's payments read took 2.1–3.0 s, so the web server's 3 s read of the sale page often fell back to the browser's slower read (the Atlas check of 24 December). Choose the cluster region with the server (doc 12 §8, hosting plan) and check it on staging.
 
-**Cut the JavaScript of a first visit (24 December 2026, doc 10 §8.13).** Cut the JavaScript sent on a first visit (about 215–233 KB compressed on the six main screens), the largest part of the time to usable, and measure it on staging.
+**Cut the JavaScript of a first visit (24 December 2026, doc 10 §8.13).** Cut the JavaScript sent on a first visit (about 215–233 KB compressed on the six main screens), the largest part of the time to usable, and measure it on staging. "A buyer" shows why: its time to usable on a phone's first visit (slow 3G) was 7,469 ms at the 5d Stage 2 median against 7,292 ms at Stage 1, after the page gained the WhatsApp chat card; the owner accepted it on 25 December 2026 and its limit (7,600 ms) was not raised.
+
+**Two screens still over the 2.5 s goal (25 December 2026, accepted for 5d).** Chat review and Imported messages are built in the browser, not server-first: on a phone's first visit (slow 3G) their content shows after the scripts, about 7.5–8.0 s (closing-fix runs: Chat review 7,922–7,987 ms, Imported messages 7,519–7,970 ms). Opened the usual way, by a tap from the buyer's page, they show in about 1.3–1.4 s (Chat review 1,303–1,390 ms, Imported messages 1,334–1,377 ms over six runs). Build both server-first in Phase 8, as the six main screens are.
 
 **Check "₦" on real phones (24 December 2026, doc 10 §8.13).** Check "₦" on a real Android phone and a real iPhone: since 5d Stage 1 it is drawn by the phone's own system font, at its regular weight beside Inter's digits.
 
