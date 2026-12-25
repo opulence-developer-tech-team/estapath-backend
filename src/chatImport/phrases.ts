@@ -1,8 +1,19 @@
 // Words a code check looks for in every saved buyer message (13 §6.6,
-// §6.7; correction 2.5): requests to stop contact, and claims of a payment.
-// One file, by market: every market gets the common list (English), and a
-// market adds its own (Nigeria: Pidgin). A hit is a flag for a person,
-// never a change to anything.
+// §6.7; correction 2.5, fault 1.4): requests to stop contact, and claims of
+// a payment. One file, by market: every market gets the common list
+// (English), and a market adds its own (Nigeria: Pidgin). A hit is a flag
+// for a person, never a change to anything.
+//
+// Matching: whole words, any case, curly or straight apostrophe or none
+// ("don't", "dont"), any spacing. A phrase that is also said in ordinary
+// talk carries a condition after it:
+//   <end>    only at the end of a sentence, perhaps after "again",
+//            "anymore", "please", "o" ("don't call me." but not "don't call
+//            me before 5pm");
+//   <money>  only before a sum or a money word ("I have sent the money",
+//            "I have sent 2m", but not "I have sent the form").
+// A wrong stop card costs one tap; a missed one breaks a buyer's request,
+// so when words can't be told apart, they match.
 
 interface IPhraseList {
   stop: string[];
@@ -13,17 +24,48 @@ const COMMON: IPhraseList = {
   stop: [
     "stop messaging",
     "stop messaging me",
+    "stop msging",
     "stop disturbing me",
     "stop texting me",
+    "stop contacting",
+    "stop sending me",
     "don't contact",
     "do not contact",
     "don't call me again",
+    "don't call me <end>",
+    "do not call me <end>",
+    "don't message me <end>",
+    "do not message me <end>",
+    "don't text me <end>",
+    "do not text me <end>",
     "stop calling",
     "leave me alone",
+    "take me off your list",
     "unsubscribe",
     "remove me",
   ],
-  paid: ["i have paid", "i've paid", "i paid", "i have transferred", "i transferred", "i've transferred", "i have sent the money", "i sent the money", "payment made", "transfer done"],
+  paid: [
+    "i have paid",
+    "i've paid",
+    "i paid",
+    "just paid",
+    "i have transferred",
+    "i transferred",
+    "i've transferred",
+    "i have made payment",
+    "i have made the payment",
+    "i have made the transfer",
+    "i have deposited",
+    "i have sent the money",
+    "i sent the money",
+    "i have sent <end>",
+    "i have sent <money>",
+    "i've sent <money>",
+    "payment made",
+    "payment has been made",
+    "money sent",
+    "transfer done",
+  ],
 };
 
 const BY_MARKET: Record<string, IPhraseList> = {
@@ -33,19 +75,31 @@ const BY_MARKET: Record<string, IPhraseList> = {
   },
 };
 
+// Lower case, one space, and no apostrophe at all: "Don’t" and "dont" read the same.
 const normalise = (text: string) =>
   text
     .toLowerCase()
-    .replace(/[’‘`´]/g, "'")
+    .replace(/['’‘`´]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const compile = (phrases: string[]) => {
-  const unique = [...new Set(phrases.map(normalise))].sort((a, b) => b.length - a.length);
+const END = "(?:\\s+(?:again|anymore|any\\s+more|ever|please|pls|abeg|o))*\\s*(?:[.!?]|$)";
+const MONEY = "\\s+(?:(?:the|my|your|it\\s+to\\s+the)\\s+)?(?:money|payment|transfer|balance|deposit|funds|cash|amount|naira|₦|n?\\d)";
+
+const pattern = (phrase: string) => {
+  const [words, condition] = phrase.split(/ (?=<(?:end|money)>$)/);
+  const body = escape(normalise(words)).replace(/ /g, "\\s+");
+  if (condition === "<end>") return `${body}${END}`;
+  if (condition === "<money>") return `${body}(?=${MONEY})`;
   // Whole words: "remove me" doesn't match inside "remove meat", nor "stop calling" in "nonstop calling".
-  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${unique.map((phrase) => escape(phrase).replace(/ /g, "\\s+")).join("|")})(?![\\p{L}\\p{N}])`, "u");
+  return `${body}(?![\\p{L}\\p{N}])`;
+};
+
+const compile = (phrases: string[]) => {
+  const unique = [...new Set(phrases)].sort((a, b) => b.length - a.length);
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${unique.map(pattern).join("|")})`, "u");
 };
 
 const cache = new Map<string, { stop: RegExp; paid: RegExp }>();

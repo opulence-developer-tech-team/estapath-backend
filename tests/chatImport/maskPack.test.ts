@@ -90,8 +90,9 @@ describe("the packer (13 §5): nothing is ever cut without saying so", () => {
 });
 
 describe("stop and payment phrases, by market (13 §6.6, correction 2.5)", () => {
+  // Fault 1.4: an entry may end in a condition (<end>); the sentence is the words without it.
   it.each(phrases.lists("NG").stop)("NG stop: %s", (phrase) => {
-    expect(phrases.asksToStop(`Hello. ${phrase.toUpperCase()} please`, "NG")).toBe(true);
+    expect(phrases.asksToStop(`Hello. ${phrase.replace(/ <end>$/, "").toUpperCase()} please`, "NG")).toBe(true);
   });
 
   it("the owner's added phrases are in the list", () => {
@@ -115,6 +116,82 @@ describe("stop and payment phrases, by market (13 §6.6, correction 2.5)", () =>
     expect(phrases.claimsPayment("I have paid 5 million to your account", "NG")).toBe(true);
     expect(phrases.claimsPayment("I don send am", "NG")).toBe(true);
     expect(phrases.claimsPayment("when should I pay?", "NG")).toBe(false);
+  });
+});
+
+describe("more ways of saying stop and paid, with or without the apostrophe (fault 1.4)", () => {
+  // Each phrase as written with the apostrophe, and without it.
+  const both = (phrase: string) => [phrase, phrase.replace(/'/g, "")];
+  const STOP = [
+    "stop contacting",
+    "stop sending me",
+    "stop msging",
+    "don't message me",
+    "do not message me",
+    "don't call me",
+    "do not call me",
+    "don't text me",
+    "do not text me",
+    "take me off your list",
+    "don't contact",
+    "don't call me again",
+  ];
+  const PAID = [
+    "i've paid",
+    "i have made payment",
+    "i have made the payment",
+    "i have made the transfer",
+    "just paid",
+    "i have sent",
+    "i have deposited",
+    "payment has been made",
+    "money sent",
+    "i've transferred",
+  ];
+
+  it.each(STOP.flatMap(both))("stop: %s", (phrase) => {
+    expect(phrases.asksToStop(`Please ${phrase}.`, "NG")).toBe(true);
+    expect(phrases.asksToStop(phrase.toUpperCase(), "GH")).toBe(true);
+    expect(phrases.asksToStop(phrase.replace(/'/g, "’"), "NG")).toBe(true);
+  });
+
+  it.each(PAID.flatMap(both))("paid: %s", (phrase) => {
+    expect(phrases.claimsPayment(`Good morning. ${phrase}.`, "NG")).toBe(true);
+    expect(phrases.claimsPayment(phrase.toUpperCase(), "GH")).toBe(true);
+  });
+
+  it("the phrases are in the one file's lists", () => {
+    const lists = phrases.lists("NG");
+    for (const phrase of STOP) expect(lists.stop.some((entry) => entry.startsWith(phrase))).toBe(true);
+    for (const phrase of PAID) expect(lists.paid.some((entry) => entry.startsWith(phrase))).toBe(true);
+  });
+
+  it("a stop or call you mean at a time, or a form you sent, is not a match", () => {
+    for (const text of [
+      "don't call me before 5pm",
+      "Dont call me now, I'm in a meeting",
+      "do not call me on Sunday please",
+      "don't text me after 9, call instead",
+      "don't message me on WhatsApp, use email",
+      "I have sent the form",
+      "Ive sent the documents you asked for",
+      "I have sent my brother to see the site",
+      "nonstop contacting is fine",
+      "the money sentence was cut",
+    ]) {
+      expect(phrases.asksToStop(text, "NG"), text).toBe(false);
+      expect(phrases.claimsPayment(text, "NG"), text).toBe(false);
+    }
+  });
+
+  it("the same words meant as stop or paid still match", () => {
+    expect(phrases.asksToStop("Don't call me again o", "NG")).toBe(true);
+    expect(phrases.asksToStop("dont call me anymore", "NG")).toBe(true);
+    expect(phrases.asksToStop("Please don't text me. Thanks", "NG")).toBe(true);
+    expect(phrases.claimsPayment("I have sent the money", "NG")).toBe(true);
+    expect(phrases.claimsPayment("I have sent 2m to the account", "NG")).toBe(true);
+    expect(phrases.claimsPayment("I have sent ₦500,000", "NG")).toBe(true);
+    expect(phrases.claimsPayment("ive paid the balance", "NG")).toBe(true);
   });
 });
 
