@@ -22,6 +22,7 @@ import { AuditEvent } from "../../src/auditEvent/entity";
 import { AuditAction } from "../../src/auditEvent/enum";
 import { Buyer } from "../../src/buyer/entity";
 import { SALE_STAGES } from "../../src/buyer/constants";
+import { REMOVED_WORDS } from "../../src/chatImport/constants";
 import { Organization } from "../../src/organization/entity";
 import { Sale } from "../../src/sale/entity";
 import { SaleAccount } from "../../src/saleAccount/entity";
@@ -721,6 +722,82 @@ describe("scope, isolation and removal", () => {
     expect(await inOrg(() => AiSuggestion.find({ "chat.chatImportId": { $in: [new Types.ObjectId(first.id), new Types.ObjectId(second.id)] } }).lean())).toEqual(stored);
     expect(stored.length, "stored cards").toBeGreaterThan(0);
     expect(stored.some((card) => (card.chat.quotes as Json[]).some((one) => String(one.text).includes("I have paid 5 million")))).toBe(true);
+  });
+
+  it("every card of a removed import, and every later card's words and Current value made from it, are left out (final fix 1.2)", async () => {
+    const buyerId = await addBuyer(owner, "Ngozi Adeyemi");
+    const header = "[01/12/2026, 09:00:00] Tola (Sales): Good morning, are you still looking for a plot?\n[01/12/2026, 09:05:00] Ngozi Adeyemi: Yes. I live in Ibadan and I want a plot near the lake, call me Zebra\n";
+    // A: a summary and a next action with no quote, a stage and a city from a quote.
+    scripted((request) => ({
+      summary: "Zebra lives in Ibadan and wants a plot near the lake.",
+      stage: "contacted",
+      moveRef: refOf(request, "near the lake"),
+      moveWhy: "Zebra answered about the lake plot",
+      moveConfidence: 0.9,
+      nextAction: "Call Zebra about the lake plot",
+      nextConfidence: 0.8,
+      details: [{ field: "city", text: "Ibadan", ref: refOf(request, "I live in Ibadan"), confidence: 0.9 }],
+    }));
+    const first = await imported(owner, buyerId, Buffer.from(header), "Ngozi Adeyemi", ["Tola (Sales)"]);
+    for (const kind of ["chat_summary", "next_action", "stage_change", "buyer_field_update"]) expect(cardOf(first, kind), kind).toBeDefined();
+    expect((await accept(owner, first.id, cardOf(first, "chat_summary").id)).status).toBe(200);
+    expect((await accept(owner, first.id, cardOf(first, "next_action").id, { nextAction: "Zebra edit: call about the lake plot", nextActionAt: null })).status).toBe(200);
+    expect((await accept(owner, first.id, cardOf(first, "stage_change").id)).status).toBe(200);
+    expect((await accept(owner, first.id, cardOf(first, "buyer_field_update").id)).status).toBe(200);
+
+    // B, a longer export: its cards' Current values are what A put on the buyer.
+    const longer = Buffer.from(`${header}[02/12/2026, 10:00:00] Ngozi Adeyemi: Update: I moved to Lagos last week\n`);
+    scripted((request) => ({
+      summary: "The buyer moved to Lagos.",
+      stage: "qualified",
+      moveRef: refOf(request, "near the lake"),
+      moveWhy: "Asked about the lake plot again",
+      moveConfidence: 0.9,
+      nextAction: "Send the Lagos price list",
+      nextConfidence: 0.8,
+      details: [{ field: "city", text: "Lagos", ref: refOf(request, "I moved to Lagos"), confidence: 0.9 }],
+    }));
+    const second = await imported(owner, buyerId, longer, "Ngozi Adeyemi", ["Tola (Sales)"]);
+    expect(cardOf(second, "chat_summary").before).toBe("Zebra lives in Ibadan and wants a plot near the lake.");
+    expect(cardOf(second, "next_action").before).toMatchObject({ nextAction: "Zebra edit: call about the lake plot" });
+    expect(cardOf(second, "buyer_field_update").before).toBe("Ibadan");
+    // B's cards are decided before A goes (removing A expires B's undecided ones); its summary is edited.
+    expect((await accept(owner, second.id, cardOf(second, "chat_summary").id, { text: "Moved from Ibadan to Lagos; Zebra." })).status).toBe(200);
+    for (const kind of ["next_action", "stage_change", "buyer_field_update"]) expect((await accept(owner, second.id, cardOf(second, kind).id)).status, kind).toBe(200);
+
+    expect((await owner.post(`/api/v1/chat-imports/${first.id}/remove`).send({ reason: "Wrong buyer" })).status).toBe(200);
+
+    const words = ["Zebra", "Ibadan", "lake"];
+    for (const id of [first.id, second.id]) {
+      const res = await owner.get(`/api/v1/chat-imports/${id}`);
+      expect(res.status).toBe(200);
+      const text = JSON.stringify(res.body);
+      for (const word of words) expect(text, `${id === first.id ? "A" : "B"} still shows "${word}"`).not.toMatch(new RegExp(word, "i"));
+    }
+    const removedA = (await owner.get(`/api/v1/chat-imports/${first.id}`)).body.data.chatImport as Json;
+    // A: every card, quote or no quote (proposal, before, edited, why, quotes).
+    for (const card of removedA.suggestions as Json[]) expect(card.fromRemoved, card.kind).toBe(true);
+    expect(cardOf(removedA, "chat_summary").proposal.text).toBe(REMOVED_WORDS);
+    expect(cardOf(removedA, "next_action")).toMatchObject({ proposal: { nextAction: REMOVED_WORDS }, edited: { nextAction: REMOVED_WORDS } });
+    expect(cardOf(removedA, "stage_change")).toMatchObject({ proposal: { stage: "contacted" }, why: REMOVED_WORDS });
+    expect(cardOf(removedA, "buyer_field_update").proposal).toMatchObject({ field: "city", display: REMOVED_WORDS });
+    expect(cardOf(removedA, "buyer_field_update").quotes[0]).toMatchObject({ text: "Message removed", removed: true });
+
+    const afterB = (await owner.get(`/api/v1/chat-imports/${second.id}`)).body.data.chatImport as Json;
+    // B's summary and its next action (no quote) were made from every import read, A's too.
+    expect(cardOf(afterB, "chat_summary")).toMatchObject({ proposal: { text: REMOVED_WORDS }, edited: { text: REMOVED_WORDS }, before: REMOVED_WORDS, beforeRemoved: true, fromRemoved: true });
+    expect(cardOf(afterB, "next_action")).toMatchObject({ proposal: { nextAction: REMOVED_WORDS }, before: { nextAction: REMOVED_WORDS }, beforeRemoved: true, fromRemoved: true });
+    // B's stage quotes A's message: its reason goes; the stage stays.
+    expect(cardOf(afterB, "stage_change")).toMatchObject({ proposal: { stage: "qualified" }, why: REMOVED_WORDS, fromRemoved: true });
+    // B's city quotes B's own message: the new value stays, A's value as Current goes.
+    const city = cardOf(afterB, "buyer_field_update");
+    expect(city).toMatchObject({ proposal: { field: "city", display: "Lagos" }, before: REMOVED_WORDS, beforeRemoved: true });
+    expect(city.fromRemoved).toBeUndefined();
+    expect(city.quotes[0].text).toContain("I moved to Lagos");
+
+    // What a person accepted onto the buyer's own record stays (2.1).
+    const buyer = await buyerOf(owner, buyerId);
+    expect(buyer).toMatchObject({ city: "Lagos", nextAction: "Send the Lagos price list", stage: "qualified" });
   });
 
   it("no 5d path in this file changed any money record", async () => {

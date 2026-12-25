@@ -190,6 +190,9 @@ export interface IPublicChatSuggestion {
   status: AiSuggestionStatus;
   proposal: IChatProposal;
   before?: unknown;
+  // The Current value held a removed import's words, so it reads "Left out:
+  // made from messages that were removed." (final fix 1.2).
+  beforeRemoved?: boolean;
   // removed: the message's import was removed, so text is "Message removed".
   quotes: { eventId: string; senderRole: ChatSenderRole; senderLabel: string; at: Date; text: string; source: ChatFlagSource; removed?: boolean }[];
   confidence?: number;

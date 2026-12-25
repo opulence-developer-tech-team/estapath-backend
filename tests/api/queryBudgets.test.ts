@@ -94,7 +94,11 @@ const BUDGET: Record<string, number> = {
   // cards (GET, accept, reject, done), to find the buyer's removed imports, so
   // no quote of a removed message is sent back. A second query (which quoted
   // messages are removed) runs only when the buyer has a removed import, which
-  // this measurement doesn't have.
+  // this measurement doesn't have. Final fix 1.2 (25 December 2026): with a
+  // removed import, and a card holding a Current value, a third reads the
+  // removed imports' accepted cards (by the chat_suggestion_slot index), so a
+  // Current value holding their words is left out. Not measured here either:
+  // no budget changes.
   "GET /chat-imports/:id": 6,
   "POST /chat-imports/:id/confirm": 8,
   "POST /chat-imports/:id/discard": 12,
@@ -166,6 +170,14 @@ const call = async (name: string, method: "get" | "post" | "patch", path: string
   counts.push([name, queriesFor(method.toUpperCase(), path.split("?")[0])]);
   return res.body.data;
 };
+
+// This file's own time limit: 120 s, not the 30 s of every other file. Its
+// first test calls about 60 endpoints one after the other with every
+// database command watched; alone it takes about 17 s, but beside the other
+// test files on this 8 GB machine it went past 30 s twice (24 and 25
+// December 2026) and stopped part-way, with no budget over. A longer limit
+// only lets it finish; every budget stays as it is.
+vi.setConfig({ testTimeout: 120_000 });
 
 describe("database round trips per endpoint (main screens and money actions)", () => {
   beforeAll(async () => {
