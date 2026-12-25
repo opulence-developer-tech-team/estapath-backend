@@ -4,6 +4,7 @@ import { dbConnectOptions } from "../config/db";
 import Logging from "../utils/loggin";
 import { seedDemoData } from "./seedDemo";
 import { demoOrganizationIds, removeWalkthroughRecords, resetConnectionRefusal, resetRefusal } from "./walkthroughReset";
+import { withoutAddresses } from "../utils/redact";
 
 // npm run walkthrough:reset: clears what earlier walkthroughs left in the
 // demo organisations, then reruns the idempotent seed, so every run starts
@@ -35,7 +36,7 @@ const reset = async () => {
 };
 
 reset().catch(async (error) => {
-  Logging.error(`Walkthrough reset failed: ${error.message}`);
+  Logging.error(`Walkthrough reset failed: ${withoutAddresses(error.message)}`);
   await mongoose.disconnect();
   process.exit(1);
 });

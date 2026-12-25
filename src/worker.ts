@@ -5,6 +5,7 @@ import Logging from "./utils/loggin";
 import { unverifiedCleanupJob } from "./unverifiedAccount/job";
 import { importJobs } from "./importBatch/jobs";
 import { chatImportJobs } from "./chatImport/jobs";
+import { withoutAddresses } from "./utils/redact";
 
 // Background jobs process: the daily removal of unverified sign-ups (Phase 1)
 // and the import jobs (5b), whose queue is kept on each ImportBatch. Every
@@ -33,6 +34,6 @@ const startWorker = async () => {
 };
 
 startWorker().catch((error) => {
-  Logging.error(`Worker failed to start: ${error.message}`);
+  Logging.error(`Worker failed to start: ${withoutAddresses(error.message)}`);
   process.exit(1);
 });

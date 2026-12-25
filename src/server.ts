@@ -9,6 +9,7 @@ import { marketConfig } from "./config/market";
 import Logging from "./utils/loggin";
 import { importJobs } from "./importBatch/jobs";
 import { chatImportJobs } from "./chatImport/jobs";
+import { withoutAddresses } from "./utils/redact";
 
 const startServer = async () => {
   await connectDB();
@@ -39,7 +40,7 @@ const startServer = async () => {
         Logging.info("MongoDB connection closed.");
         process.exit(0);
       } catch (err: any) {
-        Logging.error(`Error during disconnection: ${err.message}`);
+        Logging.error(`Error during disconnection: ${withoutAddresses(err.message)}`);
         process.exit(1);
       }
     });
@@ -55,6 +56,6 @@ const startServer = async () => {
 };
 
 startServer().catch((error) => {
-  Logging.error(`CRITICAL FAILURE: ${error.message}`);
+  Logging.error(`CRITICAL FAILURE: ${withoutAddresses(error.message)}`);
   process.exit(1);
 });

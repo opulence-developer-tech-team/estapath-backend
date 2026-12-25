@@ -15,6 +15,7 @@ import { PaymentState } from "../paymentState/entity";
 import { PaymentEvent } from "../paymentEvent/entity";
 import { LedgerEntry } from "../ledgerEntry/entity";
 import { demoOrganizationIds, resetConnectionRefusal, resetRefusal } from "./walkthroughReset";
+import { withoutAddresses } from "../utils/redact";
 
 // npm run walkthrough:money-snapshot [-- <out.json>]: a read-only snapshot of
 // the seeded money (SEED- payments and the seeded money buyers' sales) in the
@@ -75,7 +76,7 @@ const run = async () => {
 };
 
 run().catch(async (error) => {
-  Logging.error(`Money snapshot failed: ${String(error.message).replace(/mongodb(\+srv)?:\/\/\S+/g, "<uri>")}`);
+  Logging.error(`Money snapshot failed: ${withoutAddresses(error.message)}`);
   await mongoose.disconnect();
   process.exit(1);
 });

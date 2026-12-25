@@ -3,6 +3,7 @@ import config, { AppEnvironment } from "../config";
 import { connectDB } from "../config/db";
 import Logging from "../utils/loggin";
 import { seedDemoData } from "./seedDemo";
+import { withoutAddresses } from "../utils/redact";
 
 // npm run seed (and docker compose on start): demo data when SEED_PASSWORD is
 // set; does nothing otherwise. Refused in production.
@@ -19,7 +20,7 @@ const seed = async () => {
 };
 
 seed().catch(async (error) => {
-  Logging.error(`Seed failed: ${error.message}`);
+  Logging.error(`Seed failed: ${withoutAddresses(error.message)}`);
   await mongoose.disconnect();
   process.exit(1);
 });

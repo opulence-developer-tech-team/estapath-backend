@@ -3,6 +3,7 @@ import "./entities";
 import config from "../config";
 import { connectDB } from "../config/db";
 import Logging from "../utils/loggin";
+import { withoutAddresses } from "../utils/redact";
 
 // Builds every schema's indexes and drops ones no schema declares. Run at
 // deploy (autoIndex is off in production) and by docker compose on start.
@@ -17,7 +18,7 @@ const syncIndexes = async () => {
 };
 
 syncIndexes().catch(async (error) => {
-  Logging.error(`Index sync failed: ${error.message}`);
+  Logging.error(`Index sync failed: ${withoutAddresses(error.message)}`);
   await mongoose.disconnect();
   process.exit(1);
 });

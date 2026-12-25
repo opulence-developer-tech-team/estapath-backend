@@ -3,6 +3,7 @@ import config, { AppEnvironment } from "./index";
 import Logging from "../utils/loggin";
 import { requestContext } from "../utils/requestContext";
 import { IDbStats } from "../utils/interface";
+import { withoutAddresses } from "../utils/redact";
 
 mongoose.set("autoIndex", config.db.autoIndex);
 mongoose.set("autoCreate", config.db.autoIndex);
@@ -47,16 +48,13 @@ export const watchCommands = () => {
 export const connectDB = async (uri: string = config.db.uri) => {
   try {
     const conn = await mongoose.connect(uri, dbConnectOptions());
-    const logMessage =
-      config.app.env === AppEnvironment.PRODUCTION
-        ? "Database connection established"
-        : `MongoDB Connected: ${conn.connection.host} 🎂`;
-    Logging.info(logMessage);
+    // Never the host (closing correction 2.5); the database name is enough.
+    Logging.info(config.app.env === AppEnvironment.PRODUCTION ? "Database connection established" : `MongoDB connected: database ${conn.connection.name} 🎂`);
     if (config.db.monitorCommands) watchCommands();
 
     // Handle unexpected disconnection
     mongoose.connection.on("error", (err) => {
-      Logging.error(`MongoDB Connection Error: ${err.message}`);
+      Logging.error(`MongoDB Connection Error: ${withoutAddresses(err.message)}`);
     });
 
     mongoose.connection.on("disconnected", () => {
@@ -67,7 +65,7 @@ export const connectDB = async (uri: string = config.db.uri) => {
       Logging.info("MongoDB reconnected.");
     });
   } catch (error: any) {
-    Logging.error(`Database connection failed: ${error.message}`);
+    Logging.error(`Database connection failed: ${withoutAddresses(error.message)}`);
     process.exit(1);
   }
 };
