@@ -109,6 +109,19 @@ const foreignCurrency = (text: string, own: string) => Object.entries(FOREIGN).f
 // three million and "20%" never matches "20 plots".
 // Not inside a longer number (final fix 1.1: one try per number, not one per digit).
 const PERCENT = /(?<!\d)(\d+(?:\.\d+)?)\s*(?:%|per\s?cent\b)/gi;
+// A percentage in words (final fix 1.4): "ten percent", "twenty-five per
+// cent", "a hundred percent" read as 10, 25 and 100.
+const UNIT_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TEN_WORDS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const WORD_PERCENT = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:(${TEN_WORDS.join("|")})(?:[ \\t-]+(${UNIT_WORDS.slice(1, 10).join("|")}))?|(${UNIT_WORDS.join("|")})|(?:(?:one|a)\\s+)?(hundred))\\s*(?:%|per\\s?cent(?![\\p{L}\\p{N}]))`,
+  "giu"
+);
+const wordPercent = (match: RegExpMatchArray) => {
+  if (match[4]) return "100";
+  if (match[3]) return String(UNIT_WORDS.indexOf(match[3].toLowerCase()));
+  return String((TEN_WORDS.indexOf(match[1].toLowerCase()) + 2) * 10 + (match[2] ? UNIT_WORDS.indexOf(match[2].toLowerCase()) : 0));
+};
 const TIME = /\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b|\b(\d{1,2}):(\d{2})\b/gi;
 const timeOf = (match: RegExpMatchArray) => {
   if (match[3]) return `${Number(match[1]) % 12 + (match[3].toLowerCase() === "pm" ? 12 : 0)}:${match[2] ?? "00"}`;
@@ -116,7 +129,9 @@ const timeOf = (match: RegExpMatchArray) => {
 };
 const figureParts = (text: string) => {
   const percents = [...text.matchAll(PERCENT)].map((match) => String(Number(match[1])));
-  const withoutPercents = text.replace(PERCENT, " ");
+  const withoutDigitPercents = text.replace(PERCENT, " ");
+  percents.push(...[...withoutDigitPercents.matchAll(WORD_PERCENT)].map(wordPercent));
+  const withoutPercents = withoutDigitPercents.replace(WORD_PERCENT, " ");
   const times = [...withoutPercents.matchAll(TIME)].map(timeOf);
   return { percents, times, rest: withoutPercents.replace(TIME, " ") };
 };
@@ -125,7 +140,6 @@ const figureParts = (text: string) => {
 // sources (a message read, or a rep's note).
 export const figuresIn = (text: string, sources: string[], currency: string) => {
   const exponent = moneyUtil.exponent(currency);
-  const sourceText = sources.join("\n");
   const own = figureParts(text);
   const from = sources.map(figureParts);
   const percents = new Set(from.flatMap((part) => part.percents));
@@ -135,8 +149,11 @@ export const figuresIn = (text: string, sources: string[], currency: string) => 
   const inSources = new Set(from.flatMap((part) => importConvert.amountCandidates(part.rest.replace(/[^\d.,kmbilon\s]/gi, " "), exponent, currency)));
   const amounts = importConvert.amountCandidates(own.rest.replace(/[^\d.,kmbilon\s]/gi, " "), exponent, currency);
   if (amounts.some((amount) => !inSources.has(amount))) return false;
-  const words = text.match(NUMBER_WORDS) ?? [];
-  return words.every((word) => new RegExp(`\\b${word}\\b`, "i").test(sourceText));
+  // Number words outside the percentages and times, in the sources' words
+  // outside theirs: "ten plots" isn't backed by "ten percent off".
+  const words = own.rest.match(NUMBER_WORDS) ?? [];
+  const sourceWords = new Set(from.flatMap((part) => (part.rest.match(NUMBER_WORDS) ?? []).map((word) => word.toLowerCase())));
+  return words.every((word) => sourceWords.has(word.toLowerCase()));
 };
 
 // A next action never suggests a price or a discount (fault 1.5). Code
@@ -156,7 +173,7 @@ export const figuresInChat = (summary: string, read: IReadMessage[], currency: s
 export const parseBudget = (text: string, message: string, currency: string): { min: number; max: number } | null => {
   if (foreignCurrency(text, currency) || foreignCurrency(message, currency)) return null;
   // A percentage ("50% off") is never a budget.
-  if (/\d\s*(%|per\s?cent\b|percent\b)/i.test(text)) return null;
+  if (/\d\s*(%|per\s?cent\b|percent\b)/i.test(text) || figureParts(text).percents.length) return null;
   const exponent = moneyUtil.exponent(currency);
   const tokens = [...text.matchAll(/(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|mn|m|million|bn|b|billion)?\b/gi)].map((match) => ({ number: match[1], suffix: match[2] }));
   if (!tokens.length || tokens.length > 2) return null;

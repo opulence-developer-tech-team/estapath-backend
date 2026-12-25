@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Types } from "mongoose";
-import { allowedStages, figuresInChat, keepSuggestions, parseBudget } from "../../src/chatImport/read";
+import { allowedStages, figuresInChat, holdsPrice, keepSuggestions, parseBudget } from "../../src/chatImport/read";
 import { AiSuggestionKind } from "../../src/aiSuggestion/enum";
 import { ChatFlagType, ChatSenderRole } from "../../src/chatImport/enum";
 import { BuyerStage } from "../../src/buyer/enum";
@@ -86,6 +86,25 @@ describe("a summary's figures must be in the chat (13 §6.1)", () => {
     expect(figuresInChat("Wants 20% off.", [read("I want 20 plots")], "NGN")).toBe(false);
     expect(figuresInChat("Wants 15% off.", [read("can I get a discount?")], "NGN")).toBe(false);
     expect(figuresInChat("Wants 20 plots.", [read("I want 20% off")], "NGN")).toBe(false);
+  });
+
+  it("a percentage in words is a percentage too (final fix 1.4)", () => {
+    expect(figuresInChat("Wants ten percent off.", [read("I want ten plots")], "NGN")).toBe(false);
+    expect(figuresInChat("Wants twenty-five per cent off.", [read("twenty five plots please")], "NGN")).toBe(false);
+    expect(figuresInChat("Wants ten percent off.", [read("can I get ten percent off?")], "NGN")).toBe(true);
+    expect(figuresInChat("Wants ten percent off.", [read("can I get 10% off?")], "NGN")).toBe(true);
+    expect(figuresInChat("Wants 10% off.", [read("can I get ten percent off?")], "NGN")).toBe(true);
+    expect(figuresInChat("Wants fifty percent now.", [read("fifty plots, a hundred percent sure")], "NGN")).toBe(false);
+    expect(figuresInChat("Is a hundred percent sure.", [read("I am 100% sure")], "NGN")).toBe(true);
+    expect(figuresInChat("Wants ten percent off.", [read("can I get 20% off?")], "NGN")).toBe(false);
+    expect(figuresInChat("Wants ten plots.", [read("can I get ten percent off?")], "NGN")).toBe(false);
+  });
+
+  it("a percentage in words in a next action is a price (final fix 1.4)", () => {
+    expect(holdsPrice("Offer ten percent off")).toBe(true);
+    expect(holdsPrice("Offer twenty five per cent off the plot")).toBe(true);
+    expect(holdsPrice("Offer a hundred percent refund")).toBe(true);
+    expect(holdsPrice("Call about the ten plots")).toBe(false);
   });
 
   it("a time is a figure too, and \"3pm\" is not three million (fault 1.5)", () => {
