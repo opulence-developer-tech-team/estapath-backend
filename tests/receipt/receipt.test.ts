@@ -34,6 +34,35 @@ describe("masking (11 §6)", () => {
     expect(maskSensitive(input)).toEqual({ text: input, removed: 0 });
   });
 
+  // Fault 1.6: an account, BVN or NIN written in groups is still removed.
+  it.each([
+    ["acct 0123 456 789", "acct [number removed]"],
+    ["acct 0123-456-789", "acct [number removed]"],
+    ["bvn 222 1234 5678", "bvn [number removed]"],
+    ["BVN: 222-1234-5678.", "BVN: [number removed]."],
+    ["NIN 123 4567 8901", "NIN [number removed]"],
+    ["acct 012 345 6789 GTB", "acct [number removed] GTB"],
+    ["acct 01 23 45 67 89", "acct [number removed]"],
+    ["acct 0123 - 456 - 789", "acct [number removed]"],
+  ])("grouped: %s", (input, output) => {
+    expect(maskSensitive(input)).toEqual({ text: output, removed: 1 });
+  });
+
+  it.each([
+    "Price 5 000 000 000 for the block",
+    "₦15,000,000",
+    "₦15 000 000",
+    "1 500 000 2 000 000",
+    "plots at 15 000 000 20 000 000 25 000 000",
+    "from 2026-12-03 2026-12-10",
+    "dates 03-12-2026 10-12-2026",
+    "on 03 12 2026 10 12 2026",
+    "call 0803 555 0100",
+    "Plot 12 14 and 16",
+  ])("grouped, keeps %s", (input) => {
+    expect(maskSensitive(input)).toEqual({ text: input, removed: 0 });
+  });
+
   it("a value that was only a removed number is dropped", () => {
     expect(maskValue("0123456789")).toEqual({ value: null, removed: 1 });
     expect(maskValue("ADA OBI 0123456789")).toEqual({ value: "ADA OBI [number removed]", removed: 1 });

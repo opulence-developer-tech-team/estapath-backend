@@ -17,6 +17,12 @@ describe("masking (13 §4.7, correction 2.7)", () => {
     expect(stored.match(/\[number removed\]/g)).toHaveLength(4);
   });
 
+  it("an account or BVN written in groups never stays in a stored body or a note's prompt (fault 1.6)", () => {
+    const stored = maskBody("acct 0123 456 789 or 0123-456-789, bvn 222 1234 5678; price 5 000 000 000, ₦15,000,000 on 03-12-2026");
+    expect(stored).toBe("acct [number removed] or [number removed], bvn [number removed]; price 5 000 000 000, ₦15,000,000 on 03-12-2026");
+    expect(maskNoteForPrompt("pays from acct 0123 456 789, bvn 222-1234-5678", "NG")).toBe("pays from acct [number removed], bvn [number removed]");
+  });
+
   it("an international or spaced phone number is kept when stored, and becomes [phone] in a prompt", () => {
     const stored = maskBody("call +234 803 555 0101 or 0803 555 0100");
     expect(stored).toBe("call +234 803 555 0101 or 0803 555 0100");
