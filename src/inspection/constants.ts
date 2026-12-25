@@ -14,3 +14,11 @@ export const INSPECTION_LIMITS = {
   aheadMs: 366 * 24 * 60 * 60 * 1000,
   behindMs: 7 * 24 * 60 * 60 * 1000,
 };
+
+// Decision 2.1 (final fixes): an outcome's words are saved without account,
+// card, BVN and NIN numbers (receipt/privacy.ts). "[number removed]" (16
+// characters) can stand for as few as 8 ("12******"), with one character
+// between two, so a saved text can be up to 17/9 as long as what was typed:
+// what is stored may be twice the typed limit, and the typed limit is
+// checked on what was typed.
+export const MASKED_GROWTH = 2;

@@ -40,7 +40,11 @@ const buyerSchema = new Schema<IBuyer>(
     lostReason: { type: String, enum: Object.values(LostReason) },
     lostNote: { type: String, trim: true, maxlength: BUYER_LIMITS.lostNote },
     assignedUserId: { type: Schema.Types.ObjectId, ref: "User" },
-    nextAction: { type: String, trim: true, maxlength: BUYER_LIMITS.nextAction },
+    // Twice the typed limit: an inspection's follow-up is saved without
+    // account, card, BVN and NIN numbers, and "[number removed]" is longer
+    // than the number (decision 2.1, final fixes). Typed input is still
+    // checked at BUYER_LIMITS.nextAction.
+    nextAction: { type: String, trim: true, maxlength: BUYER_LIMITS.nextAction * 2 },
     nextActionAt: { type: Date },
     lastContactAt: { type: Date },
     enquiredAt: { type: Date, required: true },

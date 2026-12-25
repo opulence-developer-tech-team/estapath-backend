@@ -24,6 +24,7 @@ import { inspectionService } from "./service";
 import { InspectionStatus } from "./enum";
 import { IInspection, IInspectionStatusInput, IListInspectionsQuery, IOutcomeDraftInput, IRescheduleInput, IScheduleInspectionInput } from "./interface";
 import { inspectionOutcomeService } from "./outcome";
+import { maskSensitive } from "../receipt/privacy";
 
 const NOT_FOUND = "Inspection not found.";
 const BUYER_NOT_FOUND = "Buyer not found.";
@@ -37,6 +38,9 @@ const STATUS_SAVED: Record<InspectionStatus, string> = {
 };
 
 const blank = (value?: string | null) => (value && value.trim() ? value.trim() : undefined);
+// Decision 2.1 (final fixes): account, card, BVN and NIN numbers out of an
+// outcome's words before they are saved; every other word as typed.
+const masked = (value: string) => maskSensitive(value).text;
 
 // The estate (active), the unit (in that estate) and who handles it: a
 // sales rep handles their own; an Owner/Admin picks any active member.
@@ -198,11 +202,14 @@ class InspectionController {
       if (unitIds.length && (await Unit.countDocuments({ _id: { $in: unitIds }, estateId: inspection.estateId }).session(session)) !== unitIds.length) {
         throw new AppError(400, "Please choose units in this estate.");
       }
-      const nextAction = blank(outcome?.nextAction);
+      const typedNextAction = blank(outcome?.nextAction);
+      const nextAction = typedNextAction && masked(typedNextAction);
       // 5d (13 §8): the Fill in with AI draft this outcome came from.
       const suggestion = completed && input.outcomeSuggestionId ? await inspectionOutcomeService.loadFor(inspection, input.outcomeSuggestionId, session) : null;
-      // The rep's note exactly as typed (correction 2.7); only blank is none.
-      const repNote = outcome?.repNote && outcome.repNote.trim() ? outcome.repNote : undefined;
+      // The rep's note as typed (correction 2.7), only without account, card,
+      // BVN and NIN numbers (decision 2.1); only blank is none.
+      const repNote = outcome?.repNote && outcome.repNote.trim() ? masked(outcome.repNote) : undefined;
+      const notes = blank(outcome?.notes);
 
       inspection.set({
         status: input.status,
@@ -211,8 +218,8 @@ class InspectionController {
         outcome: outcome
           ? {
               interestLevel: outcome.interestLevel,
-              objections: (outcome.objections ?? []).map((objection) => objection.trim()).filter(Boolean),
-              notes: blank(outcome.notes),
+              objections: (outcome.objections ?? []).map((objection) => objection.trim()).filter(Boolean).map(masked),
+              notes: notes && masked(notes),
               unitIdsOfInterest: unitIds,
               nextAction,
               nextActionAt: nextAction ? outcome.nextActionAt : undefined,

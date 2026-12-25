@@ -13,6 +13,7 @@ import { AiEffect, AiSuggestionKind, AiSuggestionStatus } from "../../src/aiSugg
 import { AuditEvent } from "../../src/auditEvent/entity";
 import { AuditAction, AuditEntity } from "../../src/auditEvent/enum";
 import { Inspection } from "../../src/inspection/entity";
+import { Buyer } from "../../src/buyer/entity";
 import { OutcomeField } from "../../src/inspection/enum";
 import { Organization } from "../../src/organization/entity";
 import { Sale } from "../../src/sale/entity";
@@ -263,6 +264,48 @@ describe("saving: the existing route decides the suggestion in the same transact
     expect(tooLong.status).toBe(400);
     expect(tooLong.body.description).toBe("Your note can be at most 2000 characters.");
     expect((await inOrg(() => Inspection.findById(other.inspectionId).lean()))?.status).toBe("scheduled");
+  });
+
+  // Decision 2.1 (final fixes): account, card, BVN and NIN numbers, grouped
+  // or not, are removed before the outcome is saved, with the same masker;
+  // phone numbers, emails and every other word stay as typed.
+  it("the rep's note, notes, concerns and next action are saved without account, card, BVN or NIN numbers", async () => {
+    const { buyerId, inspectionId } = await booked(rep);
+    const typed = "  Acct 0123 456 789, BVN 22212345678, card 4111 1111 1111 1111. Call 0803 555 0101 or ada@example.com \n";
+    const res = await complete(rep, inspectionId, {
+      outcome: { repNote: typed, notes: `Paid from 0123456789. ${typed}`, objections: ["Sent 222-1234-5678 by mistake"], nextAction: "Ask about acct 0123-456-789", nextActionAt: inDays(3) },
+    });
+    expect(res.status, res.body.description).toBe(200);
+    const masked = "  Acct [number removed], BVN [number removed], card [number removed]. Call 0803 555 0101 or ada@example.com \n";
+    const stored = await inOrg(() => Inspection.findById(inspectionId).lean());
+    expect(stored?.outcome?.repNote).toBe(masked);
+    expect(stored?.outcome?.notes).toBe(`Paid from [number removed]. ${masked}`.trim());
+    expect(stored?.outcome?.objections).toEqual(["Sent [number removed] by mistake"]);
+    expect(stored?.outcome?.nextAction).toBe("Ask about acct [number removed]");
+    expect(res.body.data.inspection.outcome).toMatchObject({ repNote: masked, nextAction: "Ask about acct [number removed]" });
+    expect((await inOrg(() => Buyer.findById(buyerId).lean()))?.nextAction).toBe("Ask about acct [number removed]");
+    const text = JSON.stringify(stored);
+    for (const number of ["0123 456 789", "22212345678", "4111 1111 1111 1111", "0123456789", "222-1234-5678", "0123-456-789"]) expect(text).not.toContain(number);
+  });
+
+  it("the longest masked case saves whole: [number removed] is longer than the number it replaces", async () => {
+    const { inspectionId } = await booked(rep);
+    // "12******," is the shortest text the masker removes on its own (9 characters, to 16).
+    const fill = (length: number) => "12******,".repeat(Math.ceil(length / 9)).slice(0, length);
+    // Each whole "12******" becomes [number removed]: 8 characters longer.
+    const count = (length: number) => Math.floor((length + 1) / 9);
+    const outcome = { repNote: fill(2000), notes: fill(2000), objections: Array.from({ length: 10 }, () => fill(120)), nextAction: fill(280), nextActionAt: inDays(3) };
+    const res = await complete(rep, inspectionId, { outcome });
+    expect(res.status, res.body.description).toBe(200);
+    const stored = (await inOrg(() => Inspection.findById(inspectionId).lean()))?.outcome;
+    const removed = (text?: string) => text?.match(/\[number removed\]/g)?.length;
+    expect(removed(stored?.repNote)).toBe(count(2000));
+    expect(stored?.repNote).toHaveLength(2000 + 8 * count(2000));
+    expect(removed(stored?.notes)).toBe(count(2000));
+    expect(stored?.objections).toHaveLength(10);
+    for (const objection of stored?.objections ?? []) expect(removed(objection)).toBe(count(120));
+    expect(removed(stored?.nextAction)).toBe(count(280));
+    expect(stored?.nextAction).toHaveLength(280 + 8 * count(280));
   });
 
   it("refuses another inspection's draft, an unknown one, and one on an outcome that isn't completed", async () => {

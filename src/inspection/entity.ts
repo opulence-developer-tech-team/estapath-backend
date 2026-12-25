@@ -1,7 +1,7 @@
 import mongoose, { Schema } from "mongoose";
 import { IInspection } from "./interface";
 import { InspectionStatus, InspectionType, InterestLevel } from "./enum";
-import { INSPECTION_LIMITS } from "./constants";
+import { INSPECTION_LIMITS, MASKED_GROWTH } from "./constants";
 import { tenantPlugin } from "../plugins/tenant";
 import { softDeletePlugin } from "../plugins/softDelete";
 
@@ -9,20 +9,21 @@ const outcomeSchema = new Schema(
   {
     interestLevel: { type: String, enum: Object.values(InterestLevel) },
     objections: {
-      type: [{ type: String, trim: true, maxlength: INSPECTION_LIMITS.objection }],
+      type: [{ type: String, trim: true, maxlength: INSPECTION_LIMITS.objection * MASKED_GROWTH }],
       default: [],
       validate: { validator: (value: string[]) => value.length <= INSPECTION_LIMITS.objections, message: "At most 10 objections." },
     },
-    notes: { type: String, trim: true, maxlength: INSPECTION_LIMITS.notes },
+    notes: { type: String, trim: true, maxlength: INSPECTION_LIMITS.notes * MASKED_GROWTH },
     unitIdsOfInterest: {
       type: [{ type: Schema.Types.ObjectId, ref: "Unit" }],
       default: [],
       validate: { validator: (value: unknown[]) => value.length <= INSPECTION_LIMITS.unitsOfInterest, message: "At most 5 units." },
     },
-    nextAction: { type: String, trim: true, maxlength: INSPECTION_LIMITS.nextAction },
+    nextAction: { type: String, trim: true, maxlength: INSPECTION_LIMITS.nextAction * MASKED_GROWTH },
     nextActionAt: { type: Date },
-    // Exactly as typed: no trim, never cut (correction 2.7).
-    repNote: { type: String, maxlength: INSPECTION_LIMITS.repNote },
+    // As typed: no trim, never cut (correction 2.7), but saved without
+    // account, card, BVN and NIN numbers (decision 2.1, final fixes).
+    repNote: { type: String, maxlength: INSPECTION_LIMITS.repNote * MASKED_GROWTH },
     aiSuggestionId: { type: Schema.Types.ObjectId },
   },
   { _id: false }
