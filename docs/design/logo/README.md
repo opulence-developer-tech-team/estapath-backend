@@ -2,6 +2,8 @@
 
 # The Estapath logo
 
+The owner's new drawing (`estapath-logo-pack-v2.zip`) replaced the first one on 26 December 2026. Its master already has the brand colours and a tight viewBox, so the script only rounds the box.
+
 The logo is a house, a path and a sun (the symbol) beside the word "Estapath" (the wordmark).
 
 The owner's master is `estapath-frontend/src/assets/logo/estapath-logo-horizontal.svg`. Every other file is generated from it:
@@ -20,16 +22,16 @@ The master is cleaned in place, and the shapes are not redrawn:
 - The `<metadata>` (C2PA) block is removed.
 - The colours are set exactly to the brand ([p3-ui/README.md](../p3-ui/README.md)):
 
-  | Use | Was | Now |
+  | Use | First master | Brand |
   | --- | --- | --- |
   | Green: house and path | `#1D5645` | `#1a5c48` |
   | Amber: sun | `#E49836` | `#f3a64b` |
   | Text: wordmark | `#141E2A` | `#0f172a` |
 
   Any other colour stops the script with an error.
-- The viewBox is cropped to the artwork: `52.22 375.6 923.56 235.48`. It was a 1024 × 1024 square with empty space around the logo. The browser measures each shape, and the box is rounded outward to a hundredth.
+- The viewBox is cropped to the artwork: `0 4 3691.5 936` (ratio 3.9439; the symbol alone 1092 × 936, ratio 1.1667). The browser measures each shape, and the box is rounded outward to a hundredth.
 
-`src/assets/logo/estapath-logo-horizontal.png` is the owner's original raster export, in the old colours. Use the generated files below instead.
+`src/assets/logo/estapath-logo-horizontal.png` is the owner's raster export of the same drawing (3692 × 936). Use the generated files below instead.
 
 ## Which file to use where
 
@@ -45,7 +47,7 @@ The logo files are in `estapath-frontend/public/assets/brand/`.
 | `estapath-symbol.svg` | Symbol only, full colour | Where the word doesn't fit: the phone header under 400 px |
 | `estapath-symbol-white.svg` | Symbol only, all white | The symbol on dark or green backgrounds |
 | `estapath-symbol-dark.svg` | Symbol only, one colour | One-colour documents where the symbol stands alone |
-| `estapath-logo-email.png` | Horizontal logo, 320 × 82 PNG | The header of every email, shown at 160 × 41. Many mail apps block SVG. Its alt text is "Estapath". |
+| `estapath-logo-email.png` | Horizontal logo, 320 × 81 PNG | The header of every email, shown at 160 × 41. Many mail apps block SVG. Its alt text is "Estapath". |
 | `estapath-social-640.png` | Symbol on white, 640 × 640 | Social and WhatsApp profile pictures. The symbol sits inside the circle those apps cut out. |
 
 ### Icons
@@ -76,6 +78,6 @@ The email header is in estapath-backend, in `src/utils/template.ts`.
 
 The shots are in [shots/](shots/), drawn by `DESIGN_SET=logo npx playwright test -c e2e/design/design.config.ts --project=desktop`.
 
-- `favicon-16-32.png`: the favicon's 16 and 32 px images, enlarged pixel for pixel, and at real size on a light and a dark browser tab. At 16 px the roof and the sun still read; the thin road softens, as expected at that size.
+- `favicon-16-32.png`: the favicon's 16 and 32 px images, enlarged pixel for pixel, and at real size on a light and a dark browser tab. At 16 px the roof and the sun still read; the road softens, as expected at that size.
 - `logo-backgrounds.png`: the logo and the symbol on white, on the slate page (`#f8fafc`) and on brand green (white version).
 - `logo-mono-and-icons.png`: the one-colour logo, the app icon, the maskable icon cut to a circle, and the social square cut to a circle.
