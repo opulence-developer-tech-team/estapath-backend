@@ -294,10 +294,10 @@ Phase 5 has 195 steps on a phone and 198 on a desktop. Each results file's time 
 
 ## 26 December: 5d final fixes
 
-These runs check the owner's second review: 1.1 to 1.4 and decision 2.1 (doc 13, "The final fixes"). The scenarios changed as follows:
-- **78.3a–3f:** a second chat is read, the first import is removed, and none of its words come back. 3e checks what the server sends. 3f removes the longer import, imports again and shows "Left out" as the Current value on the screen (screenshot `78-chat-current-left-out`).
-- **78.8:** "Don't message me, I'm not interested" makes a stop card.
-- **79.2 and 79.4:** the rep's note is saved without its account number, and the phone number 08035550101 stays.
+These runs check the owner's second review: 1.1 to 1.4 and decision 2.1 (doc 13, "The final fixes"). The scenarios changed as follows (step numbers as in the results tables below):
+- **78.5–78.10:** a second chat is read, the first import is removed, and none of its words come back. 78.9 checks what the server sends. 78.10 removes the longer import, imports again and shows "Left out" as the Current value on the screen (screenshot `78-chat-current-left-out`).
+- **78.15:** "Don't message me, I'm not interested" makes a stop card.
+- **79.3 and 79.5:** the rep's note is saved without its account number, and the phone number 08035550101 stays.
 - **No screen steps:** 1.1 and 1.4 are proved by unit and API tests.
 
 ### Final verification (26 December 2026)
