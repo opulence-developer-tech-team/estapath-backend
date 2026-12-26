@@ -6,9 +6,11 @@ import { applyFollowUp } from "../buyer/followUp";
 import { IBuyer, IOpenMessage } from "../buyer/interface";
 import { buyerService } from "../buyer/service";
 import { dailyListService } from "../dailyList/service";
+import { AiSuggestionStatus } from "../aiSuggestion/enum";
+import { aiSuggestionService } from "../aiSuggestion/service";
 import { IOrganization } from "../organization/interface";
 import { maskSensitive } from "../receipt/privacy";
-import { DeliveryStatus, MessageChannel, MessageDirection, SystemEventType, TimelineActorType } from "../timeline/enum";
+import { DeliveryStatus, DraftSource, MessageChannel, MessageDirection, SystemEventType, TimelineActorType } from "../timeline/enum";
 import { IContactState } from "../timeline/interface";
 import { timelineService } from "../timeline/service";
 import { Role } from "../user/enum";
@@ -131,6 +133,11 @@ class BuyerMessageService {
         },
         session
       );
+      if (message.draftId) {
+        const asDrafted = message.source === DraftSource.Ai;
+        const status = !asDrafted ? AiSuggestionStatus.Rejected : message.edited ? AiSuggestionStatus.Edited : AiSuggestionStatus.Accepted;
+        await aiSuggestionService.decideDraft({ id: message.draftId, buyerId: buyer._id, status, decidedBy: user._id }, session);
+      }
       await auditEventService.record(
         { action: AuditAction.BuyerMessageLogged, entity: AuditEntity.Buyer, entityId: buyer._id, details: { messageId: String(event._id), channel: message.channel, purpose: message.purpose } },
         session

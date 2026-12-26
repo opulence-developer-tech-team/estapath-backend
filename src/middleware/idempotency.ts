@@ -89,7 +89,7 @@ const readKey = (req: Request, res: Response, required: boolean) => {
   return key;
 };
 
-const signedIn = (options: { money: boolean }) => async (req: CustomRequest, res: Response, next: NextFunction) => {
+const signedIn = (options: { money: boolean; keepAnswer?: boolean }) => async (req: CustomRequest, res: Response, next: NextFunction) => {
   const key = readKey(req, res, true);
   if (!key) return;
   // Money writes: the browser waits 30 s, so the deadline is longer too.
@@ -102,7 +102,10 @@ const signedIn = (options: { money: boolean }) => async (req: CustomRequest, res
   const store: IKeyStore = {
     claim: (k, r, h) => IdempotencyRecord.create({ userId, key: k, route: r, requestHash: h }),
     find: (k) => IdempotencyRecord.findOne({ userId, key: k }).lean(),
-    settle: (k, status, body) => IdempotencyRecord.updateOne({ userId, key: k }, { $set: { responseStatus: status, responseBody: body } }).exec(),
+    settle: (k, status, body) =>
+      options.keepAnswer === false
+        ? IdempotencyRecord.deleteOne({ userId, key: k }).exec()
+        : IdempotencyRecord.updateOne({ userId, key: k }, { $set: { responseStatus: status, responseBody: body } }).exec(),
     forget: (k) => IdempotencyRecord.deleteOne({ userId, key: k }).exec(),
     maxBodyBytes: IDEMPOTENCY.maxBodyBytes,
   };
@@ -117,6 +120,12 @@ export const idempotency = signedIn({ money: true });
 // suggestions and decisions, import upload and abandon): a key is required
 // too (A1, 14 December 2026); the web app sends one with every write.
 export const idempotencyKey = signedIn({ money: false });
+
+// Phase 6 (15 §10): a key is required, and a second request with it waits its
+// turn, but the answer isn't kept. For a route that finds its own earlier
+// work, and whose answer must be checked again each time: a stored message
+// would still be given out after the buyer asked not to be contacted.
+export const idempotencyKeyOnly = signedIn({ money: false, keepAnswer: false });
 
 // Signed-out creates (sign-up): the key is scoped to what the request is
 // about (the email), so a key reused for another email is a separate

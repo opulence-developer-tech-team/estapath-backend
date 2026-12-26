@@ -4,6 +4,7 @@ import { AiEffect, AiSuggestionKind, AiSuggestionStatus, ALLOWED_EFFECTS } from 
 import { IAiSuggestion, IAppliedEffect, IBuyerQuestionOutput, IPublicAiSuggestion } from "./interface";
 import { AiModel } from "../llm/enum";
 import { IChatSuggestionEdit } from "../chatImport/interface";
+import { IDraftSuggestion } from "../buyerMessage/interface";
 import { IInspectionProposal } from "../inspection/interface";
 import { AppError } from "../utils/error";
 import { PropertyInfoVersion } from "../propertyInfo/entity";
@@ -146,6 +147,53 @@ class AiSuggestionService {
     );
     if (!decided) throw new AppError(409, "This suggestion has already been decided.");
     return decided;
+  }
+
+  // Phase 6 (15 §10): one AI draft of a message, stored with its markers.
+  public async createDraft(input: { id: Types.ObjectId; buyerId: Types.ObjectId; aiRunId: Types.ObjectId; llmModel: AiModel; draft: IDraftSuggestion }, session: ClientSession, now = new Date()) {
+    await AiSuggestion.create(
+      [
+        {
+          _id: input.id,
+          kind: AiSuggestionKind.DraftMessage,
+          subjectEntity: AuditEntity.Buyer,
+          subjectId: input.buyerId,
+          aiRunId: input.aiRunId,
+          llmModel: input.llmModel,
+          draft: input.draft,
+          schemaVersion: 1,
+          expiresAt: new Date(now.getTime() + SUGGESTION_TTL_DAYS * 24 * 60 * 60 * 1000),
+        },
+      ],
+      { session }
+    );
+  }
+
+  // Readable until it expires, sent or not: an "I didn't send this" brings
+  // the same facts back, and the same words.
+  public async findDraft(id: Types.ObjectId, buyerId: Types.ObjectId): Promise<IDraftSuggestion | null> {
+    const found = await AiSuggestion.findOne({ _id: id, kind: AiSuggestionKind.DraftMessage, subjectId: buyerId }).select("draft status expiresAt").lean<Pick<IAiSuggestion, "draft" | "status" | "expiresAt">>();
+    return found?.draft && found.status !== AiSuggestionStatus.Expired && !isExpired(found) ? found.draft : null;
+  }
+
+  // What became of it when the message was sent. It has no effect on any
+  // record, so one already decided or expired is left as it is.
+  public async decideDraft(input: { id: Types.ObjectId | string; buyerId: Types.ObjectId; status: AiSuggestionStatus; decidedBy: Types.ObjectId }, session: ClientSession) {
+    await AiSuggestion.updateOne(
+      { _id: input.id, kind: AiSuggestionKind.DraftMessage, subjectId: input.buyerId, status: AiSuggestionStatus.Pending },
+      { $set: { status: input.status, decidedBy: input.decidedBy, decidedAt: new Date() } },
+      { session }
+    );
+  }
+
+  // The buyer asked not to be contacted, or an import was removed: their
+  // drafts go in the same transaction (15 §10).
+  public async expireDrafts(buyerId: Types.ObjectId, by: Types.ObjectId, session: ClientSession) {
+    await AiSuggestion.updateMany(
+      { subjectEntity: AuditEntity.Buyer, subjectId: buyerId, kind: AiSuggestionKind.DraftMessage, status: AiSuggestionStatus.Pending },
+      { $set: { status: AiSuggestionStatus.Expired, decidedAt: new Date(), decidedBy: by } },
+      { session }
+    );
   }
 
   public toPublic(suggestion: Pick<IAiSuggestion, "_id" | "kind" | "subjectId" | "llmModel" | "output" | "status" | "editedOutput" | "decidedAt" | "expiresAt" | "createdAt">): IPublicAiSuggestion {

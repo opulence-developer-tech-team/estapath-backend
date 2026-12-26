@@ -35,6 +35,9 @@ export const OUTPUT_POLICY: Record<AiTask, { maxChars: number; figures: boolean;
   // notes, a concern or the next action must be in the rep's note, or that
   // field is dropped. One exact key is exempt: the next action's text.
   [AiTask.InspectionOutcome]: { maxChars: MAX_OUTPUT_CHARS, figures: true, exemptKeys: { nextAction: "text" } },
+  // Phase 6 (15 §6.2): no figure at all. Code writes them in place of the
+  // markers, and buyerMessage/checks.ts refuses every other one.
+  [AiTask.DraftMessage]: { maxChars: 2000, figures: false, exemptKeys: {} },
 };
 
 // Keys that would mean the answer is trying to change money, prices or a

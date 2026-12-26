@@ -4,7 +4,7 @@ import { IPublicFollowUp } from "../dailyList/interface";
 import { IInspection } from "../inspection/interface";
 import { IReminderEligibility } from "../reminder/interface";
 import { DraftSource, MessageChannel, MessagePurpose } from "../timeline/enum";
-import { MessageAnswer, MessageLanguage, MessageMarker } from "./enum";
+import { DraftState, MessageAnswer, MessageLanguage, MessageMarker } from "./enum";
 
 export type MessageVisit = Pick<IInspection, "_id" | "estateId" | "unitId" | "scheduledAt" | "status" | "statusChangedAt">;
 
@@ -47,6 +47,44 @@ export interface IMessageFacts {
   // Written by code under the message when it covers more than one instalment.
   breakdown?: string;
   about: IMessageAbout;
+  // The facts behind the values, without names: a change makes an AI draft
+  // out of date, a renamed buyer or estate doesn't (15 §10).
+  basis: string[];
+  // Whose approved facts a message of this kind may use.
+  estateId?: Types.ObjectId;
+}
+
+// One AI draft of a buyer's, by the facts it was made from (15 §10). Kept on
+// the buyer, so that asking for it is claimed once whoever asks.
+export interface IMessageDraftRow {
+  fingerprint: string;
+  state: DraftState;
+  tries: number;
+  at: Date;
+  suggestionId?: Types.ObjectId;
+}
+
+// What the suggestion holds: the words with their markers, never a name, a
+// figure or a date (correction 3.10). `fact` is the approved wording chosen.
+export interface IDraftSuggestion {
+  purpose: MessagePurpose;
+  language: MessageLanguage;
+  text: string;
+  fact?: string;
+  fingerprint: string;
+}
+
+export interface IDraftInput {
+  // Left out when the row isn't open yet: the server picks as the row would.
+  purpose?: MessagePurpose;
+  language?: MessageLanguage;
+}
+
+export interface IPublicDraft {
+  purpose: MessagePurpose;
+  language: MessageLanguage;
+  // None when the plain message stands: over a limit, an outage, a refusal.
+  draft: { id: string; text: string } | null;
 }
 
 export interface IPublicMessage {
@@ -85,6 +123,8 @@ export interface IOpenedInput {
   words: string;
   source: DraftSource;
   edited: boolean;
+  // The AI's draft they were shown, if there was one.
+  draftId?: string;
 }
 
 export interface IAnswerInput {

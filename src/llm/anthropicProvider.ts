@@ -42,7 +42,8 @@ export class AnthropicProvider implements ILlmProvider {
   public async complete(request: ILlmRequest): Promise<ILlmResponse> {
     try {
       const { data: message, request_id } = await this.client.messages
-        .create({
+        .create(
+          {
           model: request.model,
           max_tokens: request.maxTokens,
           system: request.system,
@@ -61,7 +62,9 @@ export class AnthropicProvider implements ILlmProvider {
           // Structured output: the answer is constrained to the schema. We
           // still check it ourselves (lengths aren't enforced by the API).
           output_config: { format: zodOutputFormat(request.schema) },
-        })
+          },
+          { ...(request.timeoutMs !== undefined && { timeout: request.timeoutMs }), ...(request.maxRetries !== undefined && { maxRetries: request.maxRetries }) }
+        )
         .withResponse();
 
       const text = message.content

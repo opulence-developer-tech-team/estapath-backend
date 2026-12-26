@@ -15,7 +15,7 @@ const CONTACT_WORDS: Record<ContactKind, string> = {
 const dayWords = (at: Date, context: ILineContext) => {
   const date = zonedTime.calendarDate(at, context.timeZone);
   const ahead = zonedTime.daysBetween(zonedTime.calendarDate(context.now, context.timeZone), date);
-  return ahead === 0 ? "Today" : ahead === 1 ? "Tomorrow" : words.day(date);
+  return ahead === 0 ? "Today" : ahead === 1 ? "Tomorrow" : words.dayNear(date, zonedTime.calendarDate(context.now, context.timeZone));
 };
 
 export const lastReached = (facts: IDailyFacts) =>
@@ -27,7 +27,7 @@ export const lastReached = (facts: IDailyFacts) =>
  */
 export const briefFor = (buyer: IOpenBuyer, facts: IDailyFacts, names: Map<string, string>, context: ILineContext): IBriefLine[] => {
   const money = (minor: number) => words.money(minor, context.currency, context.locale);
-  const day = (at: Date) => words.dayOf(at, context.timeZone);
+  const day = (at: Date) => words.dayOf(at, context.now, context.timeZone);
   const lines: IBriefLine[] = [];
   const add = (line: BriefLine, text: string | undefined) => text && lines.push({ line, text });
 
@@ -51,7 +51,7 @@ export const briefFor = (buyer: IOpenBuyer, facts: IDailyFacts, names: Map<strin
     const overdue = facts.debts.reduce((sum, debt) => sum + debt.overdueMinor, 0);
     const left = facts.debts.reduce((sum, debt) => sum + debt.leftMinor, 0);
     const since = facts.debts.map((debt) => debt.overdueSince).sort()[0];
-    add(BriefLine.Overdue, `${money(overdue)} since ${words.day(since)} (${money(left)} left to pay)`);
+    add(BriefLine.Overdue, `${money(overdue)} since ${words.dayNear(since, zonedTime.calendarDate(context.now, context.timeZone))} (${money(left)} left to pay)`);
   }
 
   const summary = buyer.aiSummary;

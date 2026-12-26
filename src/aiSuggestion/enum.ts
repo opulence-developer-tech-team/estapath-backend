@@ -16,6 +16,9 @@ export enum AiSuggestionKind {
   ChatFlag = "chat_flag",
   // 5d (13 §8): an inspection's outcome filled in from the rep's note.
   InspectionOutcome = "inspection_outcome",
+  // Phase 6 (15 §11): the wording of a message. A person sends it from their
+  // own phone; accepting it changes nothing.
+  DraftMessage = "draft_message",
 }
 
 export enum AiSuggestionStatus {
@@ -60,6 +63,7 @@ export const ALLOWED_EFFECTS: Record<AiSuggestionKind, AiEffect[]> = {
   // Only a stop_contact flag; every other flag has no effect at all.
   [AiSuggestionKind.ChatFlag]: [AiEffect.MarkOptedOut],
   [AiSuggestionKind.InspectionOutcome]: [AiEffect.SaveInspectionOutcome],
+  [AiSuggestionKind.DraftMessage]: [],
 };
 
 // 5d: the chat kinds, whose suggestion carries `chat`.

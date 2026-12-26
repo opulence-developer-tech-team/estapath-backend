@@ -147,6 +147,13 @@ const BUDGET: Record<string, number> = {
   // Rare, and in one transaction: the message, whether it was corrected, and
   // the last contact without it (four reads).
   "POST /buyers/:id/messages/:eventId/not-sent": 14,
+  // Slice 4 (15 §10): the row's own reads, the buyer's notes and imports, the
+  // estate's gate, then the claim, the limits, the AiRun and the draft stored
+  // in a transaction. First measured counts, for a buyer with a debt and a
+  // visit; an estate with its AI on adds four (its approved information). The
+  // rep has the plain message meanwhile, so nobody waits for these.
+  "POST /buyers/:id/message-drafts": 23,
+  "POST /buyers/:id/message-drafts (asked again)": 15,
 };
 
 const lines: string[] = [];
@@ -408,6 +415,9 @@ describe("database round trips per endpoint (main screens and money actions)", (
       followUp: { choice: "set", nextAction: "Check if the payment came in", nextActionAt: new Date(Date.now() + 3 * 86_400_000).toISOString() },
     });
     await call("POST /buyers/:id/messages/:eventId/not-sent", "post", `/api/v1/buyers/${debtRow.buyer.id}/messages/${eventId}/not-sent`, {});
+    const written = await call("POST /buyers/:id/message-drafts", "post", `/api/v1/buyers/${debtRow.buyer.id}/message-drafts`, { purpose: "follow_up", language: "en" });
+    expect(written.draft.text).toContain("Good day Daily");
+    await call("POST /buyers/:id/message-drafts (asked again)", "post", `/api/v1/buyers/${debtRow.buyer.id}/message-drafts`, { purpose: "follow_up", language: "en" });
     owner = asOwner;
     await call("GET /daily-list (Owner)", "get", "/api/v1/daily-list");
 

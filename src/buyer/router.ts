@@ -6,7 +6,7 @@ import { requireRole } from "../middleware/require_role";
 import { Role } from "../user/enum";
 import { buyerController } from "./controller";
 import { buyerValidator } from "./validator";
-import { idempotencyKey } from "../middleware/idempotency";
+import { idempotencyKey, idempotencyKeyOnly } from "../middleware/idempotency";
 import { buyerMessageController } from "../buyerMessage/controller";
 import { buyerMessageValidator } from "../buyerMessage/validator";
 import { chatImportController } from "../chatImport/controller";
@@ -122,6 +122,13 @@ BuyerRouter.post("/:id/notes/:noteId/hide", [buyerValidator.hideNote], utils.wra
  * @access Owner/Admin; the assigned sales rep
  */
 BuyerRouter.post("/:id/calls", [buyerValidator.call, idempotencyKey], utils.wrapAsync(buyerController.logCall.bind(buyerController)));
+
+/**
+ * @route POST /api/v1/buyers/:id/message-drafts
+ * @desc Estapath AI's wording for a message, made once for the same facts; no draft when the plain message stands (15 §6, §10)
+ * @access Owner/Admin; the assigned sales rep
+ */
+BuyerRouter.post("/:id/message-drafts", [buyerMessageValidator.draft, idempotencyKeyOnly], utils.wrapAsync(buyerMessageController.draft.bind(buyerMessageController)));
 
 /**
  * @route POST /api/v1/buyers/:id/messages/opened

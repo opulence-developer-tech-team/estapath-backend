@@ -154,6 +154,17 @@ export const inspectionOutcomeSchema = z
 
 export type IInspectionOutcomeOutput = z.infer<typeof inspectionOutcomeSchema>;
 
+// Phase 6 (15 §6.2): the words, with markers; and the number of the approved
+// fact chosen, if {{fact}} is in them. buyerMessage/checks.ts reads the words.
+export const draftMessageSchema = z
+  .object({
+    message: z.string().min(20).max(900),
+    fact: z.number().int().min(1).max(6).nullable(),
+  })
+  .strict();
+
+export type IDraftMessageOutput = z.infer<typeof draftMessageSchema>;
+
 export const OUTPUT_SCHEMAS = {
   [AiTask.SuggestBuyerQuestions]: suggestBuyerQuestionsSchema,
   [AiTask.ImportMapColumns]: importMapColumnsSchema,
@@ -163,6 +174,7 @@ export const OUTPUT_SCHEMAS = {
   [AiTask.ReceiptReadText]: receiptReadSchema,
   [AiTask.ChatRead]: chatReadSchema,
   [AiTask.InspectionOutcome]: inspectionOutcomeSchema,
+  [AiTask.DraftMessage]: draftMessageSchema,
 } satisfies Record<AiTask, z.ZodType>;
 
 export interface ITaskOutputs {
@@ -174,4 +186,5 @@ export interface ITaskOutputs {
   [AiTask.ReceiptReadText]: IReceiptReadOutput;
   [AiTask.ChatRead]: IChatReadOutput;
   [AiTask.InspectionOutcome]: IInspectionOutcomeOutput;
+  [AiTask.DraftMessage]: IDraftMessageOutput;
 }

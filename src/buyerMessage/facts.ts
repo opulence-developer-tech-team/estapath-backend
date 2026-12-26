@@ -113,14 +113,15 @@ export const factsFor = (purpose: MessagePurpose, context: IMessageContext, titl
       values,
       ...(rows.length > 1 && { breakdown: `That is:\n${shown.map((line) => `- ${line}`).join("\n")}` }),
       about: { saleId: rows[0].sale.saleId, instalmentIds: rows.map((row) => row.instalmentId) },
+      basis: rows.map((row) => `${String(row.instalmentId)}:${row.owedMinor}:${row.dueDate}`),
     };
   }
 
   if (purpose === MessagePurpose.FirstContact || purpose === MessagePurpose.FollowUp) {
     if (purpose === MessagePurpose.FirstContact && context.buyer.contacted) return null;
-    const estate = [...context.buyer.estateIds, ...context.sales.map((sale) => sale.estateId)].map((id) => context.estates.get(String(id))).find(Boolean);
-    if (estate) values[MessageMarker.Estate] = estate;
-    return { purpose, values, about: {} };
+    const estateId = [...context.buyer.estateIds, ...context.sales.map((sale) => sale.estateId)].find((id) => context.estates.get(String(id)));
+    if (estateId) values[MessageMarker.Estate] = context.estates.get(String(estateId));
+    return { purpose, values, about: {}, basis: [], ...(estateId && { estateId }) };
   }
 
   const visit = visitFor(purpose, context);
@@ -128,5 +129,5 @@ export const factsFor = (purpose: MessagePurpose, context: IMessageContext, titl
   values[MessageMarker.VisitPlace] = placeOf(visit.estateId, visit.unitId, context);
   values[MessageMarker.VisitDate] = visitDay(visit.scheduledAt, context);
   values[MessageMarker.VisitTime] = visitTime(visit.scheduledAt, context);
-  return { purpose, values, about: { inspectionId: visit._id } };
+  return { purpose, values, about: { inspectionId: visit._id }, basis: [`${String(visit._id)}:${visit.scheduledAt.toISOString()}:${String(visit.unitId ?? "")}`], estateId: visit.estateId };
 };

@@ -16,6 +16,11 @@ export const words = {
   dayYear(date: string) {
     return `${words.day(date)} ${date.slice(0, 4)}`;
   },
+  // "8 Jan", with its year when it could be taken for this year's.
+  dayNear(date: string, today: string) {
+    const far = date.slice(0, 4) !== today.slice(0, 4) && Math.abs(zonedTime.daysBetween(date, today)) > 180;
+    return far ? words.dayYear(date) : words.day(date);
+  },
   // "12 January".
   dayLong(date: string) {
     return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
@@ -28,9 +33,9 @@ export const words = {
   time(at: Date, timeZone: string) {
     return new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", hour12: true, timeZone }).format(at).replace(/\s/g, " ").toLowerCase();
   },
-  // The day an instant falls on in the zone: "8 Jan".
-  dayOf(at: Date, timeZone: string) {
-    return words.day(zonedTime.calendarDate(at, timeZone));
+  // The day an instant falls on in the zone, as read at "now": see dayNear.
+  dayOf(at: Date, now: Date, timeZone: string) {
+    return words.dayNear(zonedTime.calendarDate(at, timeZone), zonedTime.calendarDate(now, timeZone));
   },
   days(count: number) {
     return `${count} ${count === 1 ? "day" : "days"}`;

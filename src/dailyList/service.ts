@@ -36,7 +36,8 @@ import { playbookConfig } from "../config/playbook";
 import { INSTALMENT_PURPOSES, MESSAGE_LIMITS, VISIT_PURPOSES } from "../buyerMessage/constants";
 import { factsFor } from "../buyerMessage/facts";
 import { IMessageAbout, IMessageContext, IMessageSale, IPublicQuestion, MessageVisit } from "../buyerMessage/interface";
-import { messageFor } from "../buyerMessage/message";
+import { chooseFacts, kindsFor, messageFor } from "../buyerMessage/message";
+import { MessageLanguage } from "../buyerMessage/enum";
 import { languageFrom } from "../buyerMessage/text";
 import { buyerService } from "../buyer/service";
 import { contactGate } from "../buyer/contactGate";
@@ -44,7 +45,7 @@ import { buyerTimeZone } from "../buyer/timeZone";
 
 const BUYER_FIELDS =
   "name phoneE164 stage source assignedUserId nextAction nextActionAt nextActionSetAt nextActionMoves lastContactAt enquiredAt preferredChannel optedOut optedOutAt locationType timezone countryCode hasSale paymentReminders paymentRemindersPausedUntil pauseReason importBatchId openMessages";
-const OPEN_FIELDS = `${BUYER_FIELDS} budgetMinMinor budgetMaxMinor interests aiSummary`;
+const OPEN_FIELDS = `${BUYER_FIELDS} budgetMinMinor budgetMaxMinor interests aiSummary messageDrafts`;
 
 const DAY_MS = 86_400_000;
 
@@ -259,18 +260,12 @@ class DailyListService {
     return openedAt.getTime() > now.getTime() - MESSAGE_LIMITS.questionDays * DAY_MS;
   }
 
-  /**
-   * One buyer, read again as their row opens (15 §4.5): why they are here
-   * now, or what happened if they no longer are, the brief, and the next
-   * follow-up already chosen. A phone number only when the buyer may be
-   * contacted.
-   */
-  public async open(user: IUser, organization: IOrganization, buyerId: string, query: IOpenRowQuery = {}, now = new Date()): Promise<IPublicOpenRow> {
-    const { timezone: timeZone, currency, locale } = organization;
+  // One buyer and everything a row or a message about them is made from.
+  private async gather(user: IUser, organization: IOrganization, buyerId: string, query: IOpenRowQuery, now: Date) {
+    const { timezone: timeZone } = organization;
     const buyer = await Buyer.findOne({ _id: buyerId, ...buyerService.scopeFor(user) }).select(OPEN_FIELDS).lean<IOpenBuyer>();
     if (!buyer) throw new AppError(404, "Buyer not found.");
     const id = String(buyer._id);
-    const market = marketConfig.get(organization.country);
     const playbook = buyer.optedOut ? undefined : playbookConfig.get(organization.country);
     const [visits, { debts, sales }, contacts, theirWords] = await Promise.all([
       this.visits(buyer._id, now),
@@ -283,17 +278,50 @@ class DailyListService {
     const { rows, laterToday, noNextStep } = buildDailyList([facts], now, timeZone);
     const row = rows[0] ?? laterToday[0] ?? noNextStep[0] ?? null;
     const section = rows.length ? DailySection.Due : laterToday.length ? DailySection.LaterToday : noNextStep.length ? DailySection.NoNextStep : DailySection.None;
+    const places = () =>
+      this.places(row ? [row] : [], { inspections: visits, estateIds: [...(buyer.interests?.estateIds ?? []), ...sales.map((sale) => sale.estateId)], unitIds: sales.map((sale) => sale.unitId) });
+    return {
+      buyer,
+      facts,
+      row,
+      section,
+      visits,
+      sales,
+      places,
+      playbook,
+      purpose: row ? REASON_PURPOSE[row.reasons[0].reason] : undefined,
+      language: query.language ?? (playbook && languageFrom(playbook, theirWords)) ?? MessageLanguage.English,
+    };
+  }
+
+  /** What a message to this buyer would say now, for the AI's wording (15 §6). */
+  public async messageSource(user: IUser, organization: IOrganization, buyerId: string, query: IOpenRowQuery, now = new Date()) {
+    const { buyer, facts, visits, sales, places, playbook, purpose, language } = await this.gather(user, organization, buyerId, query, now);
+    if (!playbook) return { buyer, language };
+    const context = this.messageContext({ user, organization, buyer, visits, sales, contacts: facts.contacts, now, ...(await places()) });
+    return { buyer, language, playbook, facts: chooseFacts(kindsFor(context, playbook), query.purpose, purpose) };
+  }
+
+  /**
+   * One buyer, read again as their row opens (15 §4.5): why they are here
+   * now, or what happened if they no longer are, the brief, and the next
+   * follow-up already chosen. A phone number only when the buyer may be
+   * contacted.
+   */
+  public async open(user: IUser, organization: IOrganization, buyerId: string, query: IOpenRowQuery = {}, now = new Date()): Promise<IPublicOpenRow> {
+    const { timezone: timeZone, currency, locale } = organization;
+    const { buyer, facts, row, section, visits, sales, places: readPlaces, playbook, purpose, language } = await this.gather(user, organization, buyerId, query, now);
+    const market = marketConfig.get(organization.country);
 
     const last = lastReached(facts);
     const happenedToday = last && zonedTime.calendarDate(last.at, timeZone) === zonedTime.calendarDate(now, timeZone) ? last : undefined;
     const other = buyer.openMessages?.find((open) => String(open.userId) !== String(user._id) && this.stillAsked(open.openedAt, now));
     const question = this.questionOf(buyer, user, now, timeZone);
     const [places, names] = await Promise.all([
-      this.places(row ? [row] : [], { inspections: visits, estateIds: [...(buyer.interests?.estateIds ?? []), ...sales.map((sale) => sale.estateId)], unitIds: sales.map((sale) => sale.unitId) }),
+      readPlaces(),
       userService.namesByIds([buyer.aiSummary?.keptBy, happenedToday?.byUserId, other?.userId].filter((userId): userId is Types.ObjectId => Boolean(userId))),
     ]);
     const context: ILineContext = { now, timeZone, currency, locale, ...places };
-    const purpose = row ? REASON_PURPOSE[row.reasons[0].reason] : undefined;
     const gate = contactGate(buyer);
     const { stop, phoneE164 } = gate;
     const about = { user, organization, buyer, visits, sales, contacts: facts.contacts, now, ...places };
@@ -307,7 +335,7 @@ class DailyListService {
       ...(row?.action === DailyAction.RecordOutcome && { afterNoShow: followUpFor(buyer, MessagePurpose.AfterNoShow, now, timeZone) }),
       contact: { ...(stop && { stop }), ...(phoneE164 && { phoneE164 }) },
       ...(playbook && market && {
-        message: messageFor(buyer, gate, this.messageContext(about), playbook, market, { wanted: query.purpose, rowPurpose: purpose, language: query.language ?? languageFrom(playbook, theirWords) }),
+        message: messageFor(buyer, gate, this.messageContext(about), playbook, market, { wanted: query.purpose, rowPurpose: purpose, language }),
       }),
       ...(question && { question }),
       ...(other && { openedByOther: { name: names.get(String(other.userId)) || "Someone", at: other.openedAt } }),

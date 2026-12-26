@@ -246,6 +246,8 @@ describe("metering and the organisation's allowance", () => {
     // shows a cheaper model scores as well; Haiku fills in an inspection's
     // outcome from the rep's note (13 §7).
     expect(usage.models).toEqual({ suggest_buyer_questions: "claude-haiku-5-5", import_map_columns: "claude-sonnet-5-5", import_read_rows: "claude-haiku-5-5", import_read_photo: "claude-opus-5-5",
+      // Phase 6 (15 §10): the wording of a message.
+      draft_message: "claude-haiku-5-5",
       receipt_read_image: "claude-sonnet-5-5",
       receipt_read_text: "claude-haiku-5-5",
       chat_read: "claude-sonnet-5-5",

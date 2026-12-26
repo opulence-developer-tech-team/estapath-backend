@@ -90,6 +90,10 @@ Principle 2 of `14`: none is forgotten.
 | Inspection tomorrow | "Inspection tomorrow at 10:00 am, Palm Grove" |
 | No next step | "No next step. Last contact 2 Jan (9 days ago)" |
 
+A day in another year and more than 180 days away is written with its year
+("Follow-up was due 2 Jan 2020 (2550 days ago)"); without it, the line reads
+as this January. `words.dayNear`, `tests/utils/words.test.ts`.
+
 Amounts and due dates come from the ledger's sale account through the shared function. More than one reason: the first is the line, the others are small labels ("Follow-up overdue", "₦500,000 overdue").
 
 ### 2.6 A long list
@@ -517,6 +521,20 @@ A line with nothing to say is left out. The kept summary shows its dates because
 - **At once:** marking a buyer as not to be contacted, or removing an import, expires that buyer's pending drafts in the same transaction.
 - **Stored with its markers, filled when read (correction 3.10).** A corrected buyer name, a renamed estate, or an Owner opening a rep's row therefore never shows an old name or the wrong sender.
 - **A refused answer is kept too (correction 3.11).** The same fingerprint doesn't call the AI again: the template stands. After a timeout or an outage, one more try is made at a later opening, and no more.
+
+**As built (slice 4):**
+- **Who asked first is kept on the buyer** (`messageDrafts`, the last six), not in a new index: one update on the buyer's own record decides who asks the AI, so two people opening the same row make one call. The second waits up to 9 seconds for the first one's answer.
+- **The page never sees an error.** Over a limit, an outage and a refused answer all come back as "no draft" (201), and the plain message stands. A buyer who asked not to be contacted is a 409.
+- **`POST /buyers/:id/message-drafts` needs an `Idempotency-Key`, but its answer isn't stored.** A stored answer would still hand out a message after the buyer asked not to be contacted. The fingerprint already makes sure nothing is paid for twice.
+- **The fact chosen is a second field of the answer:** `{ "message": "…", "fact": 2 }`. Code checks that it was offered and that `{{fact}}` is a sentence of its own.
+- **Facts offered:** location, area and city, inspection days, and what is built or being built. Something only **planned** is never offered: it reads as a promise. A fact that mentions money or a refused phrase isn't offered either.
+- **Every figure in a note is taken out** before the AI sees it ("[figure]"), as well as numbers, emails and each word of the buyer's name.
+- **A next action accepted from an import that was later removed** is not sent to the AI, though it stays on the buyer.
+- **More is refused than §6.2 lists:** letters of another alphabet (a Cyrillic "о" in "discount"), number words spelled the Pidgin way, and "dot com". An amount counts as money in the words-together rule, so "{{amount}} received" is refused.
+- **After 8 seconds** the page stops waiting; an answer that comes later is offered by the button. The rep can go back to the plain message, or to their own words.
+- **After a message is opened** the words on the page no longer change by themselves.
+- **The waiting line says "Improving the wording…"**, without "AI": §12 keeps that word for the AI's own draft.
+- **The buyer's page asks "Did you send it?" from the phone's own copy;** Today asks from the server's too.
 
 ## 11. Safety
 

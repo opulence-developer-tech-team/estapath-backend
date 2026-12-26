@@ -46,6 +46,8 @@ describe("pricing (Anthropic pricing page, 7 Dec 2026)", () => {
       [AiTask.ChatRead]: AiModel.Sonnet55,
       // 5d (13 §7): a short note into a fixed form.
       [AiTask.InspectionOutcome]: AiModel.Haiku55,
+      // Phase 6 (15 §10, owner 26 December 2026).
+      [AiTask.DraftMessage]: AiModel.Haiku55,
     });
     for (const model of Object.values(config.ai.models)) expect(Object.values(AiModel)).toContain(model);
   });
@@ -242,5 +244,20 @@ describe("Anthropic provider (network mocked)", () => {
     const error = await p.complete(request).catch((caught) => caught);
     expect(error).toBeInstanceOf(LlmError);
     expect([AiErrorCode.Timeout, AiErrorCode.Unavailable]).toContain(error.code);
+  });
+
+  it("a task's own time limit and retries replace the provider's (Phase 6, 15 §10)", async () => {
+    let calls = 0;
+    const fetch = ((_url: string, init: RequestInit) => {
+      calls++;
+      return new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" }))));
+    }) as unknown as typeof globalThis.fetch;
+    const p = new AnthropicProvider({ apiKey: "test-key", timeoutMs: 60_000, maxRetries: 3, fetch });
+    const started = Date.now();
+    const error = await p.complete({ ...request, timeoutMs: 50, maxRetries: 1 }).catch((e) => e);
+    expect(error).toMatchObject({ code: AiErrorCode.Timeout });
+    expect(calls).toBe(2);
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect([config.ai.draftTimeoutMs, config.ai.draftMaxRetries]).toEqual([8000, 1]);
   });
 });

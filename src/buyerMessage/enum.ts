@@ -24,3 +24,28 @@ export enum MessageLanguage {
   English = "en",
   Pidgin = "pcm",
 }
+
+// Where a buyer's AI draft stands (15 §10).
+export enum DraftState {
+  // Being written now: another opening of the row waits for it.
+  Asking = "asking",
+  Ready = "ready",
+  // The answer failed a check: kept, and not asked for again.
+  Refused = "refused",
+  // A timeout or an outage: one more try at a later opening.
+  Failed = "failed",
+}
+
+// Which check an AI draft failed. Kept on the AI run, never shown.
+export enum DraftRefusal {
+  Marker = "marker",
+  MissingMarker = "missing_marker",
+  Fact = "fact",
+  HiddenText = "hidden_text",
+  Figure = "figure",
+  Money = "money",
+  Link = "link",
+  Date = "date",
+  Phrase = "phrase",
+  TooLong = "too_long",
+}

@@ -2,6 +2,8 @@ import mongoose, { Schema } from "mongoose";
 import { IBuyer, IOpenMessage } from "./interface";
 import { DraftSource, MessageChannel, MessagePurpose } from "../timeline/enum";
 import { MESSAGE_LIMITS } from "../buyerMessage/constants";
+import { DraftState } from "../buyerMessage/enum";
+import { IMessageDraftRow } from "../buyerMessage/interface";
 import { BuyerLocationType, BuyerSource, BuyerStage, LostReason, PreferredChannel } from "./enum";
 import { BUYER_LIMITS } from "./constants";
 import { tenantPlugin } from "../plugins/tenant";
@@ -67,12 +69,30 @@ const buyerSchema = new Schema<IBuyer>(
             saleId: { type: Schema.Types.ObjectId, ref: "Sale" },
             instalmentIds: { type: [{ type: Schema.Types.ObjectId }], default: undefined },
             inspectionId: { type: Schema.Types.ObjectId, ref: "Inspection" },
+            draftId: { type: Schema.Types.ObjectId, ref: "AiSuggestion" },
           },
           { _id: false }
         ),
       ],
       default: undefined,
       validate: { validator: (rows?: unknown[]) => !rows || rows.length <= MESSAGE_LIMITS.openMessages, message: "At most 5 open messages." },
+    },
+    // Phase 6 (15 §10): the AI drafts asked for, by the facts each was made
+    // from. Cleared when the buyer asks not to be contacted.
+    messageDrafts: {
+      type: [
+        new Schema<IMessageDraftRow>(
+          {
+            fingerprint: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
+            state: { type: String, enum: Object.values(DraftState), required: true },
+            tries: { type: Number, required: true, min: 1 },
+            at: { type: Date, required: true },
+            suggestionId: { type: Schema.Types.ObjectId, ref: "AiSuggestion" },
+          },
+          { _id: false }
+        ),
+      ],
+      default: undefined,
     },
     lastContactAt: { type: Date },
     enquiredAt: { type: Date, required: true },

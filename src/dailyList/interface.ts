@@ -157,7 +157,7 @@ export interface IPublicDailyList {
 }
 
 // GET /daily-list/buyers/:id: one buyer, read again as their row opens.
-export type IOpenBuyer = DailyBuyer & Pick<IBuyer, "budgetMinMinor" | "budgetMaxMinor" | "interests" | "aiSummary">;
+export type IOpenBuyer = DailyBuyer & Pick<IBuyer, "budgetMinMinor" | "budgetMaxMinor" | "interests" | "aiSummary" | "messageDrafts">;
 
 export interface IBriefLine {
   line: BriefLine;

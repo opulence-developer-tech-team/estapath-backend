@@ -4,6 +4,7 @@ import { fakeMapping, fakeReadPhoto, fakeReadRows } from "../importBatch/fakeAns
 import { fakeReceiptImage, fakeReceiptText } from "../receipt/fakeAnswers";
 import { fakeChatRead } from "../chatImport/fakeAnswers";
 import { fakeInspectionOutcome } from "../inspection/fakeAnswers";
+import { fakeDraftMessage } from "../buyerMessage/fakeAnswers";
 
 // What the fake provider answers when nothing is scripted: a believable,
 // valid answer for each task, so local development and the walkthrough
@@ -27,6 +28,8 @@ const DEFAULT_ANSWERS: Record<AiTask, (request: ILlmRequest) => unknown> = {
   [AiTask.ChatRead]: fakeChatRead,
   // 5d: read from the rep's (masked) note; it never invents a figure.
   [AiTask.InspectionOutcome]: fakeInspectionOutcome,
+  // Phase 6: other words than the template's, with the markers asked for.
+  [AiTask.DraftMessage]: fakeDraftMessage,
 };
 
 // 5d: the walkthrough's way to show "Estapath AI is unavailable" on the

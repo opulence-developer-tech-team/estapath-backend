@@ -33,7 +33,15 @@ export type ImportAiTask = AiTask.ImportMapColumns | AiTask.ImportReadRows | AiT
 // (5b) and receipts (5c).
 // 5d: an imported chat (13 §7) is the organisation's data too: no estate
 // information goes into its prompt, so it has no estate gate.
-export type DataAiTask = ImportAiTask | AiTask.ReceiptReadImage | AiTask.ReceiptReadText | AiTask.ChatRead | AiTask.InspectionOutcome;
+export type DataAiTask = ImportAiTask | AiTask.ReceiptReadImage | AiTask.ReceiptReadText | AiTask.ChatRead | AiTask.InspectionOutcome | AiTask.DraftMessage;
+
+// Why runDataTask gave no answer, for a caller that has something else to
+// show (Phase 6: the plain message). Status and words as for every task.
+export class AiRunError extends AppError {
+  constructor(public code: AiErrorCode, status: number, description: string, data: unknown = null) {
+    super(status, description, undefined, data);
+  }
+}
 
 interface IRunDataTask<T extends DataAiTask> {
   task: T;
@@ -47,6 +55,11 @@ interface IRunDataTask<T extends DataAiTask> {
   count: (value: ITaskOutputs[T]) => number;
   // 5d: refuse, rather than cut, an untrusted block over the cap (13 §5).
   strict?: boolean;
+  // Phase 6: the task's own check of the checked answer: why it is refused,
+  // or null. Recorded on the run like any other refused answer.
+  check?: (value: ITaskOutputs[T]) => string | null;
+  timeoutMs?: number;
+  maxRetries?: number;
 }
 
 interface IRunEstateTask {
@@ -190,24 +203,26 @@ class AiRunner {
     const started = Date.now();
     let response;
     try {
-      response = await provider.complete({ task, model: llmModel, system: prompt.system, content: prompt.content, schema: OUTPUT_SCHEMAS[task], maxTokens, images: input.images });
+      response = await provider.complete({ task, model: llmModel, system: prompt.system, content: prompt.content, schema: OUTPUT_SCHEMAS[task], maxTokens, images: input.images, timeoutMs: input.timeoutMs, maxRetries: input.maxRetries });
     } catch (error) {
       const code = error instanceof LlmError ? error.code : AiErrorCode.Unavailable;
       Logging.warn(`AI ${task} failed: ${code}`);
       await aiRunService.record({ ...ran, outcome: AiRunOutcome.Error, errorCode: code, latencyMs: Date.now() - started, providerRequestId: (error as LlmError).requestId });
-      throw new AppError(503, UNAVAILABLE);
+      throw new AiRunError(code, 503, UNAVAILABLE);
     }
     const metered: IAiRunInput = { ...ran, ...response.usage, costMicroUsd: costMicroUsd(llmModel, response.usage), latencyMs: Date.now() - started, providerRequestId: response.requestId };
     if (response.stopReason === "refusal") {
       await this.finish(organization, { ...metered, outcome: AiRunOutcome.Refused, errorCode: AiErrorCode.ModelRefused });
-      throw new AppError(502, UNUSABLE);
+      throw new AiRunError(AiErrorCode.ModelRefused, 502, UNUSABLE);
     }
-    const checked =
+    const read =
       response.stopReason === "max_tokens" ? ({ ok: false, code: AiErrorCode.TooLong, detail: "stopped at max_tokens" } as const) : validateOutput(task, response.text);
+    const refused = read.ok ? input.check?.(read.value) : null;
+    const checked = refused ? ({ ok: false, code: AiErrorCode.ForbiddenEffect, detail: refused } as const) : read;
     if (!checked.ok) {
       Logging.warn(`AI ${task} answer rejected: ${checked.code} (${checked.detail})`);
       await this.finish(organization, { ...metered, outcome: AiRunOutcome.ValidationFailed, errorCode: checked.code, errorDetail: checked.detail.slice(0, 500) });
-      throw new AppError(502, UNUSABLE);
+      throw new AiRunError(checked.code, 502, UNUSABLE);
     }
     const run = await this.finish(organization, { ...metered, outcome: AiRunOutcome.Ok, suggestionCount: input.count(checked.value) });
     return { value: checked.value, run };
@@ -258,7 +273,7 @@ class AiRunner {
 
   private async block(base: IAiRunInput, code: AiErrorCode, status: number, message: string, data: unknown = null): Promise<never> {
     await aiRunService.record({ ...base, outcome: AiRunOutcome.Blocked, errorCode: code });
-    throw new AppError(status, message, undefined, data);
+    throw new AiRunError(code, status, message, data);
   }
 }
 

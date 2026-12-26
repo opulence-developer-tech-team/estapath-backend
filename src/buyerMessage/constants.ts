@@ -18,5 +18,24 @@ export const MESSAGE_LIMITS = {
   clockSlackMs: 5 * 60_000,
 } as const;
 
+// The AI's wording (15 §6.7, §10).
+export const DRAFT_LIMITS = {
+  // Drafts remembered per buyer: a kind or a language switched back to.
+  kept: 6,
+  // A timeout or an outage: this many calls for the same facts, and no more.
+  tries: 2,
+  // "Being written" for longer than this: the server stopped halfway.
+  staleMs: 40_000,
+  // A second opening of the row waits this long for the first one's answer.
+  waitMs: 9_000,
+  waitStepMs: 300,
+  // The buyer's latest imported messages, and all of them together.
+  messages: 5,
+  messageChars: 1500,
+  noteChars: 1500,
+  facts: 6,
+  factChars: 220,
+} as const;
+
 export const INSTALMENT_PURPOSES: readonly MessagePurpose[] = [MessagePurpose.InstalmentOverdue, MessagePurpose.InstalmentDueToday, MessagePurpose.InstalmentDueSoon];
 export const VISIT_PURPOSES: readonly MessagePurpose[] = [MessagePurpose.InspectionConfirm, MessagePurpose.InspectionReminder, MessagePurpose.AfterInspection, MessagePurpose.AfterNoShow];

@@ -199,11 +199,18 @@ const config = {
       [AiTask.ChatRead]: AiModel.Sonnet55,
       // 5d (13 §7): a short note into a fixed form, the task the docs name for Haiku.
       [AiTask.InspectionOutcome]: AiModel.Haiku55,
+      // Phase 6 (15 §10, owner 26 December 2026): a few sentences around
+      // markers. Moves to Sonnet if the live check misses its pass mark.
+      [AiTask.DraftMessage]: AiModel.Haiku55,
     } satisfies Record<AiTask, AiModel>,
     // A call that takes longer is abandoned (the SDK retries rate limits and
     // overloads with backoff, honouring retry-after, this many times).
     timeoutMs: Number(getEnv("AI_TIMEOUT_MS", "30000")),
     maxRetries: Number(getEnv("AI_MAX_RETRIES", "3")),
+    // Phase 6 (15 §10): a rep is looking at the message while it is written,
+    // and the plain one is already there.
+    draftTimeoutMs: 8000,
+    draftMaxRetries: 1,
     // Every organisation's monthly allowance on the Pilot plan, in
     // micro-dollars; a platform admin can change one organisation's.
     pilotMonthlyAllowanceMicroUsd: Math.round(Number(getEnv("AI_PILOT_MONTHLY_ALLOWANCE_USD", "25")) * 1_000_000),

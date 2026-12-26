@@ -2,6 +2,7 @@ import { ClientSession, Document, Types } from "mongoose";
 import { BuyerLocationType, BuyerSource, BuyerStage, FollowUpChoice, LostReason, PreferredChannel } from "./enum";
 import { UnitType } from "../unit/enum";
 import { CallDirection, CallOutcome, DraftSource, MessageChannel, MessagePurpose } from "../timeline/enum";
+import { IMessageDraftRow } from "../buyerMessage/interface";
 import { CapturedVia } from "../buyerAttribution/enum";
 
 export interface IBuyerInterests {
@@ -38,6 +39,8 @@ export interface IOpenMessage {
   saleId?: Types.ObjectId;
   instalmentIds?: Types.ObjectId[];
   inspectionId?: Types.ObjectId;
+  // The AI's draft they were shown (a string from the phone, an id once kept).
+  draftId?: Types.ObjectId | string;
 }
 
 export interface IBuyer extends Document {
@@ -70,6 +73,7 @@ export interface IBuyer extends Document {
   nextActionSetAt?: Date;
   nextActionMoves?: number;
   openMessages?: IOpenMessage[];
+  messageDrafts?: IMessageDraftRow[];
   lastContactAt?: Date;
   enquiredAt: Date;
   preferredChannel: PreferredChannel;

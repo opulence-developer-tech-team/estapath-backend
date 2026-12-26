@@ -4,6 +4,7 @@ import { Buyer } from "./entity";
 import { IUser } from "../user/interface";
 import { Role } from "../user/enum";
 import { AppError } from "../utils/error";
+import { aiSuggestionService } from "../aiSuggestion/service";
 import { timelineService } from "../timeline/service";
 import { SystemEventType } from "../timeline/enum";
 import { auditEventService } from "../auditEvent/service";
@@ -20,10 +21,12 @@ class BuyerOptOutService {
     const now = new Date();
     const marked = await Buyer.findOneAndUpdate(
       { _id: buyer._id, optedOut: false },
-      { $set: { optedOut: true, optedOutAt: now, optedOutBy: by } },
-      { session, returnDocument: "after" }
+      { $set: { optedOut: true, optedOutAt: now, optedOutBy: by }, $unset: { messageDrafts: 1 } },
+      { session, returnDocument: "before" }
     );
     if (!marked) return false;
+    // A message being drafted for them goes too (15 §10).
+    if (marked.messageDrafts?.length) await aiSuggestionService.expireDrafts(buyer._id, by, session);
     buyer.set({ optedOut: true, optedOutAt: now, optedOutBy: by });
     await timelineService.recordSystem([{ buyerId: buyer._id, eventType: SystemEventType.OptedOut, data: { ...extra } }], session);
     await auditEventService.record({ action: AuditAction.BuyerOptedOut, entity: AuditEntity.Buyer, entityId: buyer._id, details: { ...extra } }, session);

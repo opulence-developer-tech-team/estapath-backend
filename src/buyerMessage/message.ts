@@ -55,13 +55,17 @@ interface IMessageChoice {
   language: MessageLanguage;
 }
 
+/** The message to offer: the kind asked for, else the row's own, else the first that fits. */
+export const chooseFacts = (kinds: IMessageFacts[], wanted?: MessagePurpose, rowPurpose?: MessagePurpose) =>
+  kinds.find((kind) => kind.purpose === wanted) ?? kinds.find((kind) => kind.purpose === rowPurpose) ?? kinds[0];
+
 /**
  * The plain message ready to send, with the number part of its links
  * (15 §6.4, §7.3). Never called for a buyer who asked not to be contacted.
  */
 export const messageFor = (buyer: DailyBuyer, gate: IContactGate, context: IMessageContext, playbook: IPlaybook, market: IMarket, choice: IMessageChoice): IPublicMessage => {
   const kinds = kindsFor(context, playbook);
-  const facts = kinds.find((kind) => kind.purpose === choice.wanted) ?? kinds.find((kind) => kind.purpose === choice.rowPurpose) ?? kinds[0];
+  const facts = chooseFacts(kinds, choice.wanted, choice.rowPurpose);
   const quiet = quietUntil(context.now, context.buyer.timeZone ?? context.timeZone, market.quietHours);
   return {
     purpose: facts.purpose,

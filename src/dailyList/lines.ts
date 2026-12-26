@@ -35,7 +35,7 @@ const SOURCE_WORDS: Record<BuyerSource, string> = {
 const relativeDay = (at: Date, context: ILineContext) => {
   const date = zonedTime.calendarDate(at, context.timeZone);
   const ago = zonedTime.daysBetween(date, zonedTime.calendarDate(context.now, context.timeZone));
-  return ago === 0 ? "today" : ago === 1 ? "yesterday" : words.day(date);
+  return ago === 0 ? "today" : ago === 1 ? "yesterday" : words.dayNear(date, zonedTime.calendarDate(context.now, context.timeZone));
 };
 const daysAgo = (at: Date, context: ILineContext) => zonedTime.daysBetween(zonedTime.calendarDate(at, context.timeZone), zonedTime.calendarDate(context.now, context.timeZone));
 
@@ -51,7 +51,7 @@ const debtLine = (row: IDailyRow, context: ILineContext) => {
   const since = row.debts.map((debt) => debt.overdueSince).sort()[0];
   const late = zonedTime.daysBetween(since, zonedTime.calendarDate(context.now, context.timeZone));
   const unit = row.debts.length === 1 ? context.units.get(String(row.debts[0].sale.unitId)) : `${row.debts.length} plots`;
-  return `${words.money(total, context.currency, context.locale)} overdue since ${words.day(since)} (${words.days(late)})${unit ? `, ${unit}` : ""}`;
+  return `${words.money(total, context.currency, context.locale)} overdue since ${words.dayNear(since, zonedTime.calendarDate(context.now, context.timeZone))} (${words.days(late)})${unit ? `, ${unit}` : ""}`;
 };
 
 /** The reason in one line, written by code from the records (15 §2.5). */
@@ -63,7 +63,7 @@ export const lineFor = (row: IDailyRow, { reason, inspection }: IDailyReason, co
     case DailyReason.InspectionTomorrow:
       return withPlace(`Inspection tomorrow at ${words.time(inspection!.scheduledAt, context.timeZone)}`, inspection!, context);
     case DailyReason.InspectionOutcome:
-      return `Inspection was on ${words.dayOf(inspection!.scheduledAt, context.timeZone)}. How did it go?`;
+      return `Inspection was on ${words.dayOf(inspection!.scheduledAt, context.now, context.timeZone)}. How did it go?`;
     case DailyReason.NewBuyer: {
       const day = relativeDay(buyer.enquiredAt, context);
       const when = day === "today" ? `today at ${words.time(buyer.enquiredAt, context.timeZone)}` : day === "yesterday" ? day : `on ${day}`;
@@ -72,7 +72,7 @@ export const lineFor = (row: IDailyRow, { reason, inspection }: IDailyReason, co
       return `${buyer.stage === BuyerStage.Enquiry ? "New buyer" : "Buyer"}, enquired ${when}${source ? ` ${source}` : ""}. ${tail}`;
     }
     case DailyReason.FollowUpOverdue:
-      return `Follow-up was due ${words.dayOf(buyer.nextActionAt!, context.timeZone)} (${words.days(daysAgo(buyer.nextActionAt!, context))} ago)${buyer.nextAction ? `: ${buyer.nextAction}` : ""}`;
+      return `Follow-up was due ${words.dayOf(buyer.nextActionAt!, context.now, context.timeZone)} (${words.days(daysAgo(buyer.nextActionAt!, context))} ago)${buyer.nextAction ? `: ${buyer.nextAction}` : ""}`;
     case DailyReason.FollowUpToday:
       return `Follow-up due today${buyer.nextAction ? `: ${buyer.nextAction}` : ""}`;
     case DailyReason.InstalmentOverdue:
@@ -81,7 +81,7 @@ export const lineFor = (row: IDailyRow, { reason, inspection }: IDailyReason, co
       if (buyer.nextAction) return `No date set for: ${buyer.nextAction}`;
       const at = buyer.lastContactAt ?? buyer.enquiredAt;
       const ago = daysAgo(at, context);
-      const day = ago < 2 ? relativeDay(at, context) : `${words.dayOf(at, context.timeZone)} (${words.days(ago)} ago)`;
+      const day = ago < 2 ? relativeDay(at, context) : `${words.dayOf(at, context.now, context.timeZone)} (${words.days(ago)} ago)`;
       return buyer.lastContactAt ? `No next step. Last contact ${day}` : `No next step. Enquired ${day}, not contacted yet`;
     }
   }
@@ -113,7 +113,7 @@ export const labelFor = (row: IDailyRow, { reason, inspection }: IDailyReason, c
 export const noteFor = (row: IDailyRow, context: ILineContext): string | undefined => {
   if (row.reasons[0].reason === DailyReason.InstalmentOverdue && !row.buyer.optedOut) {
     const paused = row.debts.find((debt) => debt.eligibility.stop === ReminderStop.Paused)?.eligibility;
-    if (paused) return `Paused until ${words.dayOf(paused.pausedUntil!, context.timeZone)}${paused.pauseReason ? `: ${paused.pauseReason}` : ""}`;
+    if (paused) return `Paused until ${words.dayOf(paused.pausedUntil!, context.now, context.timeZone)}${paused.pauseReason ? `: ${paused.pauseReason}` : ""}`;
     if (row.debts.some((debt) => debt.eligibility.stop === ReminderStop.RemindersOff)) return "Reminders are off for this buyer";
     const pending = row.debts.reduce((sum, debt) => sum + debt.pendingMinor, 0);
     if (pending > 0) return `${words.money(pending, context.currency, context.locale)} is waiting to be checked`;

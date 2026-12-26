@@ -20,6 +20,9 @@ export enum AiTask {
   // 5d (13 §8): a rep's short note after an inspection, into the outcome
   // form. The rep checks it and saves it with the existing route.
   InspectionOutcome = "inspection_outcome",
+  // Phase 6 (15 §6): the wording of one message to one buyer, with markers
+  // where code puts every name, date and figure. A person reads and sends it.
+  DraftMessage = "draft_message",
 }
 
 // The image types a model is sent (a ledger page, after our own re-encode).
@@ -87,4 +90,11 @@ export enum PromptSource {
   ImportedChat = "imported_chat",
   // 5d: a rep's note after an inspection (masked first, correction 2.7).
   InspectionNote = "inspection_note",
+  // Phase 6 (15 §6.7), each masked first: the buyer's next action as someone
+  // typed it, and the chat summary a person kept.
+  NextActionNote = "next_action_note",
+  KeptSummary = "kept_summary",
+  // Phase 6: what the message is, and how the company writes (our own files).
+  MessageBrief = "message_brief",
+  Playbook = "playbook",
 }

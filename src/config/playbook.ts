@@ -5,7 +5,7 @@ import { MessageLanguage, MessageMarker } from "../buyerMessage/enum";
 import { MESSAGE_LIMITS } from "../buyerMessage/constants";
 import { MessagePurpose } from "../timeline/enum";
 
-// The playbook: /playbook/<COUNTRY>/ (15 §6.4, §6.9), edited without code
+// The playbook: /playbook/<COUNTRY>/ (15 §6.4, §6.5, §6.9), edited without code
 // and read once at startup. A bad file stops the server, like a bad market
 // file, rather than sending a buyer a broken message.
 const PLAYBOOK_DIR = path.resolve(__dirname, "../../playbook");
@@ -16,13 +16,28 @@ export interface ITemplate {
   noEstate?: string;
 }
 
+// What the AI's draft may never say (15 §6.5). A phrase ending in "-" covers
+// every ending of its last word.
+export interface IRefusedPhrases {
+  phrases: Record<string, string[]>;
+  // A word of `one` and a word of `with` in the same sentence.
+  together: { one: string[]; with: string[] }[];
+}
+
 export interface IPlaybook {
   languages: { code: MessageLanguage; label: string }[];
   greeting: string;
   titles: string[];
   otherLanguage: { code: MessageLanguage; atLeast: number; words: string[] };
   templates: Record<MessagePurpose, Record<MessageLanguage, ITemplate>>;
+  refused: IRefusedPhrases;
+  // How to write each sort of message, for the AI.
+  followUps: string;
+  reminders: string;
 }
+
+type ITemplatesFile = Omit<IPlaybook, "refused" | "followUps" | "reminders">;
+const MAX_GUIDE_WORDS = 600;
 
 const markersIn = (text: string) => [...text.matchAll(/\{\{(.*?)\}\}/g)].map((match) => match[1]);
 const templateText = Joi.string()
@@ -38,7 +53,7 @@ const templateText = Joi.string()
 const template = Joi.object<ITemplate>({ text: templateText.required(), noEstate: templateText });
 const everyLanguage = Joi.object(Object.fromEntries(Object.values(MessageLanguage).map((language) => [language, template.required()])));
 
-const schema = Joi.object<IPlaybook>({
+const schema = Joi.object<ITemplatesFile>({
   languages: Joi.array()
     .items(Joi.object({ code: Joi.string().valid(...Object.values(MessageLanguage)).required(), label: Joi.string().required() }))
     .min(1)
@@ -53,15 +68,38 @@ const schema = Joi.object<IPlaybook>({
   templates: Joi.object(Object.fromEntries(Object.values(MessagePurpose).map((purpose) => [purpose, everyLanguage.required()]))).required(),
 });
 
+const phraseList = Joi.array().items(Joi.string().min(3).pattern(/\p{L}/u)).min(1).required();
+const refusedSchema = Joi.object<IRefusedPhrases>({
+  phrases: Joi.object().pattern(Joi.string(), phraseList).min(1).required(),
+  together: Joi.array()
+    .items(Joi.object({ one: phraseList, with: phraseList }))
+    .required(),
+});
+
 class PlaybookConfig {
   private playbooks = new Map<string, IPlaybook>();
 
   constructor() {
     for (const country of fs.readdirSync(PLAYBOOK_DIR, { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
-      const file = path.join(PLAYBOOK_DIR, country.name, "templates.json");
-      const { error, value } = schema.validate(JSON.parse(fs.readFileSync(file, "utf8")));
-      if (error) throw new Error(`Playbook ${country.name}/templates.json is invalid: ${error.message}`);
-      this.playbooks.set(country.name, value);
+      const read = (file: string) => fs.readFileSync(path.join(PLAYBOOK_DIR, country.name, file), "utf8");
+      const json = <T>(file: string, shape: Joi.ObjectSchema<T>): T => {
+        const { error, value } = shape.validate(JSON.parse(read(file)));
+        if (error) throw new Error(`Playbook ${country.name}/${file} is invalid: ${error.message}`);
+        return value;
+      };
+      // Without the line that names the file: that one is for people.
+      const guide = (file: string) => {
+        const text = read(file).replace(/^\*\*File:\*\*.*\n+/, "").trim();
+        const count = text.split(/\s+/).length;
+        if (!text || count > MAX_GUIDE_WORDS) throw new Error(`Playbook ${country.name}/${file} has ${count} words; it needs 1 to ${MAX_GUIDE_WORDS}.`);
+        return text;
+      };
+      this.playbooks.set(country.name, {
+        ...json("templates.json", schema),
+        refused: json("refused-phrases.json", refusedSchema),
+        followUps: guide("follow-ups.md"),
+        reminders: guide("reminders.md"),
+      });
     }
   }
 

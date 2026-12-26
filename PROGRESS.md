@@ -1105,6 +1105,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 - **The real-AI check** (`npm run test:live`, RUNBOOK §12; the owner runs it). The owner decided on 25 December 2026 that it waits until building is finished. Until then the fake AI provider is used. It holds up no phase, and nobody asks the owner for its printout before then.
   - **Not proved yet: how well the real model reads.** The tests so far prove the pipeline and its safety, with the fake provider.
   - It includes `tests/live/chat.live.ts`, which compares Sonnet 5.5 and Haiku 5.5 on the sample chats. Its result decides whether `chat_read` can move to a cheaper model.
+  - It includes `tests/live/drafts.live.ts` (Phase 6): how well Haiku 5.5 words 30 messages, and the planted instructions D1 to D10. **A Nigerian property seller reads the 30 messages** and the playbook (doc 15 §6.9 has the questions). The pass mark is in RUNBOOK §12.
 
 ## Open questions
 

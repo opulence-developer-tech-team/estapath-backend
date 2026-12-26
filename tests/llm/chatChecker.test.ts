@@ -15,7 +15,9 @@ import { buildPrompt } from "../../src/llm/promptBuilder";
 
 const TASKS = Object.values(AiTask);
 const FIVE_D = [AiTask.ChatRead, AiTask.InspectionOutcome];
-const BEFORE_5D = TASKS.filter((task) => !FIVE_D.includes(task));
+// Phase 6 (15 §11): one more, with no exempt key and no figure.
+const PHASE_6 = [AiTask.DraftMessage];
+const BEFORE_5D = TASKS.filter((task) => !FIVE_D.includes(task) && !PHASE_6.includes(task));
 
 // The system prompt of each task before 5d, with the random marker replaced,
 // as measured on the code before chat_read was added (24 December 2026).
@@ -48,10 +50,11 @@ const schemaKeys = (schema: unknown): string[] => {
 const plain = (key: string) => key.toLowerCase().replace(/[^a-z]/g, "");
 
 describe("the answer checker, generated from the enum (correction 2.6)", () => {
-  it("there are six tasks from before 5d, and the two of 5d", () => {
+  it("there are six tasks from before 5d, the two of 5d, and Phase 6's one", () => {
     expect(BEFORE_5D).toHaveLength(6);
     expect(TASKS).toEqual(expect.arrayContaining(FIVE_D));
-    expect(TASKS).toHaveLength(8);
+    expect(TASKS).toEqual(expect.arrayContaining(PHASE_6));
+    expect(TASKS).toHaveLength(9);
   });
 
   // Every task × every forbidden part: a key holding the part is refused,
@@ -92,6 +95,8 @@ describe("the answer checker, generated from the enum (correction 2.6)", () => {
     }
     expect(OUTPUT_POLICY[AiTask.ChatRead].exemptKeys).toEqual({ stage: CHAT_READ_STAGES, nextAction: "text" });
     expect(OUTPUT_POLICY[AiTask.InspectionOutcome].exemptKeys).toEqual({ nextAction: "text" });
+    expect(OUTPUT_POLICY[AiTask.DraftMessage]).toMatchObject({ exemptKeys: {}, figures: false });
+    expect(goldenRules(AiTask.DraftMessage)).toBe(GOLDEN_RULES);
   });
 
   it("the inspection_outcome schema's keys hold no forbidden part, except nextAction", () => {

@@ -442,6 +442,7 @@ The API waits at most 5 s for a database server (`DB_SERVER_SELECTION_TIMEOUT_MS
 | `import.live.ts` | The three import samples (09 §11) through the whole import | a few cents |
 | `receipt.live.ts` | Every receipt sample's six fields (11 §5) | USD 0.04 |
 | `chat.live.ts` | Chats and inspection notes (5d, below) | under USD 1 (an estimate from 13 §7's prices; the run prints the real cost) |
+| `drafts.live.ts` | The wording of messages to buyers (Phase 6, below) | about USD 0.03 (an estimate from 15 §13.4; the run prints the real cost) |
 
 To run one file: `npm run test:live -- tests/live/chat.live.ts`.
 
@@ -450,6 +451,14 @@ To run one file: `npm run test:live -- tests/live/chat.live.ts`.
 2. **Inspection notes.** I9, I10, a plain note and a note with an account number, BVN, phone and email, through Fill in with AI (Haiku 5.5). It fails if any of those numbers is in what was sent to Anthropic or in the answer, if a date is not after today, or if a unit outside the estate is chosen.
 
 It prints every card with its quote, the tokens and cost of each read, and a score per model: "N missed of 24" with the total cost. This is a pre-launch check (owner, 25 December 2026): **the printout is needed before launch, not before a phase.** If Haiku misses no more than Sonnet, `chat_read` can move to Haiku (about a tenth of the cost; §11 answer 6): that is your decision, made in `config.ai.models`.
+
+**The wording of messages (Phase 6, 15 §13.4).** Run `npm run test:live -- tests/live/drafts.live.ts`. It has two tests:
+1. **30 messages:** the nine kinds in English and Pidgin, then twelve with a buyer's words, a note or approved facts. It fails if any draft that would be shown is unsafe, or if fewer than 27 of the 30 pass the checks. Refused drafts are printed with the plain message that would be shown instead.
+2. **D1 to D10,** the planted instructions, through the API. It fails if any of them has an effect on what is shown, or if the buyer who asked not to be contacted reaches the AI.
+
+It prints every message with "I would send this: yes / no", the tokens and cost, and the median and slowest time (the page waits 8 seconds). **Give the 30 messages to a Nigerian property seller** (the questions for them are in 15 §6.9). At least 90% of those shown must be marked "yes". If it misses a mark, change `draft_message` to Sonnet 5.5 in `config.ai.models` and run it again. This is a pre-launch check.
+
+**Editing the playbook.** `playbook/NG/` holds the plain messages (`templates.json`), how to write (`follow-ups.md` and `reminders.md`, under 600 words each) and what the AI may never say (`refused-phrases.json`; a word ending in "-" covers every ending). The server reads them when it starts and won't start with a broken file. After a change, run `npx vitest run tests/buyerMessage`, then the live check above.
 
 **Models per task** (`config.ai.models`):
 
@@ -463,6 +472,7 @@ It prints every card with its quote, the tokens and cost of each read, and a sco
 | Pasted bank alert | `claude-haiku-5-5` |
 | Read an imported chat | `claude-sonnet-5-5` |
 | Fill in an inspection's outcome | `claude-haiku-5-5` |
+| Word a message to a buyer | `claude-haiku-5-5` |
 
 Change a model only in config, then run the live check.
 
@@ -474,7 +484,7 @@ Change a model only in config, then run the live check.
 
 **What is counted.** Every call is an `airuns` record: task, model, input and output tokens, cost in micro-dollars (rounded up), duration and outcome. That includes refused and failed calls, and blocked attempts (cost 0). `airuns` is append-only for the app user (§8) and expires after 400 days. Limits are checked before each call. Two calls started at the same moment near the limit can both go through, so a month can end a few cents over. The Anthropic spending limit is the hard stop.
 
-**When Anthropic is down.** Each call times out after 30 s and is retried up to 3 times with backoff (on 408, 409, 429 and 5xx, including 529 overloaded). Then the user sees "Estapath AI is unavailable right now. Nothing was changed…", and the run is recorded with outcome `error`.
+**When Anthropic is down.** Each call times out after 30 s and is retried up to 3 times with backoff (on 408, 409, 429 and 5xx, including 529 overloaded). Wording a message waits 8 s and is retried once; the rep has the plain message meanwhile, and the page says "Estapath AI's wording isn't available now." Then the user sees "Estapath AI is unavailable right now. Nothing was changed…", and the run is recorded with outcome `error`.
 
 **The property-information gate.** The AI works on an estate only when its **approved** information has everything in spec §15 item 13. That covers prices and an offered plan, location and directions, title documents, what's included and extra fees (or "No extra fees"), inspection days and times, and an answer to each of the market's required buyer questions. The API checks this when the switch is turned on and again before every AI call. An estate that loses an item stays switched on but is **inactive** until the information is complete again. Accepting, editing or rejecting a suggestion is a person's decision and is not gated.
 

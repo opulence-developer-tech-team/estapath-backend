@@ -9,6 +9,8 @@ const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]|
 // Control characters except tab and newline.
 const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F]/g;
 
+export const withoutHidden = (text: string) => text.replace(INVISIBLE, "");
+
 export const MAX_UNTRUSTED_CHARS = 4000;
 
 // The length the cap counts: after hidden and control characters go, before

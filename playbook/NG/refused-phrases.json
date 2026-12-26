@@ -1,0 +1,18 @@
+{
+  "phrases": {
+    "pressure": ["last chance", "final chance", "only today", "today only", "act now", "act fast", "hurry", "don't miss", "before it's too late", "selling fast", "almost sold out", "few plots left", "limited time", "offer ends", "price will go up", "price go increase", "now or never", "sharp sharp"],
+    "threats": ["legal action", "court", "lawyer", "police", "EFCC", "blacklist", "forfeit", "revoke", "repossess", "lose your plot", "cancel your plot", "final warning", "penalty", "penalties", "consequences"],
+    "offers": ["discount-", "promo", "bonus", "free", "best price", "reduce the price", "special price", "returns", "profit", "double your money", "investment will grow"],
+    "plotPromises": ["reserved for you", "hold the plot", "keep the plot for you", "your plot is ready"],
+    "paymentClaims": ["payment confirmed", "payment received", "received your payment", "we have received", "fully paid", "paid in full", "nothing left to pay", "your balance", "we don see your money", "your money don enter", "you don pay finish", "nothing remain"],
+    "title": ["C of O", "certificate of occupancy", "governor's consent", "excision", "gazette", "genuine title", "verified title", "government approved"],
+    "wordFamilies": ["allocat-", "promis-", "guarant-"],
+    "neverAskFor": ["BVN", "NIN", "card number", "CVV", "PIN", "password", "OTP", "account number", "account details"]
+  },
+  "together": [
+    {
+      "one": ["payment", "money", "transfer", "deposit"],
+      "with": ["confirm-", "received", "seen", "cleared", "entered", "completed"]
+    }
+  ]
+}

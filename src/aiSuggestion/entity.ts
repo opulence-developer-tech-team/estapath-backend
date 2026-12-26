@@ -62,6 +62,15 @@ const aiSuggestionSchema = new Schema<IAiSuggestion>(
     },
     // What the rep saved, when it differed from the proposal.
     editedInspection: { type: Schema.Types.Mixed },
+    // Phase 6 (15 §10): the words with their markers. Names, dates and figures
+    // are put in when it is read, never kept here (correction 3.10).
+    draft: {
+      type: Schema.Types.Mixed,
+      immutable: true,
+      required: function (this: IAiSuggestion) {
+        return this.kind === AiSuggestionKind.DraftMessage;
+      },
+    },
     schemaVersion: { type: Number, required: true, min: 1, immutable: true },
     reasons: { type: [{ type: String, maxlength: 300 }], default: [], validate: { validator: (value: unknown[]) => value.length <= 10, message: "At most 10 reasons." } },
     status: { type: String, enum: Object.values(AiSuggestionStatus), default: AiSuggestionStatus.Pending, required: true },

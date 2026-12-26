@@ -4,8 +4,8 @@ import { followUpSchema } from "../buyer/followUp";
 import { DraftSource, MessageChannel, MessagePurpose } from "../timeline/enum";
 import { commonValidator } from "../utils/validator";
 import { MESSAGE_LIMITS } from "./constants";
-import { MessageAnswer } from "./enum";
-import { IAnswerInput, INotSentParams, IOpenedInput } from "./interface";
+import { MessageAnswer, MessageLanguage } from "./enum";
+import { IAnswerInput, IDraftInput, INotSentParams, IOpenedInput } from "./interface";
 
 const DAY_MS = 86_400_000;
 const key = Joi.string().guid({ version: "uuidv4", separator: "-" }).lowercase().required().messages({ "any.required": "The message's key is missing.", "string.guid": "The message's key is not valid." });
@@ -19,6 +19,7 @@ const message = {
   }),
   source: Joi.string().valid(...Object.values(DraftSource)).required(),
   edited: Joi.boolean().strict().required(),
+  draftId: commonValidator.id("Draft"),
 };
 const openedAt = Joi.date()
   .iso()
@@ -32,6 +33,11 @@ const openedAt = Joi.date()
 class BuyerMessageValidator {
   public opened(req: Request, res: Response, next: NextFunction) {
     const schema = Joi.object<IOpenedInput>({ key, ...message });
+    return commonValidator.validate({ body: schema, params: commonValidator.idParams("Buyer") }, req, res, next);
+  }
+
+  public draft(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IDraftInput>({ purpose: Joi.string().valid(...Object.values(MessagePurpose)), language: Joi.string().valid(...Object.values(MessageLanguage)) });
     return commonValidator.validate({ body: schema, params: commonValidator.idParams("Buyer") }, req, res, next);
   }
 

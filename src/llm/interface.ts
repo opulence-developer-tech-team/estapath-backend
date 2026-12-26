@@ -21,6 +21,9 @@ export interface ILlmRequest {
   maxTokens: number;
   // Untrusted images (a ledger page), placed before the text that names them.
   images?: ILlmImage[];
+  // Phase 6 (15 §10): a task a person is waiting for may give up sooner.
+  timeoutMs?: number;
+  maxRetries?: number;
 }
 
 export interface ILlmImage {

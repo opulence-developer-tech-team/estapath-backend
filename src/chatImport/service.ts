@@ -35,6 +35,7 @@ import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { nameReason } from "../receipt/match";
 import { MatchReasonKind } from "../receipt/interface";
 import { AiSuggestion } from "../aiSuggestion/entity";
+import { aiSuggestionService } from "../aiSuggestion/service";
 import { AiSuggestionKind, AiSuggestionStatus } from "../aiSuggestion/enum";
 import { Buyer } from "../buyer/entity";
 import Logging from "../utils/loggin";
@@ -411,6 +412,30 @@ class ChatImportService {
     return rows.map((row) => row.body);
   }
 
+  /**
+   * For a drafted message (15 §6.7): the buyer's own latest words from
+   * imports still kept, those imports, and the next actions accepted from
+   * removed ones, whose words must not come back.
+   */
+  public async forDraft(buyerId: Types.ObjectId, limit: number): Promise<{ importIds: string[]; messages: { id: string; body: string }[]; removedActions: string[] }> {
+    const imports = await ChatImport.find({ buyerId, status: { $nin: [ChatImportStatus.Parsed, ChatImportStatus.Discarded] } }).select("_id status").lean();
+    const removed = imports.filter((row) => row.status === ChatImportStatus.Removed).map((row) => row._id);
+    const kept = imports.filter((row) => row.status !== ChatImportStatus.Removed).map((row) => row._id);
+    const [messages, accepted] = await Promise.all([
+      kept.length
+        ? ImportedMessage.find({ chatImportId: { $in: kept }, senderRole: ChatSenderRole.Buyer }).sort({ occurredAt: -1, _id: -1 }).limit(limit).select("body").lean<Pick<IImportedMessage, "_id" | "body">[]>()
+        : [],
+      removed.length
+        ? AiSuggestion.find({ "chat.chatImportId": { $in: removed }, kind: AiSuggestionKind.NextAction, status: { $in: [AiSuggestionStatus.Accepted, AiSuggestionStatus.Edited] } }).select("chat editedChat").lean<Pick<IAiSuggestion, "chat" | "editedChat">[]>()
+        : [],
+    ]);
+    return {
+      importIds: kept.map(String).sort(),
+      messages: messages.map((row) => ({ id: String(row._id), body: row.body })),
+      removedActions: accepted.flatMap((row) => [row.editedChat?.nextAction, row.chat?.proposal.nextAction]).filter((text): text is string => Boolean(text)),
+    };
+  }
+
   public async messagesPage(buyer: IBuyer, limit: number, cursor?: string) {
     const importIds = await this.activeImportIds(buyer._id);
     const rows = importIds.length
@@ -672,6 +697,12 @@ class ChatImportService {
       }
       // The kept summary, if this import's messages were read for it.
       const cleared = await Buyer.updateOne({ _id: buyer._id, "aiSummary.chatImportIds": removed._id }, { $unset: { aiSummary: 1 } }, { session });
+      // Messages drafted with its words (15 §10). One being drafted now finds
+      // its place gone and is thrown away.
+      if (buyer.messageDrafts?.length) {
+        await Buyer.updateOne({ _id: buyer._id }, { $unset: { messageDrafts: 1 } }, { session, timestamps: false });
+        await aiSuggestionService.expireDrafts(buyer._id, user._id, session);
+      }
       const data = { chatImportId: String(removed._id), added: removed.counts.added, reason: removed.removeReason, summaryCleared: cleared.modifiedCount === 1 };
       await timelineService.recordSystem([{ buyerId: buyer._id, eventType: SystemEventType.ChatImportRemoved, data, relatedEntity: "ChatImport", relatedEntityId: removed._id }], session);
       await auditEventService.record({ action: AuditAction.ChatImportRemoved, entity: AuditEntity.ChatImport, entityId: removed._id, details: { buyerId: String(buyer._id), ...data } }, session);
