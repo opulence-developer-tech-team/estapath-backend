@@ -121,7 +121,9 @@ describe("the message with the row (15 §6.4, §7.3)", () => {
     const id = await addBuyer("Landline", { phone: "0201 270 0001" });
     const { message } = await open(id);
     expect(message.text).toBeTruthy();
-    expect([message.whatsapp, message.sms]).toEqual([undefined, undefined]);
+    expect([message.whatsapp, message.sms, message.channel]).toEqual([undefined, undefined, "copied"]);
+    const channelOf = async (preferredChannel: string) => (await open(await addBuyer(`Prefers ${preferredChannel}`, { preferredChannel }))).message.channel;
+    expect([await channelOf("whatsapp"), await channelOf("sms"), await channelOf("messenger"), await channelOf("call")]).toEqual(["whatsapp", "sms", "messenger", "whatsapp"]);
     expect((await opened(id)).status).toBe(409);
     ok(await opened(id, { channel: "copied" }), 201);
   });

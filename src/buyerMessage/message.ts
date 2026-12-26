@@ -1,8 +1,9 @@
 import { IContactGate } from "../buyer/contactGate";
+import { PreferredChannel } from "../buyer/enum";
 import { IPlaybook } from "../config/playbook";
 import { followUpFor } from "../dailyList/followUp";
 import { DailyBuyer } from "../dailyList/interface";
-import { MessagePurpose } from "../timeline/enum";
+import { MessageChannel, MessagePurpose } from "../timeline/enum";
 import { IMarket } from "../market/interface";
 import { MessageLanguage } from "./enum";
 import { factsFor } from "./facts";
@@ -21,6 +22,12 @@ const ORDER: readonly MessagePurpose[] = [
   MessagePurpose.FirstContact,
   MessagePurpose.FollowUp,
 ];
+
+// Messenger and Instagram have no link: we don't hold those addresses.
+const PREFERRED: Partial<Record<PreferredChannel, MessageChannel>> = {
+  [PreferredChannel.Messenger]: MessageChannel.Messenger,
+  [PreferredChannel.Instagram]: MessageChannel.Instagram,
+};
 
 const minutes = (clock: string) => {
   const [hour, minute] = clock.split(":").map(Number);
@@ -62,6 +69,7 @@ export const messageFor = (buyer: DailyBuyer, gate: IContactGate, context: IMess
     language: choice.language,
     languages: playbook.languages,
     text: templateText(playbook, facts, choice.language),
+    channel: PREFERRED[buyer.preferredChannel] ?? (!gate.canMessage ? MessageChannel.Copied : buyer.preferredChannel === PreferredChannel.Sms ? MessageChannel.Sms : MessageChannel.WhatsApp),
     ...(gate.canMessage && gate.phoneE164 && { whatsapp: `https://wa.me/${gate.phoneE164.slice(1)}`, sms: `sms:${gate.phoneE164}` }),
     ...(quiet && { quietUntil: quiet }),
     followUp: followUpFor(buyer, facts.purpose, context.now, context.timeZone),

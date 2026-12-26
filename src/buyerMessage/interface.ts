@@ -56,6 +56,8 @@ export interface IPublicMessage {
   language: MessageLanguage;
   languages: { code: MessageLanguage; label: string }[];
   text: string;
+  // The channel to offer first: the one they prefer, if their number allows it.
+  channel: MessageChannel;
   // The number part of each link; the page adds the words (15 §7.3). None
   // without a number that takes messages.
   whatsapp?: string;
