@@ -288,6 +288,16 @@ describe("saving: the existing route decides the suggestion in the same transact
     for (const number of ["0123 456 789", "22212345678", "4111 1111 1111 1111", "0123456789", "222-1234-5678", "0123-456-789"]) expect(text).not.toContain(number);
   });
 
+  // The same mobile was kept as "0803 555 0101" and removed as "08035550101".
+  it("a phone number stays as typed, with or without spaces, in every saved field", async () => {
+    const { inspectionId } = await booked(rep);
+    const typed = "Call his wife on 08035550101 or +234 8035550102, not acct 0123456789";
+    const res = await complete(rep, inspectionId, { outcome: { repNote: typed, notes: typed, objections: [typed], nextAction: typed, nextActionAt: inDays(3) } });
+    expect(res.status, res.body.description).toBe(200);
+    const saved = "Call his wife on 08035550101 or +234 8035550102, not acct [number removed]";
+    expect((await inOrg(() => Inspection.findById(inspectionId).lean()))?.outcome).toMatchObject({ repNote: saved, notes: saved, objections: [saved], nextAction: saved });
+  });
+
   it("the longest masked case saves whole: [number removed] is longer than the number it replaces", async () => {
     const { inspectionId } = await booked(rep);
     // "12******," is the shortest text the masker removes on its own (9 characters, to 16).

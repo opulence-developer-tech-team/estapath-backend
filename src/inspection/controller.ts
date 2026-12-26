@@ -39,8 +39,9 @@ const STATUS_SAVED: Record<InspectionStatus, string> = {
 
 const blank = (value?: string | null) => (value && value.trim() ? value.trim() : undefined);
 // Decision 2.1 (final fixes): account, card, BVN and NIN numbers out of an
-// outcome's words before they are saved; every other word as typed.
-const masked = (value: string) => maskSensitive(value).text;
+// outcome's words before they are saved; phone numbers, emails and every
+// other word as typed.
+const masked = (value: string) => maskSensitive(value, { keepPhones: true }).text;
 
 // The estate (active), the unit (in that estate) and who handles it: a
 // sales rep handles their own; an Owner/Admin picks any active member.

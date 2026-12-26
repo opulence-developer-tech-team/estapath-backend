@@ -183,6 +183,15 @@ const MOBILE = /^0[789][01]\d{8}$/;
 // The rest of "+234 803 555 0101" after its country code.
 const INTERNATIONAL_BEFORE = /\+\d{1,4}[ \u00A0-]*$/;
 
+// A phone number among the numbers a step found (keepPhones, decision 2.1):
+// a Nigerian mobile typed without spaces, alone or first in a match that
+// ran on into the next number; 234 and a mobile; or, after "+", up to the
+// 15 digits a phone number can have.
+const STARTS_WITH_MOBILE = /^(?:0|234)[789][01]\d{8}(?!\d)/;
+const MAX_PHONE_DIGITS = 15;
+const isPhone = (match: string, before: string) =>
+  STARTS_WITH_MOBILE.test(match) || ((before.endsWith("+") || INTERNATIONAL_BEFORE.test(before)) && match.replace(/\D/g, "").length <= MAX_PHONE_DIGITS);
+
 const maskGrouped = (run: IRun, text: string, count: () => void) => {
   const { groups, seps, starts } = run;
   if (onlyMoneyOrDates(groups, seps)) return text.slice(run.start, run.end);
@@ -246,11 +255,15 @@ export interface IMasked {
   removed: number;
 }
 
-export const maskSensitive = (input: string): IMasked => {
+// keepPhones: for words a person keeps (an inspection's outcome), where a
+// phone number stays however it is typed. An 11-digit number starting like
+// a Nigerian mobile is then read as one, never as a NIN. Without it (chats,
+// receipts, prompts) an unspaced mobile is removed.
+export const maskSensitive = (input: string, { keepPhones = false }: { keepPhones?: boolean } = {}): IMasked => {
   let removed = 0;
   const replace = (pattern: RegExp, test: (match: string) => boolean) => (text: string) =>
-    text.replace(pattern, (match) => {
-      if (!test(match)) return match;
+    text.replace(pattern, (match, offset: number) => {
+      if (!test(match) || (keepPhones && isPhone(match, text.slice(Math.max(0, offset - 8), offset)))) return match;
       removed++;
       return REMOVED;
     });
