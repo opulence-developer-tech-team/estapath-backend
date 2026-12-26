@@ -18,6 +18,7 @@ import { buyerService } from "../buyer/service";
 import { BuyerStage } from "../buyer/enum";
 import { IBuyer } from "../buyer/interface";
 import { advanceStage } from "../buyer/stage";
+import { applyFollowUp } from "../buyer/followUp";
 import { timelineService } from "../timeline/service";
 import { SystemEventType } from "../timeline/enum";
 import { inspectionService } from "./service";
@@ -249,7 +250,8 @@ class InspectionController {
       if (completed) {
         await advanceStage(buyer, BuyerStage.InspectionCompleted, "inspection", session);
         if (nextAction) {
-          buyer.set({ nextAction, nextActionAt: outcome?.nextActionAt });
+          // They met: the count of moved follow-ups starts again (15 §4.4).
+          buyer.set({ nextAction, nextActionAt: outcome?.nextActionAt, nextActionSetAt: new Date(), nextActionMoves: 0 });
           await buyer.save({ session });
           await auditEventService.record(
             {
@@ -262,6 +264,7 @@ class InspectionController {
           );
         }
       }
+      if (input.followUp) await applyFollowUp(buyer, input.followUp, { now: new Date(), timeZone: req.organization!.timezone, afterContact: false }, session);
       return { inspection, buyer };
     });
 

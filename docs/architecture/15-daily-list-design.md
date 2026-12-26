@@ -169,6 +169,8 @@ The sheet shows the date and the words together, and the rep can change either.
 
 A date that falls on a Sunday moves to Monday. The other choices are "Tomorrow", "In 3 days", "Next week", "Pick a date" and "No follow-up".
 
+**As built (slice 2):** the choice travels with the thing it follows, in the same save: `followUp` on `POST /buyers/:id/calls` (answered calls only) and on `PATCH /inspections/:id/status` (a no-show). It is `keep`, `set` or `none`, with `seen`, the follow-up the person saw. A call logged from the buyer's page without `followUp` leaves the follow-up alone, as before. A suggested day is due at 9:00 am, organisation time.
+
 **If the rep chooses "No follow-up"** the finished follow-up is cleared and the buyer appears under "No next step", so they stay in sight.
 
 ### 4.2a After the inspection is recorded (correction 3.3)
@@ -191,6 +193,8 @@ The instalment stays overdue; only the **row** rests. After a logged reminder or
 ### 4.4 Putting a row off
 
 "Later" always asks for a date (chips, or pick one). It moves the next action. An inspection can't be put off, only moved or cancelled.
+
+A move counts only when the date goes later. Bringing it forward, or changing only the words, doesn't count. A completed inspection counts as a contact.
 
 **How it is shown.** A buyer whose follow-up has been moved 3 or more times with no contact in between carries a small grey label: "Moved 3 times since last contact". The rep and the Owner see the same label in the same place. There is no ranking, no red, no total per rep and no alert. The count returns to zero at the next contact. This tells the Owner which **buyer** needs help, not which rep to blame.
 

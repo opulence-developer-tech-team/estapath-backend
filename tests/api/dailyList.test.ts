@@ -149,7 +149,7 @@ describe("the list and Collections agree (15 §2.1)", () => {
       return state % limit;
     };
     for (let index = 0; index < 14; index++) {
-      const buyerId = await addBuyer(`Generated ${index}`, { assignedUserId: index % 2 ? adaId : bolaId, nextAction: "Later", nextActionAt: midday(40) });
+      const buyerId = await addBuyer(`Generated ${index}`, { assignedUserId: index % 2 ? adaId : bolaId });
       const saleId = await sell(buyerId, inDays(-random(12)), (1 + random(3)) * M);
       const kind = random(5);
       if (kind === 1) await pay(buyerId, saleId, 3 * M);

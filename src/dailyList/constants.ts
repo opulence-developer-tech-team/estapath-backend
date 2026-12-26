@@ -35,6 +35,8 @@ export const DAILY_LIMITS = {
   restDateDays: 14,
   // After this many reminders the main action is a call.
   remindersBeforeCall: 3,
+  // A follow-up suggested for a day is due at this hour, organisation time.
+  followUpHour: 9,
   // How far back calls and messages are read.
   contactDays: 90,
   // Follow-up moved this many times with no contact: the grey label.

@@ -1,7 +1,7 @@
 import { ClientSession, Document, Types } from "mongoose";
-import { BuyerLocationType, BuyerSource, BuyerStage, LostReason, PreferredChannel } from "./enum";
+import { BuyerLocationType, BuyerSource, BuyerStage, FollowUpChoice, LostReason, PreferredChannel } from "./enum";
 import { UnitType } from "../unit/enum";
-import { CallDirection, CallOutcome } from "../timeline/enum";
+import { CallDirection, CallOutcome, MessagePurpose } from "../timeline/enum";
 import { CapturedVia } from "../buyerAttribution/enum";
 
 export interface IBuyerInterests {
@@ -135,6 +135,20 @@ export interface IUndoOptOutInput {
 export interface INextActionInput {
   nextAction: string | null;
   nextActionAt: Date | null;
+  // Phase 6: the one the person saw; 409 when it has changed since (15 §4.5).
+  seen?: ISeenFollowUp;
+}
+
+export interface ISeenFollowUp {
+  nextAction: string | null;
+  nextActionAt: Date | null;
+}
+
+export interface IFollowUpInput {
+  choice: FollowUpChoice;
+  nextAction?: string;
+  nextActionAt?: Date;
+  seen?: ISeenFollowUp;
 }
 
 export interface ISwitchesInput {
@@ -206,6 +220,10 @@ export interface ICallLogInput {
   startedAt: Date;
   durationSeconds?: number;
   notes?: string;
+  // Phase 6, a call made from the daily list: what it was about, and the
+  // next follow-up when it was answered.
+  purpose?: MessagePurpose;
+  followUp?: IFollowUpInput;
 }
 
 // PATCH /buyers/:id/campaign: a campaign found in the buyer's message, or chosen.

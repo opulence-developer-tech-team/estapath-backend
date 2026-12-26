@@ -1,4 +1,6 @@
 import { CountryCode, parsePhoneNumberFromString } from "libphonenumber-js";
+// The full number data: the small set can't tell a landline from a mobile.
+import { parsePhoneNumberFromString as parseWithTypes } from "libphonenumber-js/max";
 
 // Phone numbers are stored in E.164 (spec §2a). People type them the way
 // they say them ("0803 123 4567", "+234 803…", "(0803) 123-4567"); a number
@@ -11,6 +13,12 @@ class PhoneUtil {
     const parsed = parsePhoneNumberFromString(input.trim(), defaultCountry as CountryCode);
     if (!parsed || !parsed.isValid()) return null;
     return parsed.number;
+  }
+
+  // A landline can be called, not messaged (15 §7.4). A number whose type
+  // isn't known counts as a mobile.
+  public isLandline(e164: string) {
+    return parseWithTypes(e164)?.getType() === "FIXED_LINE";
   }
 
   // Digits only, for searching by part of a number.

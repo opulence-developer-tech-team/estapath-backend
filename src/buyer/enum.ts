@@ -58,3 +58,17 @@ export enum BuyerSwitch {
   SalesAutomation = "salesAutomation",
   PaymentReminders = "paymentReminders",
 }
+
+// Phase 6 (15 §5.1): why nobody may contact a buyer now.
+export enum ContactStop {
+  OptedOut = "opted_out",
+  NoPhone = "no_phone",
+}
+
+// The next follow-up chosen after a contact or a visit (15 §4.2).
+export enum FollowUpChoice {
+  // Leave the one already set, exactly as it is (correction 3.4).
+  Keep = "keep",
+  Set = "set",
+  None = "none",
+}

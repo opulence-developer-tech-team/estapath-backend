@@ -134,6 +134,10 @@ const BUDGET: Record<string, number> = {
   // Owner's has two more: the team, and how many buyers each person has.
   "GET /daily-list (rep)": 10,
   "GET /daily-list (Owner)": 12,
+  // One buyer with a debt, a visit, an answered call today and an estate of
+  // interest: sign-in, the buyer, inspections, sales, accounts, pending
+  // payments, calls, plots, estates, names.
+  "GET /daily-list/buyers/:id": 10,
 };
 
 const lines: string[] = [];
@@ -381,6 +385,11 @@ describe("database round trips per endpoint (main screens and money actions)", (
     owner = rep.agent;
     const repList = await call("GET /daily-list (rep)", "get", "/api/v1/daily-list");
     expect(repList.total).toBe(3);
+    const debtRow = repList.rows.find((row: { reason: string }) => row.reason === "instalment_overdue");
+    await call("POST /inspections", "post", "/api/v1/inspections", { buyerId: debtRow.buyer.id, estateId: estate.id, unitId: units[3], type: "physical", scheduledAt: new Date(Date.now() + 2 * 86_400_000).toISOString() });
+    await call("POST /buyers/:id/calls", "post", `/api/v1/buyers/${debtRow.buyer.id}/calls`, { direction: "outbound", outcome: "answered", startedAt: new Date().toISOString() });
+    const opened = await call("GET /daily-list/buyers/:id", "get", `/api/v1/daily-list/buyers/${debtRow.buyer.id}`);
+    expect(opened.brief.map((line: { line: string }) => line.line)).toEqual(["last_contact", "next_inspection", "overdue"]);
     owner = asOwner;
     await call("GET /daily-list (Owner)", "get", "/api/v1/daily-list");
 

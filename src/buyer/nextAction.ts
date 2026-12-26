@@ -11,11 +11,20 @@ export const setNextAction = async (
   buyer: IBuyer,
   input: { nextAction?: string; nextActionAt?: Date },
   session: ClientSession,
-  extra: Record<string, unknown> = {}
+  extra: Record<string, unknown> = {},
+  { afterContact = false }: { afterContact?: boolean } = {}
 ) => {
   const { nextAction, nextActionAt } = input;
   if (buyer.nextAction === nextAction && buyer.nextActionAt?.getTime() === nextActionAt?.getTime()) return false;
-  buyer.set({ nextAction, nextActionAt });
+  // Phase 6 (15 §4.4): put off to a later date with no contact in between.
+  // A contact starts the count again.
+  const putOff = Boolean(buyer.nextActionAt && nextActionAt && nextActionAt > buyer.nextActionAt);
+  buyer.set({
+    nextAction,
+    nextActionAt,
+    nextActionSetAt: nextActionAt ? new Date() : undefined,
+    nextActionMoves: afterContact ? 0 : (buyer.nextActionMoves ?? 0) + (putOff ? 1 : 0),
+  });
   await buyer.save({ session });
   await auditEventService.record(
     {

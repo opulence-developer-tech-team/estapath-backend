@@ -1,4 +1,5 @@
 import { ClientSession, Document, Types } from "mongoose";
+import { IFollowUpInput } from "../buyer/interface";
 import { InspectionStatus, InspectionType, InterestLevel, OutcomeField } from "./enum";
 
 export interface IInspectionOutcome {
@@ -68,6 +69,8 @@ export interface IInspectionStatusInput {
   outcome?: IOutcomeInput;
   // 5d (13 §8): the Fill in with AI suggestion this outcome came from.
   outcomeSuggestionId?: string;
+  // Phase 6 (15 §4.2a): the next follow-up after a no-show.
+  followUp?: IFollowUpInput;
 }
 
 export interface IOutcomeDraftInput {

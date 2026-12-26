@@ -12,6 +12,10 @@ class DailyListValidator {
     });
     return commonValidator.validate({ query: schema }, req, res, next);
   }
+
+  public open(req: Request, res: Response, next: NextFunction) {
+    return commonValidator.validate({ params: commonValidator.idParams("Buyer") }, req, res, next);
+  }
 }
 
 export const dailyListValidator = new DailyListValidator();

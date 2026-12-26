@@ -19,6 +19,9 @@ export enum MessageResponse {
   // recorded a short while ago: data.existingPayment; send again with
   // confirmDuplicate to record it anyway (A1, 14 December 2026).
   PossibleDuplicate = "possible_duplicate",
+  // The buyer's next follow-up isn't the one the person saw (15 §4.5):
+  // data has it as it is now.
+  FollowUpChanged = "follow_up_changed",
 }
 
 export enum ErrorName {

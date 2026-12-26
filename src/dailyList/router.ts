@@ -15,3 +15,10 @@ DailyListRouter.use(isAuth, isVerified);
  * @access Sales reps (their buyers); Owner/Admin (their own list, or a team member's with repId)
  */
 DailyListRouter.get("/", [dailyListValidator.list], utils.wrapAsync(dailyListController.list.bind(dailyListController)));
+
+/**
+ * @route GET /api/v1/daily-list/buyers/:id
+ * @desc One buyer read again as their row opens: the reason now, or what happened; the brief; the next follow-up already chosen
+ * @access The buyer's rep; Owner/Admin
+ */
+DailyListRouter.get("/buyers/:id", [dailyListValidator.open], utils.wrapAsync(dailyListController.open.bind(dailyListController)));

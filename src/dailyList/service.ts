@@ -12,7 +12,7 @@ import { VerificationStatus } from "../paymentState/enum";
 import { Unit } from "../unit/entity";
 import { Estate } from "../estate/entity";
 import { TimelineEvent } from "../timeline/entity";
-import { CallOutcome, TimelineKind } from "../timeline/enum";
+import { CallOutcome, MessagePurpose, TimelineKind } from "../timeline/enum";
 import { ICallLog } from "../timeline/interface";
 import { IOrganization } from "../organization/interface";
 import { IUser } from "../user/interface";
@@ -23,14 +23,19 @@ import { reminderEligibility } from "../reminder/eligibility";
 import { AppError } from "../utils/error";
 import { zonedTime } from "../utils/zonedTime";
 import { DAILY_LIMITS } from "./constants";
-import { ContactKind, DailyReason } from "./enum";
-import { DailyBuyer, DailyInspection, IDailyContact, IDailyDebt, IDailyFacts, IDailyListQuery, IDailyPerson, IDailyRow, IPublicDailyList, IPublicDailyRow } from "./interface";
+import { ContactKind, DailyAction, DailyReason, DailySection } from "./enum";
+import { DailyBuyer, DailyInspection, IDailyContact, IDailyDebt, IDailyFacts, IDailyListQuery, IDailyPerson, IDailyRow, IOpenBuyer, IPublicDailyList, IPublicDailyRow, IPublicOpenRow } from "./interface";
 import { buildDailyList, dailyCursor } from "./rules";
-import { ILineContext, labelFor, lineFor, noteFor } from "./lines";
+import { happenedLine, ILineContext, labelFor, lineFor, noteFor } from "./lines";
+import { briefFor, lastReached } from "./brief";
+import { followUpFor, REASON_PURPOSE } from "./followUp";
+import { buyerService } from "../buyer/service";
+import { contactGate } from "../buyer/contactGate";
 import { BuyerLocationType } from "../buyer/enum";
 
 const BUYER_FIELDS =
   "name phoneE164 stage source assignedUserId nextAction nextActionAt nextActionSetAt nextActionMoves lastContactAt enquiredAt preferredChannel optedOut optedOutAt locationType timezone hasSale paymentReminders paymentRemindersPausedUntil pauseReason importBatchId";
+const OPEN_FIELDS = `${BUYER_FIELDS} budgetMinMinor budgetMaxMinor interests aiSummary`;
 
 const DAY_MS = 86_400_000;
 
@@ -88,13 +93,13 @@ class DailyListService {
     const debts = uncovered.map((row): IDailyDebt => {
       const sale = saleById.get(String(row.saleId))!;
       const account = accountBySale.get(String(row.saleId))!;
-      const oldest = account.instalments
-        .filter((item) => item.amountDueMinor > item.paidMinor)
-        .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.sequence - b.sequence)[0];
+      const owed = account.instalments.filter((item) => item.amountDueMinor > item.paidMinor);
+      const oldest = [...owed].sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.sequence - b.sequence)[0];
       return {
         ...row,
         sale,
         oldestInstalmentId: oldest.instalmentId,
+        leftMinor: owed.reduce((sum, item) => sum + item.amountDueMinor - item.paidMinor, 0),
         eligibility: reminderEligibility({ buyer: buyerById.get(String(sale.buyerId))!, account, pending: pendingBySale.get(String(row.saleId)) ?? [], now, timeZone }),
       };
     });
@@ -105,13 +110,14 @@ class DailyListService {
   private async contacts(buyerIds: Types.ObjectId[], now: Date) {
     if (!buyerIds.length) return new Map<string, IDailyContact[]>();
     const rows = await TimelineEvent.find({ buyerId: { $in: buyerIds }, kind: { $in: [TimelineKind.Call] }, occurredAt: { $gte: new Date(now.getTime() - DAILY_LIMITS.contactDays * DAY_MS) } })
-      .select("kind buyerId occurredAt outcome purpose")
+      .select("kind buyerId occurredAt outcome purpose actorUserId")
       .lean<ICallLog[]>();
     return group(
       rows.map((row): IDailyContact => ({
         buyerId: row.buyerId,
         kind: row.outcome === CallOutcome.Answered ? ContactKind.AnsweredCall : ContactKind.MissedCall,
         at: row.occurredAt,
+        byUserId: row.actorUserId,
         purpose: row.purpose,
       })),
       (row) => String(row.buyerId)
@@ -119,10 +125,10 @@ class DailyListService {
   }
 
   // Plot labels and estate names for the rows shown, in two reads.
-  private async places(rows: IDailyRow[]) {
-    const inspections = rows.flatMap((row) => row.reasons.map(({ inspection }) => inspection)).filter((inspection): inspection is DailyInspection => Boolean(inspection));
+  private async places(rows: IDailyRow[], more: { inspections: DailyInspection[]; estateIds: Types.ObjectId[] } = { inspections: [], estateIds: [] }) {
+    const inspections = [...more.inspections, ...rows.flatMap((row) => row.reasons.map(({ inspection }) => inspection)).filter((inspection): inspection is DailyInspection => Boolean(inspection))];
     const unitIds = unique([...inspections.map((inspection) => inspection.unitId), ...rows.flatMap((row) => row.debts.map((debt) => debt.sale.unitId))]);
-    const estateIds = unique(inspections.map((inspection) => inspection.estateId));
+    const estateIds = unique([...inspections.map((inspection) => inspection.estateId), ...more.estateIds]);
     const [units, estates] = await Promise.all([
       unitIds.length ? Unit.find({ _id: { $in: unitIds } }).setOptions({ withDeleted: true }).select("label").lean() : [],
       estateIds.length ? Estate.find({ _id: { $in: estateIds } }).setOptions({ withDeleted: true }).select("name").lean() : [],
@@ -204,6 +210,48 @@ class DailyListService {
       noNextStep: { count: noNextStep.length, rows: show(planned) },
       buyers: buyers.filter((buyer) => buyer.assignedUserId).length,
       ...(isOwner && { team: this.team(team, assigned, ownList ? buyers : [], debts, currency, String(user._id)) }),
+    };
+  }
+
+  /**
+   * One buyer, read again as their row opens (15 §4.5): why they are here
+   * now, or what happened if they no longer are, the brief, and the next
+   * follow-up already chosen. A phone number only when the buyer may be
+   * contacted.
+   */
+  public async open(user: IUser, organization: IOrganization, buyerId: string, now = new Date()): Promise<IPublicOpenRow> {
+    const { timezone: timeZone, currency, locale } = organization;
+    const buyer = await Buyer.findOne({ _id: buyerId, ...buyerService.scopeFor(user) }).select(OPEN_FIELDS).lean<IOpenBuyer>();
+    if (!buyer) throw new AppError(404, "Buyer not found.");
+    const id = String(buyer._id);
+    const [inspections, debts, contacts] = await Promise.all([
+      Inspection.find({ buyerId: buyer._id, status: InspectionStatus.Scheduled }).select("buyerId estateId unitId scheduledAt").lean<DailyInspection[]>(),
+      this.debts([buyer], now, timeZone),
+      this.contacts([buyer._id], now),
+    ]);
+    const facts: IDailyFacts = { buyer, inspections, debts: debts.get(id) ?? [], contacts: contacts.get(id) ?? [] };
+    const { rows, laterToday, noNextStep } = buildDailyList([facts], now, timeZone);
+    const row = rows[0] ?? laterToday[0] ?? noNextStep[0] ?? null;
+    const section = rows.length ? DailySection.Due : laterToday.length ? DailySection.LaterToday : noNextStep.length ? DailySection.NoNextStep : DailySection.None;
+
+    const last = lastReached(facts);
+    const happenedToday = last && zonedTime.calendarDate(last.at, timeZone) === zonedTime.calendarDate(now, timeZone) ? last : undefined;
+    const [places, names] = await Promise.all([
+      this.places(row ? [row] : [], { inspections, estateIds: buyer.interests?.estateIds ?? [] }),
+      userService.namesByIds([buyer.aiSummary?.keptBy, happenedToday?.byUserId].filter((userId): userId is Types.ObjectId => Boolean(userId))),
+    ]);
+    const context: ILineContext = { now, timeZone, currency, locale, ...places };
+    const purpose = row ? REASON_PURPOSE[row.reasons[0].reason] : undefined;
+    const { stop, phoneE164 } = contactGate(buyer);
+    return {
+      section,
+      row: row && this.toPublic(row, context, organization),
+      ...(happenedToday && section !== DailySection.Due && { happened: happenedLine(happenedToday, names, timeZone) }),
+      brief: briefFor(buyer, facts, names, context),
+      purpose,
+      followUp: followUpFor(buyer, purpose, now, timeZone),
+      ...(row?.action === DailyAction.RecordOutcome && { afterNoShow: followUpFor(buyer, MessagePurpose.AfterNoShow, now, timeZone) }),
+      contact: { ...(stop && { stop }), ...(phoneE164 && { phoneE164 }) },
     };
   }
 

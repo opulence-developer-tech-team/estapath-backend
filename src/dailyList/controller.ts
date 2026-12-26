@@ -1,5 +1,5 @@
 import { Response } from "express";
-import { CustomRequest } from "../utils/interface";
+import { CustomRequest, IQueryId } from "../utils/interface";
 import { MessageResponse, RequestSource } from "../utils/enum";
 import { utils } from "../utils";
 import { dailyListService } from "./service";
@@ -10,6 +10,12 @@ class DailyListController {
     const query = utils.input<IDailyListQuery>(res, RequestSource.Query);
     const data = await dailyListService.list(req.user!, req.organization!, query);
     return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Daily list fetched successfully.", data });
+  }
+
+  public async open(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const data = await dailyListService.open(req.user!, req.organization!, id);
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Buyer fetched successfully.", data });
   }
 }
 

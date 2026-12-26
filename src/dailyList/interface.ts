@@ -1,12 +1,12 @@
 import { Types } from "mongoose";
 import { IBuyer } from "../buyer/interface";
-import { BuyerStage } from "../buyer/enum";
+import { BuyerStage, ContactStop, FollowUpChoice } from "../buyer/enum";
 import { IInspection } from "../inspection/interface";
 import { ISale } from "../sale/interface";
 import { IReminderEligibility } from "../reminder/interface";
 import { IOverdueRow } from "../collections/overdue";
 import { MessagePurpose } from "../timeline/enum";
-import { ContactKind, DailyAction, DailyReason } from "./enum";
+import { BriefLine, ContactKind, DailyAction, DailyReason, DailySection, FollowUpWhen } from "./enum";
 
 export type DailyBuyer = Pick<
   IBuyer,
@@ -41,6 +41,8 @@ export interface IDailyDebt extends IOverdueRow {
   sale: Pick<ISale, "_id" | "buyerId" | "unitId" | "estateId">;
   // The oldest instalment still owed: reminders are counted against it.
   oldestInstalmentId: Types.ObjectId;
+  // Everything still to pay on this sale.
+  leftMinor: number;
   eligibility: IReminderEligibility;
 }
 
@@ -48,6 +50,7 @@ export interface IDailyContact {
   buyerId: Types.ObjectId;
   kind: ContactKind;
   at: Date;
+  byUserId?: Types.ObjectId;
   purpose?: MessagePurpose;
   instalmentIds?: Types.ObjectId[];
   inspectionId?: Types.ObjectId;
@@ -145,4 +148,46 @@ export interface IPublicDailyList {
     noRepImported: number;
     withoutAccess: IDailyPerson[];
   };
+}
+
+// GET /daily-list/buyers/:id: one buyer, read again as their row opens.
+export type IOpenBuyer = DailyBuyer & Pick<IBuyer, "budgetMinMinor" | "budgetMaxMinor" | "interests" | "aiSummary">;
+
+export interface IBriefLine {
+  line: BriefLine;
+  text: string;
+  // Who wrote it and from what (the kept AI summary).
+  source?: string;
+}
+
+export interface IFollowUpDate {
+  date: string;
+  at: Date;
+}
+
+export interface ISuggestedFollowUp extends IFollowUpDate {
+  nextAction: string;
+}
+
+export interface IPublicFollowUp {
+  current: { nextAction: string; nextActionAt: Date | null } | null;
+  // The choice already made for the person (15 §4.2).
+  chosen: FollowUpChoice;
+  suggested: ISuggestedFollowUp | null;
+  days: ({ when: FollowUpWhen } & IFollowUpDate)[];
+}
+
+export interface IPublicOpenRow {
+  section: DailySection;
+  row: IPublicDailyRow | null;
+  // The row has gone, or is resting: what happened last today.
+  happened?: string;
+  brief: IBriefLine[];
+  // What a call made from this row is about.
+  purpose?: MessagePurpose;
+  followUp: IPublicFollowUp;
+  // After "How did it go?": the follow-up a no-show suggests.
+  afterNoShow?: IPublicFollowUp;
+  // A phone number only when the buyer may be contacted (correction 3.6).
+  contact: { stop?: ContactStop; phoneE164?: string };
 }

@@ -1,6 +1,7 @@
 import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
+import { followUpSchema } from "../buyer/followUp";
 import { InspectionStatus, InspectionType, InterestLevel } from "./enum";
 import { INSPECTION_LIMITS } from "./constants";
 import { IInspectionStatusInput, IListInspectionsQuery, IOutcomeDraftInput, IOutcomeInput, IRescheduleInput, IScheduleInspectionInput } from "./interface";
@@ -99,6 +100,12 @@ class InspectionValidator {
         is: InspectionStatus.Completed,
         then: commonValidator.id("Suggestion"),
         otherwise: Joi.forbidden().messages({ "any.unknown": "Only a completed inspection has an outcome." }),
+      }),
+      // A completed inspection's follow-up is in its outcome.
+      followUp: Joi.when("status", {
+        is: InspectionStatus.NoShow,
+        then: followUpSchema,
+        otherwise: Joi.forbidden().messages({ "any.unknown": "Only a no-show sets the next follow-up here." }),
       }),
     });
     return commonValidator.validate({ body: schema, params }, req, res, next);

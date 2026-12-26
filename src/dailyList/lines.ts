@@ -3,8 +3,8 @@ import { ReminderStop } from "../reminder/enum";
 import { words } from "../utils/words";
 import { zonedTime } from "../utils/zonedTime";
 import { DAILY_LIMITS } from "./constants";
-import { DailyReason } from "./enum";
-import { DailyInspection, IDailyReason, IDailyRow } from "./interface";
+import { ContactKind, DailyReason } from "./enum";
+import { DailyInspection, IDailyContact, IDailyReason, IDailyRow } from "./interface";
 
 export interface ILineContext {
   now: Date;
@@ -124,4 +124,10 @@ export const noteFor = (row: IDailyRow, context: ILineContext): string | undefin
     return `Called ${day === "today" ? `at ${words.time(row.missedCallAt, context.timeZone)}` : day}, no answer`;
   }
   return undefined;
+};
+
+/** "Ada called at 10:12 am": why an opened row has gone (15 §4.5). */
+export const happenedLine = (contact: IDailyContact, names: Map<string, string>, timeZone: string) => {
+  const who = names.get(String(contact.byUserId)) || "Someone";
+  return `${who} ${contact.kind === ContactKind.Message ? "sent a message" : "called"} at ${words.time(contact.at, timeZone)}`;
 };

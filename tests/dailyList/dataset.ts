@@ -82,6 +82,7 @@ export const factsOf = (fixture: IBuyerFixture, now: Date): IDailyFacts => {
         ...debt,
         sale: { _id: saleId, buyerId, unitId: id(0x3000 + fixture.number), estateId: ESTATE },
         oldestInstalmentId: account.instalments.find((item) => item.amountDueMinor > item.paidMinor)!.instalmentId,
+        leftMinor: account.instalments.reduce((sum, item) => sum + item.amountDueMinor - item.paidMinor, 0),
         eligibility: reminderEligibility({ buyer, account, pending, now, timeZone: ZONE }),
       });
     }

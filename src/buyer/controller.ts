@@ -26,6 +26,7 @@ import { buyerService } from "./service";
 import { BuyerLocationType, BuyerStage, BuyerSwitch, PreferredChannel } from "./enum";
 import { setManualStage } from "./stage";
 import { setNextAction } from "./nextAction";
+import { applyFollowUp, checkSeen } from "./followUp";
 import { buyerOptOutService } from "./optOut";
 import {
   IAssignInput,
@@ -205,6 +206,7 @@ class BuyerController {
             campaignId: campaign?._id,
             nextAction: blankToUndefined(body.nextAction),
             nextActionAt: body.nextActionAt,
+            ...(body.nextActionAt && { nextActionSetAt: now }),
             createdBy: user._id,
           },
           session
@@ -391,6 +393,7 @@ class BuyerController {
 
     const buyer = await transactionUtil.run(async (session) => {
       const existing = await loadBuyer(req, id, session);
+      if (input.seen) checkSeen(existing, input.seen);
       await setNextAction(existing, { nextAction, nextActionAt: input.nextActionAt ?? undefined }, session);
       return existing;
     });
@@ -504,14 +507,16 @@ class BuyerController {
           outcome: input.outcome,
           source: CallSource.ManualLog,
           notes: blankToUndefined(input.notes),
+          purpose: input.purpose,
         },
         session
       );
       const contact = input.outcome === CallOutcome.Answered && (!existing.lastContactAt || existing.lastContactAt < input.startedAt);
       if (contact) {
-        existing.set({ lastContactAt: input.startedAt });
+        existing.set({ lastContactAt: input.startedAt, nextActionMoves: 0 });
         await existing.save({ session });
       }
+      if (input.followUp) await applyFollowUp(existing, input.followUp, { now: new Date(), timeZone: req.organization!.timezone, afterContact: true }, session);
       await auditEventService.record(
         audit(AuditAction.BuyerCallLogged, existing, { callId: String(created._id), direction: input.direction, outcome: input.outcome }),
         session

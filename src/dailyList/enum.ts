@@ -26,6 +26,31 @@ export enum DailyAction {
   SetNextStep = "set_next_step",
 }
 
+// Where an opened buyer stands now.
+export enum DailySection {
+  Due = "due",
+  LaterToday = "later_today",
+  NoNextStep = "no_next_step",
+  // Nothing is due: the row has gone since the list was read.
+  None = "none",
+}
+
+export enum FollowUpWhen {
+  Tomorrow = "tomorrow",
+  InThreeDays = "in_three_days",
+  NextWeek = "next_week",
+}
+
+// The lines of the brief (15 §9).
+export enum BriefLine {
+  Budget = "budget",
+  InterestedIn = "interested_in",
+  LastContact = "last_contact",
+  NextInspection = "next_inspection",
+  Overdue = "overdue",
+  Summary = "summary",
+}
+
 // How a buyer was contacted, as the list reads it from the timeline.
 export enum ContactKind {
   Message = "message",

@@ -1,4 +1,5 @@
 import { BuyerStage, PreferredChannel } from "../buyer/enum";
+import { contactGate } from "../buyer/contactGate";
 import { MessagePurpose } from "../timeline/enum";
 import { ReminderStop } from "../reminder/enum";
 import { zonedTime } from "../utils/zonedTime";
@@ -104,6 +105,13 @@ const debtAction = (buyer: DailyBuyer, debts: IDailyDebt[], remindersSent: numbe
   return DailyAction.SendMessage;
 };
 
+// A message or a call, as their number allows: none, or a landline (15 §7.4).
+const reachBy = (buyer: DailyBuyer, action: DailyAction.SendMessage | DailyAction.Call): DailyAction => {
+  const gate = contactGate(buyer);
+  if (gate.stop) return DailyAction.AddPhone;
+  return gate.canMessage ? action : DailyAction.Call;
+};
+
 // The row's one main action (15 §4.1, §5.2).
 export const actionFor = (buyer: DailyBuyer, first: IDailyReason, debts: IDailyDebt[], remindersSent: number, now: Date): DailyAction => {
   const { reason, inspection } = first;
@@ -116,11 +124,9 @@ export const actionFor = (buyer: DailyBuyer, first: IDailyReason, debts: IDailyD
   if (reason === DailyReason.NewBuyer && !buyer.assignedUserId) return DailyAction.GiveToRep;
   if (reason === DailyReason.InstalmentOverdue) {
     const action = debtAction(buyer, debts, remindersSent);
-    if (action !== DailyAction.SendMessage && action !== DailyAction.Call) return action;
-    return buyer.phoneE164 ? action : DailyAction.AddPhone;
+    return action === DailyAction.SendMessage || action === DailyAction.Call ? reachBy(buyer, action) : action;
   }
-  if (!buyer.phoneE164) return DailyAction.AddPhone;
-  return buyer.preferredChannel === PreferredChannel.Call ? DailyAction.Call : DailyAction.SendMessage;
+  return reachBy(buyer, buyer.preferredChannel === PreferredChannel.Call ? DailyAction.Call : DailyAction.SendMessage);
 };
 
 const lastMissedCall = (contacts: IDailyContact[]) => {

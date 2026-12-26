@@ -3,7 +3,8 @@ import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { cursorUtil } from "../utils/cursor";
 import { UnitType } from "../unit/enum";
-import { CallDirection, CallOutcome } from "../timeline/enum";
+import { CallDirection, CallOutcome, MessagePurpose } from "../timeline/enum";
+import { followUpSchema, seenSchema } from "./followUp";
 import { BuyerLocationType, BuyerStage, LostReason, PreferredChannel } from "./enum";
 import { BUYER_LIMITS, MANUAL_CAPTURES, MANUAL_SOURCES, MANUAL_STAGES } from "./constants";
 import {
@@ -188,6 +189,7 @@ class BuyerValidator {
     const schema = Joi.object<INextActionInput>({
       nextAction: nextActionText.allow("", null).required().messages({ "any.required": "Please write the next action." }),
       nextActionAt: nextActionAt.allow(null).required().messages({ "any.required": "Please choose when." }),
+      seen: seenSchema,
     });
     return commonValidator.validate({ body: schema, params }, req, res, next);
   }
@@ -259,6 +261,13 @@ class BuyerValidator {
       }),
       notes: Joi.string().trim().max(BUYER_LIMITS.callNotes).allow("").messages({
         "string.max": `Call notes must be at most ${BUYER_LIMITS.callNotes} characters.`,
+      }),
+      purpose: Joi.string().valid(...Object.values(MessagePurpose)),
+      // Only an answered call moves a follow-up on (15 §4.1).
+      followUp: Joi.when("outcome", {
+        is: CallOutcome.Answered,
+        then: followUpSchema,
+        otherwise: Joi.forbidden().messages({ "any.unknown": "Only an answered call sets the next follow-up." }),
       }),
     });
     return commonValidator.validate({ body: schema, params }, req, res, next);
