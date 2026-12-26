@@ -31,12 +31,15 @@ services:
     volumes:
       - estapath-test-db:/data/db
     # The first check starts the replica set; later checks find it running.
+    # Each check starts a whole mongosh, so: every 2 s while starting, then
+    # every 30 s (Phase 6, item 2.3; it was every 5 s for ever).
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo-test:27017' }] }).ok }"]
-      interval: 5s
+      interval: 30s
       timeout: 10s
-      retries: 20
-      start_period: 10s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
 
   api:
     environment:

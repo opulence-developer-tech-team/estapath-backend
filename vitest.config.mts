@@ -9,6 +9,9 @@ export default defineConfig({
     setupFiles: ["tests/helpers/setup.ts"],
     include: ["tests/**/*.test.ts"],
     pool: "forks",
+    // Three files at a time (Phase 6, item 2.3): more only makes them slower
+    // on an 8 GB machine, and some then miss their time limits.
+    maxWorkers: 3,
     testTimeout: 30_000,
     hookTimeout: 120_000,
     env: {

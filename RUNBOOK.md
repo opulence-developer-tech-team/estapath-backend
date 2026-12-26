@@ -252,6 +252,9 @@ npm test               # unit + API tests on an in-memory replica set; Docker no
 npm run typecheck
 ```
 
+- **Three files run at a time** (`maxWorkers` in `vitest.config.mts`; no flag needed). More only makes them slower on an 8 GB machine, and some then miss their time limits.
+- **If the in-memory MongoDB stops by itself**, the run prints "The in-memory MongoDB stopped by itself" with the free disk space, and keeps the server's whole log in `.data/mongod-crash/` (git-ignored). Read the last `"s":"E"` lines first. It stopped three times in December 2026 with "Too many open files": macOS allows one program 10,240, each test file makes its own database, and MongoDB kept every file open for 10 minutes. `tests/helpers/mongodLog.ts` now has it close files unused for 30 seconds.
+
 - `tests/plugins`: tenant isolation (every Mongoose read and write path across two organisations), append-only, soft delete and the audit scope rule.
 - `tests/utils`: transactions (rollback, retry, giving up with 409), market config, and the login dummy hash's cost.
 - `tests/api`: sign-up, login and logout, refresh rotation, password reset, emailed-code attempt limits under concurrent guesses, team and roles, invitations, platform admin, support access, isolation over HTTP, seed logins for each role and the seeded estates; estates, units, payment plans and property information (Phase 2), with `tests/propertyInfo` for the AI read and the immutability hooks.
@@ -526,6 +529,7 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
   - Before every screen, each run records the machine's load average and free memory (`machine` in the results JSON, and on each printed line). Read these before saying the machine was slow.
   - The trace of a first visit over 2.5 s is kept in `perf-results/traces/` (open it with `npx playwright show-trace <file>`). Never commit it: it holds the test session's cookies.
   - Return visits and in-app taps are printed as the median of the three runs. For a line marked `SLOW` (a median over 1.5 s, or one run over 3 s), the report names the cause or says it is not known. This is not a pass or fail limit.
+- **On Fast 4G, for information only (26 December 2026, doc 10 §8.15):** `PERF_LABEL=<new label> npm run perf:4g` runs the same phone and screens three times with Chrome's Fast 4G values and prints the medians. Its files go to `perf-results/4g/`. It has no limits, and never counts in a slow-3G check. It slows the network only, not the processor.
 - **The web server's log** has one line per screen read, with no cookie, token or personal data: `[server data] server data used - screen: [dashboard] - status: [200]`, or `[server data] fallback - reason: [timeout|network|status|no-cookie|…] - screen: [...] - path: [/api/v1/…/:id] - status: [n|none]`. Read it with `docker compose logs web` (or `web-production`).
 
 **Optimistic screens.** Notes, stage moves, settings switches, AI suggestion decisions and import review choices show at once and are put back with the reason if the server refuses. Money never is: a payment, sale or refund shows only once the server has saved it.

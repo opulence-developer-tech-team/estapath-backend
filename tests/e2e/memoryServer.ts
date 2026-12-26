@@ -1,5 +1,6 @@
 import path from "path";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { MONGOD_ARGS } from "../helpers/mongodLog";
 
 // The binary cache of this repo, wherever the command is started from (the
 // frontend's Playwright runs it from its own folder).
@@ -12,7 +13,7 @@ const BINARY_DIR = path.resolve(__dirname, "../../node_modules/.cache/mongodb-me
 const start = async () => {
   const replSet = await MongoMemoryReplSet.create({
     binary: { downloadDir: BINARY_DIR },
-    replSet: { count: 1, storageEngine: "wiredTiger" },
+    replSet: { count: 1, storageEngine: "wiredTiger", args: MONGOD_ARGS },
   });
   process.env.MONGODB_URI = replSet.getUri("estapath_e2e");
   // No Redis in Phase 1 tests; an empty value also stops a developer's
