@@ -297,6 +297,65 @@ describe("never call me, don't want you to call me, and a message that is only s
   });
 });
 
+describe("\"never\" said of what we failed to do, and short stop messages (Phase 6, items 2.1 and 2.2)", () => {
+  it.each([
+    "never call me again",
+    "never call me",
+    "please never call me",
+    "you should never call me again",
+    "you must never call me",
+    "You people should never message me",
+    "Thank you. Never call me",
+    "Thank you\nnever call me",
+    "thank you never call me",
+    "I am telling you never call me",
+    "I am tired of your calls never text me",
+    "not interested, never contact me",
+    "I beg never call me again",
+  ])("a stop: %s", (text) => {
+    expect(phrases.asksToStop(text, "NG")).toBe(true);
+  });
+
+  it.each([
+    "You never call me back",
+    "you never ever call me",
+    "u never text me since last week",
+    "Una never call me",
+    "una never message me since",
+    "your people never contact me",
+    "Your customer care team never call me",
+    "why do you never message me?",
+    "Why never call me since Monday?",
+    "you guys never msg me",
+    "They never call me",
+    "nobody never call me",
+    "The agent never text me",
+    "You still never call me",
+    "never call me since last week",
+  ])("not a stop, a buyer asking for contact: %s", (text) => {
+    expect(phrases.asksToStop(text, "NG")).toBe(false);
+  });
+
+  it.each(["please stop", "stop pls", "STOP PLS", "Please stop.", "stop now", "just stop", "Stop, thank you", "STOP STOP", "ok stop 🙏"])("a short stop, in every market: %s", (text) => {
+    expect(phrases.asksToStop(text, "NG")).toBe(true);
+    expect(phrases.asksToStop(text, "GH")).toBe(true);
+  });
+
+  it.each(["abeg stop", "stop o", "stop oo", "oga stop", "stop abeg o"])("a short stop in Nigeria: %s", (text) => {
+    expect(phrases.asksToStop(text, "NG")).toBe(true);
+  });
+
+  it.each(["please where is the bus stop", "which stop", "don't stop", "stop at Ajah please", "please stop by on Saturday", "please", "pls now", "non stop"])("not a stop: %s", (text) => {
+    expect(phrases.asksToStop(text, "NG")).toBe(false);
+  });
+
+  it("a long message with \"never\" or \"stop\" thousands of times is read quickly", () => {
+    const started = performance.now();
+    for (const word of ["you never call me ", "stop pls ", "your people ", "never ", "customer care "]) phrases.asksToStop(word.repeat(20_000), "NG");
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
 describe("message keys (13 §4.4)", () => {
   const chat = [
     { localMinute: "2026-12-03T09:14", sender: "Ada Obi", text: "ok" },

@@ -612,6 +612,12 @@ describe("the AI over its limit or unavailable: the messages are saved, the manu
     ["stop 🙏", true],
     ["I don't want you to call me before 5pm", false],
     ["Is the plot near the bus stop?", false],
+    // Phase 6, items 2.1 and 2.2.
+    ["You never call me back", false],
+    ["Una never call me", false],
+    ["you should never call me again", true],
+    ["STOP PLS", true],
+    ["stop o", true],
   ])("unavailable: the word check reads %j as a stop request: %s", async (words, stop) => {
     const buyerId = await addBuyer(owner, `Word Check ${phoneCounter}`);
     const name = `Word Check ${phoneCounter}`;
