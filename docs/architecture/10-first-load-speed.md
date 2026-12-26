@@ -461,3 +461,13 @@ No other speed work was started; the owner decides at the Stage 1 review.
 
 **A build that kept the old CSS.** One `next build` (in the e2e run straight after the edit) served the old range, though it ran after the change; the next build had the new range. Its cause wasn't found; the Turbopack cache in `.next/cache` is the likely place. The Docker image builds without `.next` (`.dockerignore`), and the stack measured here served the new range (checked before measuring).
 
+
+### 8.14 How a speed check is judged: three phone runs, the median (owner, 25 December 2026)
+
+**The rule.** A speed check is **three phone runs**. Each screen's **median** "usable" time, over the three runs, is held to its limit: 7,300 ms (dashboard, collections, buyers list, payments, a sale) and 7,600 ms (a buyer). The limits are unchanged. Every run is reported, not only the median. Content within 2.5 s on a first visit is still checked **on every run**: one run over it fails the check.
+
+**Why.** On this machine a single run moves by about ±0.2 s in "usable". In the closing-fix runs (25 December 2026) each of three runs had one or two screens just over a limit, a different screen each time, while no screen's median was over. One run judged alone fails on noise and says nothing about the code. The median of three is not moved by one slow run, but a screen that really got slower moves it.
+
+**How.** `npm run perf:phone` in the frontend runs the phone project three times (`PHONE_RUNS` in `e2e/perf/limits.ts`; Playwright's `repeatEach`), writing `<label>-phone-run1.json` to `-run3.json`, then the `phone-median` project (`medians.spec.ts`). It prints every run and the medians, writes `<label>-medians-phone.json`, and fails when a median is over its limit or when there are not exactly three runs. A single run over a usable limit is logged, not failed. The unit test `tests/unit/perfLimits.test.ts` checks the median, the refusal of any number of runs other than three, and that the closing-fix runs pass under this rule while their single runs did not. The desktop check stays one run (`npm run perf:pages -- --project=desktop`).
+
+**"A buyer" is the first screen to fix in Phase 8.** Its usable time on a phone's first visit has moved from 7,292 ms (5d Stage 1) to 7,469 ms (Stage 2 median) to 7,513 ms (the median of the six closing-fix runs), against its 7,600 ms limit (PROJECT_SPEC §13, Phase 8 notes).

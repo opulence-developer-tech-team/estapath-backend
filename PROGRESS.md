@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (24 December 2026: 5d built and verified, waiting for review; details below)
+## Current state (26 December 2026: 5d final fixes built and verified, waiting for review; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -67,6 +67,8 @@
 **24 December: design C (doc 10 §8) is built and verified, and was approved on 24 December with two conditions, both closed (the section "Design C" below).** The six main screens (dashboard, collections, buyers, payments, a sale, a buyer) arrive with the page: content on a phone on slow 3G in 2.35–2.37 s instead of 7.4–8.7 s. Four local passes with zero failures, the Atlas check (two steps accepted under rule B, server-log proof) and the seeded money unchanged on both databases. 5d has not started. See the section "Design C" below.
 
 **24 December: the 5d prompt, Stage 1 approved; Stage 2 (build 5d) in progress.** The owner wrote "APPROVED: BUILD 5D" on 24 December 2026. Stage 1 was accepted: the "₦" font fix, the one full e2e run on the final code (183 passed, which closed design C's first condition), the spec change, the screenshot rule, and designs [13-chat-notes-design.md](docs/architecture/13-chat-notes-design.md) and [14-product-principles.md](docs/architecture/14-product-principles.md), both approved with the owner's decisions and corrections (the section "5d: approval and decisions" below).
+
+**25–26 December: the 5d closing fixes and final fixes are built and verified, waiting for review.** See the sections "5d closing fixes" and "5d final fixes" below. Phase 6 has not started.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -611,7 +613,53 @@ How I read 04 and 07 where they leave room (please check):
 **Later items (not in 5d):**
 - Editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3), so the AI helper works there too.
 
-## 5d closing fixes (25 December 2026, waiting for review)
+## 5d final fixes (25–26 December 2026, waiting for review)
+
+The owner's second review found four things left and gave decision 2.1 (doc 13, "The final fixes", has each first failure and the timing table). Each fix began with a test that failed first.
+
+**The fixes:**
+- **1.1 One short message could freeze the API.** The grouped-number check reads the groups in one pass: 40 groups took 21,987 ms and now take 0.14 ms. Four other patterns that slowed down on long text were fixed, and all 170 patterns were timed.
+- **1.2 Removed words still came back.** Every card of a removed import has its words left out. So do a later card's words and Current value when they came from a removed import.
+- **1.3 The stop rule, turned round.** "Don't" or "do not", then call, message or text, then "me", makes a stop card unless a time or a condition follows.
+- **1.4 Percentages in words.** "Ten percent off" counts as a percentage in the chat's figure check, the inspection form and a next action.
+- **2.1 The rep's words.** The note, notes, concerns and next action are saved without account, card, BVN or NIN numbers. Phone numbers, emails and every other word stay.
+- **2.2 Speed checks.** Three phone runs, with the median held to the limit (doc 10 §8.14, RUNBOOK §14).
+- **2.4 Old screenshots.** The 434 old PNGs in `docs/qa` were removed from git.
+
+**Decisions made while building:**
+- 1.2: a card with no quote counts as made from every import that was read. "Left out" as the Current value shows on the screen only on an import made after the removal.
+- 1.3: "weekends" counts as a time, "msg" counts as message, and "don't message me on WhatsApp" makes a card.
+- 2.1: an 11-digit number that starts like a Nigerian mobile (070, 080, 081, 090, 091) is kept as a phone number, even if it was a NIN. The stored limits are twice the typed ones, so masking never makes a note too long.
+
+**Commits:**
+- Backend:
+  - `8baeb05` (2.4)
+  - `7dc89ca` (1.1)
+  - `093cc19` (1.2)
+  - `9686fff` (1.3)
+  - `80251ba` (1.4)
+  - `72cec61`, `6b71f73` (2.1)
+  - this docs commit
+- Frontend:
+  - `98f3997` (2.2)
+  - `9709ddf` (1.2)
+  - `a818846` (2.1)
+  - `011ac7b`, `2c3fb14`, `2dba2b8` (scenarios 78 and 79, and the 1.2 e2e test)
+
+**Query budgets:** none changed. `queryBudgets.test.ts` has its own 120 s time limit, with the reason beside it.
+
+**Existing tests changed:**
+- `maskPack` "NG stop: %s" strips any ` <condition>` marker from a list entry before checking it.
+- "don't message me on WhatsApp, use email" moved from the no-card list to the stop list (1.3).
+- The e2e inspection note test expects "[number removed]" (2.1).
+
+**Verification** (figures in [docs/qa/phase-5-walkthrough.md](docs/qa/phase-5-walkthrough.md), "26 December: 5d final fixes"), on backend `6b71f73` and frontend `2dba2b8`:
+- **Tests:** backend 1,485; frontend 118 unit and 199 e2e; lint and both typechecks clean.
+- **Four local passes from the reset, zero failed steps:** 644 on a phone and 647 on a desktop, in development and in production.
+- **Seeded money** unchanged: `a6c4e9a6156a368c`. No Atlas run was needed.
+- **Speed:** the first three-run check failed ("A sale" showed its content at 2,760 ms in one run). The second passed, with every median within its limit. No limit was changed.
+
+## 5d closing fixes (25 December 2026)
 
 The owner's review of Stage 2 found six faults in the chat import (doc 13, "The closing fixes"). Each fix began with a test that failed first.
 
@@ -1026,7 +1074,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The owner reviews 5d Stage 2 (the report, doc 13 §13–§14, the walkthrough report's 5d section), including the open speed point: "usable" on "A buyer" is about 180 ms slower than Stage 1, and two small layout points from the design shots.
+1. The owner reviews the 5d final fixes (the section "5d final fixes", doc 13 "The final fixes", and the walkthrough report's 26 December section).
 2. The owner runs `npm run test:live` (RUNBOOK §12), now with `tests/live/chat.live.ts`: it reads the sample chats with Sonnet 5.5 and Haiku 5.5 and the inspection notes, and prints the cards, the scores and the cost. Send the printout: it decides whether `chat_read` can move to a cheaper model.
 3. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
 4. Phase 6 only after the owner's approval of 5d.

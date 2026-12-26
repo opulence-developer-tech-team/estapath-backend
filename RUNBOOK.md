@@ -515,6 +515,7 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
 - It also records, per view, the font files requested, their bytes, and the characters on screen that Inter's latin-ext face covers (24 December). On the six screens latin-ext should not be requested unless a name on screen has a letter such as ṣ or ǹ: "₦" is drawn by the system font (doc 10 §8.13).
 - **The 2.5 s budget is enforced**: the run fails if a screen in `SERVER_FIRST_SCREENS` (`e2e/perf/screens.ts`) shows its content later than `CONTENT_BUDGET_MS` on a first visit with a fresh session.
 - Use a new `PERF_LABEL` for every measurement; never reuse an old one.
+- **A speed check is three phone runs, judged by the median (25 December 2026, doc 10 §8.14).** Run `PERF_LABEL=<label> npm run perf:phone`: three phone runs, every run printed, and each screen's median "usable" time held to its limit (7,300 ms; a buyer 7,600 ms). One run over a limit is reported, not failed, because a single run moves by about ±0.2 s. Content within 2.5 s is still checked on every run. Then one desktop run: `PERF_LABEL=<label> npm run perf:pages -- --project=desktop`.
 - **The web server's log** has one line per screen read, with no cookie, token or personal data: `[server data] server data used - screen: [dashboard] - status: [200]`, or `[server data] fallback - reason: [timeout|network|status|no-cookie|…] - screen: [...] - path: [/api/v1/…/:id] - status: [n|none]`. Read it with `docker compose logs web` (or `web-production`).
 
 **Optimistic screens.** Notes, stage moves, settings switches, AI suggestion decisions and import review choices show at once and are put back with the reason if the server refuses. Money never is: a payment, sale or refund shows only once the server has saved it.
@@ -554,7 +555,7 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
 
 A group chat's file is replaced on confirm by one without "Someone else".
 
-**Masking.** Bank, card, BVN and NIN numbers are removed before anything is stored. Phone numbers and emails become `[phone]` and `[email]` in what the model reads. An inspection note is masked the same way before the model sees it; the rep's own words are saved as typed (`outcome.repNote`).
+**Masking.** Bank, card, BVN and NIN numbers are removed before anything is stored. Phone numbers and emails become `[phone]` and `[email]` in what the model reads. An inspection note is masked the same way before the model sees it; the rep's own words are saved as typed (`outcome.repNote`), except that account, card, BVN and NIN numbers are removed from the note, notes, concerns and next action when the outcome is saved (25 December 2026; doc 13 correction 2.7). Phone numbers and emails stay in what is saved.
 
 **Stop requests.** "Mark as not to be contacted" sets `Buyer.optedOut` with the date and who marked it, shown on the buyer's page and in the list. An Owner/Admin or the assigned rep can undo it with a reason. Every later sender (Phase 6 onward) checks `optedOut` first (PROJECT_SPEC §4).
 
