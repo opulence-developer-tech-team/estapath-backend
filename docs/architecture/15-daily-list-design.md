@@ -551,8 +551,8 @@ A line with nothing to say is left out. The kept summary shows its dates because
 | Collection | Added |
 | --- | --- |
 | `timelineevents` | Kind `conversation_message`; event `message_marked_not_sent` |
-| `buyers` | `openMessages` (§8.2); `nextActionMoves` and `nextActionSetAt` (§4.3, §4.4) |
-| `aisuggestions` | Kind `draft_message` with the fingerprint |
+| `buyers` | `openMessages` (§8.2); `nextActionMoves` and `nextActionSetAt` (§4.3, §4.4); `messageDrafts` (the fingerprints, §10) |
+| `aisuggestions` | Kind `draft_message`: `draft`, the words with their markers |
 
 **New indexes**, built by the migration user (`estapath_migrate`) through `npm run db:sync-indexes`, which Docker Compose runs on start (RUNBOOK §4). This page first said `npm run db:migrate`; that is for data migrations, and Phase 6 has none:
 - `timelineevents` `{ organizationId, sendKey }`, unique, only this kind;

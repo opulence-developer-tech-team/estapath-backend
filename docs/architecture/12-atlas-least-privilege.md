@@ -40,6 +40,7 @@ Changes from RUNBOOK §8 as it stood:
 - **Remove is taken away** from 11 collections the app never removes from: `platformadmins`, `supportaccessgrants`, `estates`, `units`, `paymentplans`, `propertyinfoversions`, `buyers`, `buyercontacts`, `campaigns`, `trackedlinks`, `inspections`.
 - **Added:** the collections from Phase 5b and A1: `importbatches`, `importrows`, `publicidempotencyrecords`.
 - **Added in 5d (24 December 2026):** `chatimports` (`find`, `insert`, `update`; never removed: a removed import is marked, 13 §4.8). The owner added it to `estapathApp` on the test project on 24 December 2026, checked in the Atlas Custom Roles page; the Atlas check that day started with `DB_PRIVILEGE_CHECK=true` and logged no `Database privileges:` line. Imported messages go into `timelineevents` (`find`, `insert`, already there).
+- **Phase 6 (26 December 2026): no change to the role.** It has no new collection, and every write it makes (`buyers` update; `aisuggestions` insert and update; `timelineevents` insert, never an update) is already in `estapathApp`. Its three new indexes are built by `estapath_migrate`, through `npm run db:sync-indexes` (15 §11.1).
 
 Expiring records need no `remove` right. These are sessions, keys, throttles, AI runs, page visits and purged import rows. MongoDB's own TTL monitor removes them, not the app's user.
 

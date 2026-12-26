@@ -102,7 +102,14 @@ estapath-backend/
     │                              the answer), decide.ts (accept, edit, reject), phrases.ts (stop phrases by
     │                              market), jobs.ts (save and read in the worker); buyer/optOut.ts (marked and
     │                              undone); inspection/outcome.ts (Fill in with AI: masked note, checks, draft)
-    ├── actionList/  draftMessage/  reminderEligibility/                     (P6)
+    ├── dailyList/            (P6, design in 15-daily-list-design.md) GET /daily-list and one buyer's row, worked out
+    │                              live: rules.ts (reason, order, main action; pure), lines.ts (the reason in words),
+    │                              brief.ts, followUp.ts; no collection of its own
+    ├── buyerMessage/         (P6) the message for a buyer: message.ts (the plain one, from templates), draft.ts,
+    │                              prompt.ts and checks.ts (Estapath AI's wording, checked by code), service.ts
+    │                              ("Did you send it?" and "I didn't send this"); routes are under /buyers/:id
+    ├── reminder/             (P6) eligibility.ts: whether an instalment may be reminded about (pure); P9 adds sending
+    │                              buyer/contactGate.ts answers "may we contact this buyer?" for all of them
     ├── dashboard/  metrics/  baseline/                                      (P7, one aggregation module)
     ├── channel/              (P9) messaging adapter interface
     │   ├── whatsapp/  simulator/                                            (P9)

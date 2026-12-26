@@ -19,7 +19,7 @@ The whole design is fixed now; each phase creates only its own models, and later
 | 5b AI import | `ImportBatch`, `ImportRow` (design: 09-import-design.md) | `importBatchId`, `importRef` on `Buyer`, `Unit`, `Sale`, `Payment` |
 | 5c Receipts | — (uses `Payment`, `StoredFile`, `AiSuggestion`) | — |
 | 5d Chat AI and inspection notes | `ChatImport`; `TimelineEvent` kind `imported_message` | `Buyer.aiSummary`, `Buyer.optedOutBy`; `AiSuggestion.chat`, `.editedChat`, `.inspection`, `.editedInspection`; `Inspection.outcome.repNote` (all optional, no migration needed) |
-| 6 Daily list | `TimelineEvent` kind `conversation_message` (outbound, `logged_by_rep`) | — |
+| 6 Daily list | `TimelineEvent` kind `conversation_message` (outbound, `logged_by_rep`) | `Buyer.nextActionSetAt`, `.nextActionMoves`, `.openMessages`, `.messageDrafts`; `AiSuggestion.draft`; `TimelineEvent` event `message_marked_not_sent`, `purpose` on a call. The list itself is worked out live and kept nowhere |
 | 7 Dashboard | `MetricBaseline` | — |
 | 9 WhatsApp & Meta Lead Ads | `ChannelConnection`, `LeadSourceConnection`, `WebhookEvent`, `MessageTemplate`, `OutboundMessage`, `MessageRate`, `MessageCostEntry`, `ConsentEvent`; `TimelineEvent` kind `lead_submission` | `BuyerContact.lastInboundAt` |
 | 10 Mode B | `Handover`, `QualificationRuleSet` | `Estate.modeB`, `Campaign.modeB`, `Buyer.qualification` |
@@ -282,6 +282,7 @@ Implemented in P2-S4 (4 December 2026): infrastructure `status` is `done`, `in_p
 | assignedUserId | ObjectId → User | same organisation |
 | nextAction | String | max 280 |
 | nextActionAt | Date | |
+| nextActionSetAt, nextActionMoves | Date, Number | (6) when it was last set, and how often its date moved with no contact in between ("Moved 3 times") |
 | lastContactAt | Date | |
 | enquiredAt | Date | required (first contact time) |
 | preferredChannel | enum | `whatsapp` (default), `sms`, `call`, `messenger`, `instagram` |
@@ -289,6 +290,8 @@ Implemented in P2-S4 (4 December 2026): infrastructure `status` is `done`, `in_p
 | salesAutomation | Boolean | default false |
 | paymentReminders | Boolean | default false; validator: true only if `hasSale` |
 | paymentRemindersPausedUntil, pauseReason | Date, String | reason required when paused |
+| openMessages | [{ userId, key, purpose, channel, openedAt, words (masked, max 2000), source, edited, saleId, instalmentIds, inspectionId, draftId }] | (6) messages opened in WhatsApp or SMS and not answered yet ("Did you send it?"), max 5; one per person; removed by the answer; index `{ organizationId: 1, "openMessages.userId": 1 }`, partial |
+| messageDrafts | [{ fingerprint (SHA-256), state, tries, at, suggestionId }] | (6) the AI wordings asked for, by the facts each was made from, so the same facts are paid for once; cleared when the buyer asks not to be contacted |
 | hasSale | Boolean | set true at the first sale (P4) |
 | notes | String | max 2000 (spec field; longer notes are timeline notes) |
 | aiSummary | { text (max 600), keptAt, keptBy, aiRunId, chatImportId, chatImportIds, readFrom, readTo, readMessages, ofMessages } | (5d) the chat summary a person kept, with the dates read (13 §4.5, correction 2.9); cleared when its import is removed |
@@ -345,6 +348,8 @@ Base: `organizationId`, `buyerId`, `kind`, `occurredAt` (required), `actorType` 
 | `conversation_message` | 6 (outbound logged), 9 (API) | `channel` (`whatsapp`, `sms`, `messenger`, `instagram`), `direction` (`in`, `out`), `author` (`buyer`, `ai`, `user`, `system`), `authorUserId`, `body` (max 4096), `attachments` [{ storedFileId, mimeType }] (max 10), `externalMessageId`, `templateName`, `deliveryStatus` (`logged_by_rep`, `queued`, `sent`, `delivered`, `read`, `failed`, `received`), `deliveryStatusAt`, `failureReason`, `outboundMessageId`, `refCodeDetected` | `{ channel: 1, externalMessageId: 1 }` unique partial on `kind` + `externalMessageId` exists | only delivery fields change |
 | `lead_submission` | 9 | `platform`, `leadSourceConnectionId`, `campaignId`, `adId`, `formId`, `externalLeadId`, `fields` [{ name, value }] (max 50), `submittedAt`, `receivedAt` | `{ platform: 1, externalLeadId: 1 }` unique partial | append-only |
 | `imported_message` | 5d | `chatImportId`, `seq`, `lineNumber`, `senderLabel`, `senderRole` (`buyer`, `staff`; "Someone else" is never saved), `body` (max 4096), `marker` (media, deleted …), `edited`, `messageKey` (SHA-256, for the same chat again); `occurredAt` is when it was sent | `{ organizationId: 1, chatImportId: 1, seq: 1 }` and `{ …, messageKey: 1 }` unique partial; `{ organizationId: 1, chatImportId: 1, occurredAt: -1, _id: -1 }` for the messages page | append-only; hidden everywhere once its import is removed (13 §4.9) |
+
+**`conversation_message` as built in Phase 6:** outbound and `logged_by_rep` only. `channel` also has `copied`; `purpose`, `saleId`, `instalmentIds`, `inspectionId`, `draftSource` (`ai`, `template`), `edited`, `sendKey` (unique in the organisation: two taps make one record), and `before` and `after` (the follow-up and last contact), so "I didn't send this" can put them back. The correction is its own `system_event`, `message_marked_not_sent`, at most one per message (unique partial index on `relatedEntityId`); the message stays. The delivery fields come with Phase 9.
 
 Reports pick kinds explicitly: enquiries count `lead_submission` and buyer creation; response times use `conversation_message` only; imported messages never count.
 
@@ -469,7 +474,7 @@ Indexes: `{ organizationId: 1, saleId: 1, effectiveAt: 1 }`; `{ organizationId: 
 | Field | Type | Rules |
 | --- | --- | --- |
 | organizationId, buyerId | | buyer optional |
-| kind | enum | as built: `buyer_question` (5a), `receipt_match` (5c), `chat_summary`, `stage_change`, `next_action`, `buyer_field_update`, `chat_flag`, `inspection_outcome` (5d). Later phases add theirs (`draft_message` …) |
+| kind | enum | as built: `buyer_question` (5a), `receipt_match` (5c), `chat_summary`, `stage_change`, `next_action`, `buyer_field_update`, `chat_flag`, `inspection_outcome` (5d), `draft_message` (6). Later phases add theirs |
 | subjectEntity, subjectId | | what it would change |
 | inputRef | { storedFileId, timelineEventIds (max 50), importRowId, chatImportId } | |
 | aiRunId | ObjectId → AiRun | |
@@ -480,6 +485,7 @@ Indexes: `{ organizationId: 1, saleId: 1, effectiveAt: 1 }`; `{ organizationId: 
 | editedOutput | Mixed | when edited before acceptance |
 | chat, editedChat | { chatImportId, slot, proposal, quote … }, Mixed | (5d) what a chat read proposes, checked by code; one suggestion per slot of an import (`{ organizationId: 1, "chat.chatImportId": 1, "chat.slot": 1 }` unique partial) |
 | inspection, editedInspection | { inspectionId, proposal, unitsNotFound, dropped }, Mixed | (5d) an inspection's outcome filled in from the rep's masked note; immutable once made |
+| draft | Mixed, immutable | (6) a message's words with their markers (`{{buyer}}`, `{{amount}}` …). Names, dates and figures are put in when it is read and never kept (15 §10, correction 3.10). It has no effects: accepting one sends and changes nothing |
 | appliedEffects | [{ entity, entityId, action }] | max 20 |
 | decidedBy, decidedAt | | |
 | expiresAt | Date | |
