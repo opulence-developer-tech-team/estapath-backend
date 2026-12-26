@@ -198,8 +198,23 @@ class BuyerValidator {
     const schema = Joi.object<ISwitchesInput>({
       salesAutomation: Joi.boolean().strict(),
       paymentReminders: Joi.boolean().strict(),
+      paymentRemindersPausedUntil: Joi.date().iso().greater("now").max("2100-01-01").allow(null).messages({
+        "date.base": "Please choose a valid date.",
+        "date.format": "Please choose a valid date.",
+        "date.greater": "Please choose a day after today.",
+      }),
+      // A pause says why; lifting one doesn't.
+      pauseReason: Joi.when("paymentRemindersPausedUntil", {
+        is: Joi.date().required(),
+        then: Joi.string().trim().max(BUYER_LIMITS.pauseReason).required().messages({
+          "any.required": "Please say why reminders are paused.",
+          "string.empty": "Please say why reminders are paused.",
+          "string.max": `The reason must be at most ${BUYER_LIMITS.pauseReason} characters.`,
+        }),
+        otherwise: Joi.forbidden(),
+      }),
     })
-      .or("salesAutomation", "paymentReminders")
+      .or("salesAutomation", "paymentReminders", "paymentRemindersPausedUntil")
       .messages({ "object.missing": "Please choose a switch to change." });
     return commonValidator.validate({ body: schema, params }, req, res, next);
   }

@@ -34,6 +34,8 @@ export const BUYER_LIMITS = {
   callNotes: 2000,
   callDurationSeconds: 86_400,
   optOutUndoReason: 300,
+  // Half of what is stored: a number taken out of it can make it longer.
+  pauseReason: 140,
 } as const;
 
 // How a person links a buyer to a campaign: chosen from the list, or found

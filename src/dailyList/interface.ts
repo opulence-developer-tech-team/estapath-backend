@@ -6,6 +6,8 @@ import { ISale } from "../sale/interface";
 import { IReminderEligibility } from "../reminder/interface";
 import { IOverdueRow } from "../collections/overdue";
 import { MessagePurpose } from "../timeline/enum";
+import { IPublicMessage, IPublicQuestion } from "../buyerMessage/interface";
+import { MessageLanguage } from "../buyerMessage/enum";
 import { BriefLine, ContactKind, DailyAction, DailyReason, DailySection, FollowUpWhen } from "./enum";
 
 export type DailyBuyer = Pick<
@@ -27,11 +29,13 @@ export type DailyBuyer = Pick<
   | "optedOutAt"
   | "locationType"
   | "timezone"
+  | "countryCode"
   | "hasSale"
   | "paymentReminders"
   | "paymentRemindersPausedUntil"
   | "pauseReason"
   | "importBatchId"
+  | "openMessages"
 >;
 
 export type DailyInspection = Pick<IInspection, "_id" | "buyerId" | "estateId" | "unitId" | "scheduledAt">;
@@ -139,6 +143,8 @@ export interface IPublicDailyList {
   nextCursor: string | null;
   laterToday: IPublicDailyRow[];
   noNextStep: { count: number; rows: IPublicDailyRow[] };
+  // Messages the caller opened and hasn't said "Yes" or "Not sent" to (15 §8.2).
+  questions: IPublicQuestion[];
   // How many buyers the list was made from (0: the first day).
   buyers: number;
   // Owner/Admin only (15 §3).
@@ -190,4 +196,15 @@ export interface IPublicOpenRow {
   afterNoShow?: IPublicFollowUp;
   // A phone number only when the buyer may be contacted (correction 3.6).
   contact: { stop?: ContactStop; phoneE164?: string };
+  // The plain message, ready to send. None for a buyer who asked not to be
+  // contacted, or in a market without a playbook.
+  message?: IPublicMessage;
+  question?: IPublicQuestion;
+  // Someone else opened a message to this buyer and hasn't answered for it.
+  openedByOther?: { name: string; at: Date };
+}
+
+export interface IOpenRowQuery {
+  purpose?: MessagePurpose;
+  language?: MessageLanguage;
 }

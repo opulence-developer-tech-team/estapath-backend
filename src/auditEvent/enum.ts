@@ -94,6 +94,10 @@ export enum AuditAction {
   BuyerNoteAdded = "buyer.note_added",
   BuyerNoteHidden = "buyer.note_hidden",
   BuyerCallLogged = "buyer.call_logged",
+  // Phase 6: a message a person says they sent, and one corrected.
+  BuyerMessageLogged = "buyer.message_logged",
+  BuyerMessageCorrected = "buyer.message_corrected",
+  BuyerRemindersPaused = "buyer.reminders_paused",
   BuyerCampaignDetected = "buyer.campaign_detected",
   CampaignCreated = "campaign.created",
   CampaignUpdated = "campaign.updated",

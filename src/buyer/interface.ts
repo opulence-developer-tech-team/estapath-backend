@@ -1,7 +1,7 @@
 import { ClientSession, Document, Types } from "mongoose";
 import { BuyerLocationType, BuyerSource, BuyerStage, FollowUpChoice, LostReason, PreferredChannel } from "./enum";
 import { UnitType } from "../unit/enum";
-import { CallDirection, CallOutcome, MessagePurpose } from "../timeline/enum";
+import { CallDirection, CallOutcome, DraftSource, MessageChannel, MessagePurpose } from "../timeline/enum";
 import { CapturedVia } from "../buyerAttribution/enum";
 
 export interface IBuyerInterests {
@@ -22,6 +22,22 @@ export interface IBuyerAiSummary {
   readTo?: Date;
   readMessages?: number;
   ofMessages?: number;
+}
+
+// Phase 6 (15 §8.2): a message opened in WhatsApp or SMS and not answered
+// yet: "Did you send it?". Never returned in a list of buyers.
+export interface IOpenMessage {
+  userId: Types.ObjectId;
+  key: string;
+  purpose: MessagePurpose;
+  channel: MessageChannel;
+  openedAt: Date;
+  words: string;
+  source: DraftSource;
+  edited: boolean;
+  saleId?: Types.ObjectId;
+  instalmentIds?: Types.ObjectId[];
+  inspectionId?: Types.ObjectId;
 }
 
 export interface IBuyer extends Document {
@@ -53,6 +69,7 @@ export interface IBuyer extends Document {
   // was moved with no contact in between.
   nextActionSetAt?: Date;
   nextActionMoves?: number;
+  openMessages?: IOpenMessage[];
   lastContactAt?: Date;
   enquiredAt: Date;
   preferredChannel: PreferredChannel;
@@ -154,6 +171,9 @@ export interface IFollowUpInput {
 export interface ISwitchesInput {
   salesAutomation?: boolean;
   paymentReminders?: boolean;
+  // Phase 6 (15 §5.3): reminders stop until this day comes; null lifts it.
+  paymentRemindersPausedUntil?: Date | null;
+  pauseReason?: string;
 }
 
 export interface IBuyerTimelineQuery {
@@ -194,6 +214,9 @@ export interface IPublicBuyer extends IPublicBuyerSummary {
   aiSummary?: { text: string; keptAt: Date; keptBy: { id: string; name?: string }; chatImportId: string; readFrom?: Date; readTo?: Date; readMessages?: number; ofMessages?: number };
   salesAutomation: boolean;
   paymentReminders: boolean;
+  // Only while the pause lasts.
+  paymentRemindersPausedUntil?: Date;
+  pauseReason?: string;
   hasSale: boolean;
   notes?: string;
   campaignId?: string;

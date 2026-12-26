@@ -11,6 +11,7 @@ import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { IRecordAuditEventInput } from "../auditEvent/interface";
 import { IOrganization } from "../organization/interface";
 import { IUser } from "../user/interface";
+import { maskSensitive } from "../receipt/privacy";
 import { Role, UserStatus } from "../user/enum";
 import { userService } from "../user/service";
 import { estateService } from "../estate/service";
@@ -52,6 +53,8 @@ const BAD_ASSIGNEE = "Please choose an active member of your team.";
 const NOTE_NOT_FOUND = "Note not found.";
 const REMINDERS_NEED_SALE = "Payment reminders can be turned on only after the buyer's first sale.";
 
+const REMINDERS_ARE_OFF = "Payment reminders are off for this buyer. Turn them on before you pause them.";
+
 type BuyerDetails = Pick<
   IBuyer,
   "name" | "nameLower" | "phoneE164" | "source" | "locationType" | "countryCode" | "city" | "budgetMinMinor" | "budgetMaxMinor" | "notes"
@@ -62,6 +65,7 @@ type BuyerDetails = Pick<
 const DETAIL_FIELDS = ["name", "phoneE164", "source", "locationType", "countryCode", "city", "budgetMinMinor", "budgetMaxMinor", "preferredChannel", "notes"] as const;
 
 const blankToUndefined = (value?: string) => (value && value.trim() ? value.trim() : undefined);
+const maskedReason = (value?: string) => blankToUndefined(value && maskSensitive(value, { keepPhones: true }).text);
 
 // The typed details, checked against the organisation: the phone becomes
 // E.164 in its country, and a buyer abroad lives in another country.
@@ -416,10 +420,20 @@ class BuyerController {
       const existing = await loadBuyer(req, id, session);
       if (input.paymentReminders === true && !existing.hasSale) throw new AppError(409, REMINDERS_NEED_SALE);
 
+      const until = input.paymentRemindersPausedUntil;
+      if (until && !(input.paymentReminders ?? existing.paymentReminders)) throw new AppError(409, REMINDERS_ARE_OFF);
+
       const changes = Object.values(BuyerSwitch).filter((name) => input[name] !== undefined && input[name] !== existing[name]);
-      if (changes.length === 0) return existing;
+      const reason = until ? maskedReason(input.pauseReason) : undefined;
+      const paused = until !== undefined && ((existing.paymentRemindersPausedUntil?.getTime() ?? null) !== (until?.getTime() ?? null) || existing.pauseReason !== reason);
+      if (changes.length === 0 && !paused) return existing;
       for (const name of changes) existing.set(name, input[name]);
+      if (paused) {
+        existing.set({ paymentRemindersPausedUntil: until ?? undefined, pauseReason: reason });
+        await auditEventService.record(audit(AuditAction.BuyerRemindersPaused, existing, { until: until ? until.toISOString() : null }), session);
+      }
       await existing.save({ session });
+      if (!changes.length) return existing;
 
       const events: ISystemEventInput[] = changes.map((name) => ({
         buyerId: existing._id,

@@ -250,7 +250,7 @@ No message, SMS or call button appears. The existing "Undo", with a reason, is o
 **This is finer than Collections, on purpose.** Collections asks "is this sale's overdue amount covered?" and decides whether the row exists. Eligibility asks "which instalments may I mention?". So a row can exist with nothing to remind about. Example: ₦800,000 overdue in two instalments, ₦500,000 waiting to be checked. The row stays, because ₦300,000 is not covered. The main action is then **Check the payment** (or, without that permission, "Ask your manager to check it").
 
 **Two gaps in today's code that Phase 6 must close:**
-- **No screen can set a pause with a resume date.** The fields exist, but the switch only turns reminders on or off. The existing switches route gains an optional reason and resume date.
+- **No screen can set a pause with a resume date.** The fields exist, but the switch only turns reminders on or off. The existing switches route gains a resume date with its reason (a pause must say why; the entity already asked for it), and `null` lifts the pause.
 - **Imported sales start with reminders off.** For a developer who imported their buyers, every overdue row would say "Reminders are off". The main action on such a row is **"Turn on reminders for Chidi"**, one tap, and the message then appears (§15, answer 2). That tap lets a **person** send a reminder. It doesn't start automatic ones: before Phase 9 sends its first automatic reminder, the Owner must turn automatic reminders on for the organisation (PROJECT_SPEC §13, Phase 9 note).
 
 ## 6. The drafted message
@@ -370,6 +370,12 @@ Three files in `/playbook/NG/`, read at start-up and edited without code: `follo
 6. How are Alhaji, Chief, Dr, Pastor and Engr used in a first message?
 7. What do they send after a no-show that brings people back?
 
+**As built (slice 3):** the templates are in `playbook/NG/templates.json`, checked when the server starts: a missing kind or language, an unknown marker or a repeated one stops it. A country without a playbook gets the list without drafted messages.
+- A message after a no-show isn't offered once a new visit is booked.
+- A company's template says "Plot 14" for a plot labelled "14", and the label as it is when it already has a word in it.
+- More than six instalments: the first six are listed and the rest are one line, so a message always fits in 1,000 characters.
+- The language is worked out from the buyer's kept imports, which adds one read (two for a buyer who has one), so `GET /daily-list/buyers/:id` has a budget of 11.
+
 ## 7. Sending from the rep's own phone
 
 ### 7.1 The links (checked online, 26 December 2026)
@@ -450,6 +456,13 @@ A new timeline kind, `conversation_message`, in the existing append-only collect
 
 **The buyer page stays as fast.** The new kind joins `MAIN_TIMELINE_KINDS` and the existing index on kind. The query that finds hidden notes also finds corrected messages (two event types instead of one), so `GET /buyers/:id/timeline` stays at 5.
 
+**As built (slice 3):**
+- `channel` also has `copied`: the words were copied and sent some other way. `after` is kept beside `before`, so an undo can tell whether anything changed since.
+- After an undo the last contact is worked out again and not just copied back: a call logged since for an earlier time counts, and an earlier message that was also taken back doesn't.
+- The person who logged a message, or an Owner/Admin, can correct it.
+- Each open question holds the words masked, like the timeline. No answer from these routes holds the words, the number or a link.
+- If the reason for a message goes between the check and the tap (a payment arrives), "Yes" still logs it: it says what the rep did.
+
 ### 8.4 Later phases
 
 - **Phase 9** adds `externalMessageId`, inbound messages and real delivery statuses to the same kind. `logged_by_rep` is never shown as "delivered".
@@ -523,7 +536,7 @@ A line with nothing to say is left out. The kept summary shows its dates because
 | `buyers` | `openMessages` (§8.2); `nextActionMoves` and `nextActionSetAt` (§4.3, §4.4) |
 | `aisuggestions` | Kind `draft_message` with the fingerprint |
 
-**New indexes**, built by the migration user through `npm run db:migrate`, as before:
+**New indexes**, built by the migration user (`estapath_migrate`) through `npm run db:sync-indexes`, which Docker Compose runs on start (RUNBOOK §4). This page first said `npm run db:migrate`; that is for data migrations, and Phase 6 has none:
 - `timelineevents` `{ organizationId, sendKey }`, unique, only this kind;
 - `timelineevents` `{ organizationId, relatedEntityId }`, unique, only `message_marked_not_sent`;
 - `buyers` `{ organizationId, "openMessages.userId" }`, only buyers that have one.
@@ -591,7 +604,7 @@ A row out of order costs one more tap to open. **Two kinds exceed two taps:** a 
 - Today arrives with the page like the six main screens (`10` §8, design C): it joins `SERVER_FIRST_SCREENS`, content within **2.5 s** on a first visit, phone, slow 3G, on every run.
 - **API:** `GET /daily-list` for a rep with 500 buyers under **300 ms p95**, the existing read budget (RUNBOOK §14). Proof: 30 requests on the production stack with the local database, read from the request log, with 500 buyers and 60 rows. The 200-row figure is reported beside it.
 - **Query budget: 10 for a rep, 12 for an Owner/Admin.** Sign-in 1; the rep's buyers 1; inspections 1; sales, accounts and pending payments 3; messages and calls 1; corrected messages 1; plots 1; estates 1. Owner: buyers with no rep and the count of imported ones 1; the team, with who no longer has access and how many buyers each still has 1. None scans a collection, and none grows with the number of rows.
-- `GET /daily-list/buyers/:id`: 10. The other routes' budgets are set from the first measured build and listed in the report.
+- `GET /daily-list/buyers/:id`: 11 (10 until slice 3; §6). The other routes' budgets are set from the first measured build and listed in the report.
 
 ## 13. Tests
 

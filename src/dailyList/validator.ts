@@ -2,7 +2,9 @@ import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { dailyCursor } from "./rules";
-import { IDailyListQuery } from "./interface";
+import { MessagePurpose } from "../timeline/enum";
+import { MessageLanguage } from "../buyerMessage/enum";
+import { IDailyListQuery, IOpenRowQuery } from "./interface";
 
 class DailyListValidator {
   public list(req: Request, res: Response, next: NextFunction) {
@@ -14,7 +16,11 @@ class DailyListValidator {
   }
 
   public open(req: Request, res: Response, next: NextFunction) {
-    return commonValidator.validate({ params: commonValidator.idParams("Buyer") }, req, res, next);
+    const query = Joi.object<IOpenRowQuery>({
+      purpose: Joi.string().valid(...Object.values(MessagePurpose)),
+      language: Joi.string().valid(...Object.values(MessageLanguage)),
+    });
+    return commonValidator.validate({ params: commonValidator.idParams("Buyer"), query }, req, res, next);
   }
 }
 

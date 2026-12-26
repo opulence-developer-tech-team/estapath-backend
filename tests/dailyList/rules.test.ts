@@ -68,6 +68,14 @@ describe("daily list rules (15 §2, §4)", () => {
     expect([sent(2), sent(3)]).toEqual([DailyAction.SendMessage, DailyAction.Call]);
   });
 
+  // Found while building slice 3: the next instalment, only due soon, made
+  // the row offer a message about the overdue one being checked (3.5).
+  it("a payment being checked stops the message even when a later instalment is due soon", () => {
+    const both = [...debt, { due: "2027-01-15", amount: 500_000 }];
+    expect(list({ instalments: both, pending: 100_000 }, at(11)).rows[0].action).toBe(DailyAction.CheckPayment);
+    expect(list({ instalments: both }, at(11)).rows[0].action).toBe(DailyAction.SendMessage);
+  });
+
   it("a visit later today waits once the buyer was contacted, then asks how it went", () => {
     const visit = { inspection: at(11, "14:00"), contacts: [message(at(11, "09:00"), MessagePurpose.InspectionConfirm)] };
     const morning = list(visit, at(11, "10:00"));

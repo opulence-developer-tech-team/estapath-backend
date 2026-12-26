@@ -55,6 +55,7 @@ export const factsOf = (fixture: IBuyerFixture, now: Date): IDailyFacts => {
     optedOut: false,
     locationType: BuyerLocationType.InCountry,
     timezone: ZONE,
+    countryCode: "NG",
     hasSale,
     paymentReminders: hasSale,
     ...fixture.buyer,

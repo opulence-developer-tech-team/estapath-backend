@@ -1,0 +1,181 @@
+import { ClientSession } from "mongoose";
+import { auditEventService } from "../auditEvent/service";
+import { AuditAction, AuditEntity } from "../auditEvent/enum";
+import { contactGate } from "../buyer/contactGate";
+import { applyFollowUp } from "../buyer/followUp";
+import { IBuyer, IOpenMessage } from "../buyer/interface";
+import { buyerService } from "../buyer/service";
+import { dailyListService } from "../dailyList/service";
+import { IOrganization } from "../organization/interface";
+import { maskSensitive } from "../receipt/privacy";
+import { DeliveryStatus, MessageChannel, MessageDirection, SystemEventType, TimelineActorType } from "../timeline/enum";
+import { IContactState } from "../timeline/interface";
+import { timelineService } from "../timeline/service";
+import { Role } from "../user/enum";
+import { IUser } from "../user/interface";
+import { AppError, isDuplicateKeyError } from "../utils/error";
+import { transactionUtil } from "../utils/transaction";
+import { MESSAGE_LIMITS } from "./constants";
+import { MessageAnswer } from "./enum";
+import { IAnswerInput, IOpenedInput } from "./interface";
+
+const NOT_FOUND = "Buyer not found.";
+const JUST_MARKED = "This buyer has just been marked not to be contacted. Please don't send it.";
+const NO_LINK = "This buyer's number can't take messages.";
+const FORGOTTEN = "Estapath no longer has this message. Open the buyer and log it as a call or a note.";
+const DAY_MS = 86_400_000;
+
+// Bank and identity numbers are never kept, even ones the person chose to
+// send (15 §6.8).
+const masked = (text: string) => maskSensitive(text, { keepPhones: true }).text;
+
+const stateOf = (buyer: IBuyer): IContactState => ({
+  lastContactAt: buyer.lastContactAt,
+  nextAction: buyer.nextAction,
+  nextActionAt: buyer.nextActionAt,
+  nextActionSetAt: buyer.nextActionSetAt,
+  nextActionMoves: buyer.nextActionMoves,
+});
+const sameTime = (a?: Date | null, b?: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
+
+/**
+ * Messages a person sends from their own phone (15 §7.3, §8). Nothing is
+ * recorded as sent because a link was opened: only a "Yes" is. No route here
+ * reads or writes a payment, a sale's money or a stage.
+ */
+class BuyerMessageService {
+  private async load(id: string, user: IUser, session: ClientSession) {
+    const buyer = await buyerService.findForUser(id, user, session);
+    if (!buyer) throw new AppError(404, NOT_FOUND);
+    return buyer;
+  }
+
+  private isMine(open: IOpenMessage, user: IUser) {
+    return String(open.userId) === String(user._id);
+  }
+
+  /** The link was opened: keep the question, so it is asked after the phone closes the app. */
+  public async opened(user: IUser, organization: IOrganization, buyerId: string, input: IOpenedInput) {
+    const about = await dailyListService.about(user, organization, buyerId, input.purpose);
+    await transactionUtil.run(async (session) => {
+      const buyer = await this.load(buyerId, user, session);
+      if (buyer.optedOut) throw new AppError(409, JUST_MARKED);
+      const linked = input.channel === MessageChannel.WhatsApp || input.channel === MessageChannel.Sms;
+      if (linked && !contactGate(buyer).canMessage) throw new AppError(409, NO_LINK);
+      // The answer got here first: nothing left to ask.
+      if (await timelineService.findMessage({ buyerId: buyer._id, sendKey: input.key }, session)) return;
+
+      const now = new Date();
+      const others = (buyer.openMessages ?? [])
+        .filter((open) => !this.isMine(open, user) && open.openedAt.getTime() > now.getTime() - MESSAGE_LIMITS.questionDays * DAY_MS)
+        .sort((a, b) => b.openedAt.getTime() - a.openedAt.getTime())
+        .slice(0, MESSAGE_LIMITS.openMessages - 1);
+      const mine: IOpenMessage = { ...input, words: masked(input.words), userId: user._id, openedAt: now, ...about };
+      buyer.set({ openMessages: [mine, ...others] });
+      // Opening a link isn't a change to the buyer: their place in the list of
+      // buyers (recently changed first) stays.
+      await buyer.save({ session, timestamps: false });
+    });
+  }
+
+  private async log(user: IUser, organization: IOrganization, buyerId: string, input: IAnswerInput) {
+    return transactionUtil.run(async (session) => {
+      const buyer = await this.load(buyerId, user, session);
+      // Two taps, or two devices: one record.
+      const logged = await timelineService.findMessage({ buyerId: buyer._id, sendKey: input.key }, session);
+      if (logged) return { eventId: String(logged._id) };
+
+      const open = buyer.openMessages?.find((row) => this.isMine(row, user) && row.key === input.key);
+      const rest = buyer.openMessages?.filter((row) => row !== open);
+      const keep = rest?.length ? rest : undefined;
+      if (input.answer === MessageAnswer.NotSent) {
+        if (open) {
+          buyer.set({ openMessages: keep });
+          await buyer.save({ session, timestamps: false });
+        }
+        return {};
+      }
+
+      const message = open ?? (input.message && { ...input.message, words: masked(input.message.words), ...(await dailyListService.about(user, organization, buyerId, input.message.purpose)) });
+      if (!message) throw new AppError(409, FORGOTTEN);
+
+      const now = new Date();
+      // Never later than now, whatever the phone's clock says.
+      const occurredAt = message.openedAt > now ? now : message.openedAt;
+      const before = stateOf(buyer);
+      const latest = !buyer.lastContactAt || buyer.lastContactAt < occurredAt;
+      buyer.set({ ...(open && { openMessages: keep }), ...(latest && { lastContactAt: occurredAt }), nextActionMoves: 0 });
+      await buyer.save({ session });
+      await applyFollowUp(buyer, input.followUp!, { now, timeZone: organization.timezone, afterContact: true }, session);
+
+      const event = await timelineService.addMessage(
+        {
+          buyerId: buyer._id,
+          actorType: TimelineActorType.User,
+          actorUserId: user._id,
+          authorUserId: user._id,
+          occurredAt,
+          direction: MessageDirection.Outbound,
+          channel: message.channel,
+          body: message.words,
+          deliveryStatus: DeliveryStatus.LoggedByRep,
+          purpose: message.purpose,
+          saleId: message.saleId,
+          instalmentIds: message.instalmentIds?.length ? message.instalmentIds : undefined,
+          inspectionId: message.inspectionId,
+          draftSource: message.source,
+          edited: message.edited,
+          sendKey: input.key,
+          before,
+          after: stateOf(buyer),
+        },
+        session
+      );
+      await auditEventService.record(
+        { action: AuditAction.BuyerMessageLogged, entity: AuditEntity.Buyer, entityId: buyer._id, details: { messageId: String(event._id), channel: message.channel, purpose: message.purpose } },
+        session
+      );
+      return { eventId: String(event._id) };
+    });
+  }
+
+  /** "Did you send it?": Yes, or Not sent (15 §8.1). */
+  public async answer(user: IUser, organization: IOrganization, buyerId: string, input: IAnswerInput): Promise<{ eventId?: string }> {
+    try {
+      return await this.log(user, organization, buyerId, input);
+    } catch (error) {
+      // The same "Yes" at the same moment from another device: it is there now.
+      if (!isDuplicateKeyError(error)) throw error;
+      return this.log(user, organization, buyerId, input);
+    }
+  }
+
+  /**
+   * "I didn't send this": the message stays and is marked (15 §8.3). The last
+   * contact and the follow-up go back only if nothing has changed them since.
+   */
+  public async markNotSent(user: IUser, buyerId: string, eventId: string) {
+    return transactionUtil.run(async (session) => {
+      const buyer = await this.load(buyerId, user, session);
+      const message = await timelineService.findMessage({ _id: eventId, buyerId: buyer._id }, session);
+      if (!message) throw new AppError(404, "Message not found.");
+      if (user.role !== Role.OwnerAdmin && String(message.authorUserId) !== String(user._id)) throw new AppError(403, "Only the person who logged this message, or an Owner/Admin, can correct it.");
+      if (await timelineService.findCorrection(message._id, session)) return { restored: false };
+
+      const { before, after } = message;
+      const contactBack = sameTime(buyer.lastContactAt, after.lastContactAt) && !sameTime(before.lastContactAt, after.lastContactAt);
+      const followUpMoved = (before.nextAction ?? null) !== (after.nextAction ?? null) || !sameTime(before.nextActionAt, after.nextActionAt);
+      const followUpBack = (buyer.nextAction ?? null) === (after.nextAction ?? null) && sameTime(buyer.nextActionAt, after.nextActionAt) && sameTime(buyer.nextActionSetAt, after.nextActionSetAt);
+      if (contactBack) buyer.set({ lastContactAt: await timelineService.lastContactWithout(buyer._id, message, session) });
+      if (followUpBack) buyer.set({ nextAction: before.nextAction, nextActionAt: before.nextActionAt, nextActionSetAt: before.nextActionSetAt, nextActionMoves: before.nextActionMoves });
+      await buyer.save({ session });
+
+      await timelineService.recordSystem([{ buyerId: buyer._id, eventType: SystemEventType.MessageMarkedNotSent, relatedEntity: "ConversationMessage", relatedEntityId: message._id }], session);
+      const restored = contactBack || (followUpBack && followUpMoved);
+      await auditEventService.record({ action: AuditAction.BuyerMessageCorrected, entity: AuditEntity.Buyer, entityId: buyer._id, details: { messageId: String(message._id), restored } }, session);
+      return { restored };
+    });
+  }
+}
+
+export const buyerMessageService = new BuyerMessageService();

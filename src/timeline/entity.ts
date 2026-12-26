@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
-import { ICallLog, IImportedMessage, IInternalNote, ISystemEvent, ITimelineEvent } from "./interface";
-import { CallDirection, CallOutcome, CallSource, MessagePurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
+import { ICallLog, IContactState, IConversationMessage, IImportedMessage, IInternalNote, ISystemEvent, ITimelineEvent } from "./interface";
+import { CallDirection, CallOutcome, CallSource, DeliveryStatus, DraftSource, MessageChannel, MessageDirection, MessagePurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
 import { ChatMarker, ChatSenderRole } from "../chatImport/enum";
 import { tenantPlugin } from "../plugins/tenant";
 import { appendOnlyPlugin } from "../plugins/appendOnly";
@@ -34,6 +34,11 @@ timelineSchema.index({ organizationId: 1, chatImportId: 1, seq: 1 }, { ...import
 timelineSchema.index({ organizationId: 1, chatImportId: 1, messageKey: 1 }, { ...importedOnly, unique: true, name: "imported_message_key" });
 timelineSchema.index({ organizationId: 1, buyerId: 1, messageKey: 1 }, { ...importedOnly, name: "imported_message_buyer_key" });
 timelineSchema.index({ organizationId: 1, chatImportId: 1, occurredAt: -1, _id: -1 }, { ...importedOnly, name: "imported_message_page" });
+
+// Phase 6 (15 §8.3, §11.1): one record per message sent, and one correction
+// per message.
+timelineSchema.index({ organizationId: 1, sendKey: 1 }, { unique: true, partialFilterExpression: { kind: TimelineKind.ConversationMessage }, name: "conversation_message_send_key" });
+timelineSchema.index({ organizationId: 1, relatedEntityId: 1 }, { unique: true, partialFilterExpression: { eventType: SystemEventType.MessageMarkedNotSent }, name: "message_marked_not_sent_once" });
 
 export const TimelineEvent = mongoose.model<ITimelineEvent>("TimelineEvent", timelineSchema);
 
@@ -91,5 +96,39 @@ export const ImportedMessage = TimelineEvent.discriminator<IImportedMessage>(
     marker: { type: String, enum: Object.values(ChatMarker) },
     edited: { type: Boolean },
     messageKey: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
+  })
+);
+
+const contactState = new Schema<IContactState>(
+  {
+    lastContactAt: { type: Date },
+    nextAction: { type: String, maxlength: 600 },
+    nextActionAt: { type: Date },
+    nextActionSetAt: { type: Date },
+    nextActionMoves: { type: Number, min: 0 },
+  },
+  { _id: false }
+);
+
+// Phase 6: a message a person says they sent from their own phone.
+export const ConversationMessage = TimelineEvent.discriminator<IConversationMessage>(
+  TimelineKind.ConversationMessage,
+  new Schema({
+    direction: { type: String, enum: Object.values(MessageDirection), required: true },
+    channel: { type: String, enum: Object.values(MessageChannel), required: true },
+    authorUserId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    // Longer than a message may be: "[number removed]" can be longer than the
+    // number.
+    body: { type: String, required: true, maxlength: 2000 },
+    deliveryStatus: { type: String, enum: Object.values(DeliveryStatus), required: true },
+    purpose: { type: String, enum: Object.values(MessagePurpose), required: true },
+    saleId: { type: Schema.Types.ObjectId, ref: "Sale" },
+    instalmentIds: { type: [{ type: Schema.Types.ObjectId }], default: undefined },
+    inspectionId: { type: Schema.Types.ObjectId, ref: "Inspection" },
+    draftSource: { type: String, enum: Object.values(DraftSource), required: true },
+    edited: { type: Boolean, required: true },
+    sendKey: { type: String, required: true, match: /^[a-f0-9-]{36}$/ },
+    before: { type: contactState, required: true },
+    after: { type: contactState, required: true },
   })
 );

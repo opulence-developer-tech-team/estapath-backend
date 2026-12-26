@@ -1,14 +1,14 @@
 import { ClientSession, Types } from "mongoose";
-import { CallLog, InternalNote, SystemEvent, TimelineEvent } from "./entity";
-import { MAIN_TIMELINE_KINDS, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
-import { ICallInput, ICallLog, IInternalNote, IPublicTimelineEvent, ISystemEvent, ISystemEventInput, ITimelineEvent, ITimelinePage } from "./interface";
+import { CallLog, ConversationMessage, InternalNote, SystemEvent, TimelineEvent } from "./entity";
+import { CallOutcome, MAIN_TIMELINE_KINDS, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
+import { ICallInput, ICallLog, IConversationMessage, IInternalNote, IPublicTimelineEvent, ISystemEvent, ISystemEventInput, ITimelineEvent, ITimelinePage } from "./interface";
 import { requestContext } from "../utils/requestContext";
 import { ActorType } from "../utils/enum";
 import { cursorUtil } from "../utils/cursor";
 import { userService } from "../user/service";
 import { transactionUtil } from "../utils/transaction";
 
-type AnyTimelineEvent = ITimelineEvent & Partial<ISystemEvent> & Partial<IInternalNote> & Partial<ICallLog>;
+type AnyTimelineEvent = ITimelineEvent & Partial<ISystemEvent> & Partial<Omit<IInternalNote, "kind">> & Partial<Omit<ICallLog, "direction">> & Partial<Omit<IConversationMessage, "direction">> & { direction?: ICallLog["direction"] | IConversationMessage["direction"] };
 
 // Who did it, from the request: a signed-in person, or the system.
 const actor = () => {
@@ -43,6 +43,38 @@ class TimelineService {
     return call;
   }
 
+  public async addMessage(input: Partial<IConversationMessage>, session: ClientSession) {
+    const [message] = await ConversationMessage.create([input], { session });
+    return message;
+  }
+
+  public async findMessage(filter: { _id?: Types.ObjectId | string; buyerId: Types.ObjectId; sendKey?: string }, session?: ClientSession) {
+    return ConversationMessage.findOne(filter).session(session ?? null);
+  }
+
+  public async findCorrection(messageId: Types.ObjectId, session?: ClientSession) {
+    return SystemEvent.exists({ eventType: SystemEventType.MessageMarkedNotSent, relatedEntityId: messageId }).session(session ?? null);
+  }
+
+  // The last time anything reached the buyer once this message is taken out:
+  // what stood before it, or a call or message logged since for an earlier
+  // time. Messages already corrected never count.
+  public async lastContactWithout(buyerId: Types.ObjectId, message: IConversationMessage, session: ClientSession): Promise<Date | undefined> {
+    const corrected = await SystemEvent.find({ buyerId, kind: TimelineKind.SystemEvent, eventType: SystemEventType.MessageMarkedNotSent }).select("relatedEntityId").session(session).lean<ISystemEvent[]>();
+    const outIds = [message._id, ...corrected.map((event) => event.relatedEntityId!)];
+    const [out, calls, sent] = [
+      await ConversationMessage.find({ buyerId, _id: { $in: outIds } }).select("occurredAt before").session(session).lean<IConversationMessage[]>(),
+      await CallLog.find({ buyerId, kind: TimelineKind.Call, outcome: CallOutcome.Answered }).sort({ occurredAt: -1 }).limit(1).select("occurredAt").session(session).lean<ICallLog[]>(),
+      await ConversationMessage.find({ buyerId, kind: TimelineKind.ConversationMessage, _id: { $nin: outIds } }).sort({ occurredAt: -1 }).limit(1).select("occurredAt").session(session).lean<IConversationMessage[]>(),
+    ];
+    // Before it may be another message that wasn't sent either: go further back.
+    const taken = new Map(out.map((row) => [row.occurredAt.getTime(), row.before.lastContactAt]));
+    let before = message.before.lastContactAt;
+    while (before && taken.has(before.getTime())) before = taken.get(before.getTime());
+    const times = [before, calls[0]?.occurredAt, sent[0]?.occurredAt].filter((at): at is Date => Boolean(at)).map((at) => at.getTime());
+    return times.length ? new Date(Math.max(...times)) : undefined;
+  }
+
   public async findNote(id: Types.ObjectId | string, buyerId: Types.ObjectId, session?: ClientSession) {
     return InternalNote.findOne({ _id: id, buyerId }).session(session ?? null).lean<IInternalNote>();
   }
@@ -56,14 +88,18 @@ class TimelineService {
   // Newest first; hidden notes are left out (their "hidden" event stays).
   // Imported chat messages have their own view (13 §4.5).
   public async page(buyerId: Types.ObjectId, limit: number, cursor?: string): Promise<ITimelinePage> {
-    const [rows, hidden] = await Promise.all([
+    const [rows, changes] = await Promise.all([
       TimelineEvent.find({ buyerId, kind: { $in: MAIN_TIMELINE_KINDS }, ...cursorUtil.before("occurredAt", cursor) })
         .sort({ occurredAt: -1, _id: -1 })
         .limit(limit + 1)
         .lean<AnyTimelineEvent[]>(),
-      SystemEvent.distinct("relatedEntityId", { buyerId, eventType: SystemEventType.NoteHidden }),
+      // Notes taken off, and messages corrected as not sent (15 §8.3).
+      SystemEvent.find({ buyerId, kind: TimelineKind.SystemEvent, eventType: { $in: [SystemEventType.NoteHidden, SystemEventType.MessageMarkedNotSent] } })
+        .select("eventType relatedEntityId occurredAt actorUserId")
+        .lean<ISystemEvent[]>(),
     ]);
-    const hiddenIds = new Set(hidden.map(String));
+    const hiddenIds = new Set(changes.filter((event) => event.eventType === SystemEventType.NoteHidden).map((event) => String(event.relatedEntityId)));
+    const notSent = new Map(changes.filter((event) => event.eventType === SystemEventType.MessageMarkedNotSent).map((event) => [String(event.relatedEntityId), event]));
     const pageRows = rows.slice(0, limit);
     const last = pageRows[pageRows.length - 1];
     const visible = pageRows.filter((row) => !(row.kind === TimelineKind.InternalNote && hiddenIds.has(String(row._id))));
@@ -72,6 +108,8 @@ class TimelineService {
     const userIds = new Set<string>();
     for (const row of visible) {
       if (row.actorUserId) userIds.add(String(row.actorUserId));
+      const corrected = notSent.get(String(row._id));
+      if (corrected?.actorUserId) userIds.add(String(corrected.actorUserId));
       for (const key of ["fromUserId", "toUserId", "assignedUserId"]) {
         const value = row.data?.[key];
         if (typeof value === "string" && Types.ObjectId.isValid(value)) userIds.add(value);
@@ -79,13 +117,13 @@ class TimelineService {
     }
     const names = await userService.namesByIds([...userIds].map((id) => new Types.ObjectId(id)));
     return {
-      events: visible.map((row) => this.toPublic(row, names)),
+      events: visible.map((row) => this.toPublic(row, names, notSent.get(String(row._id)))),
       nextCursor: rows.length > limit && last ? cursorUtil.encode(last.occurredAt, last._id) : null,
     };
   }
 
   // One event just written (a note or a call), named as on the timeline.
-  public async publicOne(event: IInternalNote | ICallLog): Promise<IPublicTimelineEvent> {
+  public async publicOne(event: IInternalNote | ICallLog | IConversationMessage): Promise<IPublicTimelineEvent> {
     const row = event.toObject() as AnyTimelineEvent;
     const names = await userService.namesByIds(row.actorUserId ? [row.actorUserId] : []);
     return this.toPublic(row, names);
@@ -102,7 +140,7 @@ class TimelineService {
     return named;
   }
 
-  public toPublic(row: AnyTimelineEvent, names: Map<string, string>): IPublicTimelineEvent {
+  public toPublic(row: AnyTimelineEvent, names: Map<string, string>, notSent?: Pick<ISystemEvent, "occurredAt" | "actorUserId">): IPublicTimelineEvent {
     const actorUserId = row.actorUserId ? String(row.actorUserId) : undefined;
     return {
       id: String(row._id),
@@ -119,7 +157,18 @@ class TimelineService {
       }),
       ...(row.kind === TimelineKind.InternalNote && { body: row.body }),
       ...(row.kind === TimelineKind.Call && {
-        call: { direction: row.direction!, outcome: row.outcome!, startedAt: row.startedAt!, durationSeconds: row.durationSeconds, notes: row.notes },
+        call: { direction: row.direction as ICallLog["direction"], outcome: row.outcome!, startedAt: row.startedAt!, durationSeconds: row.durationSeconds, notes: row.notes },
+      }),
+      ...(row.kind === TimelineKind.ConversationMessage && {
+        message: {
+          channel: row.channel!,
+          purpose: row.purpose!,
+          body: row.body!,
+          status: row.deliveryStatus!,
+          draftSource: row.draftSource!,
+          edited: Boolean(row.edited),
+          ...(notSent && { notSent: { at: notSent.occurredAt, by: notSent.actorUserId && names.get(String(notSent.actorUserId)) } }),
+        },
       }),
     };
   }

@@ -1,0 +1,63 @@
+{
+  "languages": [
+    { "code": "en", "label": "English" },
+    { "code": "pcm", "label": "Pidgin" }
+  ],
+  "greeting": "Good day",
+  "titles": ["alhaji", "alhaja", "hajia", "mallam", "chief", "otunba", "dr", "prof", "pastor", "rev", "engr", "barr", "arc", "mr", "mrs", "miss", "ms", "sir", "lady"],
+  "otherLanguage": {
+    "code": "pcm",
+    "atLeast": 3,
+    "words": ["abeg", "wetin", "dey", "una", "wahala", "oga", "sabi", "wey", "comot", "sef", "oya", "nawa", "pikin", "waka", "shey", "naim", "haba", "dem", "dis", "dat", "wan"]
+  },
+  "templates": {
+    "first_contact": {
+      "en": {
+        "text": "{{buyer}}, this is {{rep}} from {{company}}. Thank you for asking about {{estate}}. What would you like to know first?",
+        "noEstate": "{{buyer}}, this is {{rep}} from {{company}}. Thank you for getting in touch with us. What kind of property are you looking for?"
+      },
+      "pcm": {
+        "text": "{{buyer}}, na {{rep}} from {{company}}. Thank you say you ask about {{estate}}. Wetin you go like know first?",
+        "noEstate": "{{buyer}}, na {{rep}} from {{company}}. Thank you say you contact us. Which kind property you dey find?"
+      }
+    },
+    "follow_up": {
+      "en": {
+        "text": "{{buyer}}, this is {{rep}} from {{company}}. I'm following up on your interest in {{estate}}. Do you have any questions I can answer for you?",
+        "noEstate": "{{buyer}}, this is {{rep}} from {{company}}. I'm following up on your enquiry. Do you have any questions I can answer for you?"
+      },
+      "pcm": {
+        "text": "{{buyer}}, na {{rep}} from {{company}}. I dey follow up on {{estate}} wey you ask about. You get any question make I answer?",
+        "noEstate": "{{buyer}}, na {{rep}} from {{company}}. I dey follow up on wetin you ask us. You get any question make I answer?"
+      }
+    },
+    "inspection_confirm": {
+      "en": { "text": "{{buyer}}, this is {{rep}} from {{company}}. Your inspection of {{visit_place}} is {{visit_date}} at {{visit_time}}. Does that still suit you?" },
+      "pcm": { "text": "{{buyer}}, na {{rep}} from {{company}}. Your inspection for {{visit_place}} na {{visit_date}} by {{visit_time}}. E still dey okay for you?" }
+    },
+    "inspection_reminder": {
+      "en": { "text": "{{buyer}}, this is {{rep}} from {{company}}. A reminder of your inspection of {{visit_place}}: {{visit_date}} at {{visit_time}}. Does that still suit you?" },
+      "pcm": { "text": "{{buyer}}, na {{rep}} from {{company}}. Abeg remember your inspection for {{visit_place}}: {{visit_date}} by {{visit_time}}. E still dey okay for you?" }
+    },
+    "after_inspection": {
+      "en": { "text": "{{buyer}}, this is {{rep}} from {{company}}. Thank you for taking the time to look at {{visit_place}}. What did you think of it?" },
+      "pcm": { "text": "{{buyer}}, na {{rep}} from {{company}}. Thank you say you make time look {{visit_place}}. How you see am?" }
+    },
+    "after_no_show": {
+      "en": { "text": "{{buyer}}, this is {{rep}} from {{company}}. We missed you at the inspection of {{visit_place}}. No problem at all. Which day would suit you better?" },
+      "pcm": { "text": "{{buyer}}, na {{rep}} from {{company}}. We no see you for the inspection of {{visit_place}}. No wahala. Which day go better for you?" }
+    },
+    "instalment_due_soon": {
+      "en": { "text": "{{buyer}}, this is {{rep}} from {{company}}. A reminder that {{amount}} for {{plot}} is due on {{due_date}}. Please pay with the payment details we have already given you, and send me the receipt. If you have paid, thank you, and please let me know so we can check it." },
+      "pcm": { "text": "{{buyer}}, na {{rep}} from {{company}}. Small reminder say {{amount}} for {{plot}} go due on {{due_date}}. Abeg pay with the payment details wey we don give you before, and send me the receipt. If you don pay, thank you, abeg tell me make we check am." }
+    },
+    "instalment_due_today": {
+      "en": { "text": "{{buyer}}, this is {{rep}} from {{company}}. A reminder that {{amount}} for {{plot}} is due today, {{due_date}}. Please pay with the payment details we have already given you, and send me the receipt. If you have paid, thank you, and please let me know so we can check it." },
+      "pcm": { "text": "{{buyer}}, na {{rep}} from {{company}}. Small reminder say {{amount}} for {{plot}} due today, {{due_date}}. Abeg pay with the payment details wey we don give you before, and send me the receipt. If you don pay, thank you, abeg tell me make we check am." }
+    },
+    "instalment_overdue": {
+      "en": { "text": "{{buyer}}, this is {{rep}} from {{company}}. Our records show {{amount}} for {{plot}} was due on {{due_date}}. Please pay with the payment details we have already given you, and send me the receipt. If you have paid, thank you, and please let me know so we can check it." },
+      "pcm": { "text": "{{buyer}}, na {{rep}} from {{company}}. Our record show say {{amount}} for {{plot}} due since {{due_date}}. Abeg pay with the payment details wey we don give you before, and send me the receipt. If you don pay, thank you, abeg tell me make we check am." }
+    }
+  }
+}

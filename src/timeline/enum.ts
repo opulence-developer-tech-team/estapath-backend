@@ -1,5 +1,4 @@
-// The kinds stay separate (spec §8); later kinds arrive in later phases:
-// conversation_message (6, 9), lead_submission (9).
+// The kinds stay separate (spec §8); lead_submission arrives in Phase 9.
 export enum TimelineKind {
   SystemEvent = "system_event",
   InternalNote = "internal_note",
@@ -8,6 +7,9 @@ export enum TimelineKind {
   // main timeline (one chat_imported event stands for the import), never
   // counted as contact or in response times.
   ImportedMessage = "imported_message",
+  // Phase 6 (15 §8.3): a message a person says they sent from their own
+  // phone. Phase 9 adds inbound messages and real delivery to this kind.
+  ConversationMessage = "conversation_message",
 }
 
 // The kinds the buyer's main timeline shows (13 §4.5): every kind but
@@ -45,6 +47,8 @@ export enum SystemEventType {
   SuggestionAccepted = "suggestion_accepted",
   OptedOut = "opted_out",
   OptOutUndone = "opt_out_undone",
+  // Phase 6 (15 §8.3): a logged message that wasn't sent after all.
+  MessageMarkedNotSent = "message_marked_not_sent",
 }
 
 export enum CallDirection {
@@ -76,4 +80,29 @@ export enum MessagePurpose {
   InstalmentDueSoon = "instalment_due_soon",
   InstalmentDueToday = "instalment_due_today",
   InstalmentOverdue = "instalment_overdue",
+}
+
+export enum MessageDirection {
+  Inbound = "inbound",
+  Outbound = "outbound",
+}
+
+export enum MessageChannel {
+  WhatsApp = "whatsapp",
+  Sms = "sms",
+  Messenger = "messenger",
+  Instagram = "instagram",
+  // The words were copied and sent some other way.
+  Copied = "copied",
+}
+
+// Phase 9 adds what WhatsApp and SMS report. A person's word is never shown
+// as "delivered".
+export enum DeliveryStatus {
+  LoggedByRep = "logged_by_rep",
+}
+
+export enum DraftSource {
+  Template = "template",
+  Ai = "ai",
 }

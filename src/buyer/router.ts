@@ -7,6 +7,8 @@ import { Role } from "../user/enum";
 import { buyerController } from "./controller";
 import { buyerValidator } from "./validator";
 import { idempotencyKey } from "../middleware/idempotency";
+import { buyerMessageController } from "../buyerMessage/controller";
+import { buyerMessageValidator } from "../buyerMessage/validator";
 import { chatImportController } from "../chatImport/controller";
 import { chatImportValidator } from "../chatImport/validator";
 
@@ -95,7 +97,7 @@ BuyerRouter.post("/:id/opt-out/undo", [buyerValidator.undoOptOut, idempotencyKey
 
 /**
  * @route PATCH /api/v1/buyers/:id/switches
- * @desc Turn sales automation or payment reminders on or off (reminders need a sale)
+ * @desc Turn sales automation or payment reminders on or off, or pause reminders until a day (reminders need a sale)
  * @access Owner/Admin; the assigned sales rep
  */
 BuyerRouter.patch("/:id/switches", [buyerValidator.switches], utils.wrapAsync(buyerController.setSwitches.bind(buyerController)));
@@ -120,6 +122,27 @@ BuyerRouter.post("/:id/notes/:noteId/hide", [buyerValidator.hideNote], utils.wra
  * @access Owner/Admin; the assigned sales rep
  */
 BuyerRouter.post("/:id/calls", [buyerValidator.call, idempotencyKey], utils.wrapAsync(buyerController.logCall.bind(buyerController)));
+
+/**
+ * @route POST /api/v1/buyers/:id/messages/opened
+ * @desc A message was opened in WhatsApp or SMS: checks again that the buyer may be contacted, and keeps the question "Did you send it?" (15 §7.3, §8.2)
+ * @access Owner/Admin; the assigned sales rep
+ */
+BuyerRouter.post("/:id/messages/opened", [buyerMessageValidator.opened, idempotencyKey], utils.wrapAsync(buyerMessageController.opened.bind(buyerMessageController)));
+
+/**
+ * @route POST /api/v1/buyers/:id/messages/answer
+ * @desc "Yes, I sent it" logs the message and sets the next follow-up; "Not sent" logs nothing (15 §8.1)
+ * @access Owner/Admin; the assigned sales rep
+ */
+BuyerRouter.post("/:id/messages/answer", [buyerMessageValidator.answer, idempotencyKey], utils.wrapAsync(buyerMessageController.answer.bind(buyerMessageController)));
+
+/**
+ * @route POST /api/v1/buyers/:id/messages/:eventId/not-sent
+ * @desc Correct a message logged by mistake: it stays, marked as not sent (15 §8.3)
+ * @access Owner/Admin; the person who logged it, while they can see the buyer
+ */
+BuyerRouter.post("/:id/messages/:eventId/not-sent", [buyerMessageValidator.notSent, idempotencyKey], utils.wrapAsync(buyerMessageController.markNotSent.bind(buyerMessageController)));
 
 /**
  * @route PATCH /api/v1/buyers/:id/campaign

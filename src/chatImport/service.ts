@@ -402,6 +402,15 @@ class ChatImportService {
 
   // 13 §4.5: newest first, 50 a page, only the buyer's imports that are not
   // removed, merged in order on (chatImportId, occurredAt).
+  // The buyer's own latest words, from imports still kept: to tell which
+  // language they write in (15 §6.6). Never a rep's.
+  public async buyersOwnWords(buyerId: Types.ObjectId, limit: number): Promise<string[]> {
+    const importIds = await this.activeImportIds(buyerId);
+    if (!importIds.length) return [];
+    const rows = await ImportedMessage.find({ chatImportId: { $in: importIds }, senderRole: ChatSenderRole.Buyer }).sort({ occurredAt: -1, _id: -1 }).limit(limit).select("body").lean<Pick<IImportedMessage, "body">[]>();
+    return rows.map((row) => row.body);
+  }
+
   public async messagesPage(buyer: IBuyer, limit: number, cursor?: string) {
     const importIds = await this.activeImportIds(buyer._id);
     const rows = importIds.length

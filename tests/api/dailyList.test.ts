@@ -130,6 +130,17 @@ describe("GET /daily-list: who sees what (15 §3)", () => {
     expect((await list(owner)).team.withoutAccess).toEqual([]);
   });
 
+  // Found while building slice 3: every buyer is saved with the company's time
+  // zone, so a buyer abroad never showed their own time.
+  it("a buyer abroad shows their time zone when their country has only one", async () => {
+    const abroad = { assignedUserId: adaId, locationType: "abroad", nextAction: "Call", nextActionAt: midday(-1) };
+    const london = await addBuyer("London Buyer", { ...abroad, countryCode: "GB" });
+    const houston = await addBuyer("Houston Buyer", { ...abroad, countryCode: "US" });
+    const { rows } = await list(ada);
+    const zoneOf = (id: string) => rows.find((row: { buyer: { id: string } }) => row.buyer.id === id).timezone;
+    expect([zoneOf(london), zoneOf(houston)]).toEqual(["Europe/London", undefined]);
+  });
+
   it("a deleted buyer has no row", async () => {
     const before = await list(bola);
     const gone = await addBuyer("Deleted Buyer", { assignedUserId: bolaId, nextAction: "Call", nextActionAt: midday(-1) });

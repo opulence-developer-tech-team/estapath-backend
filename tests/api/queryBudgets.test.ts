@@ -136,8 +136,17 @@ const BUDGET: Record<string, number> = {
   "GET /daily-list (Owner)": 12,
   // One buyer with a debt, a visit, an answered call today and an estate of
   // interest: sign-in, the buyer, inspections, sales, accounts, pending
-  // payments, calls, plots, estates, names.
-  "GET /daily-list/buyers/:id": 10,
+  // payments, calls, plots, estates, names. Raised from 10 for slice 3: the
+  // buyer's kept chat imports, to write in the language they write in
+  // (15 §6.6). One more again (their messages) for a buyer who has one.
+  "GET /daily-list/buyers/:id": 11,
+  // An instalment reminder: what it is about is worked out again (buyer, sale,
+  // account, pending), then the buyer is read and saved in one transaction.
+  "POST /buyers/:id/messages/opened": 11,
+  "POST /buyers/:id/messages/answer": 10,
+  // Rare, and in one transaction: the message, whether it was corrected, and
+  // the last contact without it (four reads).
+  "POST /buyers/:id/messages/:eventId/not-sent": 14,
 };
 
 const lines: string[] = [];
@@ -390,6 +399,15 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("POST /buyers/:id/calls", "post", `/api/v1/buyers/${debtRow.buyer.id}/calls`, { direction: "outbound", outcome: "answered", startedAt: new Date().toISOString() });
     const opened = await call("GET /daily-list/buyers/:id", "get", `/api/v1/daily-list/buyers/${debtRow.buyer.id}`);
     expect(opened.brief.map((line: { line: string }) => line.line)).toEqual(["last_contact", "next_inspection", "overdue"]);
+    const sendKey = key();
+    const message = { key: sendKey, purpose: "instalment_overdue", channel: "whatsapp", words: "Good day", source: "template", edited: false };
+    await call("POST /buyers/:id/messages/opened", "post", `/api/v1/buyers/${debtRow.buyer.id}/messages/opened`, message);
+    const { eventId } = await call("POST /buyers/:id/messages/answer", "post", `/api/v1/buyers/${debtRow.buyer.id}/messages/answer`, {
+      key: sendKey,
+      answer: "sent",
+      followUp: { choice: "set", nextAction: "Check if the payment came in", nextActionAt: new Date(Date.now() + 3 * 86_400_000).toISOString() },
+    });
+    await call("POST /buyers/:id/messages/:eventId/not-sent", "post", `/api/v1/buyers/${debtRow.buyer.id}/messages/${eventId}/not-sent`, {});
     owner = asOwner;
     await call("GET /daily-list (Owner)", "get", "/api/v1/daily-list");
 

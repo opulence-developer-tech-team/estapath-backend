@@ -167,6 +167,7 @@ class BuyerService {
       }),
       salesAutomation: buyer.salesAutomation,
       paymentReminders: buyer.paymentReminders,
+      ...(buyer.paymentRemindersPausedUntil && buyer.paymentRemindersPausedUntil > new Date() && { paymentRemindersPausedUntil: buyer.paymentRemindersPausedUntil, pauseReason: buyer.pauseReason }),
       hasSale: buyer.hasSale,
       notes: buyer.notes,
       campaignId: buyer.campaignId ? String(buyer.campaignId) : undefined,

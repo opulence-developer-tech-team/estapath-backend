@@ -1,0 +1,22 @@
+import { MessagePurpose } from "../timeline/enum";
+
+export const MESSAGE_LIMITS = {
+  // A safe length of our own, not WhatsApp's (15 §7.2).
+  text: 1000,
+  nameLength: 30,
+  // Open questions kept on a buyer: one per person, five in all (15 §8.2).
+  openMessages: 5,
+  // "Did you send it?" is asked for this long.
+  questionDays: 7,
+  // A message about a visit is offered this long after it.
+  afterVisitDays: 7,
+  // The buyer's latest imported messages read to choose the language.
+  languageMessages: 30,
+  // More instalments than this are summed up at the end of the breakdown.
+  breakdownRows: 6,
+  // A phone's clock may be this far ahead of the server's.
+  clockSlackMs: 5 * 60_000,
+} as const;
+
+export const INSTALMENT_PURPOSES: readonly MessagePurpose[] = [MessagePurpose.InstalmentOverdue, MessagePurpose.InstalmentDueToday, MessagePurpose.InstalmentDueSoon];
+export const VISIT_PURPOSES: readonly MessagePurpose[] = [MessagePurpose.InspectionConfirm, MessagePurpose.InspectionReminder, MessagePurpose.AfterInspection, MessagePurpose.AfterNoShow];

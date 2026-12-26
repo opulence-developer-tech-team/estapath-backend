@@ -1,5 +1,7 @@
 import mongoose, { Schema } from "mongoose";
-import { IBuyer } from "./interface";
+import { IBuyer, IOpenMessage } from "./interface";
+import { DraftSource, MessageChannel, MessagePurpose } from "../timeline/enum";
+import { MESSAGE_LIMITS } from "../buyerMessage/constants";
 import { BuyerLocationType, BuyerSource, BuyerStage, LostReason, PreferredChannel } from "./enum";
 import { BUYER_LIMITS } from "./constants";
 import { tenantPlugin } from "../plugins/tenant";
@@ -50,6 +52,28 @@ const buyerSchema = new Schema<IBuyer>(
     // date was moved since the last contact.
     nextActionSetAt: { type: Date },
     nextActionMoves: { type: Number, min: 0, validate: Number.isInteger },
+    openMessages: {
+      type: [
+        new Schema<IOpenMessage>(
+          {
+            userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+            key: { type: String, required: true, match: /^[a-f0-9-]{36}$/ },
+            purpose: { type: String, enum: Object.values(MessagePurpose), required: true },
+            channel: { type: String, enum: Object.values(MessageChannel), required: true },
+            openedAt: { type: Date, required: true },
+            words: { type: String, required: true, maxlength: 2000 },
+            source: { type: String, enum: Object.values(DraftSource), required: true },
+            edited: { type: Boolean, required: true },
+            saleId: { type: Schema.Types.ObjectId, ref: "Sale" },
+            instalmentIds: { type: [{ type: Schema.Types.ObjectId }], default: undefined },
+            inspectionId: { type: Schema.Types.ObjectId, ref: "Inspection" },
+          },
+          { _id: false }
+        ),
+      ],
+      default: undefined,
+      validate: { validator: (rows?: unknown[]) => !rows || rows.length <= MESSAGE_LIMITS.openMessages, message: "At most 5 open messages." },
+    },
     lastContactAt: { type: Date },
     enquiredAt: { type: Date, required: true },
     preferredChannel: { type: String, enum: Object.values(PreferredChannel), default: PreferredChannel.WhatsApp, required: true },
@@ -116,6 +140,8 @@ buyerSchema.index(
   { name: "buyer_phone_unique", unique: true, partialFilterExpression: { phoneE164: { $exists: true }, isDeleted: false } }
 );
 buyerSchema.index({ organizationId: 1, assignedUserId: 1, nextActionAt: 1 });
+// Phase 6: a person's own unanswered "Did you send it?" (15 §8.2).
+buyerSchema.index({ organizationId: 1, "openMessages.userId": 1 }, { partialFilterExpression: { "openMessages.userId": { $exists: true } }, name: "open_messages_user" });
 buyerSchema.index({ organizationId: 1, stage: 1, updatedAt: -1 });
 buyerSchema.index({ organizationId: 1, assignedUserId: 1, updatedAt: -1 });
 buyerSchema.index({ organizationId: 1, updatedAt: -1 });

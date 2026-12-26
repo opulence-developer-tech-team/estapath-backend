@@ -1,5 +1,5 @@
 import { Document, Types } from "mongoose";
-import { CallDirection, CallOutcome, CallSource, MessagePurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
+import { CallDirection, CallOutcome, CallSource, DeliveryStatus, DraftSource, MessageChannel, MessageDirection, MessagePurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
 import { ChatMarker, ChatSenderRole } from "../chatImport/enum";
 
 export interface ITimelineEvent extends Document {
@@ -50,6 +50,35 @@ export interface IImportedMessage extends ITimelineEvent {
   messageKey: string;
 }
 
+// The buyer's follow-up and last contact as they were (or became), so a
+// mistaken "Yes, I sent it" can be put back (15 §8.3).
+export interface IContactState {
+  lastContactAt?: Date;
+  nextAction?: string;
+  nextActionAt?: Date;
+  nextActionSetAt?: Date;
+  nextActionMoves?: number;
+}
+
+export interface IConversationMessage extends ITimelineEvent {
+  direction: MessageDirection;
+  channel: MessageChannel;
+  authorUserId: Types.ObjectId;
+  // As drafted when the app opened; the rep may have changed it there. Masked.
+  body: string;
+  deliveryStatus: DeliveryStatus;
+  purpose: MessagePurpose;
+  saleId?: Types.ObjectId;
+  instalmentIds?: Types.ObjectId[];
+  inspectionId?: Types.ObjectId;
+  draftSource: DraftSource;
+  edited: boolean;
+  // One per message: two taps, or two devices, make one record.
+  sendKey: string;
+  before: IContactState;
+  after: IContactState;
+}
+
 export interface ISystemEventInput {
   buyerId: Types.ObjectId;
   eventType: SystemEventType;
@@ -82,6 +111,16 @@ export interface IPublicTimelineEvent {
     startedAt: Date;
     durationSeconds?: number;
     notes?: string;
+  };
+  message?: {
+    channel: MessageChannel;
+    purpose: MessagePurpose;
+    body: string;
+    status: DeliveryStatus;
+    draftSource: DraftSource;
+    edited: boolean;
+    // Said later not to have been sent, by whom and when.
+    notSent?: { at: Date; by?: string };
   };
 }
 

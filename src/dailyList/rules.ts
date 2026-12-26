@@ -1,7 +1,7 @@
 import { BuyerStage, PreferredChannel } from "../buyer/enum";
 import { contactGate } from "../buyer/contactGate";
 import { MessagePurpose } from "../timeline/enum";
-import { ReminderStop } from "../reminder/enum";
+import { DueTiming, ReminderStop } from "../reminder/enum";
 import { zonedTime } from "../utils/zonedTime";
 import { DAILY_LIMITS, OPEN_STAGES, REASON_RANK } from "./constants";
 import { ContactKind, DailyAction, DailyReason } from "./enum";
@@ -100,7 +100,7 @@ const debtAction = (buyer: DailyBuyer, debts: IDailyDebt[], remindersSent: numbe
   const stops = debts.map((debt) => debt.eligibility.stop);
   if (stops.some((stop) => stop === ReminderStop.RemindersOff)) return DailyAction.TurnOnReminders;
   if (stops.some((stop) => stop === ReminderStop.Paused)) return DailyAction.ChooseDate;
-  if (!debts.some((debt) => debt.eligibility.instalments.some((row) => row.allowed))) return DailyAction.CheckPayment;
+  if (!debts.some((debt) => debt.eligibility.instalments.some((row) => row.allowed && row.timing === DueTiming.Overdue))) return DailyAction.CheckPayment;
   if (remindersSent >= DAILY_LIMITS.remindersBeforeCall || buyer.preferredChannel === PreferredChannel.Call) return DailyAction.Call;
   return DailyAction.SendMessage;
 };
