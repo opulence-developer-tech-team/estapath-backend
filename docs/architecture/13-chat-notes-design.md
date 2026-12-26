@@ -459,9 +459,9 @@ A flag is something a person must handle. "Got it" records the decision; nothing
 **The phrases are in one file, by market** (`src/chatImport/phrases.ts`, correction 2.5): a list every market gets (English) and each market's own additions. English: `stop messaging`, `stop disturbing me`, `stop texting me`, `don't contact`, `do not contact`, `don't call me again`, `stop calling`, `leave me alone`, `unsubscribe`, `remove me`. Nigeria adds Pidgin: `no dey message me`, `make una stop`, `no call me again`, `abeg stop`. Matching ignores case, apostrophe style (' or ’) and extra spaces, and needs whole words. The payment-claim phrases (§6.7) are in the same file.
 
 **Added on 26 December 2026 (Phase 6, item 1C.1),** because Phase 6 depends on every stop request being caught:
-- "never" (or "never ever") with call, message, msg, text or contact, then "me": always a stop request.
+- "never" (or "never ever") with call, message, msg, text or contact, then "me": a stop request, **unless it says what we failed to do** (item 2.1). "You never call me back", "Una never call me", "your people never contact me" and "why do you never message me?" are a buyer asking for a call. Code tells them apart by a subject straight before "never" on the same line, or "since" after it. "You should never call me", "thank you, never call me" and anything with "again" stay stop requests.
 - "don't want you to" or "do not want you to" with the same words, then "me", unless a time or a condition follows straight after ("I don't want you to call me before 5pm" makes no card).
-- A whole message that is only "stop", in any case, with or without punctuation or an emoji. "Stop" inside a longer message ("the bus stop") makes no card.
+- A whole message that is only "stop", in any case, with or without punctuation or an emoji, or with only polite or small words around it (item 2.2): "please stop", "stop pls", "stop now", and in Nigeria "abeg stop" and "stop o". "Stop" inside a longer message ("the bus stop") makes no card.
 
 Tests: `maskPack.test.ts` "never call me, don't want you to call me, and a message that is only stop", and `chatRead.test.ts` "unavailable: the word check reads …" (through the import, with the AI unavailable).
 

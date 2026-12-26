@@ -21,7 +21,7 @@ Read in this order. Approved on 3 December 2026 with corrections (applied). Phas
 | [12-atlas-least-privilege.md](12-atlas-least-privilege.md) | Database users with least privilege |
 | [13-chat-notes-design.md](13-chat-notes-design.md) | Phase 5d: chat import and notes AI (design, waiting for approval) |
 | [14-product-principles.md](14-product-principles.md) | Product principles and the passages they are drawn from (design, waiting for approval; never in the product) |
-| [15-daily-list-design.md](15-daily-list-design.md) | Phase 6: daily action list and drafted messages (design, waiting for approval) |
+| [15-daily-list-design.md](15-daily-list-design.md) | Phase 6: daily action list and drafted messages (approved 26 December 2026) |
 
 ## Phase 1 plan once approved
 

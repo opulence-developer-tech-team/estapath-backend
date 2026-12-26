@@ -311,5 +311,5 @@ Reconstruction: L18 has no `saleId`, so it never appears in a sale's history; it
 
 - `paymentReminders` can be true only if the buyer has a sale (service check; switching on without a sale returns 409).
 - Reminders cover only scheduled instalments and owed amounts from confirmed money (ledger), never pending or rejected payments.
-- A pending payment (no verification outcome) pauses only the **overdue** reminder for its `expectedInstalmentIds`; if matched to a sale without instalments, it pauses overdue reminders for the oldest owed instalments up to its amount. Before-due and due-date reminders for other instalments continue.
+- A pending payment (no verification outcome) pauses **every** reminder (due soon, due today and overdue) for the instalments it reaches: the ones it names in `expectedInstalmentIds`, or, if it is matched to a sale without instalments, the oldest instalments still owed, counting up to its amount. An instalment it reaches only in part is paused too. Reminders for the other instalments continue. One rule for Phase 6 and Phase 9 (amended 26 December 2026, owner's correction 3.5; before, only overdue reminders were paused).
 - Reminder jobs are scheduled after the transaction commits, and a periodic sweep rebuilds the schedule from the ledger, so a crash between commit and scheduling only delays a reminder.

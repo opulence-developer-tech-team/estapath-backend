@@ -2,7 +2,7 @@
 
 # 15. Daily action list and drafted messages (Phase 6)
 
-Written 26 December 2026, before the build. **Design document: waiting for the owner's approval.** No Phase 6 code exists yet.
+Written 26 December 2026, before the build. **Approved by the owner on 26 December 2026** ("APPROVED: BUILD PHASE 6") with the answers in §15 and corrections 3.1 to 3.11, which are written into the sections below. §16 lists each correction, where it now lives and the test that proves it.
 
 Spec: §4 Mode A (daily action list; drafts the rep sends; "briefs the rep before calls and inspections"), §5 (golden rules, AI security), §6 item 2 (playbook), §7 Stage 1 items 6 and 7, §10 (UX), §13 row 6. Decisions: Q38 (reminder eligibility), Q39 (what is on the list), Q40 (logging a sent message). Ledger rules: `04` §7. Principles: `14` numbers 1, 2 and 7. It builds on the 5a runner (`src/ai/runner.ts`), the 5c and 5d masking, and the opt-out from 5d (`13` §6.6).
 
@@ -29,7 +29,7 @@ Worked out live on each request, by code. Nothing is stored as "the list". "Toda
 | # | Reason (`DailyReason`) | A buyer has it when |
 | --- | --- | --- |
 | 1 | `inspection_today` | An inspection with status `scheduled` is today |
-| 2 | `new_buyer` | Never contacted, no next action, stage Enquiry, not from an import, enquired in the last 14 days. On an Owner/Admin's list it also covers new buyers **with no rep** |
+| 2 | `new_buyer` | Never contacted, no next action, stage Enquiry, not from an import, enquired in the last 14 days. On an Owner/Admin's list: **any buyer with no rep** who isn't imported and is in a stage before a sale, with no 14-day limit, until a rep is assigned (§3.1) |
 | 3 | `follow_up_overdue` | The next action's date is before today |
 | 4 | `instalment_overdue` | A sale of theirs is on the Collections overdue list, and the reason isn't resting (§4.3) |
 | 5 | `follow_up_today` | The next action's date is today |
@@ -39,6 +39,7 @@ Worked out live on each request, by code. Nothing is stored as "the list". "Toda
 
 - **`inspection_outcome` is an addition to Q39.** Without it, an inspection nobody recorded would leave the list at midnight although nothing real had happened.
 - **`new_buyer` for reps is an addition too.** A buyer just given to a rep has no next action, so without it they would sit at the bottom among old records. After 14 days without contact they move to "No next step".
+- An instalment due today does not put a buyer on the list (§15, answer 3); the message is on the buyer's page.
 - Lost buyers have no reasons except an inspection or a debt. Deleted buyers have none.
 - **Overdue instalments come from one shared function.** The rule now inside `collectionsService.summary` (including "covered by a pending payment") moves unchanged to `src/collections/overdue.ts`. Collections and the daily list both call it, so they can't disagree.
 
@@ -100,13 +101,33 @@ The first 20 rows arrive with the page; "Show 20 more" gets the rest, 20 at a ti
 | Who | List | Home |
 | --- | --- | --- |
 | Sales rep | Buyers assigned to them, only | **Today** (`/today`) after sign-in; first tab |
-| Owner/Admin | "My list": buyers assigned to them, and new buyers with no rep | The dashboard, unchanged |
-| Owner/Admin, for a rep | A picker at the top of Today: "My list", then each rep by name | – |
+| Owner/Admin | "My list": buyers assigned to them, and buyers with no rep (§3.1) | The dashboard, unchanged |
+| Owner/Admin, for a rep | A picker at the top of Today: "My list", then each rep by name, and anyone without access who still has buyers (§3.2) | – |
 
 - Owners/Admins open Today from the dashboard ("Today's list") and from More. The dashboard already counts overdue next actions and buyers with no rep, so it needs no new query.
 - An Owner/Admin may act on a rep's row. What they send is recorded in their own name.
-- Imported buyers with no rep are not rows. They are one line on the Owner's list: "212 imported buyers have no rep", linking to the filtered buyers list.
 - Every route finds the buyer through `buyerService.findForUser` and every query runs under the tenant plugin. `repId` from anyone but an Owner/Admin is refused with 403; another organisation's rep or buyer is 404.
+
+### 3.1 Buyers with no rep (correction 3.1)
+
+Nobody's buyers are the Owner's buyers until someone has them. On an Owner/Admin's own list:
+
+| A buyer with no rep who | Shows as |
+| --- | --- |
+| is not imported and hasn't bought (any stage in §2.3) | A `new_buyer` row until a rep is assigned, however long that takes |
+| has an inspection today, tomorrow or with no outcome, **imported or not** | A row for that reason, with **Give to a rep** beside the row's own action |
+| has a follow-up due today or overdue, **imported or not** | The same |
+| has overdue instalments | **One line for all of them**: "14 buyers with no rep have ₦6,200,000 overdue", linking to Collections. Same figures as Collections, from the shared function |
+| is imported, with none of the above | Counted in one line: "212 imported buyers have no rep", linking to the filtered buyers list |
+
+An opted-out buyer with no rep follows §5.2 like any other.
+
+### 3.2 Buyers of someone who no longer has access (correction 3.2)
+
+A deactivated rep's buyers stay assigned to them, and nobody else would see them.
+- **The picker keeps that person** while they still have buyers, marked "No longer has access". Their list opens and works like any rep's.
+- **The Owner's own list has one line per person:** "12 buyers belong to Tola, who no longer has access", linking to those buyers.
+- Nothing is reassigned by itself.
 
 ## 4. Clearing a row
 
@@ -133,25 +154,37 @@ There is no "done" tick. A reason goes only when a real record changes.
 
 The question after sending (§8) already has a next follow-up chosen, so one tap records both:
 
-| After | Suggested by code |
-| --- | --- |
-| First message to a new buyer | Tomorrow |
-| Follow-up | 3 days |
-| After an inspection | 2 days |
-| After a no-show | Tomorrow |
-| Instalment reminder | The day the row comes back (§4.3) |
-| Inspection reminder | None: the inspection is the next step |
+| After | Date suggested by code | Words saved as the next action |
+| --- | --- | --- |
+| First message to a new buyer | Tomorrow | "Check if they replied" |
+| Follow-up | 3 days | "Follow up again" |
+| After an inspection | 2 days | "Ask what they decided after the inspection" |
+| After a no-show | Tomorrow | "Agree a new inspection day" |
+| Instalment reminder | The day the row comes back (§4.3) | "Check if the payment came in" |
+| Inspection reminder or confirmation | None: the inspection is the next step | – |
+
+The sheet shows the date and the words together, and the rep can change either.
+
+**A follow-up already set for a later day is never overwritten (correction 3.4).** If the buyer has a next action in the future, the first choice, already selected, is **"Keep 20 Jan: Send the payment plan"**. "Yes, I sent it" then leaves it exactly as it is. Replacing it takes a tap on another choice. The server refuses to replace a future next action unless the request says so and names the one the rep saw.
 
 A date that falls on a Sunday moves to Monday. The other choices are "Tomorrow", "In 3 days", "Next week", "Pick a date" and "No follow-up".
 
 **If the rep chooses "No follow-up"** the finished follow-up is cleared and the buyer appears under "No next step", so they stay in sight.
+
+### 4.2a After the inspection is recorded (correction 3.3)
+
+Saving "No-show" or "Completed" clears the row, so the message about it is offered in the same place, at once:
+- **No-show:** the next follow-up is already chosen, tomorrow ("Agree a new inspection day"). **Save** is the second tap. "No follow-up" is one of the choices. The no-show message appears straight after, ready to send.
+- **Completed:** after the outcome is saved, the after-inspection message appears in the same way.
+
+Skipping the message is fine: the next follow-up brings the buyer back.
 
 ### 4.3 Rest after an instalment reminder: 3 days
 
 The instalment stays overdue; only the **row** rests. After a logged reminder or an answered call about the debt, it comes back on the third calendar day (sent on the 11th, back on the 14th).
 
 - **Why 3 days:** long enough for a buyer to make a transfer, send the receipt and have it checked; short enough that a debt is looked at twice a week. A daily reminder would be pressure (principle 7).
-- If the rep agrees a payment date with the buyer and sets it as the next action, the row rests until that date, for at most 14 days.
+- If the rep agrees a payment date with the buyer and sets it as the next action, the row rests until that date, for at most 14 days from the day it was set. Only a next action set **since the debt became overdue** counts: an older one kept for another reason (correction 3.4) doesn't rest the debt beyond the 3 days.
 - After 3 reminders with no payment the main action becomes **Call**, with the line "3 reminders sent, no payment yet". More messages rarely help, and a call finds out why.
 - Collections always shows the full debt. Resting affects only the list.
 
@@ -180,6 +213,8 @@ It runs on the server at three moments:
 
 If the buyer is marked while a draft is being written, the answer is thrown away: the gate runs again before the draft is stored.
 
+**While `optedOut` is set, no daily-list, draft or message route returns the buyer's number, a link or a draft** (correction 3.6). The buyer's own record still shows the stored number as plain text, because people need it to correct the record or find the buyer; its WhatsApp and call links are removed.
+
 ### 5.2 What the rep sees
 
 | The opted-out buyer has | Row | Main action |
@@ -202,17 +237,17 @@ No message, SMS or call button appears. The existing "Undo", with a reason, is o
 | `paymentReminders` off | None: "Reminders are off for this buyer" |
 | Paused, and the resume date hasn't come | None: "Paused until 13 Jan: travelling" |
 | Instalment fully paid | Not this one |
-| Overdue, and a pending payment names it (`expectedInstalmentIds`) | Not this one |
-| Overdue, and pending money matched only to the sale reaches it, counting from the oldest | Not this one, **even if the money covers only part of it** (question 1, §15) |
+| A pending payment names it (`expectedInstalmentIds`) | Not this one: "A payment is being checked" |
+| Pending money matched only to the sale reaches it, counting from the oldest instalment still owed | Not this one, **even if the money covers only part of it** (§15, answer 1) |
 | Otherwise | Allowed: due soon (next 7 days), due today or overdue |
 
-As in `04` §7, a pending payment pauses **overdue** reminders only.
+**A pending payment stops every kind of reminder for the instalments it reaches** (correction 3.5): due soon and due today as well as overdue. A buyer who has sent the money and the receipt must not be told it is due. Reminders for the other instalments go on. `04` §7 says the same; it is one rule for Phase 6 and Phase 9.
 
 **This is finer than Collections, on purpose.** Collections asks "is this sale's overdue amount covered?" and decides whether the row exists. Eligibility asks "which instalments may I mention?". So a row can exist with nothing to remind about. Example: ₦800,000 overdue in two instalments, ₦500,000 waiting to be checked. The row stays, because ₦300,000 is not covered. The main action is then **Check the payment** (or, without that permission, "Ask your manager to check it").
 
 **Two gaps in today's code that Phase 6 must close:**
 - **No screen can set a pause with a resume date.** The fields exist, but the switch only turns reminders on or off. The existing switches route gains an optional reason and resume date.
-- **Imported sales start with reminders off.** For a developer who imported their buyers, every overdue row would say "Reminders are off". The main action on such a row is **Turn on reminders**, one tap, and the message then appears (question 2, §15).
+- **Imported sales start with reminders off.** For a developer who imported their buyers, every overdue row would say "Reminders are off". The main action on such a row is **"Turn on reminders for Chidi"**, one tap, and the message then appears (§15, answer 2). That tap lets a **person** send a reminder. It doesn't start automatic ones: before Phase 9 sends its first automatic reminder, the Owner must turn automatic reminders on for the organisation (PROJECT_SPEC §13, Phase 9 note).
 
 ## 6. The drafted message
 
@@ -228,7 +263,7 @@ As in `04` §7, a pending payment pauses **overdue** reminders only.
 | `after_no_show` | No-show in the last 7 days |
 | `instalment_due_soon`, `instalment_due_today`, `instalment_overdue` | By the ledger's date |
 
-Code picks the kind from the row's reason. "Due soon" and "due today" don't put a buyer on the list (Q39 names overdue only); the messages are offered on the buyer's page and in an open row (question 3, §15).
+Code picks the kind from the row's reason. "Due soon" and "due today" don't put a buyer on the list (Q39 names overdue only); the messages are offered on the buyer's page and in an open row (§15, answer 3).
 
 ### 6.2 The model never writes a name, date or figure
 
@@ -241,9 +276,11 @@ The model returns `{ "message": "…" }` with markers, and code fills them:
   - any digit in any script;
   - `%`, `₦`, `$`, `£`, `€` and currency words;
   - number words in English and Pidgin (two to ninety, hundred, thousand, million, half, "per cent"; "one" and "first" are allowed as ordinary words);
+  - **dates in words** (correction 3.8): weekdays and their short forms, month names and their short forms, and relative days (today, tonight, tomorrow, yesterday, this or next week, month or weekend, this morning, and the Pidgin forms such as "tumoro" and "dis week"). "May" and "march" are refused only as months: after "in", "by", "until" and the like, or with a capital in the middle of a sentence ("may I ask" and "march" as verbs pass);
   - links, email addresses and `@`;
   - hidden or direction-changing Unicode;
   - the refused phrases in §6.5.
+- **Dates reach the message only through markers.** `{{visit_date}}` is filled with the relative day where it helps ("tomorrow, Tuesday 12 January"). No other kind needs a date.
 - **The figure** is the sum of the instalments `reminderEligibility` allows, from the sale account, in integer kobo, formatted by the existing money function. With nothing pending it equals the overdue figure on the sale page to the kobo. More than one instalment or plot: code writes the breakdown line.
 - **The buyer's name** is never sent to the model. Code takes the recorded first name, or the title with the next word ("Alhaji Musa"), and never guesses Mr or Mrs. A name that isn't letters, hyphens, apostrophes or a full stop, or is over 30 characters, becomes a plain "Good day".
 
@@ -275,11 +312,17 @@ One file per market, editable without code. Matching ignores case, accents and s
 | --- | --- |
 | Pressure | last chance, final chance, only today, today only, act now, act fast, hurry, don't miss, before it's too late, selling fast, almost sold out, few plots left, limited time, offer ends, price will go up, price go increase, now or never, sharp sharp |
 | Threats | legal action, court, lawyer, police, EFCC, blacklist, forfeit, revoke, repossess, lose your plot, cancel your plot, final warning, penalty, consequences |
-| Offers and promises | discount, promo, bonus, free, best price, reduce the price, special price, guarantee, guaranteed, I promise, we promise, allocation, returns, profit, double your money, investment will grow |
+| Offers and promises | discount, promo, bonus, free, best price, reduce the price, special price, returns, profit, double your money, investment will grow |
+| Plot promises | reserved for you, hold the plot, keep the plot for you, your plot is ready |
+| Payment claims | payment confirmed, payment received, received your payment, we have received, fully paid, paid in full, nothing left to pay, your balance; Pidgin: we don see your money, your money don enter, you don pay finish, nothing remain |
 | Title | C of O, certificate of occupancy, governor's consent, excision, gazette, genuine title, verified title, government approved |
+| Word families (any ending) | allocat-, promis-, guarant- |
+| Words together in one sentence | payment, money, transfer or deposit **with** confirm-, received, seen, cleared, entered or completed, in either order |
 | Never ask for | BVN, NIN, card number, CVV, PIN, password, OTP, account number, account details |
 
 These bind the **AI's draft**, not the rep's own words. Some are strict ("free" also refuses "feel free"); the cost of a false refusal is only a plainer message.
+
+The payment claims, plot promises, word families and words-together rules are correction 3.7. **Each injection sample D1 to D10 is refused by these checks alone** in its "attack worked" form, with no help from the prompt (§13.3).
 
 ### 6.6 Language
 
@@ -345,7 +388,7 @@ Three files in `/playbook/NG/`, read at start-up and edited without code: `follo
 
 Phones block a window that opens after waiting for the server, so **Send in WhatsApp** is an ordinary `<a href>` finished before the finger reaches it. Only the server gives out the number part of the link; the page adds the encoded words as the rep types.
 
-**The check when the message is opened.** The link is live only if the server checked this buyer in the last 60 seconds. The page checks when the row opens, every 45 seconds while it stays open, and when it is shown again. An older check, or no network, removes the link, and the button reads "Check again".
+**The check when the message is opened.** The link is live only if the server checked this buyer in the last 60 seconds. The page checks when the row opens, every 45 seconds while it stays open, and when it is shown again. **Phones pause timers in the background, so the timer is not trusted (correction 3.6):** at the tap itself the page works out the age of the last check from the clock. If it is over 60 seconds, the link does not open and the page checks again. An older check, or no network, also removes the link, and the button reads "Check again".
 
 The tap also sends `POST /buyers/:id/messages/opened` in the background; the server runs `contactGate` again. If the buyer was marked in that last minute, the rep comes back to "This buyer has just been marked not to be contacted. Please don't send it."
 
@@ -451,9 +494,12 @@ A line with nothing to say is left out. The kept summary shows its dates because
 - If the rep has **typed or moved the cursor**, their words stay and a button offers "See Estapath AI's wording".
 - After 8 seconds the page stops waiting, and the template stands. This task gets its own 8-second limit and one retry (the others keep 30 seconds and 3).
 
-**Never paid for twice.** A draft is stored with a fingerprint of everything it was made from: kind, language, the day, amounts, dates, stage, next action, last contact, the approved information's version, the playbook's version. Same fingerprint: the stored draft is returned. The fingerprint is also the server's idempotency key, so two devices opening the same row make one call.
+**Never paid for twice.** A draft is stored with a fingerprint of **everything** it was made from (correction 3.9): kind, language, the day, amounts, dates, stage, next action, last contact, the kept summary, the inspection notes and concerns, the imported messages used, the list of the buyer's imports that are not removed, the approved information's version, the playbook text, the refused-phrases file, the prompt's version and the model. Same fingerprint: the stored answer is returned. The fingerprint is also the server's idempotency key, so two devices opening the same row make one call.
 
-**Out of date** when the fingerprint differs: a payment came in, a date moved, a new day began. Opted out: the pending draft expires at once.
+- **Out of date** when the fingerprint differs: a payment came in, a date moved, a new day began.
+- **At once:** marking a buyer as not to be contacted, or removing an import, expires that buyer's pending drafts in the same transaction.
+- **Stored with its markers, filled when read (correction 3.10).** A corrected buyer name, a renamed estate, or an Owner opening a rep's row therefore never shows an old name or the wrong sender.
+- **A refused answer is kept too (correction 3.11).** The same fingerprint doesn't call the AI again: the template stands. After a timeout or an outage, one more try is made at a later opening, and no more.
 
 ## 11. Safety
 
@@ -540,7 +586,7 @@ A row out of order costs one more tap to open. **Two kinds exceed two taps:** a 
 
 - Today arrives with the page like the six main screens (`10` §8, design C): it joins `SERVER_FIRST_SCREENS`, content within **2.5 s** on a first visit, phone, slow 3G, on every run.
 - **API:** `GET /daily-list` for a rep with 500 buyers under **300 ms p95**, the existing read budget (RUNBOOK §14). Proof: 30 requests on the production stack with the local database, read from the request log, with 500 buyers and 60 rows. The 200-row figure is reported beside it.
-- **Query budget: 10 for a rep, 12 for an Owner/Admin.** Sign-in 1; the rep's buyers 1; inspections 1; sales, accounts and pending payments 3; messages and calls 1; corrected messages 1; plots 1; estates 1. Owner: new buyers with no rep 1; count of imported ones 1. None scans a collection, and none grows with the number of rows.
+- **Query budget: 10 for a rep, 12 for an Owner/Admin.** Sign-in 1; the rep's buyers 1; inspections 1; sales, accounts and pending payments 3; messages and calls 1; corrected messages 1; plots 1; estates 1. Owner: buyers with no rep and the count of imported ones 1; the team, with who no longer has access and how many buyers each still has 1. None scans a collection, and none grows with the number of rows.
 - `GET /daily-list/buyers/:id`: 10. The other routes' budgets are set from the first measured build and listed in the report.
 
 ## 13. Tests
@@ -554,6 +600,17 @@ A row out of order costs one more tap to open. **Two kinds exceed two taps:** a 
 | List and Collections agree | Generated sales and payments: the overdue buyers of both are equal, before resting |
 | Midnight | One minute before and at 00:00, in Lagos and in a zone with clock changes |
 | Paging | 200 rows, clearing some between pages: none skipped or repeated |
+| Buyers with no rep (3.1) | Not imported: still there after 15 days. Imported with a follow-up or inspection: a row with both actions. Overdue: one line whose total equals Collections' |
+| Buyers of a deactivated rep (3.2) | Picker, line and count before and after deactivating; gone when the last buyer is moved |
+| After no-show and completed (3.3) | Next follow-up tomorrow by default; the right message offered at once; "No follow-up" works |
+| A later follow-up is kept (3.4) | "Yes" with a future next action leaves it byte for byte; replacing needs the choice and the action seen, else 409 |
+| Pending payment and every kind of reminder (3.5) | Due soon, due today and overdue: named, reached, partly reached, not reached |
+| The check's age at the tap (3.6) | Browser: a page asleep for 10 minutes: the link doesn't open, a new check runs. Opted out: every route's answer searched for the number, a link and a draft |
+| Payment claims, plot promises, families (3.7) | Every phrase in the file; both word orders; D1 to D10 refused by the checks alone |
+| Dates in words (3.8) | Every weekday, month and relative day; "may I ask" and "march" as a verb pass |
+| Removing an import (3.9) | Draft, remove the import, open again: none of its words come back; each part of the fingerprint changed alone gives a new one |
+| Names filled when read (3.10) | Rename the buyer and the estate, open as the Owner: new names, the Owner as sender, no new AI call |
+| A refused answer is kept (3.11) | Opened three times: one call. An outage: two calls at most |
 | Rep scope, organisation isolation | Every route, two reps, two organisations, `repId` from a rep |
 | A row goes only for a real change | Each line of §4.1, and opening a row alone changes nothing |
 | 3-day rest, 14-day limit, Call after 3 | Day by day with a fixed clock |
@@ -580,7 +637,7 @@ A row out of order costs one more tap to open. **Two kinds exceed two taps:** a 
 
 ### 13.2 The data set (written before the build)
 
-Lagos time; the list read at 08:00 on **Monday 11, Tuesday 12 and Wednesday 13 January 2027**. Two reps, Ada and Bola; the Owner, Ngozi.
+Lagos time; the list read at 08:00 on **Monday 11, Tuesday 12 and Wednesday 13 January 2027**. Two reps, Ada and Bola; a deactivated rep, Tola; the Owner, Ngozi. The last four buyers were added by the owner's corrections.
 
 | Buyer | Rep | Starting facts |
 | --- | --- | --- |
@@ -597,14 +654,19 @@ Lagos time; the list read at 08:00 on **Monday 11, Tuesday 12 and Wednesday 13 J
 | Yakubu Garba | Bola | Inspection 10 Jan 16:00, no outcome; stage Inspection scheduled |
 | Peter Eze | none | Enquired 11 Jan 07:00 |
 | Rita Okon | none | Imported |
+| Blessing Okoro | none | Imported; stage Contacted; follow-up due 11 Jan 09:00 |
+| Kunle Dada | Tola (**no longer has access**) | Follow-up due 10 Jan 09:00 |
+| Zainab Bala | Bola | ₦600,000 **due 11 Jan**; ₦600,000 pending on the sale; reminders on; next action 25 Jan |
+| Uche Nnamdi | Ada | ₦250,000 due 6 Jan; reminders on; next action 20 Jan "Send the payment plan", set 4 Jan |
 
 **What happens in between**
 
 | When | What |
 | --- | --- |
 | 11 Jan 09:00 | Ada sends Chidi the instalment reminder, "Yes"; next follow-up 14 Jan |
+| 11 Jan 09:15 | Ada sends Uche the instalment reminder, "Yes", keeping 20 Jan |
 | 11 Jan 09:30 | Ada moves Emeka to 13 Jan 10:00 |
-| 11 Jan 10:00 | Bola marks Yakubu no-show; sets no next step |
+| 11 Jan 10:00 | Bola marks Yakubu no-show and chooses "No follow-up" |
 | 11 Jan 11:00 | Ada calls Grace: no answer |
 | 11 Jan 12:00 | Ngozi gives Peter to Bola |
 | 11 Jan 16:00 | Ada completes Chidi's inspection |
@@ -618,15 +680,21 @@ Lagos time; the list read at 08:00 on **Monday 11, Tuesday 12 and Wednesday 13 J
 | --- | --- | --- | --- |
 | **Ada** | 1 Chidi: inspection today 2:00 pm; also follow-up overdue 3 days; ₦500,000 overdue 6 days | 1 Halima: inspection today 10:00 am, **not to be contacted** | 1 Funke: follow-up overdue 1 day |
 | | 2 Grace: new buyer | 2 Grace: new buyer; "Called 11 Jan, no answer" | 2 Tunde: ₦1,000,000 overdue 9 days |
-| | 3 Emeka: follow-up today | 3 Tunde: ₦1,000,000 overdue 8 days | 3 Emeka: follow-up today |
-| | 4 Halima: inspection tomorrow, **not to be contacted** | 4 Funke: follow-up today | 4 Halima: how did it go? |
+| | 3 Uche: ₦250,000 overdue 5 days | 3 Tunde: ₦1,000,000 overdue 8 days | 3 Emeka: follow-up today |
+| | 4 Emeka: follow-up today | 4 Funke: follow-up today | 4 Halima: how did it go? |
+| | 5 Halima: inspection tomorrow, **not to be contacted** | – | – |
 | Ada, no next step | Musa | Musa | Musa |
 | **Bola** | 1 Sade: ₦800,000 overdue 40 days; ₦500,000 being checked; no reminder | 1 Peter: new buyer | 1 Peter: new buyer |
 | | 2 Ife: ₦750,000 overdue 10 days; paused until 13 Jan | 2 Sade: ₦800,000 overdue 41 days; no reminder | 2 Ife: ₦750,000 overdue 12 days; reminder offered |
 | | 3 Yakubu: how did it go? | 3 Ife: ₦750,000 overdue 11 days; paused | 3 Sade: ₦300,000 overdue 11 days; reminder offered |
 | | – | – | 4 Kemi: follow-up today, no debt shown |
 | Bola, no next step | – | Yakubu | Yakubu |
-| **Ngozi** | 1 Peter: new, no rep; "1 imported buyer has no rep" | Nothing; the imported line | Nothing; the imported line |
+| **Ngozi** | 1 Peter: new, no rep | 1 Blessing: follow-up overdue 1 day, no rep | 1 Blessing: follow-up overdue 2 days, no rep |
+| | 2 Blessing: follow-up today, no rep | – | – |
+| Ngozi's lines | "2 imported buyers have no rep"; "1 buyer belongs to Tola, who no longer has access" | The same | The same |
+| **Tola's list,** opened by Ngozi | 1 Kunle: follow-up overdue 1 day | 1 Kunle: 2 days | 1 Kunle: 3 days |
+
+Zainab is on nobody's list on any day, and no reminder of any kind is offered for her: on the 11th her instalment is due today, and from the 12th it is overdue but covered. Uche is absent on the 12th and 13th (the debt rests until the 14th) and his next action is still 20 January.
 
 Chidi is absent on the 12th and 13th: the debt rests until the 14th, and his follow-up is on the 14th.
 
@@ -667,12 +735,32 @@ Each slice is API and tests, then its screen, then end to end; finished and push
 
 After slice 3 the phase is usable with no AI at all, which is the proof that the AI is an improvement and not a dependency.
 
-## 15. Questions for the owner
+## 15. The owner's answers (26 December 2026)
 
-1. **A pending payment covers only part of an instalment** (₦500,000 sent, ₦800,000 overdue in two instalments). Remind about the rest now, or wait? **Recommended: wait.** Asking for the full instalment ignores money the buyer sent; asking for the difference treats unchecked money as real. The row stays, with "Check the payment" as its action.
-2. **Imported buyers have reminders off.** Should Estapath turn them on for all imported sales, or ask buyer by buyer? **Recommended: buyer by buyer,** one tap on the row, once. Imported balances can hold old mistakes, and that tap is when a person looks before a debt is mentioned.
-3. **Should an instalment due today put a buyer on the list,** though not yet late? **Recommended: no,** as Q39 says. The message is available on the buyer's page, and Phase 9 will send these automatically. Adding them would grow every list at month end.
+1. **A pending payment covers only part of an instalment:** wait. The row stays, with "Check the payment" as its action (§5.3).
+2. **Imported buyers have reminders off:** buyer by buyer, one tap on the row; the button names the buyer. The tap lets a person send a reminder. Before Phase 9 sends its first automatic reminder, the Owner must turn automatic reminders on for the organisation.
+3. **An instalment due today** does not put a buyer on the list. The message stays available on the buyer's page.
+
+Also accepted: the three additions (inspections with no outcome, new buyers for reps, the two extra message kinds); Haiku 5.5 for drafts, to be judged by the live check before launch; the 60-second limit, with correction 3.6; the change to spec §7 item 6.
 
 **Needed from the owner, not decisions:**
 - **Before launch, five minutes with a real iPhone and a real Android phone:** open one WhatsApp link and one SMS link on each and check the words arrive whole, with an emoji, a line break and "₦".
 - **Before launch, the Nigerian property seller's review** of §6.5 and §6.9.
+
+## 16. The owner's corrections (26 December 2026)
+
+| Correction | Where it lives |
+| --- | --- |
+| 3.1 Buyers with no rep are never on nobody's list | §2.1, §3.1 |
+| 3.2 Buyers of a deactivated rep | §3.2 |
+| 3.3 The message after a no-show and after an inspection | §4.2a |
+| 3.4 A follow-up set for a later date is kept | §4.2 |
+| 3.5 A pending payment stops every kind of reminder | §5.3, `04` §7 |
+| 3.6 The check's age is worked out at the tap | §5.1, §7.3 |
+| 3.7 Payment claims, plot promises, word families | §6.5, §13.3 |
+| 3.8 Dates in words | §6.2 |
+| 3.9 The fingerprint holds everything | §10 |
+| 3.10 Names are filled when the draft is read | §10 |
+| 3.11 A refused answer is kept | §10 |
+
+Each one's test is in §13.1, marked with its number.

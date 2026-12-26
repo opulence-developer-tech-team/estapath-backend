@@ -480,3 +480,19 @@ No other speed work was started; the owner decides at the Stage 1 review.
 On the two checks of 25–26 December (`final`, then `final-b`) these rules give: "final failed and final-b passed: report both". They also flag return visits nobody had named: "A sale" once at 6,680 ms, "Imported messages" once at 3,077 ms, and "Chat review" with a median of 1,951 ms and then 1,928 ms. Their causes are not known.
 
 **"A buyer" is the first screen to fix in Phase 8.** Its usable time on a phone's first visit has moved from 7,292 ms (5d Stage 1) to 7,469 ms (Stage 2 median) to 7,513 ms (the median of the six closing-fix runs), against its 7,600 ms limit (PROJECT_SPEC §13, Phase 8 notes).
+
+### 8.15 A 4G profile, report only (owner, 26 December 2026)
+
+Slow 3G is the hard case the limits are set against. Beside it, `PERF_LABEL=<label> npm run perf:4g` runs the same phone screen and the same screens three times on Chrome DevTools' own **Fast 4G** preset and reports each screen's median content and usable time.
+
+| Value | Chrome's source | As set |
+| --- | --- | --- |
+| Download | `9 * 1000 * 1000 / 8 * .9` | 1,012,500 bytes a second |
+| Upload | `1.5 * 1000 * 1000 / 8 * .9` | 168,750 bytes a second |
+| Delay | `60 * 2.75` | 165 ms |
+
+Source: `Fast4GConditions` in [`front_end/core/sdk/NetworkManager.ts`](https://raw.githubusercontent.com/ChromeDevTools/devtools-frontend/main/front_end/core/sdk/NetworkManager.ts), main branch, read 26 December 2026.
+
+- **No pass or fail limit.** It is for judging what most buyers' and reps' phones see.
+- **Its files are apart:** `perf-results/4g/<label>-<n>-phone-4g.json` and `<label>-medians-phone-4g.json`. A slow-3G check never reads that folder, and the command refuses a label used before.
+- **It slows the network only, not the processor.** A cheap phone runs the page's scripts more slowly than this Mac, so its usable times will be longer than these.
