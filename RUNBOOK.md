@@ -590,3 +590,22 @@ A group chat's file is replaced on confirm by one without "Someone else".
 **Checks.** `DESIGN_SET=5d DESIGN_SHOTS=after npm run design:shots` takes the 23 states of these screens on phone, tablet and desktop. `perf:pages` also times the chat review and imported messages screens (measured, not under the 2.5 s budget: they are not built server-first) and, on the phone project, saving and reading a short and a long chat with the fake provider (`perf-results/<label>-chat-read-phone.json`; the fake's times are the app's own work, not a real model's). The live check is `tests/live/chat.live.ts` (§12; you run it).
 
 **The walkthrough reset** removes chat imports on QA buyers, their messages, files and suggestions, and an inspection's Fill in with AI draft with its inspection.
+
+## 17. The daily list and drafted messages (Phase 6, 26 December 2026)
+
+The rules are in [docs/architecture/15-daily-list-design.md](docs/architecture/15-daily-list-design.md). A sales rep signs in to **Today**; an Owner/Admin opens it from the menu and can pick whose list to see.
+
+**Where the numbers live.** Days, limits and page sizes: `src/dailyList/constants.ts` (a debt rests 3 days after a reminder, a call is suggested after 3 reminders, 20 rows a page). Message and draft limits: `src/buyerMessage/constants.ts`. The refused phrases and the rep playbook: `playbook/NG/`.
+
+**Nothing is sent by Estapath.** The button opens WhatsApp or SMS on the rep's own phone with the words filled in. Only "Yes, I sent it" records a message, and "Not sent" takes one back without erasing it.
+
+**If the wording never improves.** The page keeps the plain message whenever the AI is over its limit, unavailable or refused by the checks, and says "Estapath AI's wording isn't available now". Settings → AI usage shows whether the allowance is used up; each run is in `airuns` with task `draft_message`.
+
+**Indexes and permissions.** Three new indexes (doc 15 §11.1), built by `npm run db:sync-indexes` as the migration user, which Docker Compose runs before the API starts. No database role changes.
+
+**Checks:**
+- `DESIGN_SET=6 DESIGN_SHOTS=after npm run design:shots` takes the 31 states on phone, tablet and desktop. Run `walkthrough:reset` first: left-over QA buyers make the Owner's list too tall for one picture.
+- `PERF_LABEL=<new label> npm run perf:pages -- --project=daily-api` times `GET /daily-list` from the API's request log for a rep with 500 buyers: 60 rows (budget 300 ms at the 95th percentile), then 200 (reported only).
+- `perf:pages`, `perf:phone` and `perf:4g` open Today as a sales rep with at least 10 rows.
+- The walkthrough's scenarios 82 to 89 are in `e2e/walkthrough/phase-6.spec.ts`. They never open WhatsApp: the link is stopped in the browser and read.
+- The live wording check is `tests/live/drafts.live.ts` (§12; you run it).
