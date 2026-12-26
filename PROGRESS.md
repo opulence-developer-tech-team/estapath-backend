@@ -625,6 +625,13 @@ How I read 04 and 07 where they leave room (please check):
 - **Forty old PNGs removed** from `docs/design/5d`, each beside a newer WebP of the same name.
 - **Fewer screenshots in git** from now on (RUNBOOK §3).
 - **When a speed check fails** (RUNBOOK §14, doc 10 §8.14): one second check, the machine's load and memory recorded before every screen, a trace kept for a miss, and return visits and in-app taps reported as medians.
+- **Spec §7 item 6 amended:** code, not the AI, writes the daily list's one-line reason.
+- **Tests at the end of Stage 1:**
+  - Backend: 1,613 of 1,613 passed, typecheck clean, on the third run. The first run stopped when the in-memory MongoDB crashed (11 failed, 883 never ran). The second had 7 failures, all time limits missed on a busy machine. The third ran three files at a time (`npx vitest run --maxWorkers=3`) with every limit unchanged; the large import took 173.9 s against its 180 s limit.
+  - Why the machine was busy: the health checks of two database containers (ours, `mongo-test`, and one from another project) each start `mongosh` every 5 seconds. Together they were using about three of the eight CPU cores.
+  - Why MongoDB crashed is not known. The crash report shows its own diagnostics thread stopping on a storage error, as on 24 December. In the second run, which didn't crash, it had at most 7,271 files open; the limit is 10,240.
+  - Frontend: 123 unit tests, lint and typecheck clean. End to end: 198 of 199 in the full run; the one failure was a race in the test (it typed into the search box before the page's scripts had enabled it). Fixed, and the file's 4 tests then passed; the full run was not repeated.
+- **Not run on a live stack yet:** the speed check's new trace and machine recording.
 
 ## 5d final fixes (25–26 December 2026, approved 26 December 2026)
 
