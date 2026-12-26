@@ -13,17 +13,10 @@ import { paymentService } from "../payment/service";
 import { userService } from "../user/service";
 import { zonedTime } from "../utils/zonedTime";
 import { DUE_SOON_DAYS } from "./constants";
+import { byMostOverdue, IOverdueRow, overdueOf, splitCovered } from "./overdue";
 import { ICollections, ICollectionsTotals, IOverdueSale } from "./interface";
 
 const byId = <T extends { _id: Types.ObjectId }>(rows: T[]) => new Map(rows.map((row) => [String(row._id), row]));
-
-interface IOverdueRow {
-  saleId: Types.ObjectId;
-  overdueMinor: number;
-  overdueCount: number;
-  overdueSince: string;
-  pendingMinor: number;
-}
 
 /**
  * Collections (P4-S4), computed live from the SaleAccount and PaymentState
@@ -135,48 +128,31 @@ class CollectionsService {
 
     const overdue: IOverdueRow[] = [];
     for (const account of accounts) {
-      let overdueMinor = 0;
-      let overdueCount = 0;
-      let overdueSince: string | undefined;
       for (const row of account.instalments) {
         const owed = row.amountDueMinor - row.paidMinor;
-        if (owed <= 0) continue;
-        if (row.dueDate < today) {
-          overdueMinor += owed;
-          overdueCount += 1;
-          if (!overdueSince || row.dueDate < overdueSince) overdueSince = row.dueDate;
-        } else if (row.dueDate < monthEnd) {
-          totals.dueNext30Minor += owed;
-          totals.dueNext30Count += 1;
-          if (row.dueDate < weekEnd) {
-            totals.dueNext7Minor += owed;
-            totals.dueNext7Count += 1;
-          }
+        if (owed <= 0 || row.dueDate < today || row.dueDate >= monthEnd) continue;
+        totals.dueNext30Minor += owed;
+        totals.dueNext30Count += 1;
+        if (row.dueDate < weekEnd) {
+          totals.dueNext7Minor += owed;
+          totals.dueNext7Count += 1;
         }
       }
-      if (overdueSince) overdue.push({ saleId: account.saleId, overdueMinor, overdueCount, overdueSince, pendingMinor: 0 });
+      const row = overdueOf(account, today);
+      if (row) overdue.push(row);
     }
 
-    const pending = await this.pendingBySale(overdue.map((row) => row.saleId));
-    const uncovered: IOverdueRow[] = [];
-    for (const row of overdue) {
-      row.pendingMinor = pending.get(String(row.saleId)) ?? 0;
-      if (row.pendingMinor >= row.overdueMinor) {
-        totals.coveredMinor += row.overdueMinor;
-        totals.coveredSales += 1;
-      } else {
-        uncovered.push(row);
-        totals.overdueMinor += row.overdueMinor;
-      }
-    }
+    const { covered, uncovered } = splitCovered(overdue, await this.pendingBySale(overdue.map((row) => row.saleId)));
+    for (const row of covered) totals.coveredMinor += row.overdueMinor;
+    totals.coveredSales = covered.length;
+    for (const row of uncovered) totals.overdueMinor += row.overdueMinor;
     totals.overdueSales = uncovered.length;
     if (uncovered.length) {
       const buyers = await Sale.find({ _id: { $in: uncovered.map((row) => row.saleId) } }).distinct("buyerId");
       totals.overdueBuyers = buyers.length;
     }
 
-    // Most overdue first: the oldest unpaid due date, then the larger amount.
-    uncovered.sort((a, b) => a.overdueSince.localeCompare(b.overdueSince) || b.overdueMinor - a.overdueMinor || String(a.saleId).localeCompare(String(b.saleId)));
+    uncovered.sort(byMostOverdue);
     return { totals, overdue: { count: uncovered.length, items: await this.describe(uncovered.slice(0, listLimit), today) } };
   }
 }

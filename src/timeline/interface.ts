@@ -1,5 +1,5 @@
 import { Document, Types } from "mongoose";
-import { CallDirection, CallOutcome, CallSource, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
+import { CallDirection, CallOutcome, CallSource, MessagePurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
 import { ChatMarker, ChatSenderRole } from "../chatImport/enum";
 
 export interface ITimelineEvent extends Document {
@@ -34,6 +34,8 @@ export interface ICallLog extends ITimelineEvent {
   outcome: CallOutcome;
   source: CallSource;
   notes?: string;
+  // Phase 6: what a call made from the daily list was about.
+  purpose?: MessagePurpose;
 }
 
 export interface IImportedMessage extends ITimelineEvent {
@@ -96,4 +98,6 @@ export interface ICallInput {
   outcome: CallOutcome;
   source: CallSource;
   notes?: string;
+  // Phase 6: what a call made from the daily list was about.
+  purpose?: MessagePurpose;
 }

@@ -49,6 +49,10 @@ export interface IBuyer extends Document {
   assignedUserId?: Types.ObjectId;
   nextAction?: string;
   nextActionAt?: Date;
+  // 15 §4.3, §4.4: when the next action was last set, and how often its date
+  // was moved with no contact in between.
+  nextActionSetAt?: Date;
+  nextActionMoves?: number;
   lastContactAt?: Date;
   enquiredAt: Date;
   preferredChannel: PreferredChannel;
@@ -105,6 +109,8 @@ export interface IListBuyersQuery {
   search?: string;
   assignedUserId?: string;
   unassigned?: boolean;
+  // Brought in by an import (Phase 6: the Owner's "imported buyers with no rep").
+  imported?: boolean;
   // First enquiry on or after this time (the dashboard's "this month").
   enquiredFrom?: Date;
   limit: number;

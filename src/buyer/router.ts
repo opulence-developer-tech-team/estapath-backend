@@ -17,7 +17,7 @@ const owner = requireRole(Role.OwnerAdmin);
 BuyerRouter.use(isAuth, isVerified);
 
 /**
- * @route GET /api/v1/buyers?stage=&search=&assignedUserId=&unassigned=&limit=&cursor=
+ * @route GET /api/v1/buyers?stage=&search=&assignedUserId=&unassigned=&imported=&limit=&cursor=
  * @desc Buyers, recently changed first, with the count per stage
  * @access Owner/Admin (all buyers); sales reps (their assigned buyers)
  */

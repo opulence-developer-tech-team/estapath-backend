@@ -64,3 +64,16 @@ export enum CallSource {
   ManualLog = "manual_log",
   Telephony = "telephony",
 }
+
+// What a message, or a call made from the daily list, was about (15 §6.1).
+export enum MessagePurpose {
+  FirstContact = "first_contact",
+  FollowUp = "follow_up",
+  InspectionConfirm = "inspection_confirm",
+  InspectionReminder = "inspection_reminder",
+  AfterInspection = "after_inspection",
+  AfterNoShow = "after_no_show",
+  InstalmentDueSoon = "instalment_due_soon",
+  InstalmentDueToday = "instalment_due_today",
+  InstalmentOverdue = "instalment_overdue",
+}

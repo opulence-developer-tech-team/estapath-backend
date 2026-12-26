@@ -107,6 +107,7 @@ class BuyerValidator {
       search: Joi.string().trim().max(BUYER_LIMITS.search).allow(""),
       assignedUserId: commonValidator.id("Team member"),
       unassigned: Joi.boolean(),
+      imported: Joi.boolean(),
       enquiredFrom: Joi.date().iso().min("2000-01-01"),
       limit: Joi.number().integer().min(1).max(BUYER_LIMITS.maxPageSize).default(BUYER_LIMITS.pageSize),
       cursor: cursorUtil.schema(),

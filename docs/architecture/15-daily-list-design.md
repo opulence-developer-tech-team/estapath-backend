@@ -118,7 +118,7 @@ Nobody's buyers are the Owner's buyers until someone has them. On an Owner/Admin
 | has an inspection today, tomorrow or with no outcome, **imported or not** | A row for that reason, with **Give to a rep** beside the row's own action |
 | has a follow-up due today or overdue, **imported or not** | The same |
 | has overdue instalments | **One line for all of them**: "14 buyers with no rep have ₦6,200,000 overdue", linking to Collections. Same figures as Collections, from the shared function |
-| is imported, with none of the above | Counted in one line: "212 imported buyers have no rep", linking to the filtered buyers list |
+| is imported | Counted in one line: "212 imported buyers have no rep", linking to the filtered buyers list. The count is the length of that list, so it includes the few who also have a row |
 
 An opted-out buyer with no rep follows §5.2 like any other.
 
@@ -548,7 +548,7 @@ One main action per screen; 48 px targets; "e.g." placeholders; words in `src/re
 | **Row open** (in place; the first opens by itself) | Send in WhatsApp | Reason, other labels, brief, message box, "Send by SMS", "Copy the words", Call, Later |
 | **Did you send it?** (bottom sheet) | Yes, I sent it | Buyer, next follow-up chips, Not sent |
 | **Later** (bottom sheet) | Save | Date chips, what to do (`e.g. Ask if they spoke to their spouse`) |
-| **Give to a rep** (Owner) | A rep's name | Each rep with their number of open rows |
+| **Give to a rep** (Owner) | A rep's name | Each rep with their number of buyers. (Built: not their open rows, which would mean working out every rep's list each time the Owner opens their own) |
 | **Cleared** | Plan next steps | "You're clear for today", what was done, "No next step" |
 | **Owner's view** | As Today | The picker; "Ada's list" in the title, so it is never mistaken for their own |
 

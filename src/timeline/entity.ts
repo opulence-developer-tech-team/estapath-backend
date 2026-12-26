@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import { ICallLog, IImportedMessage, IInternalNote, ISystemEvent, ITimelineEvent } from "./interface";
-import { CallDirection, CallOutcome, CallSource, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
+import { CallDirection, CallOutcome, CallSource, MessagePurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
 import { ChatMarker, ChatSenderRole } from "../chatImport/enum";
 import { tenantPlugin } from "../plugins/tenant";
 import { appendOnlyPlugin } from "../plugins/appendOnly";
@@ -72,6 +72,8 @@ export const CallLog = TimelineEvent.discriminator<ICallLog>(
     outcome: { type: String, enum: Object.values(CallOutcome), required: true },
     source: { type: String, enum: Object.values(CallSource), default: CallSource.ManualLog, required: true },
     notes: { type: String, trim: true, maxlength: 2000 },
+    // Phase 6: what a call made from the daily list was about (15 §4.3).
+    purpose: { type: String, enum: Object.values(MessagePurpose) },
   })
 );
 

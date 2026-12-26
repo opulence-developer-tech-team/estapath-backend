@@ -46,6 +46,10 @@ const buyerSchema = new Schema<IBuyer>(
     // checked at BUYER_LIMITS.nextAction.
     nextAction: { type: String, trim: true, maxlength: BUYER_LIMITS.nextAction * 2 },
     nextActionAt: { type: Date },
+    // Phase 6 (15 §4.3, §4.4): when it was last set, and how many times its
+    // date was moved since the last contact.
+    nextActionSetAt: { type: Date },
+    nextActionMoves: { type: Number, min: 0, validate: Number.isInteger },
     lastContactAt: { type: Date },
     enquiredAt: { type: Date, required: true },
     preferredChannel: { type: String, enum: Object.values(PreferredChannel), default: PreferredChannel.WhatsApp, required: true },

@@ -14,7 +14,7 @@ import { MAIN_TIMELINE_KINDS } from "../../src/timeline/enum";
 import { fakeProvider } from "../../src/llm/provider";
 import { LlmError } from "../../src/llm/interface";
 import { AiErrorCode } from "../../src/llm/enum";
-import { newAgent, signUpVerified } from "../helpers/api";
+import { inviteSalesRep, newAgent, signUpVerified } from "../helpers/api";
 
 // Part B (11 December): a query budget per API endpoint used by the main
 // screens and the money actions. Each database round trip costs the
@@ -128,6 +128,12 @@ const BUDGET: Record<string, number> = {
   // completion plus the suggestion read and decided in its transaction.
   "POST /inspections/:id/outcome-draft": 13,
   "PATCH /inspections/:id/status (with a draft)": 15,
+  // Phase 6 (15 §12.2): the daily list, measured with a visit, a debt partly
+  // covered by a pending payment, a call and a new buyer on it. Each read is
+  // one $in for all the buyers, so none grows with the number of rows. The
+  // Owner's has two more: the team, and how many buyers each person has.
+  "GET /daily-list (rep)": 10,
+  "GET /daily-list (Owner)": 12,
 };
 
 const lines: string[] = [];
@@ -356,6 +362,27 @@ describe("database round trips per endpoint (main screens and money actions)", (
       },
       outcomeSuggestionId: outcomeDraft.suggestionId,
     });
+
+    // Phase 6: a rep's list with every kind of read, then the Owner's own.
+    const rep = await inviteSalesRep(owner);
+    const daily = async (name: string, body: Record<string, unknown>, assigned = true) =>
+      (await call("POST /buyers (daily list)", "post", "/api/v1/buyers", { name: `${name} ${assigned}`, phone: `0806${String(1_000_000 + counts.length)}`, source: "referral", ...(assigned && { assignedUserId: rep.user.id }), ...body })).buyer.id as string;
+    for (const assigned of [true, false]) {
+      const visitor = await daily("Daily Visit", {}, assigned);
+      await call("POST /inspections", "post", "/api/v1/inspections", { buyerId: visitor, estateId: estate.id, unitId: units[3], type: "physical", scheduledAt: new Date(Date.now() + 86_400_000).toISOString() });
+      const called = await daily("Daily Call", {}, assigned);
+      await call("POST /buyers/:id/calls", "post", `/api/v1/buyers/${called}/calls`, { direction: "outbound", outcome: "no_answer", startedAt: new Date().toISOString() });
+      const debtor = await daily("Daily Debt", {}, assigned);
+      const { unit } = await call("POST /units (daily list)", "post", "/api/v1/units", { estateId: estate.id, label: assigned ? "D-1" : "D-2", type: "plot", size: { value: 500, unit: "sqm" }, priceMinor: 10 * M });
+      const debt = await call("POST /sales (daily list)", "post", "/api/v1/sales", { buyerId: debtor, unitId: unit.id, saleDate: zonedTime.addCalendarDays(today(), -10), firstDueDate: zonedTime.addCalendarDays(today(), 30), terms });
+      await call("POST /payments (daily list)", "post", "/api/v1/payments", { buyerId: debtor, saleId: debt.sale.id, amountMinor: 1 * M, paidAt: today(), method: "bank_transfer", senderName: "Payer" });
+    }
+    const asOwner = owner;
+    owner = rep.agent;
+    const repList = await call("GET /daily-list (rep)", "get", "/api/v1/daily-list");
+    expect(repList.total).toBe(3);
+    owner = asOwner;
+    await call("GET /daily-list (Owner)", "get", "/api/v1/daily-list");
 
     const over = counts.filter(([name, count]) => BUDGET[name] !== undefined && count > BUDGET[name]).map(([name, count]) => `${name}: ${count} > ${BUDGET[name]}`);
     expect(over).toEqual([]);
