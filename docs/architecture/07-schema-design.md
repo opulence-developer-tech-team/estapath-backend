@@ -350,7 +350,7 @@ Reports pick kinds explicitly: enquiries count `lead_submission` and buyer creat
 
 ### Inspection — soft delete
 
-`organizationId`, `buyerId`, `estateId`, `unitId` (optional), `type` (`physical`, `video`), `scheduledAt` (UTC), `timezone` (display zone, default buyer's), `status` (`scheduled`, `completed`, `no_show`, `cancelled`), `statusChangedAt`, `cancelReason`, `outcome { interestLevel (high, medium, low, none), objections: [String] (max 10), notes, unitIdsOfInterest (max 5), nextAction, nextActionAt, aiSuggestionId, repNote (5d: the rep's own words, max 2,000, kept exactly as typed) }`, `handledByUserId`, `createdBy`. Indexes: `{ organizationId: 1, handledByUserId: 1, scheduledAt: 1 }`; `{ organizationId: 1, buyerId: 1, scheduledAt: -1 }`; `{ organizationId: 1, status: 1, scheduledAt: 1 }`.
+`organizationId`, `buyerId`, `estateId`, `unitId` (optional), `type` (`physical`, `video`), `scheduledAt` (UTC), `timezone` (display zone, default buyer's), `status` (`scheduled`, `completed`, `no_show`, `cancelled`), `statusChangedAt`, `cancelReason`, `outcome { interestLevel (high, medium, low, none), objections: [String] (max 10), notes, unitIdsOfInterest (max 5), nextAction, nextActionAt, aiSuggestionId, repNote (5d: the rep's own words, max 2,000, saved as typed, without account, card, BVN and NIN numbers; doc 13 correction 2.7) }`, `handledByUserId`, `createdBy`. Indexes: `{ organizationId: 1, handledByUserId: 1, scheduledAt: 1 }`; `{ organizationId: 1, buyerId: 1, scheduledAt: -1 }`; `{ organizationId: 1, status: 1, scheduledAt: 1 }`.
 
 ### Counter
 

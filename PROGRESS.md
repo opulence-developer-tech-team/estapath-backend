@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (26 December 2026: 5d final fixes built and verified, waiting for review; details below)
+## Current state (26 December 2026: 5d approved; Phase 6 Stage 1, the design, in review; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -68,7 +68,9 @@
 
 **24 December: the 5d prompt, Stage 1 approved; Stage 2 (build 5d) in progress.** The owner wrote "APPROVED: BUILD 5D" on 24 December 2026. Stage 1 was accepted: the "₦" font fix, the one full e2e run on the final code (183 passed, which closed design C's first condition), the spec change, the screenshot rule, and designs [13-chat-notes-design.md](docs/architecture/13-chat-notes-design.md) and [14-product-principles.md](docs/architecture/14-product-principles.md), both approved with the owner's decisions and corrections (the section "5d: approval and decisions" below).
 
-**25–26 December: the 5d closing fixes and final fixes are built and verified, waiting for review.** See the sections "5d closing fixes" and "5d final fixes" below. Phase 6 has not started.
+**Phase 5d was approved on 26 December 2026** on backend `fab858b` and frontend `2dba2b8`, after the closing fixes and the final fixes (the sections "5d closing fixes" and "5d final fixes" below).
+
+**26 December: Phase 6, Stage 1.** The design is [15-daily-list-design.md](docs/architecture/15-daily-list-design.md), waiting for the owner's review. No Phase 6 code is written. See the section "Phase 6, Stage 1" below.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -613,7 +615,18 @@ How I read 04 and 07 where they leave room (please check):
 **Later items (not in 5d):**
 - Editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3), so the AI helper works there too.
 
-## 5d final fixes (25–26 December 2026, waiting for review)
+## Phase 6, Stage 1 (26 December 2026, waiting for review)
+
+- **5d approved** by the owner on 26 December 2026, on backend `fab858b` and frontend `2dba2b8`.
+- **The real-AI check waits until launch** (owner, decided 25 December 2026). It is in "Before launch" under "Next".
+- **The new logo is not in yet.** `estapath-logo-pack.zip` in Downloads is the old pack: its `estapath-logo.svg` has a `<circle>`. The logo was left as it was.
+- **Missed stop requests, fixed** (doc 13 §6.6). "never call me again", "I don't want you to call me" and a message that is only "STOP" now make a stop card when the AI is unavailable. The tests failed first: 74 failures, for example "never call me again: expected undefined to be 'word_check'".
+- **Two doc slips corrected** (07, the rep's note; doc 10 §8.14, the speed files' names).
+- **Forty old PNGs removed** from `docs/design/5d`, each beside a newer WebP of the same name.
+- **Fewer screenshots in git** from now on (RUNBOOK §3).
+- **When a speed check fails** (RUNBOOK §14, doc 10 §8.14): one second check, the machine's load and memory recorded before every screen, a trace kept for a miss, and return visits and in-app taps reported as medians.
+
+## 5d final fixes (25–26 December 2026, approved 26 December 2026)
 
 The owner's second review found four things left and gave decision 2.1 (doc 13, "The final fixes", has each first failure and the timing table). Each fix began with a test that failed first.
 
@@ -657,7 +670,7 @@ The owner's second review found four things left and gave decision 2.1 (doc 13, 
 - **Tests:** backend 1,485; frontend 118 unit and 199 e2e; lint and both typechecks clean.
 - **Four local passes from the reset, zero failed steps:** 644 on a phone and 647 on a desktop, in development and in production.
 - **Seeded money** unchanged: `a6c4e9a6156a368c`. No Atlas run was needed.
-- **Speed:** the first three-run check failed ("A sale" showed its content at 2,760 ms in one run). The second passed, with every median within its limit. No limit was changed.
+- **Speed: the first check failed.** "A sale" showed its content at 2,760 ms in one run, over the 2.5 s limit. The whole check was run again and passed, with every median within its limit. The cause is not proved. No limit was changed.
 
 ## 5d closing fixes (25 December 2026)
 
@@ -1074,11 +1087,17 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The owner reviews the 5d final fixes (the section "5d final fixes", doc 13 "The final fixes", and the walkthrough report's 26 December section).
-2. The owner runs `npm run test:live` (RUNBOOK §12), now with `tests/live/chat.live.ts`: it reads the sample chats with Sonnet 5.5 and Haiku 5.5 and the inspection notes, and prints the cards, the scores and the cost. Send the printout: it decides whether `chat_read` can move to a cheaper model.
+1. The owner reviews the Phase 6 design ([15-daily-list-design.md](docs/architecture/15-daily-list-design.md)).
+2. The new logo: the owner saves the new `estapath-logo-pack.zip` in Downloads (the one there is the old pack). It then goes in as Phase 6 Stage 1, item 1B says.
 3. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
-4. Phase 6 only after the owner's approval of 5d.
+4. Phase 6, Stage 2 (the build) only after the owner writes "APPROVED: BUILD PHASE 6".
 5. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8, now with `chatimports`), cut the first visit's JavaScript, CI, staging and the security review (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
+
+### Before launch
+
+- **The real-AI check** (`npm run test:live`, RUNBOOK §12; the owner runs it). The owner decided on 25 December 2026 that it waits until building is finished. Until then the fake AI provider is used. It holds up no phase, and nobody asks the owner for its printout before then.
+  - **Not proved yet: how well the real model reads.** The tests so far prove the pipeline and its safety, with the fake provider.
+  - It includes `tests/live/chat.live.ts`, which compares Sonnet 5.5 and Haiku 5.5 on the sample chats. Its result decides whether `chat_read` can move to a cheaper model.
 
 ## Open questions
 

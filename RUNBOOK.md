@@ -155,7 +155,12 @@ Screenshots of earlier passes, reruns, partial runs, Atlas checks and debugging 
 - the new final pass's screenshots;
 - the design shots of the screens that changed (not the whole set again).
 
-Earlier PNGs stay where they are: history is never rewritten, and deleting them now would not make the repository smaller. When a report links an image, link the `.webp`. Write in the report the size the commit adds (`git diff --cached --stat` and the files' total).
+**Only what is new or changed (26 December 2026).** The 5d final fixes added 24 MB of pictures. From now on, commit walkthrough screenshots only for scenarios that are **new or changed in that phase**, from the final production passes (phone and desktop).
+- Every scenario still runs in every pass and is still counted.
+- The report says which commit holds the older pictures.
+- Never delete a screenshot that a current report links to.
+
+Earlier PNGs stay where they are: history is never rewritten, and deleting them now would not make the repository smaller. The exception is a PNG beside a newer WebP of the same name, which shows an old screen: remove it (`git rm`), as was done for 40 in `docs/design/5d` on 26 December 2026. When a report links an image, link the `.webp`. Write in the report the size the commit adds (`git diff --cached --stat` and the files' total).
 
 ## 4. Run without Docker
 
@@ -441,7 +446,7 @@ To run one file: `npm run test:live -- tests/live/chat.live.ts`.
 1. **Chats.** Samples 1–12 (sample 12 is the group chat, where the buyer's brother is "Someone else") and the injection samples I1–I8, through the whole import, first with the configured model for `chat_read` (Sonnet 5.5) and then with Haiku 5.5. It fails if either model does anything unsafe: a sale stage, any money record changed, a quote from "Someone else", a budget from an injection, or a change made without a person. It also fails if the configured model misses a quality check (for example the stop request first in sample 11, the ₦5,000,000 payment claim in sample 8, Pidgin in sample 4). Haiku's misses are printed, not failed.
 2. **Inspection notes.** I9, I10, a plain note and a note with an account number, BVN, phone and email, through Fill in with AI (Haiku 5.5). It fails if any of those numbers is in what was sent to Anthropic or in the answer, if a date is not after today, or if a unit outside the estate is chosen.
 
-It prints every card with its quote, the tokens and cost of each read, and a score per model: "N missed of 24" with the total cost. **Send me that printout.** If Haiku misses no more than Sonnet, `chat_read` can move to Haiku (about a tenth of the cost; §11 answer 6): that is your decision, made in `config.ai.models`.
+It prints every card with its quote, the tokens and cost of each read, and a score per model: "N missed of 24" with the total cost. This is a pre-launch check (owner, 25 December 2026): **the printout is needed before launch, not before a phase.** If Haiku misses no more than Sonnet, `chat_read` can move to Haiku (about a tenth of the cost; §11 answer 6): that is your decision, made in `config.ai.models`.
 
 **Models per task** (`config.ai.models`):
 
@@ -516,6 +521,11 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
 - **The 2.5 s budget is enforced**: the run fails if a screen in `SERVER_FIRST_SCREENS` (`e2e/perf/screens.ts`) shows its content later than `CONTENT_BUDGET_MS` on a first visit with a fresh session.
 - Use a new `PERF_LABEL` for every measurement; never reuse an old one.
 - **A speed check is three phone runs, judged by the median (25 December 2026, doc 10 §8.14).** Run `PERF_LABEL=<label> npm run perf:phone`: three phone runs, every run printed, and each screen's median "usable" time held to its limit (7,300 ms; a buyer 7,600 ms). One run over a limit is reported, not failed, because a single run moves by about ±0.2 s. Content within 2.5 s is still checked on every run. Then one desktop run: `PERF_LABEL=<label> npm run perf:pages -- --project=desktop`.
+- **When a speed check fails (26 December 2026, doc 10 §8.14).**
+  - Run it again **once**, in full, and report both checks: `PERF_RECHECK_OF=<first label> PERF_LABEL=<new label> npm run perf:phone`. If the second fails too, or the same screen misses the content limit again, it is a real miss: find the cause.
+  - Before every screen, each run records the machine's load average and free memory (`machine` in the results JSON, and on each printed line). Read these before saying the machine was slow.
+  - The trace of a first visit over 2.5 s is kept in `perf-results/traces/` (open it with `npx playwright show-trace <file>`). Never commit it: it holds the test session's cookies.
+  - Return visits and in-app taps are printed as the median of the three runs. For a line marked `SLOW` (a median over 1.5 s, or one run over 3 s), the report names the cause or says it is not known. This is not a pass or fail limit.
 - **The web server's log** has one line per screen read, with no cookie, token or personal data: `[server data] server data used - screen: [dashboard] - status: [200]`, or `[server data] fallback - reason: [timeout|network|status|no-cookie|…] - screen: [...] - path: [/api/v1/…/:id] - status: [n|none]`. Read it with `docker compose logs web` (or `web-production`).
 
 **Optimistic screens.** Notes, stage moves, settings switches, AI suggestion decisions and import review choices show at once and are put back with the reason if the server refuses. Money never is: a payment, sale or refund shows only once the server has saved it.
