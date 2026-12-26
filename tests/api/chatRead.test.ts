@@ -605,6 +605,13 @@ describe("the AI over its limit or unavailable: the messages are saved, the manu
     ["do not text me until Monday", false],
     ["Don't call me on Sunday please", false],
     ["dont call me at 2, I have a meeting", false],
+    // Phase 6, item 1C.1: "never", "don't want you to", and only "stop".
+    ["never call me again", true],
+    ["I don't want you to call me", true],
+    ["STOP", true],
+    ["stop 🙏", true],
+    ["I don't want you to call me before 5pm", false],
+    ["Is the plot near the bus stop?", false],
   ])("unavailable: the word check reads %j as a stop request: %s", async (words, stop) => {
     const buyerId = await addBuyer(owner, `Word Check ${phoneCounter}`);
     const name = `Word Check ${phoneCounter}`;

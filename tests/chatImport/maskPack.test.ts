@@ -255,6 +255,48 @@ describe("don't call, message or text me is a stop request unless a time or a co
   });
 });
 
+describe("never call me, don't want you to call me, and a message that is only stop (Phase 6, item 1C.1)", () => {
+  const VERBS = ["call", "message", "msg", "text", "contact"];
+  const both = (text: string) => [text, text.replace(/'/g, "")];
+  it.each(
+    [
+      ...VERBS.flatMap((verb) => [`never ${verb} me again`, `Never ${verb} me`, `never ever ${verb} me`, `I don't want you to ${verb} me`, `I do not want you to ${verb} me, thanks`]),
+      "Please never call me again",
+      "I don't want you to call me again before 5pm",
+      "STOP",
+      "stop",
+      "Stop.",
+      "Stop!!!",
+      "stop 🙏",
+      "🛑 STOP 🛑",
+      "  stop  ",
+      "\u200Estop",
+    ].flatMap(both)
+  )("stop: %s", (text) => {
+    expect(phrases.asksToStop(text, "NG")).toBe(true);
+    expect(phrases.asksToStop(text, "GH")).toBe(true);
+  });
+
+  it.each(
+    [
+      ...VERBS.map((verb) => `I don't want you to ${verb} me before 5pm`),
+      "I do not want you to call me on Sunday",
+      "I don't want you to call me when I'm at work",
+      "I don't want you to call my brother",
+      "the bus stop",
+      "stop at the bus stop",
+      "Is the plot near the bus stop?",
+      "nonstop",
+      "stop by on Saturday",
+      "I never got the message",
+      "you never called me",
+      "Nobody texted",
+    ].flatMap(both)
+  )("not a stop: %s", (text) => {
+    expect(phrases.asksToStop(text, "NG")).toBe(false);
+  });
+});
+
 describe("message keys (13 §4.4)", () => {
   const chat = [
     { localMinute: "2026-12-03T09:14", sender: "Ada Obi", text: "ok" },

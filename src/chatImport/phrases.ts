@@ -29,8 +29,14 @@ interface IPhraseList {
   paid: string[];
 }
 
+// "never call me", "I don't want you to call me" (Phase 6, item 1C.1), with
+// each way of getting in touch. "Never" always matches; "don't want you to"
+// has the same time-or-condition exception as "don't call me".
+const TOUCH = ["call", "message", "msg", "text", "contact"];
+
 const COMMON: IPhraseList = {
   stop: [
+    ...TOUCH.flatMap((verb) => [`never ${verb} me`, `never ever ${verb} me`, `don't want you to ${verb} me <unless-when>`, `do not want you to ${verb} me <unless-when>`]),
     "stop messaging",
     "stop messaging me",
     "stop msging",
@@ -117,6 +123,10 @@ const compile = (phrases: string[]) => {
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${unique.map(pattern).join("|")})`, "u");
 };
 
+// A whole message that is only "stop", with any punctuation, emoji or
+// spaces around it. "Stop" inside a longer message ("the bus stop") is not.
+const ONLY_STOP = /^[^\p{L}\p{N}]*stop[^\p{L}\p{N}]*$/u;
+
 const cache = new Map<string, { stop: RegExp; paid: RegExp }>();
 
 const patterns = (country: string) => {
@@ -137,7 +147,8 @@ export const phrases = {
     return { stop: [...COMMON.stop, ...(own?.stop ?? [])], paid: [...COMMON.paid, ...(own?.paid ?? [])] };
   },
   asksToStop(text: string, country: string) {
-    return patterns(country).stop.test(normalise(text));
+    const words = normalise(text);
+    return ONLY_STOP.test(words) || patterns(country).stop.test(words);
   },
   claimsPayment(text: string, country: string) {
     return patterns(country).paid.test(normalise(text));

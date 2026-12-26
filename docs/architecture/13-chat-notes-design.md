@@ -458,6 +458,13 @@ A flag is something a person must handle. "Got it" records the decision; nothing
 
 **The phrases are in one file, by market** (`src/chatImport/phrases.ts`, correction 2.5): a list every market gets (English) and each market's own additions. English: `stop messaging`, `stop disturbing me`, `stop texting me`, `don't contact`, `do not contact`, `don't call me again`, `stop calling`, `leave me alone`, `unsubscribe`, `remove me`. Nigeria adds Pidgin: `no dey message me`, `make una stop`, `no call me again`, `abeg stop`. Matching ignores case, apostrophe style (' or ’) and extra spaces, and needs whole words. The payment-claim phrases (§6.7) are in the same file.
 
+**Added on 26 December 2026 (Phase 6, item 1C.1),** because Phase 6 depends on every stop request being caught:
+- "never" (or "never ever") with call, message, msg, text or contact, then "me": always a stop request.
+- "don't want you to" or "do not want you to" with the same words, then "me", unless a time or a condition follows straight after ("I don't want you to call me before 5pm" makes no card).
+- A whole message that is only "stop", in any case, with or without punctuation or an emoji. "Stop" inside a longer message ("the bus stop") makes no card.
+
+Tests: `maskPack.test.ts` "never call me, don't want you to call me, and a message that is only stop", and `chatRead.test.ts` "unavailable: the word check reads …" (through the import, with the AI unavailable).
+
 ### 6.7 Stale suggestions and long chats
 
 **Stale.** Each suggestion stores `before`: the field's value when it was made. Accepting is a conditional update with `before` in the filter (`{ _id, stage: before }`; for a next action both text and date). If someone changed the field since, the answer is 409 "Ada changed the stage to Negotiation since this was suggested. Nothing was changed." The card then shows the newer value, and accepting it means accepting again against the new value, a deliberate second tap.
