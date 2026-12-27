@@ -420,7 +420,7 @@ The tap also sends `POST /buyers/:id/messages/opened` in the background; the ser
 | On a computer | WhatsApp Web opens; also **Copy the words** |
 | Prefers Messenger or Instagram | **Copy the words**, "Send it in Messenger", then the same question. No link: we don't hold those addresses |
 
-**Buyer's time.** Abroad: "It's 6:10 am for this buyer (Houston)". In the market file's quiet hours (21:00 to 08:00 in the buyer's time zone): "It's late for this buyer. You may want to wait until 8:00 am." A note, never a block.
+**Buyer's time.** Abroad: "It's 6:10 am for this buyer (Houston)". In the market file's quiet hours (21:00 to 08:00 in the buyer's time zone): "It's outside normal hours for this buyer. You may want to wait until 8:00 am." (It said "It's late for this buyer" until 27 December 2026, which was wrong before 8 in the morning.) A note, never a block.
 
 ## 8. Logging that it was sent (Q40)
 
