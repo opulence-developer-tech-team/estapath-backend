@@ -162,8 +162,11 @@ const BUDGET: Record<string, number> = {
   "GET /metrics/sales": 11,
   // The chart needs to know whose each enquiry was: one more than the
   // company's. And these dates are this month so far in a new company, so what
-  // was typed for last month is looked up (16 §9).
-  "GET /metrics/sales (rep)": 13,
+  // was typed for last month is looked up (16 §9). 13 became 15 on 27 December
+  // 2026: an enquiry is the first sales rep's (the owner's rule, 16 §7.3), so
+  // who was a rep when is read, side by side with the rest: the people, and
+  // the role changes in the activity log. Once for the figures and the chart.
+  "GET /metrics/sales (rep)": 15,
   // 16 §12.1 guessed 10 and 5 rows. Each figure lives in its own collection:
   // payments (three reads: collected, waiting, paid after a reminder),
   // refunds, sales, accounts, schedules, instalments, ledger, reminders, those
@@ -177,13 +180,19 @@ const BUDGET: Record<string, number> = {
   "GET /metrics/collections (rep)": 17,
   "GET /metrics/baselines": 2,
   "PUT /metrics/baselines/:month": 7,
-  // Two of them are first contact, as in Sales above.
-  "GET /metrics/reps": 15,
+  // Two of them are first contact, as in Sales above. 15 became 16 with the
+  // role changes (the same rule); the people were read already.
+  "GET /metrics/reps": 16,
   // 16 §12.1 guessed 10: campaigns, first touches, their buyers, and those
   // buyers' visits and sales each come from their own collection.
   "GET /metrics/sources": 13,
   "GET /metrics/ai": 3,
   "GET /metrics/rows (enquiries)": 4,
+  // Whose each enquiry was: the buyers' histories, the people, their roles.
+  "GET /metrics/rows (enquiries, rep)": 6,
+  // First measured on 27 December 2026. The rep's card needs whose each
+  // enquiry was: the same reads, side by side with the card's others.
+  "GET /dashboard (rep)": 25,
   "GET /metrics/rows (purchases)": 7,
   "GET /metrics/rows (collected)": 7,
   "GET /metrics/rows (overdue)": 9,
@@ -453,6 +462,8 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("POST /buyers/:id/message-drafts (asked again)", "post", `/api/v1/buyers/${debtRow.buyer.id}/message-drafts`, { purpose: "follow_up", language: "en" });
     await call("GET /metrics/sales (rep)", "get", "/api/v1/metrics/sales");
     await call("GET /metrics/collections (rep)", "get", "/api/v1/metrics/collections");
+    await call("GET /metrics/rows (enquiries, rep)", "get", "/api/v1/metrics/rows?metric=enquiries");
+    await call("GET /dashboard (rep)", "get", "/api/v1/dashboard");
     owner = asOwner;
     await call("GET /daily-list (Owner)", "get", "/api/v1/daily-list");
 

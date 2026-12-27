@@ -30,7 +30,7 @@ All figures come from a new module, `src/metrics`. The existing dashboard and Co
 
 | Metric | Definition in plain words | Records read | Date that decides | Left out | For a rep | Nothing to count |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Enquiries** | People who got in touch for the first time | `Buyer` | `enquiredAt` | Imported buyers (Q36) | The first rep the buyer was given to | 0 |
+| **Enquiries** | People who got in touch for the first time | `Buyer` | `enquiredAt` | Imported buyers (Q36) | The first sales rep given the buyer (§7.3) | 0 |
 | **Qualified buyers** | Buyers who reached "Qualified", or any stage past it, for the first time | `TimelineEvent` (`stage_changed`, `buyer_created`) | The day they first got there | Stages set by an import; a move undone the same day | The buyer's rep at that moment | 0 |
 | **Inspections booked** | Visits put in the diary | `Inspection` | The day it was booked (`createdAt`) | Nothing: a cancelled visit was still booked, and is shown beside the figure | Whoever handles the visit, otherwise the buyer's rep at that moment | 0 |
 | **Inspections completed** | Visits the buyer came to | `Inspection`, status completed | The day of the visit (`scheduledAt`) | No-shows and cancellations. No-shows are shown beside the figure | As above | 0 |
@@ -250,7 +250,7 @@ A campaign has one typed amount with no dates.
 
 | Metric | Rep | Why |
 | --- | --- | --- |
-| Enquiries | The first person given the buyer, an Owner included; "No rep" until then | A later move is not a new enquiry |
+| Enquiries | The first **sales rep** given the buyer. Never given to one: the first Owner or Admin who had them; "No rep" until anyone has | The rep works the enquiry; a later move is not a new one |
 | Qualified | The buyer's rep at that moment | They did the work |
 | First contact | The rep who had the buyer when reached; not yet contacted: the rep now | They made it, or still have to |
 | Inspections | Whoever handled it, otherwise the buyer's rep then | Same |
@@ -258,7 +258,15 @@ A campaign has one typed amount with no dates.
 | Outstanding, overdue, collected, refunded | The buyer's rep now | The same as that rep's Collections page |
 | Paid after a reminder | Whoever sent the first reminder that counted | They sent it |
 
-**An Owner who adds a buyer and passes them on** (found by the walkthrough, 27 December 2026). The Add buyer form has "Assign to: Me" chosen for an Owner. If they leave it and give the buyer to a rep afterwards, the enquiry is the Owner's, not the rep's. If they pick the rep in the form, it is the rep's. Whether such an enquiry should count for the first sales rep instead is **a question for the owner**; nothing is changed until it is answered.
+**Whose an enquiry is** (the owner's answer, 27 December 2026). The walkthrough found that a buyer added by an Owner, with "Assign to: Me" left as it was, stayed the Owner's enquiry after a rep was given them. The rule now:
+
+- The enquiry belongs to the first sales rep given the buyer, even if an Owner or Admin had the buyer first.
+- If no sales rep has ever had the buyer, it stays with the first Owner or Admin who did, and with "No rep" until anyone has them.
+- Once a sales rep has it, a later move does not move it.
+- It stays in the month of the enquiry, not the month of the hand-over. A past month's row can therefore change when a buyer is handed over later; the company's total does not.
+- Only the enquiry moves. Every other row of the table above is as it was. The rate per 100 enquiries follows, because it divides by the enquiries.
+
+**Sales rep when?** The role the person had when they were given the buyer. The hand-over itself does not record it, but every change of role is in the activity log, written with the change and never edited: the role at a moment is what the first change after it changed from, or the role now if there is none (`src/metrics/roles.ts`). Tests, with figures worked out by hand: `tests/metrics/enquiryCredit.test.ts`.
 
 Moving a buyer moves the money figures to the new rep, past months included, and leaves the work figures where they were. This is the owner's answer 2.
 
@@ -382,9 +390,9 @@ All open one list screen fed by `GET /metrics/rows`, which uses the same functio
 
 | Route | Who | Queries, at most | Reads |
 | --- | --- | --- | --- |
-| `GET /metrics/sales` | Owner; a rep for themselves | 11, or 13 for a rep with a typed month (first plan: 8; the chart and first contact, §18) | Buyers, timeline, inspections, sales |
+| `GET /metrics/sales` | Owner; a rep for themselves | 11, or 15 for a rep with a typed month (first plan: 8; the chart and first contact, §18; the people's roles, §7.3) | Buyers, timeline, inspections, sales |
 | `GET /metrics/collections` | Same | 14, or 17 for a rep with a typed month (first guess: 10) | Payment states, ledger, sales, accounts, schedules, timeline |
-| `GET /metrics/reps` | Owner | 15 | The same, grouped by rep in one pass |
+| `GET /metrics/reps` | Owner | 16 | The same, grouped by rep in one pass; role changes (§7.3) |
 | `GET /metrics/sources` | Owner | 13 (first guess: 10) | Buyers, attribution, campaigns, sales |
 | `GET /metrics/ai` | Owner | 3 | Suggestions |
 | `GET /metrics/rows` | Owner; a rep for themselves | 4 to 9, by figure (first guess: 5) | The records behind one figure, in pages |
@@ -648,6 +656,7 @@ Sales value by source: June, Facebook 10,000,000 and Imported 8,000,000. July, I
 | Reminders (§6.5) | The same day, day 1, 14 and 15; two reminders; a reversal; marked not sent; not overdue |
 | One currency (§6.6) | A record in another currency is an error |
 | Cost (§7.2) | A zero count gives no cost |
+| Whose an enquiry is (§7.3) | `tests/metrics/enquiryCredit.test.ts`: added then handed over, kept, Owner to A to B, no rep then an Owner then a rep, handed over in a later month, roles changed since |
 | The money moves with the buyer (§13.6, correction 3.3) | `tests/metrics/moved.test.ts`: both reps and the company, before and after, exact |
 | A sale before its date (§6.1, correction 3.4) | S2 and S3 count as nothing on 30 June; the rest equal `salePosition` |
 | Reminders still inside 14 days (§6.5, correction 3.5) | 1–20 August is not compared; the same period read on 2 September is |
@@ -721,7 +730,8 @@ Ordinary choices, each with its reason. None changes what the owner approved.
 | Inspections of a removed buyer aren't counted | The buyer's enquiry isn't either (§4.1) |
 | Imported buyers are left out of every step of the rate, not only purchases | An imported buyer was never an enquiry here, so no step may count them |
 | A rep's own clock starts at the enquiry when the first contact came before the buyer was given to anyone | The rep answered before the record said the buyer was theirs; a negative time means nothing |
-| An enquiry that can't be timed belongs to the buyer's first rep | The same rule as the enquiry itself |
+| An enquiry that can't be timed belongs to the first person who had the buyer, an Owner included | It is part of first contact, whose rule the owner's answer on enquiries (§7.3) leaves alone |
+| No index for the role changes | Tried with 21,600 sign-ins in the log: the lookup took 23 ms without one and under 1 ms with one, and the pages' times did not change by more than the runs differ |
 | "Last 3 months" is this month and the two before it, up to today | Whole months can be compared with a baseline later |
 | Lists go by page number | A cursor would carry the id of a buyer the rep may not see |
 | "Overdue at that moment" for a reminder means when that day began, before any payment dated that day | A payment has a date and no time |

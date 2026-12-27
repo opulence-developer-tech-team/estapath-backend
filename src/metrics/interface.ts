@@ -62,6 +62,9 @@ export interface IStageStep {
 }
 
 // What happened to one buyer, in order, as the timeline kept it.
+// Whether this person was a sales rep at that moment.
+export type WasRep = (userId: string, at: Date) => boolean;
+
 export interface IBuyerStory {
   createdStage?: BuyerStage;
   stages: IStageStep[];

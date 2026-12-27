@@ -19,6 +19,7 @@ import { byMonth, chartMonths } from "./months";
 import { chosenDates, comparisonFor, rangeOf } from "./period";
 import { COLLECTIONS_FACTS, readCollectionsFacts } from "./collectionsFacts";
 import { enquiredIn, readCompanyEnquiries, readSalesFacts, SALES_FACTS } from "./salesFacts";
+import { readRoles } from "./roles";
 import { SOURCE_SALES_FACTS, sourcesSummary } from "./sources";
 import { collectionsSummary, REP_COLLECTIONS_FACTS, REP_SALES_FACTS, repSummary, salesSummary } from "./summaries";
 
@@ -87,7 +88,7 @@ class MetricsService {
   public async sales(user: Reader, company: Company, query: IPeriodQuery, now = new Date()): Promise<ISalesMetrics> {
     const { whose, person } = await this.whose(user, query.userId);
     const { range, earlier, header } = this.period(company, query, now);
-    const context = { timeZone: company.timezone, now, currency: company.currency, isCompany: whose === EVERYONE };
+    const context = { timeZone: company.timezone, now, currency: company.currency, isCompany: whose === EVERYONE, roles: whose === EVERYONE ? undefined : readRoles() };
     const months = this.months(company, now);
     const [all, typed, charted] = await Promise.all([
       readSalesFacts(earlier ? [range, earlier] : [range], SALES_FACTS, context),
@@ -117,11 +118,13 @@ class MetricsService {
   // page, where they are compared with themselves.
   public async reps(company: Company, query: IPeriodQuery, now = new Date()): Promise<IRepsMetrics> {
     const { range, header } = this.period(company, query, now);
-    const context = { timeZone: company.timezone, now, currency: company.currency };
+    // A lean query runs again each time it is awaited: read once, as a promise.
+    const members = User.find().select("firstName lastName status role").lean().exec();
+    const context = { timeZone: company.timezone, now, currency: company.currency, roles: readRoles(members) };
     const [sales, money, team] = await Promise.all([
       readSalesFacts([range], REP_SALES_FACTS, context),
       readCollectionsFacts([range], REP_COLLECTIONS_FACTS, context),
-      User.find().select("firstName lastName status").lean(),
+      members,
     ]);
     const facts = [...sales, ...money];
     // Shared out once, not searched again for every person.

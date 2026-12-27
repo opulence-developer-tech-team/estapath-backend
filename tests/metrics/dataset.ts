@@ -7,6 +7,9 @@ import { Organization } from "../../src/organization/entity";
 import { OrganizationCreatedVia } from "../../src/organization/enum";
 import { User } from "../../src/user/entity";
 import { Permission, Role, UserStatus } from "../../src/user/enum";
+import { userService } from "../../src/user/service";
+import { auditEventService } from "../../src/auditEvent/service";
+import { AuditAction, AuditEntity } from "../../src/auditEvent/enum";
 import { authUtil } from "../../src/utils/auth";
 import { transactionUtil } from "../../src/utils/transaction";
 import { Estate } from "../../src/estate/entity";
@@ -79,13 +82,23 @@ export class World {
   }
 
   public async person(firstName: string, role = Role.SalesRep) {
-    const email = role === Role.OwnerAdmin ? this.ownerEmail : uniqueEmail(firstName.toLowerCase());
+    const email = role === Role.OwnerAdmin && !this.actor ? this.ownerEmail : uniqueEmail(firstName.toLowerCase());
     this.emails.set(firstName, email);
     const passwordHash = await authUtil.hashPassword(PASSWORD);
     const user = await this.inOrg(() =>
       User.create({ organizationId: this.organizationId, firstName, lastName: "Test", email, passwordHash, role, permissions: role === Role.SalesRep ? [Permission.RecordPayments] : [], status: UserStatus.Active, emailVerified: true })
     );
     return user._id;
+  }
+
+  // As the Team page does it: the change and its line in the activity log.
+  public changeRole(userId: Types.ObjectId, to: Role, on: string) {
+    return this.tx(on, async (session) => {
+      const user = (await User.findById(userId).session(session))!;
+      const from = user.role;
+      await userService.setRole(user, to, session);
+      await auditEventService.record({ action: AuditAction.UserRoleChanged, entity: AuditEntity.User, entityId: userId, details: { from, to } }, session);
+    });
   }
 
   public async deactivate(userId: Types.ObjectId, on: string) {

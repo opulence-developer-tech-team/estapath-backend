@@ -19,7 +19,7 @@ beforeAll(async () => {
   company = await buildLargeCompany({ buyers: 5000, sales: 1000, reps: 30 });
   const db = mongoose.connection.db!;
   const count = (name: string) => db.collection(name).countDocuments();
-  process.stdout.write(`\nBuilt in ${Math.round((Date.now() - started) / 1000)} s: ${await count("buyers")} buyers, ${await count("sales")} sales, ${await count("ledgerentries")} ledger entries, ${await count("timelineevents")} timeline events\n`);
+  process.stdout.write(`\nBuilt in ${Math.round((Date.now() - started) / 1000)} s: ${await count("buyers")} buyers, ${await count("sales")} sales, ${await count("ledgerentries")} ledger entries, ${await count("timelineevents")} timeline events, ${await count("auditevents")} activity log events\n`);
 }, 600_000);
 
 it(`every route's p95 is under ${LIMIT_MS} ms`, async () => {

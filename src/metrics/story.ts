@@ -4,7 +4,7 @@ import { TimelineEvent } from "../timeline/entity";
 import { CallOutcome, SystemEventType, TimelineKind } from "../timeline/enum";
 import { zonedTime } from "../utils/zonedTime";
 import { BEFORE_QUALIFIED, MET_AT_ONCE, QUALIFIED_ON } from "./constants";
-import { IBuyerStory, IMetricBuyer, IStageStep } from "./interface";
+import { IBuyerStory, IMetricBuyer, IStageStep, WasRep } from "./interface";
 
 interface IStoryEvent {
   _id: Types.ObjectId;
@@ -73,8 +73,14 @@ export const isImported = (buyer: Pick<IMetricBuyer, "importBatchId" | "source">
 
 const nowWith = (buyer: IMetricBuyer) => (buyer.assignedUserId ? String(buyer.assignedUserId) : undefined);
 
-// The first rep the buyer was given to: a later move is not a new enquiry.
-export const firstRep = (buyer: IMetricBuyer, story?: IBuyerStory) => (story?.reps.length ? story.reps.find((step) => step.repId)?.repId : nowWith(buyer));
+// The first person given the buyer, an Owner/Admin included.
+export const firstHolder = (buyer: IMetricBuyer, story?: IBuyerStory) => (story?.reps.length ? story.reps.find((step) => step.repId)?.repId : nowWith(buyer));
+
+// Whose enquiry it is (16 §7.3): the first person who was a sales rep when
+// given the buyer, even if an Owner/Admin had them first; otherwise the first
+// Owner/Admin. A later move is not a new enquiry.
+export const enquiryRep = (buyer: IMetricBuyer, story: IBuyerStory | undefined, wasRep: WasRep) =>
+  story?.reps.find((step) => step.repId && wasRep(step.repId, step.at ?? buyer.enquiredAt))?.repId ?? firstHolder(buyer, story);
 
 // The buyer's rep at a moment, and since when.
 export const repAt = (buyer: IMetricBuyer, story: IBuyerStory | undefined, at: Date) => {

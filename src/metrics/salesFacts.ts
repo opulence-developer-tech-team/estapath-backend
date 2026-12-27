@@ -9,9 +9,10 @@ import { TimelineEvent } from "../timeline/entity";
 import { SystemEventType, TimelineKind } from "../timeline/enum";
 import { QUALIFIED_ON } from "./constants";
 import { MetricKey } from "./enum";
-import { IFact, IMetricBuyer, IRange } from "./interface";
+import { IFact, IMetricBuyer, IRange, WasRep } from "./interface";
 import { inRange } from "./period";
-import { firstContact, firstQualified, firstRep, isImported, Reached, readFirstContacts, readNotSent, readStories, repAt } from "./story";
+import { readRoles } from "./roles";
+import { enquiryRep, firstContact, firstHolder, firstQualified, isImported, Reached, readFirstContacts, readNotSent, readStories, repAt } from "./story";
 
 export const BUYER_FIELDS = "enquiredAt source importBatchId assignedUserId isDeleted";
 
@@ -59,11 +60,11 @@ export const readCompanyEnquiries = async (ranges: IRange[]): Promise<IFact[]> =
  * `wanted` is read. Who may see which is decided by whoever asks: every fact
  * says whose it is, unless `isCompany`: then nobody asks.
  */
-export const readSalesFacts = async (ranges: IRange[], wanted: readonly MetricKey[], context: { timeZone: string; now: Date; currency: string; isCompany?: boolean }): Promise<IFact[]> => {
+export const readSalesFacts = async (ranges: IRange[], wanted: readonly MetricKey[], context: { timeZone: string; now: Date; currency: string; isCompany?: boolean; roles?: Promise<WasRep> }): Promise<IFact[]> => {
   const wants = (metrics: readonly MetricKey[]) => metrics.some((metric) => wanted.includes(metric));
   const counts = (fact: IFact) => ranges.some((range) => inRange(fact, range));
 
-  const [enquiries, reached, visits, sales, followUps, notSent] = await Promise.all([
+  const [enquiries, reached, visits, sales, followUps, notSent, wasRep] = await Promise.all([
     wants([...ENQUIRY, ...CONTACT]) ? Buyer.find(enquiredIn(ranges)).select(BUYER_FIELDS).lean<IMetricBuyer[]>() : [],
     // Buyers who came to Qualified, or past it, in these periods: whether it
     // was the first time is read from their whole story below.
@@ -93,6 +94,8 @@ export const readSalesFacts = async (ranges: IRange[], wanted: readonly MetricKe
       ? Buyer.find(overdueFollowUpQuery(context.now, context.timeZone)).select("assignedUserId nextActionAt").lean<{ _id: Types.ObjectId; assignedUserId?: Types.ObjectId; nextActionAt: Date }[]>()
       : [],
     wants(CONTACT) ? readNotSent() : [],
+    // Read once by a caller that reads more than one set of facts.
+    wants(ENQUIRY) && !context.isCompany ? (context.roles ?? readRoles()) : undefined,
   ]);
 
   const known = new Map(enquiries.map((buyer) => [String(buyer._id), buyer]));
@@ -121,11 +124,11 @@ export const readSalesFacts = async (ranges: IRange[], wanted: readonly MetricKe
   for (const buyer of enquiries) {
     const story = stories.get(String(buyer._id));
     const fact = { id: buyer._id, buyerId: buyer._id, at: buyer.enquiredAt };
-    facts.push({ ...fact, metric: MetricKey.Enquiries, repId: firstRep(buyer, story) });
+    facts.push({ ...fact, metric: MetricKey.Enquiries, repId: wasRep && enquiryRep(buyer, story, wasRep) });
     if (!wants(CONTACT)) continue;
     const contact = firstContact(buyer, story, [contacts.get(String(buyer._id)) ?? [], visitsOf.get(String(buyer._id)) ?? []].flat());
     if (contact.reached === Reached.Timed) facts.push({ ...fact, metric: MetricKey.FirstContact, repId: contact.repId, minutes: contact.minutes, repMinutes: contact.repMinutes });
-    else if (contact.reached === Reached.NotTimed) facts.push({ ...fact, metric: MetricKey.NotTimed, repId: firstRep(buyer, story) });
+    else if (contact.reached === Reached.NotTimed) facts.push({ ...fact, metric: MetricKey.NotTimed, repId: firstHolder(buyer, story) });
     else facts.push({ ...fact, metric: MetricKey.NotYetContacted, repId: text(buyer.assignedUserId) });
   }
 

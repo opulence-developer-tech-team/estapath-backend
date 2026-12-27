@@ -7,6 +7,9 @@ import { AiSuggestionKind, AiSuggestionStatus } from "../../src/aiSuggestion/enu
 import { MessagePurpose } from "../../src/timeline/enum";
 import { zonedTime } from "../../src/utils/zonedTime";
 import { World } from "../metrics/dataset";
+import { AuditAction, AuditEntity, AuditScope } from "../../src/auditEvent/enum";
+import { Role } from "../../src/user/enum";
+import { ActorType } from "../../src/utils/enum";
 
 // 16 §12.3: a company with 5,000 buyers, 1,000 sales and 12 months behind it.
 // A few real stories a month go through the app's own services; their records
@@ -114,5 +117,12 @@ export const buildLargeCompany = async ({ buyers, sales, reps: repCount }: { buy
     await multiply(await record(quietStory(from, rep, source)), leadsEach - 1);
   }
   realTime();
+  // Every sign-in is in the activity log beside the role changes that say
+  // whose an enquiry was (16 §7.3): two a day each, for the whole time, and
+  // ten people who were an Owner/Admin for their first month.
+  const event = (entityId: Types.ObjectId, action: AuditAction, days: number, more = {}) => ({ _id: new Types.ObjectId(), scope: AuditScope.Organization, organizationId: world.organizationId, actorType: ActorType.User, actorId: entityId, entity: AuditEntity.User, entityId, action, createdAt: new Date(`${on(start, days)}T08:00:00.000Z`), ...more });
+  const signIns = reps.flatMap((rep) => Array.from({ length: MONTHS * 60 }, (_, index) => event(rep, AuditAction.UserLoggedIn, index >> 1)));
+  const changes = reps.slice(0, 10).map((rep) => event(rep, AuditAction.UserRoleChanged, 30, { details: { from: Role.OwnerAdmin, to: Role.SalesRep } }));
+  await db.collection("auditevents").insertMany([...signIns, ...changes]);
   return { world, reps, today };
 };

@@ -3,7 +3,7 @@ import { Types } from "mongoose";
 import { BuyerSource, BuyerStage } from "../../src/buyer/enum";
 import { comparisonFor, chosenDates, inRange, isRealDate, rangeOf } from "../../src/metrics/period";
 import { average, median, rate } from "../../src/metrics/figures";
-import { firstContact, firstQualified, firstRep, Reached, repAt } from "../../src/metrics/story";
+import { enquiryRep, firstContact, firstHolder, firstQualified, Reached, repAt } from "../../src/metrics/story";
 import { ComparisonKind, RateStep } from "../../src/metrics/enum";
 import { IBuyerStory, IMetricBuyer } from "../../src/metrics/interface";
 
@@ -98,12 +98,24 @@ describe("time to first contact (16 §5)", () => {
 it("who had the buyer, first and at a moment", () => {
   const buyer = { _id: new Types.ObjectId(), assignedUserId: new Types.ObjectId() } as IMetricBuyer;
   const story: IBuyerStory = { stages: [], reps: [{ at: at("2026-08-01 09:00") }, { at: at("2026-08-02 09:00"), repId: "a" }, { at: at("2026-08-03 09:00"), repId: "b" }] };
-  expect(firstRep(buyer, story)).toBe("a");
+  expect(firstHolder(buyer, story)).toBe("a");
   expect(["2026-08-01 10:00", "2026-08-02 10:00", "2026-08-04 10:00"].map((when) => repAt(buyer, story, at(when)).repId)).toEqual([undefined, "a", "b"]);
   // No history kept: whoever has them now.
-  expect(firstRep(buyer)).toBe(String(buyer.assignedUserId));
-  // An Owner who adds a buyer with "Assign to: Me" had them first, and passing them on doesn't change that (16 §7.3).
-  expect(firstRep(buyer, { stages: [], reps: [{ at: at("2026-08-01 09:00"), repId: "owner" }, { at: at("2026-08-01 09:01"), repId: "a" }] })).toBe("owner");
+  expect(firstHolder(buyer)).toBe(String(buyer.assignedUserId));
+});
+
+it("whose enquiry it is: the first who was a sales rep when given the buyer (16 §7.3)", () => {
+  const buyer = { _id: new Types.ObjectId(), enquiredAt: at("2026-08-01 09:00"), assignedUserId: "b" as unknown } as IMetricBuyer;
+  const given = (...reps: [string, string | undefined][]): IBuyerStory => ({ stages: [], reps: reps.map(([when, repId]) => ({ at: at(when), repId })) });
+  // "changed" became a rep on 2 August at 09:00.
+  const wasRep = (userId: string, when: Date) => ["a", "b"].includes(userId) || (userId === "changed" && when >= at("2026-08-02 09:00"));
+  expect(enquiryRep(buyer, given(["2026-08-01 09:00", "owner"], ["2026-08-01 09:01", "a"], ["2026-08-03 09:00", "b"]), wasRep)).toBe("a");
+  expect(enquiryRep(buyer, given(["2026-08-01 09:00", undefined], ["2026-08-01 10:00", "owner"], ["2026-08-01 11:00", "owner2"]), wasRep)).toBe("owner");
+  expect(enquiryRep(buyer, given(["2026-08-01 09:00", undefined]), wasRep)).toBeUndefined();
+  expect(enquiryRep(buyer, given(["2026-08-01 09:00", "changed"], ["2026-08-04 09:00", "b"]), wasRep)).toBe("b");
+  expect(enquiryRep(buyer, given(["2026-08-02 09:00", "changed"], ["2026-08-04 09:00", "b"]), wasRep)).toBe("changed");
+  // No history kept: whoever has them now.
+  expect(enquiryRep(buyer, undefined, wasRep)).toBe("b");
 });
 
 it("rates: none under 20 enquiries, then whole numbers, halves up (16 §4.7)", () => {
