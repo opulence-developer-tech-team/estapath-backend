@@ -75,7 +75,7 @@ export const getInvitationTemplate = (
      <p>${escapeHtml(inviterName)} invited you to join ${organization} on ${BRAND_NAME} as ${escapeHtml(roleLabel)}.</p>
      <p style="margin:28px 0;"><a href="${link}" style="display:inline-block;padding:12px 22px;background:${BRAND_PRIMARY};color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">Accept invitation</a></p>
      <p>The link works once and expires in ${expiresInDays} days.</p>
-     <p style="font-size:12px;color:#888;word-break:break-all;">If the button doesn't work, copy this link into your browser: ${link}</p>`,
+     <p style="font-size:12px;color:#888;">If the button doesn't work, copy this link into your browser: <span style="word-break:break-all;">${link}</span></p>`,
     `Join ${organizationName} on ${BRAND_NAME}`
   );
 };

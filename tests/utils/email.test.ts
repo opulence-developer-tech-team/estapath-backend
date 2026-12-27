@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   emailToText,
+  getAiSpendAlertTemplate,
   getEmailVerificationTemplate,
   getEstapathEmailTemplate,
   getInvitationTemplate,
@@ -22,8 +23,20 @@ describe("email text for the log transport", () => {
   });
 
   it("shows the link as plain text in the email itself, for mail apps that hide buttons", () => {
-    const html = getInvitationTemplate("Demo Estates Ltd", "Ada Obi", "Sales rep", acceptUrl, 7);
-    expect(html).toContain(`copy this link into your browser: ${acceptUrl.replace("&", "&amp;")}`);
+    const text = emailToText(getInvitationTemplate("Demo Estates Ltd", "Ada Obi", "Sales rep", acceptUrl, 7));
+    expect(text).toContain(`copy this link into your browser: ${acceptUrl}`);
+  });
+
+  // Phase 7 Stage 1 (1D.4): the whole paragraph broke in the middle of words.
+  it("may break the link anywhere, and never a word, in every email", () => {
+    const emails = [
+      getInvitationTemplate("Demo Estates Ltd", "Ada Obi", "Sales rep", acceptUrl, 7),
+      getEmailVerificationTemplate("Ada", "482913", 10),
+      getPasswordResetTemplate("Ada", "482913", 10),
+      getAiSpendAlertTemplate("Ada", 80, "USD 16", "USD 20", false),
+    ];
+    const breaking = emails.map((html) => [...html.matchAll(/<(\w+)[^>]*(?:word-break|overflow-wrap|word-wrap|line-break|hyphens)[^>]*>([^<]*)/g)].map((match) => [match[1], match[2]]));
+    expect(breaking).toEqual([[["span", acceptUrl.replace("&", "&amp;")]], [], [], []]);
   });
 
   it("keeps the whole code email, untruncated", () => {
