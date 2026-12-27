@@ -23,6 +23,11 @@ class MetricsController {
     return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: DONE, data });
   }
 
+  public async sources(req: CustomRequest, res: Response) {
+    const data = await metricsService.sources(req.organization!, utils.input<IPeriodQuery>(res, RequestSource.Query));
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: DONE, data });
+  }
+
   public async rows(req: CustomRequest, res: Response) {
     const data = await metricsService.rows(req.user!, req.organization!, utils.input<IRowsQuery>(res, RequestSource.Query));
     return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: DONE, data });

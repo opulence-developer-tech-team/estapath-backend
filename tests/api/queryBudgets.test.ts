@@ -167,6 +167,9 @@ const BUDGET: Record<string, number> = {
   "GET /metrics/collections": 14,
   "GET /metrics/collections (rep)": 14,
   "GET /metrics/reps": 13,
+  // 16 §12.1 guessed 10: campaigns, first touches, their buyers, and those
+  // buyers' visits and sales each come from their own collection.
+  "GET /metrics/sources": 13,
   "GET /metrics/rows (enquiries)": 4,
   "GET /metrics/rows (purchases)": 7,
   "GET /metrics/rows (collected)": 7,
@@ -446,6 +449,10 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /metrics/rows (purchases)", "get", "/api/v1/metrics/rows?metric=purchases");
     await call("GET /metrics/collections", "get", `/api/v1/metrics/collections?from=${zonedTime.addCalendarDays(today(), -30)}`);
     await call("GET /metrics/reps", "get", `/api/v1/metrics/reps?from=${zonedTime.addCalendarDays(today(), -30)}`);
+    // A campaign that brought somebody, so its costs are worked out too.
+    const { campaign } = (await owner.post("/api/v1/campaigns").set("Idempotency-Key", key()).send({ name: "Budget Campaign", platform: "facebook", destinationChannel: "whatsapp", destinationPhone: "0803 100 2000", leadCaptureMethod: "tracked_link", adSpendMinor: M })).body.data;
+    expect((await owner.post("/api/v1/buyers").set("Idempotency-Key", key()).send({ name: "Budget Lead", phone: "08079000002", source: "facebook", campaignId: campaign.id })).status).toBe(201);
+    await call("GET /metrics/sources", "get", `/api/v1/metrics/sources?from=${zonedTime.addCalendarDays(today(), -30)}`);
     await call("GET /metrics/rows (collected)", "get", "/api/v1/metrics/rows?metric=collected");
     await call("GET /metrics/rows (overdue)", "get", "/api/v1/metrics/rows?metric=overdue");
 

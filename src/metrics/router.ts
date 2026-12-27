@@ -34,6 +34,13 @@ MetricsRouter.get("/collections", [metricsValidator.period], utils.wrapAsync(met
 MetricsRouter.get("/reps", [owner, metricsValidator.dates], utils.wrapAsync(metricsController.reps.bind(metricsController)));
 
 /**
+ * @route GET /api/v1/metrics/sources
+ * @desc What each source and campaign brought in the dates; what each campaign cost since it began (16 §7.1, §7.2)
+ * @access Owner/Admin
+ */
+MetricsRouter.get("/sources", [owner, metricsValidator.dates], utils.wrapAsync(metricsController.sources.bind(metricsController)));
+
+/**
  * @route GET /api/v1/metrics/rows
  * @desc The records behind one figure, in pages: as many as the figure says (16 §11.3)
  * @access Owner/Admin; sales reps (their own only, and nothing about a buyer now with someone else)

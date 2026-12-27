@@ -12,10 +12,11 @@ import { zonedTime } from "../utils/zonedTime";
 import { METRIC_LIMITS, NO_REP } from "./constants";
 import { ComparisonBasis, MetricKey } from "./enum";
 import { belongsTo, EVERYONE, total, Whose } from "./figures";
-import { ICollectionsMetrics, IFact, IMetricRow, IMetricRows, IPeriodHeader, IPeriodQuery, IRange, IRepsMetrics, IRowsQuery, ISalesMetrics } from "./interface";
+import { ICollectionsMetrics, IFact, IMetricRow, IMetricRows, IPeriodHeader, IPeriodQuery, IRange, IRepsMetrics, IRowsQuery, ISalesMetrics, ISourcesMetrics } from "./interface";
 import { chosenDates, comparisonFor, rangeOf } from "./period";
 import { COLLECTIONS_FACTS, readCollectionsFacts } from "./collectionsFacts";
 import { enquiredIn, readSalesFacts, SALES_FACTS } from "./salesFacts";
+import { SOURCE_SALES_FACTS, sourcesSummary } from "./sources";
 import { collectionsSummary, REP_COLLECTIONS_FACTS, REP_SALES_FACTS, repSummary, salesSummary } from "./summaries";
 
 type Reader = Pick<IUser, "_id" | "role">;
@@ -96,6 +97,14 @@ class MetricsService {
       .map((member) => ({ id: String(member._id), name: `${member.firstName} ${member.lastName}`.trim(), hasAccess: member.status === UserStatus.Active, ...row(String(member._id)) }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     return { period: header, currency: company.currency, everyone: row(EVERYONE), people, ...(isAnyones(undefined) && { noRep: row(undefined) }) };
+  }
+
+  // By where buyers came from, by campaign, and the campaigns' costs (16 §7).
+  public async sources(company: Company, query: IPeriodQuery, now = new Date()): Promise<ISourcesMetrics> {
+    const { range, header } = this.period(company, query, now);
+    const context = { timeZone: company.timezone, now, currency: company.currency };
+    const [sales, money] = await Promise.all([readSalesFacts([range], SOURCE_SALES_FACTS, context), readCollectionsFacts([range], [MetricKey.Collected], context)]);
+    return { period: header, currency: company.currency, ...(await sourcesSummary([...sales, ...money], range, company.currency)) };
   }
 
   // The dashboard's card: this month's enquiries, by the same rule (2.4).

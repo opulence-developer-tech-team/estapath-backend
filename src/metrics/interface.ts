@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { BuyerSource, BuyerStage } from "../buyer/enum";
+import { CampaignPlatform } from "../campaign/enum";
 import { ComparisonBasis, ComparisonKind, MetricKey, RateStep } from "./enum";
 
 // Calendar dates, first and last day included, and the instants they cover.
@@ -144,6 +145,45 @@ export interface IRepsMetrics {
   people: (IRepFigures & { id: string; name: string; hasAccess: boolean })[];
   // What belongs to nobody yet; left out when there is nothing.
   noRep?: IRepFigures;
+}
+
+export interface ISourceFigures {
+  enquiries: number;
+  qualified: number;
+  completed: number;
+  purchases: number;
+  valueMinor: number;
+  collectedMinor: number;
+}
+
+interface ICampaignName {
+  id: string;
+  name: string;
+  platform: CampaignPlatform;
+  isRemoved?: true;
+}
+
+// Since the campaign began, whatever the dates: its spend was typed as one
+// amount, with no days. A cost is missing when no spend was typed, or when
+// nobody came.
+export interface ICampaignCost extends ICampaignName {
+  spentMinor?: number;
+  enquiries: number;
+  completed: number;
+  sales: number;
+  perEnquiryMinor?: number;
+  perInspectionMinor?: number;
+  perSaleMinor?: number;
+}
+
+export interface ISourcesMetrics {
+  period: IPeriodHeader;
+  currency: string;
+  everything: ISourceFigures;
+  sources: (ISourceFigures & { source: BuyerSource })[];
+  campaigns: (ISourceFigures & ICampaignName)[];
+  noCampaign: ISourceFigures;
+  costs: ICampaignCost[];
 }
 
 export interface IPeriodQuery {
