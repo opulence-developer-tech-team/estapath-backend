@@ -23,6 +23,11 @@ The parent folder is not a repository and nothing depends on it. `docker compose
 
 Secrets live only in `.env` / `.env.local`, which git ignores. Never commit them, and never copy secrets from other projects.
 
+**Claude Code can't open `.env` (27 December 2026).** Each repo's `.claude/settings.json` denies reading and editing `.env` and every `.env.…` file, in any folder, except `.env.example`. The rules follow [Claude Code's permissions page](https://code.claude.com/docs/en/permissions). Git tracks that one file and ignores the rest of `.claude/`, `settings.local.json` included.
+- **It was proved on dummy files** in a throwaway folder with the same settings, in a new session (version 2.1.358): `.env`, `.env.local`, `.env.production`, `sub/deep/.env` and `sub/.env.staging.local` could not be read, `sub/.env` could not be written, and `cat .env` was refused. Both `.env.example` files opened normally.
+- **What it doesn't stop:** a script or program that opens the file by itself. In the same test, a two-line Python script printed the dummy `.env`. So do `npm run dev`, Docker Compose and anything else that loads it, and a search that never names it (`grep -r word .`). It is a guard against opening the file by mistake, not a lock. Never print what those programs load.
+- **It counts only when Claude is started in that repo's folder.** Claude Code reads the shared settings from the folder the session starts in. Started in the folder above both repos, it reads neither file: in the same test, a dummy `repo/.env` opened. Start it inside a repo, or put the same rules in your own `~/.claude/settings.json`, which apply everywhere.
+
 ## 3. Run everything with Docker
 
 ```bash
@@ -97,11 +102,12 @@ WALKTHROUGH_RESET_MONGODB_URI="mongodb://127.0.0.1:27018/estapath-test?directCon
    ```
 
    It is read-only: counts and digests of the seeded money, with the same guards as the reset. Record ids are in the digest, so the local database and Atlas each have their own.
-3. **Four full passes on the local database** with zero failures:
-   - development mode, phone on slow 3G;
-   - development mode, desktop;
+3. **Three full passes on the local database** with zero failures:
    - production mode, phone on slow 3G;
-   - production mode, desktop.
+   - production mode, desktop;
+   - development mode, desktop.
+
+   Development mode on a phone was dropped on 27 December 2026 (the owner), to save about an hour a run. Reports up to Phase 6 have four passes.
 
    Each pass starts from the reset. No failure is accepted.
 4. **A short Atlas check, 20 to 30 minutes.**
@@ -533,7 +539,7 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
 - It also records, per view, the font files requested, their bytes, and the characters on screen that Inter's latin-ext face covers (24 December). On the six screens latin-ext should not be requested unless a name on screen has a letter such as ṣ or ǹ: "₦" is drawn by the system font (doc 10 §8.13).
 - **The 2.5 s budget is enforced**: the run fails if a screen in `SERVER_FIRST_SCREENS` (`e2e/perf/screens.ts`) shows its content later than `CONTENT_BUDGET_MS` on a first visit with a fresh session.
 - Use a new `PERF_LABEL` for every measurement; never reuse an old one.
-- **A speed check is three phone runs, judged by the median (25 December 2026, doc 10 §8.14).** Run `PERF_LABEL=<label> npm run perf:phone`: three phone runs, every run printed, and each screen's median "usable" time held to its limit (7,300 ms; a buyer 7,600 ms). One run over a limit is reported, not failed, because a single run moves by about ±0.2 s. Content within 2.5 s is still checked on every run. Then one desktop run: `PERF_LABEL=<label> npm run perf:pages -- --project=desktop`.
+- **A speed check is three phone runs, judged by the median (25 December 2026, doc 10 §8.14).** Run `PERF_LABEL=<label> npm run perf:phone`: three phone runs, every run printed, and each screen's median "usable" time held to its limit (7,300 ms; a buyer 7,600 ms; the daily list 7,500 ms, set on 27 December 2026). These are limits against getting worse, not the goal: Phase 8 cuts the first visit's JavaScript. One run over a limit is reported, not failed, because a single run moves by about ±0.2 s. Content within 2.5 s is still checked on every run. Then one desktop run: `PERF_LABEL=<label> npm run perf:pages -- --project=desktop`.
 - **When a speed check fails (26 December 2026, doc 10 §8.14).**
   - Run it again **once**, in full, and report both checks: `PERF_RECHECK_OF=<first label> PERF_LABEL=<new label> npm run perf:phone`. If the second fails too, or the same screen misses the content limit again, it is a real miss: find the cause.
   - Before every screen, each run records the machine's load average and free memory (`machine` in the results JSON, and on each printed line). Read these before saying the machine was slow.

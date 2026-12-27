@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (27 December 2026: Phase 6 built and verified, waiting for the owner's review; details below)
+## Current state (27 December 2026: Phase 6 approved; Phase 7, Stage 1 in progress; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -70,7 +70,7 @@
 
 **Phase 5d was approved on 26 December 2026** on backend `fab858b` and frontend `2dba2b8`, after the closing fixes and the final fixes (the sections "5d closing fixes" and "5d final fixes" below).
 
-**27 December: Phase 6 (the daily list and drafted messages) is built and verified, waiting for the owner's review.** The design, [15-daily-list-design.md](docs/architecture/15-daily-list-design.md), was approved on 26 December ("APPROVED: BUILD PHASE 6"). See the section "Phase 6, Stage 2" below. Phase 7 has not started.
+**Phase 6 (the daily list and drafted messages) was approved on 27 December 2026.** The app code is backend `ba356d2` and frontend `1e8850b`; the last documents commit is backend `b40e45d`. The design is [15-daily-list-design.md](docs/architecture/15-daily-list-design.md). See the section "Phase 6, Stage 2" below for what is not proved. No Phase 7 code is written until the owner writes "APPROVED: BUILD PHASE 7".
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -616,7 +616,7 @@ How I read 04 and 07 where they leave room (please check):
 **Later items (not in 5d):**
 - Editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3), so the AI helper works there too.
 
-## Phase 6, Stage 2: built and verified (27 December 2026, waiting for review)
+## Phase 6, Stage 2: built and verified (27 December 2026, approved 27 December 2026)
 
 **What was built,** in four slices:
 1. The daily list: who is on it, the order, the reason, the Owner's view, and Today as a rep's home.
@@ -649,9 +649,14 @@ Also the new logo, and items 2.1 to 2.5.
 - "Write a message" tapped offline made the button vanish (`39e0d95`);
 - the quiet hours note said "It's late" before 8 in the morning (`1e8850b`).
 
-**Not proved yet:** the "Before launch" list under "Next".
+**Not proved** (recorded at the approval):
+- how well the real AI writes: every test used the fake provider;
+- a real sales rep on a real phone;
+- the cause of the slow Dashboard runs in the first speed check, `p6-end` (doc 10 §8.16).
 
-**For the owner to decide:** a "usable" limit for the daily list on a phone's first visit. Proposed: 7,500 ms (its medians were 7,133 to 7,173 ms).
+The checks still to make are under "Before launch" in "Next".
+
+**The daily list's "usable" limit** on a phone's first visit is **7,500 ms** (owner, 27 December 2026; its medians were 7,133 to 7,173 ms). It is a limit against getting worse, not the goal: Phase 8 cuts the first visit's JavaScript.
 
 **Seen, not changed** (older than this phase): on a phone, the invitation email's "copy this link" line breaks in the middle of a word (`src/utils/template.ts`).
 
@@ -1134,10 +1139,10 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The owner reviews Phase 6 (the section "Phase 6, Stage 2" above). Phase 7 starts only after that.
+1. Phase 7 (dashboard and metrics), Stage 1: working rules, a security review, small items and the design document. The build starts only after the owner writes "APPROVED: BUILD PHASE 7".
 2. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
 3. Phase 8: load the receipt-reading card on the buyer's page when it is tapped (22 KB, doc 10 §8.16).
-4. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8, now with `chatimports`), cut the first visit's JavaScript, CI, staging and the security review (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
+4. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8, now with `chatimports`), cut the first visit's JavaScript, CI, staging, a load test on staging, live error alerts to the owner, and the independent human security review before any pilot (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
 
 ### Before launch
 

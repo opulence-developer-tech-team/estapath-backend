@@ -464,7 +464,7 @@ No other speed work was started; the owner decides at the Stage 1 review.
 
 ### 8.14 How a speed check is judged: three phone runs, the median (owner, 25 December 2026)
 
-**The rule.** A speed check is **three phone runs**. Each screen's **median** "usable" time, over the three runs, is held to its limit: 7,300 ms (dashboard, collections, buyers list, payments, a sale) and 7,600 ms (a buyer). The limits are unchanged. Every run is reported, not only the median. Content within 2.5 s on a first visit is still checked **on every run**: one run over it fails the check.
+**The rule.** A speed check is **three phone runs**. Each screen's **median** "usable" time, over the three runs, is held to its limit: 7,300 ms (dashboard, collections, buyers list, payments, a sale), 7,600 ms (a buyer) and, since 27 December 2026, 7,500 ms (the daily list, §8.16). The other limits are unchanged. Every run is reported, not only the median. Content within 2.5 s on a first visit is still checked **on every run**: one run over it fails the check.
 
 **Why.** On this machine a single run moves by about ±0.2 s in "usable". In the closing-fix runs (25 December 2026) each of three runs had one or two screens just over a limit, a different screen each time, while no screen's median was over. One run judged alone fails on noise and says nothing about the code. The median of three is not moved by one slow run, but a screen that really got slower moves it.
 
@@ -523,7 +523,7 @@ Source: `Fast4GConditions` in [`front_end/core/sdk/NetworkManager.ts`](https://r
 
 The extra time was therefore in the browser, on this Mac. **What kept it busy is not known.** The full recheck passed on every screen and every run.
 
-**The daily list** has no limit yet. Its medians were 7,166 (`p6-final`), 7,173 (`p6-fixed`) and 7,170 (`p6-end`). **Proposed to the owner: 7,500 ms.** It is not set in the code.
+**The daily list's limit is 7,500 ms** (owner, 27 December 2026; `USABLE_LIMIT_MS` in `e2e/perf/limits.ts`). Its medians were 7,166 (`p6-final`), 7,173 (`p6-fixed`) and 7,170 ms (`p6-end`), before it had one. **This is a limit against getting worse, not the goal:** Phase 8 cuts the first visit's JavaScript.
 
 **Slow return visits and taps, and their causes** (`p6-end` medians):
 - Chat review and Imported messages, coming back: 1,926 and 1,912 ms. These two screens are not built the design C way, so the browser reads their data after the scripts have started.

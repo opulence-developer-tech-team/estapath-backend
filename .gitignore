@@ -18,3 +18,7 @@ coverage/
 .vscode/
 .idea/
 *.log
+
+# Claude Code: the shared settings are tracked, personal ones never
+.claude/*
+!.claude/settings.json

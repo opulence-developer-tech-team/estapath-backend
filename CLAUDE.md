@@ -71,7 +71,7 @@ If the docs and the code disagree, ask the owner; don't guess.
 - **Unit and API tests:** `npm test` (in-memory replica set) and `npm run typecheck`.
 - **Docker-stack, walkthrough and design-shot runs use the local test database** (`docker-compose.localdb.yml`; RUNBOOK §3, "The local test database").
 - **Verifying a phase:**
-  - four full passes on the local database (development and production, each on phone slow 3G and on desktop), zero failures;
+  - three full passes on the local database, zero failures: production on a phone (slow 3G), production on a desktop, development on a desktop (the owner dropped development phone on 27 December 2026);
   - one short Atlas check (production, phone); rule B applies only there;
   - a seeded-money snapshot (`npm run walkthrough:money-snapshot`) before and after, on both databases.
 - **The walkthrough's steps soft-fail**, so always read the results JSON, not just Playwright's summary.
