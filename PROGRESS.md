@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (27 December 2026: Phase 6 approved; Phase 7, Stage 1 in progress; details below)
+## Current state (27 December 2026: Phase 6 approved; Phase 7, Stage 1 waiting for review; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -616,6 +616,33 @@ How I read 04 and 07 where they leave room (please check):
 **Later items (not in 5d):**
 - Editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3), so the AI helper works there too.
 
+## Phase 7, Stage 1 (27 December 2026, waiting for review)
+
+The design is [16-metrics-design.md](docs/architecture/16-metrics-design.md). No Phase 7 code is written.
+
+**Small items,** each with a test that failed first:
+- AI drafts are refused by topic as well as by phrase (`97f0d05`). A hint with no topic word can still pass (doc 15 §6.5); the rep reads every message before sending.
+- Overdue follow-ups mean one thing on the dashboard, Today and the buyers list: due before today (`ff69f38`; frontend `dfefada`, `b43324a`).
+- Inspection messages say "on Monday 28 December (tomorrow)" (`0265233`).
+- In emails only the link may break in the middle (`5a9565c`).
+
+**Security review** (`/security-review` on ten areas, in clones that were then deleted). Found and fixed, each with a test that failed first:
+
+| Finding | Severity | Fixed in |
+| --- | --- | --- |
+| A rep who records payments could match another rep's unmatched payment to their own buyer | Medium; high if they also verify | `1b72278` |
+| A sale's payment list still showed a rep a payment moved to another rep's buyer | Medium | `1b72278` |
+| A duplicate warning gave a rep the reference and link of a payment they may not open | Low | `1b72278`; frontend `f56388e` |
+| An invitation's token was written in the request log | Low | `007bb46` |
+| "Suggest buyer questions" sent typed notes to the AI with names and numbers in them | Low | `007bb46` |
+| The sign-in redirect accepted an address that could leave the site | Low, not shown to work | frontend `f56388e` |
+
+It reads code only. It does not look for denial of service, missing rate limits, known holes in dependencies, secrets on disk, or server, Docker and Atlas settings. It does not replace the independent review planned in Phase 8.
+
+**Found while designing:** the dashboard's "enquired this month" counts imported buyers, against Q36. Slice 7.1 fixes it, with a failing test first.
+
+**Tests on the final code** (backend `c2946ac`, frontend `f56388e`): backend 2,206; frontend 193 unit and 236 browser tests; lint and both typechecks clean.
+
 ## Phase 6, Stage 2: built and verified (27 December 2026, approved 27 December 2026)
 
 **What was built,** in four slices:
@@ -658,7 +685,7 @@ The checks still to make are under "Before launch" in "Next".
 
 **The daily list's "usable" limit** on a phone's first visit is **7,500 ms** (owner, 27 December 2026; its medians were 7,133 to 7,173 ms). It is a limit against getting worse, not the goal: Phase 8 cuts the first visit's JavaScript.
 
-**Seen, not changed** (older than this phase): on a phone, the invitation email's "copy this link" line breaks in the middle of a word (`src/utils/template.ts`).
+**Seen, not changed** (older than this phase): on a phone, the invitation email's "copy this link" line breaks in the middle of a word (`src/utils/template.ts`). Fixed in Phase 7, Stage 1 (`5a9565c`).
 
 ## Phase 6, Stage 1 (26 December 2026, approved 26 December 2026)
 
@@ -1139,7 +1166,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. Phase 7 (dashboard and metrics), Stage 1: working rules, a security review, small items and the design document. The build starts only after the owner writes "APPROVED: BUILD PHASE 7".
+1. Phase 7 (dashboard and metrics): Stage 1 is done and waits for the owner's review, with the questions in doc 16 §15. The build starts only after the owner writes "APPROVED: BUILD PHASE 7".
 2. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
 3. Phase 8: load the receipt-reading card on the buyer's page when it is tapped (22 KB, doc 10 §8.16).
 4. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8, now with `chatimports`), cut the first visit's JavaScript, CI, staging, a load test on staging, live error alerts to the owner, and the independent human security review before any pilot (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
