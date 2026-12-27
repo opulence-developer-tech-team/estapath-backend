@@ -17,6 +17,13 @@ MetricsRouter.use(isAuth, isVerified);
 MetricsRouter.get("/sales", [metricsValidator.period], utils.wrapAsync(metricsController.sales.bind(metricsController)));
 
 /**
+ * @route GET /api/v1/metrics/collections
+ * @desc Collected and refunded in the dates; outstanding and overdue on the last of them; overdue buyers who paid after a reminder; waiting to be verified now (16 §6)
+ * @access Owner/Admin (everyone, one person with userId, or "none"); sales reps (their buyers now, and reminders they sent)
+ */
+MetricsRouter.get("/collections", [metricsValidator.period], utils.wrapAsync(metricsController.collections.bind(metricsController)));
+
+/**
  * @route GET /api/v1/metrics/rows
  * @desc The records behind one figure, in pages: as many as the figure says (16 §11.3)
  * @access Owner/Admin; sales reps (their own only, and nothing about a buyer now with someone else)

@@ -158,8 +158,18 @@ const BUDGET: Record<string, number> = {
   // adds no round trip.
   "GET /metrics/sales": 8,
   "GET /metrics/sales (rep)": 8,
+  // 16 §12.1 guessed 10 and 5 rows. Each figure lives in its own collection:
+  // payments (three reads: collected, waiting, paid after a reminder),
+  // refunds, sales, accounts, schedules, instalments, ledger, reminders, those
+  // marked not sent, buyers; plus sign-in and organisation. What two figures
+  // share is read once, and the number doesn't grow with the sales or months.
+  // A row that names a sale also reads the sale, its unit and its estate.
+  "GET /metrics/collections": 14,
+  "GET /metrics/collections (rep)": 14,
   "GET /metrics/rows (enquiries)": 4,
   "GET /metrics/rows (purchases)": 7,
+  "GET /metrics/rows (collected)": 7,
+  "GET /metrics/rows (overdue)": 9,
 };
 
 const lines: string[] = [];
@@ -425,6 +435,7 @@ describe("database round trips per endpoint (main screens and money actions)", (
     expect(written.draft.text).toContain("Good day Daily");
     await call("POST /buyers/:id/message-drafts (asked again)", "post", `/api/v1/buyers/${debtRow.buyer.id}/message-drafts`, { purpose: "follow_up", language: "en" });
     await call("GET /metrics/sales (rep)", "get", "/api/v1/metrics/sales");
+    await call("GET /metrics/collections (rep)", "get", "/api/v1/metrics/collections");
     owner = asOwner;
     await call("GET /daily-list (Owner)", "get", "/api/v1/daily-list");
 
@@ -432,6 +443,9 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /metrics/sales", "get", `/api/v1/metrics/sales?from=${zonedTime.addCalendarDays(today(), -30)}`);
     await call("GET /metrics/rows (enquiries)", "get", "/api/v1/metrics/rows?metric=enquiries");
     await call("GET /metrics/rows (purchases)", "get", "/api/v1/metrics/rows?metric=purchases");
+    await call("GET /metrics/collections", "get", `/api/v1/metrics/collections?from=${zonedTime.addCalendarDays(today(), -30)}`);
+    await call("GET /metrics/rows (collected)", "get", "/api/v1/metrics/rows?metric=collected");
+    await call("GET /metrics/rows (overdue)", "get", "/api/v1/metrics/rows?metric=overdue");
 
     const over = counts.filter(([name, count]) => BUDGET[name] !== undefined && count > BUDGET[name]).map(([name, count]) => `${name}: ${count} > ${BUDGET[name]}`);
     expect(over).toEqual([]);

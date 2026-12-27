@@ -12,6 +12,7 @@ import { IUser } from "../user/interface";
 import { paymentService } from "../payment/service";
 import { userService } from "../user/service";
 import { zonedTime } from "../utils/zonedTime";
+import { NET_EXPRESSION, paidIn } from "./collected";
 import { DUE_SOON_DAYS } from "./constants";
 import { byMostOverdue, IOverdueRow, overdueOf, splitCovered } from "./overdue";
 import { ICollections, ICollectionsTotals, IOverdueSale } from "./interface";
@@ -34,12 +35,12 @@ class CollectionsService {
     const rows = await PaymentState.aggregate<{ _id: VerificationStatus; minor: number; count: number }>([
       {
         $match: {
-          paidAt: { $gte: monthStart },
+          ...paidIn([{ start: monthStart }]),
           verificationStatus: { $in: [VerificationStatus.Confirmed, VerificationStatus.PendingVerification] },
           ...(repBuyers && { currentBuyerId: { $in: repBuyers } }),
         },
       },
-      { $group: { _id: "$verificationStatus", minor: { $sum: { $subtract: ["$amountMinor", "$reversedMinor"] } }, count: { $sum: 1 } } },
+      { $group: { _id: "$verificationStatus", minor: { $sum: NET_EXPRESSION }, count: { $sum: 1 } } },
     ]);
     const of = (status: VerificationStatus) => rows.find((row) => row._id === status) ?? { minor: 0, count: 0 };
     return { confirmed: of(VerificationStatus.Confirmed), pending: of(VerificationStatus.PendingVerification) };

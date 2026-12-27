@@ -12,8 +12,9 @@ import { zonedTime } from "../utils/zonedTime";
 import { METRIC_LIMITS, NO_REP } from "./constants";
 import { ComparisonBasis, MetricKey, RateStep } from "./enum";
 import { average, belongsTo, EVERYONE, factsIn, figure, median, rate, total, Whose } from "./figures";
-import { IFact, IMetricRow, IMetricRows, IPeriodHeader, IPeriodQuery, IRange, IRowsQuery, ISalesMetrics } from "./interface";
+import { ICollectionsMetrics, IFact, IMetricRow, IMetricRows, IPeriodHeader, IPeriodQuery, IRange, IRowsQuery, ISalesMetrics } from "./interface";
 import { chosenDates, comparisonFor, rangeOf } from "./period";
+import { COLLECTIONS_FACTS, readCollectionsFacts } from "./collectionsFacts";
 import { enquiredIn, readSalesFacts, SALES_FACTS } from "./salesFacts";
 
 type Reader = Pick<IUser, "_id" | "role">;
@@ -23,8 +24,10 @@ const NOT_FOUND = "Not found.";
 const byId = <T extends { _id: Types.ObjectId }>(rows: T[]) => new Map(rows.map((row) => [String(row._id), row]));
 
 // These lists show people or records, not money, so their total says nothing.
-const HAS_TOTAL: readonly MetricKey[] = [MetricKey.Purchases, MetricKey.SalesValue, MetricKey.SalesCancelled];
-const ABOUT_A_SALE: readonly MetricKey[] = [MetricKey.Purchases, MetricKey.SalesCancelled];
+const HAS_TOTAL: readonly MetricKey[] = [
+  MetricKey.Purchases, MetricKey.SalesValue, MetricKey.SalesCancelled, MetricKey.Collected, MetricKey.Refunded, MetricKey.Outstanding, MetricKey.Overdue, MetricKey.OverdueBuyers, MetricKey.WaitingToBeVerified,
+];
+const ABOUT_A_SALE: readonly MetricKey[] = [MetricKey.Purchases, MetricKey.SalesCancelled, MetricKey.Outstanding, MetricKey.Overdue];
 const ABOUT_A_VISIT: readonly MetricKey[] = [MetricKey.InspectionsBooked, MetricKey.InspectionsCompleted, MetricKey.NoShows];
 
 /**
@@ -110,6 +113,51 @@ class MetricsService {
     };
   }
 
+  // The money: collected and refunded in the period, owed on its last day
+  // (16 §2.3, §6).
+  public async collections(user: Reader, company: Company, query: IPeriodQuery, now = new Date()): Promise<ICollectionsMetrics> {
+    const { whose, person } = await this.whose(user, query.userId);
+    const { range, earlier, header } = this.period(company, query, now);
+    const all = await readCollectionsFacts(earlier ? [range, earlier] : [range], COLLECTIONS_FACTS, { timeZone: company.timezone, now, currency: company.currency });
+    const facts = all.filter(belongsTo(whose));
+    const here = (key: MetricKey) => factsIn(facts, key, range);
+    const before = (key: MetricKey) => (earlier ? factsIn(facts, key, earlier) : undefined);
+    const compare = (key: MetricKey, measure: (facts: IFact[]) => number) => {
+      const then = before(key);
+      return figure(measure(here(key)), then && measure(then));
+    };
+    const size = (list: IFact[]) => list.length;
+    // Shown without what payments being checked cover; compared with it.
+    const uncovered = (key: MetricKey, measure: (facts: IFact[]) => number) => ({ ...compare(key, measure), value: measure(here(key).filter((fact) => !fact.isCovered)) });
+    const collected = compare(MetricKey.Collected, total);
+    const refunded = compare(MetricKey.Refunded, total);
+    const covered = here(MetricKey.Overdue).filter((fact) => fact.isCovered);
+    const isCompared = Boolean(earlier) && ![...here(MetricKey.Reminded), ...(before(MetricKey.Reminded) ?? [])].some((fact) => fact.isOpen);
+    const paid = new Set(here(MetricKey.PaidAfterReminder).map((fact) => String(fact.buyerId)));
+    const waitingNow = facts.filter((fact) => fact.metric === MetricKey.WaitingToBeVerified);
+
+    return {
+      period: { ...header, person },
+      currency: company.currency,
+      figures: {
+        [MetricKey.Collected]: collected,
+        [MetricKey.Refunded]: refunded,
+        [MetricKey.KeptAfterRefunds]: { value: collected.value! - refunded.value! },
+        [MetricKey.Outstanding]: compare(MetricKey.Outstanding, total),
+        [MetricKey.Overdue]: uncovered(MetricKey.Overdue, total),
+        [MetricKey.OverdueBuyers]: uncovered(MetricKey.OverdueBuyers, size),
+        [MetricKey.Reminded]: { value: here(MetricKey.Reminded).length },
+        [MetricKey.PaidAfterReminder]: isCompared ? compare(MetricKey.PaidAfterReminder, size) : { value: here(MetricKey.PaidAfterReminder).length },
+      },
+      collectedCount: here(MetricKey.Collected).length,
+      asOf: header.to,
+      coveredMinor: total(covered),
+      coveredSales: covered.length,
+      reminders: { stillOpen: here(MetricKey.Reminded).filter((fact) => fact.isOpen && !paid.has(String(fact.buyerId))).length, isCompared },
+      now: { at: now, waitingMinor: total(waitingNow), waitingCount: waitingNow.length },
+    };
+  }
+
   // The dashboard's card: this month's enquiries, by the same rule (2.4).
   public async enquiredThisMonth(user: Reader, company: Pick<Company, "timezone" | "currency">, now = new Date()) {
     const { whose } = await this.whose(user);
@@ -142,11 +190,12 @@ class MetricsService {
 
   private async factsBehind(metric: MetricKey, range: IRange, whose: Whose, company: Company, now: Date) {
     const key = metric === MetricKey.SalesValue ? MetricKey.Purchases : metric;
-    if (!SALES_FACTS.includes(key)) throw new AppError(400, "This figure has no list.");
-    const all = await readSalesFacts([range], [key], { timeZone: company.timezone, now, currency: company.currency });
+    const read = SALES_FACTS.includes(key) ? readSalesFacts : COLLECTIONS_FACTS.includes(key) ? readCollectionsFacts : null;
+    if (!read) throw new AppError(400, "This figure has no list.");
+    const all = await read([range], [key], { timeZone: company.timezone, now, currency: company.currency });
     // Newest first; the record's id settles a tie, so pages never overlap.
     const when = (fact: IFact) => fact.at?.toISOString() ?? fact.date ?? "";
-    const facts = all.filter((fact) => fact.metric === key && belongsTo(whose)(fact)).sort((a, b) => when(b).localeCompare(when(a)) || String(b.id).localeCompare(String(a.id)));
+    const facts = all.filter((fact) => fact.metric === key && !fact.isCovered && belongsTo(whose)(fact)).sort((a, b) => when(b).localeCompare(when(a)) || String(b.id).localeCompare(String(a.id)));
     return { facts, total: total(facts) };
   }
 
@@ -170,13 +219,15 @@ class MetricsService {
       return Boolean(buyer && !buyer.isDeleted && String(buyer.assignedUserId ?? "") === String(user._id));
     };
     const open = facts.filter(mine);
-    const sales = await this.salesOf(open.filter((fact) => ABOUT_A_SALE.includes(fact.metric)).map((fact) => fact.id));
+    const saleOf = (fact: IFact) => fact.saleId ?? (ABOUT_A_SALE.includes(fact.metric) ? fact.id : undefined);
+    const sales = await this.salesOf(open.flatMap((fact) => saleOf(fact) ?? []));
     return facts.map((fact): IMetricRow => {
       if (!mine(fact)) return { isAnotherRep: true };
       const buyer = fact.buyerId && buyers.get(String(fact.buyerId));
       return {
         ...(buyer && { buyer: { id: String(buyer._id), name: buyer.name, phoneE164: buyer.phoneE164, stage: buyer.stage, ...(buyer.isDeleted && { isRemoved: true as const }) } }),
-        ...(sales.has(String(fact.id)) && { sale: sales.get(String(fact.id)) }),
+        ...(sales.has(String(saleOf(fact))) && { sale: sales.get(String(saleOf(fact))) }),
+        ...(fact.paymentId && { paymentId: String(fact.paymentId) }),
         ...(ABOUT_A_VISIT.includes(fact.metric) && { inspectionId: String(fact.id) }),
         ...(fact.amountMinor !== undefined && { amountMinor: fact.amountMinor }),
         ...(fact.at && { at: fact.at }),

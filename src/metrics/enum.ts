@@ -15,6 +15,15 @@ export enum MetricKey {
   // Enquiries whose first contact can't be timed (16 §5).
   NotTimed = "not_timed",
   OverdueFollowUps = "overdue_follow_ups",
+  Collected = "collected",
+  Refunded = "refunded",
+  KeptAfterRefunds = "kept_after_refunds",
+  Outstanding = "outstanding",
+  Overdue = "overdue",
+  OverdueBuyers = "overdue_buyers",
+  Reminded = "reminded",
+  PaidAfterReminder = "paid_after_reminder",
+  WaitingToBeVerified = "waiting_to_be_verified",
 }
 
 // How the earlier period was chosen (16 §3).

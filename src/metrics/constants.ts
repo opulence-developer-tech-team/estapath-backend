@@ -5,6 +5,9 @@ export const METRIC_LIMITS = {
   // Under this many enquiries one person moves a rate too far (16 §4.7).
   enquiriesForARate: 20,
   rowsPerPage: 25,
+  // Paid this many days after a reminder, the day after it being the first
+  // (16 §6.5, the owner's answer 3).
+  paidAfterReminderDays: 14,
 } as const;
 
 // "Qualified", or any stage past it. Lost is not past it (16 §4.2).

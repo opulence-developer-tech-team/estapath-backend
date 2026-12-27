@@ -35,6 +35,13 @@ export interface IFact {
   // The buyer came with an import: never an enquiry, so not in a rate.
   isImported?: boolean;
   isCancelled?: boolean;
+  // The sale it is about, when the fact is a buyer's or a payment's.
+  saleId?: Types.ObjectId;
+  paymentId?: Types.ObjectId;
+  // Overdue today, but payments being checked cover it (Q39).
+  isCovered?: boolean;
+  // A reminder in the period is still inside its 14 days.
+  isOpen?: boolean;
 }
 
 // The buyer fields the metrics read.
@@ -99,6 +106,23 @@ export interface ISalesMetrics {
   now: { at: Date; overdueFollowUps: number };
 }
 
+export interface ICollectionsMetrics {
+  period: IPeriodHeader;
+  currency: string;
+  figures: Partial<Record<MetricKey, IFigure>>;
+  collectedCount: number;
+  // The day the standing figures are for: the last of the period.
+  asOf: string;
+  // Today only: overdue on sales that payments being checked cover (Q39).
+  // The figures leave them out, as Collections does; the comparison counts
+  // them on both sides, because no record says what was covered on a past day.
+  coveredMinor: number;
+  coveredSales: number;
+  // Reminders not compared: some in one of the periods can still be answered.
+  reminders: { stillOpen: number; isCompared: boolean };
+  now: { at: Date; waitingMinor: number; waitingCount: number };
+}
+
 export interface IPeriodQuery {
   from?: string;
   to?: string;
@@ -117,6 +141,7 @@ export interface IMetricRow {
   buyer?: { id: string; name: string; phoneE164?: string; stage: BuyerStage; isRemoved?: true };
   sale?: { id: string; unitLabel: string; estateName: string };
   inspectionId?: string;
+  paymentId?: string;
   amountMinor?: number;
   at?: Date;
   date?: string;

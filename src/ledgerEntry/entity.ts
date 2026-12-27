@@ -45,6 +45,8 @@ ledgerEntrySchema.pre("validate", function (this: ILedgerEntry) {
 ledgerEntrySchema.index({ organizationId: 1, saleId: 1, effectiveAt: 1 });
 ledgerEntrySchema.index({ organizationId: 1, saleId: 1, createdAt: 1 });
 ledgerEntrySchema.index({ organizationId: 1, buyerId: 1, effectiveAt: 1 });
+// Refunds in a period, whoever's they are (16 §12.2).
+ledgerEntrySchema.index({ organizationId: 1, effectiveAt: 1 });
 ledgerEntrySchema.index({ organizationId: 1, paymentId: 1 });
 ledgerEntrySchema.index({ organizationId: 1, adjustsEntryId: 1 });
 ledgerEntrySchema.index({ organizationId: 1, instalmentId: 1 });

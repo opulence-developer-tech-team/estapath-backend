@@ -43,7 +43,9 @@ const busy = async (account: Account, name: string, assignedUserId?: string) => 
   return { buyer: buyer.id as string, sale: sale.id as string };
 };
 
-const ROUTES = ["/metrics/sales", "/metrics/rows?metric=enquiries"];
+const ROUTES = ["/metrics/sales", "/metrics/collections", "/metrics/rows?metric=enquiries", "/metrics/rows?metric=collected"];
+// Worked out from other figures, which have the lists.
+const NO_LIST = [MetricKey.Per100, MetricKey.KeptAfterRefunds];
 const get = (agent: TestAgent, path: string, query: Record<string, string> = {}) => agent.get(`/api/v1${path}`).query(query);
 
 beforeAll(async () => {
@@ -89,7 +91,14 @@ it("each organisation reads only its own, and a rep only theirs, with no other n
   expect(await counts(a.agent)).toEqual([2, 2, 2, 20 * M]);
   expect(await counts(b.agent)).toEqual([3, 3, 3, 30 * M]);
   expect(await counts(rep.agent)).toEqual([1, 1, 1, 10 * M]);
-  for (const metric of Object.values(MetricKey).filter((key) => key !== MetricKey.Per100)) {
+  const money = async (agent: TestAgent) => {
+    const { figures } = (await get(agent, "/metrics/collections")).body.data;
+    return [figures.collected.value, figures.outstanding.value];
+  };
+  expect(await money(a.agent)).toEqual([2 * M, 18 * M]);
+  expect(await money(b.agent)).toEqual([3 * M, 27 * M]);
+  expect(await money(rep.agent)).toEqual([1 * M, 9 * M]);
+  for (const metric of Object.values(MetricKey).filter((key) => !NO_LIST.includes(key))) {
     const [mine, theirs] = [await get(rep.agent, "/metrics/rows", { metric }), await get(a.agent, "/metrics/rows", { metric })];
     expect(mine.status, metric).toBe(200);
     expect(JSON.stringify(mine.body), metric).not.toMatch(/Beta|Stranger/);
@@ -97,8 +106,8 @@ it("each organisation reads only its own, and a rep only theirs, with no other n
   }
 });
 
-it("a rate has no list; an unknown figure is refused", async () => {
-  expect((await get(a.agent, "/metrics/rows", { metric: MetricKey.Per100 })).status).toBe(400);
+it("a rate and what was kept have no list; an unknown figure is refused", async () => {
+  for (const metric of NO_LIST) expect((await get(a.agent, "/metrics/rows", { metric })).status, metric).toBe(400);
   expect((await get(a.agent, "/metrics/rows", { metric: "everything" })).status).toBe(400);
   expect((await get(a.agent, "/metrics/rows")).status).toBe(400);
 });

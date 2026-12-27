@@ -232,10 +232,10 @@ export class World {
     return this.inOrg(() => ledgerService.reverse(this.actor, { paymentId: String(paymentId), amountMinor: naira(amount), reason: "Bank recall" }));
   }
 
-  public refund(paymentId: Types.ObjectId, amount: number, on: string, paidOut: string) {
+  public refund(paymentId: Types.ObjectId, amount: number, on: string, paidOut: string, fromInstalments = true) {
     at(lagos(on).toISOString());
     return this.inOrg(() =>
-      ledgerService.refund(this.actor, { paymentId: String(paymentId), amountMinor: naira(amount), method: PaymentMethod.BankTransfer, payoutReference: "OUT-1", paidOutAt: day(paidOut), reason: "Sale cancelled", fromInstalments: true })
+      ledgerService.refund(this.actor, { paymentId: String(paymentId), amountMinor: naira(amount), method: PaymentMethod.BankTransfer, payoutReference: "OUT-1", paidOutAt: day(paidOut), reason: "Money returned", fromInstalments })
     );
   }
 

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { realTime } from "../helpers/ledger";
 import { metricsService } from "../../src/metrics/service";
 import { ComparisonBasis, MetricKey } from "../../src/metrics/enum";
+import { SALES_FACTS } from "../../src/metrics/salesFacts";
 import { buildDataset, buildMoved, Dataset } from "./dataset";
 import { AUGUST, AUGUST_AGAINST_JULY, EARLY_JULY, FOLLOW_UPS_NOW, IExpected, IRange, JULY, JUNE, LATE_JULY, MOVED, NOW, Who } from "./expected";
 import { companyOf, ownerOf, repUser, userIdFor } from "./helpers";
@@ -104,7 +105,7 @@ it.each(Object.values(Who))("overdue follow-ups now, %s", async (who) => {
 
 // 16 §11.3: as many rows as the figure says, for every figure with a list.
 describe.each(RANGES)("the list behind each figure, %s", (_name, range) => {
-  const LISTS = Object.values(MetricKey).filter((key) => ![MetricKey.Per100].includes(key));
+  const LISTS = SALES_FACTS;
   it.each(Object.values(Who))("%s", async (who) => {
     const metrics = await read(range, userIdFor(data, who));
     for (const metric of LISTS) {

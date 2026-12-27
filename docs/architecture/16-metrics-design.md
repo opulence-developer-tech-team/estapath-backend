@@ -380,12 +380,12 @@ All open one list screen fed by `GET /metrics/rows`, which uses the same functio
 
 | Route | Who | Queries, at most | Reads |
 | --- | --- | --- | --- |
-| `GET /metrics/sales` | Owner; a rep for themselves | 12 | Buyers, timeline, inspections, sales |
-| `GET /metrics/collections` | Same | 10 | Payment states, ledger, sales, timeline |
+| `GET /metrics/sales` | Owner; a rep for themselves | 8 | Buyers, timeline, inspections, sales |
+| `GET /metrics/collections` | Same | 14 (first guess: 10) | Payment states, ledger, sales, accounts, schedules, timeline |
 | `GET /metrics/reps` | Owner | 14 | The same, grouped by rep in one pass |
 | `GET /metrics/sources` | Owner | 10 | Buyers, attribution, campaigns, sales |
 | `GET /metrics/ai` | Owner | 3 | Suggestions |
-| `GET /metrics/rows` | Owner; a rep for themselves | 5 | The records behind one figure, in pages |
+| `GET /metrics/rows` | Owner; a rep for themselves | 4 to 9, by figure (first guess: 5) | The records behind one figure, in pages |
 | `GET /metrics/baselines` | Owner | 3 | Baselines |
 | `PUT /metrics/baselines/:month` | Owner | 7 | One baseline and its activity log entry |
 
@@ -704,3 +704,21 @@ Each slice is API and tests, then the screen, then end-to-end, pushed when it pa
 | 3.7 | The Dashboard's card and its list use the module's rule | §2.4 |
 
 Each has its test in §14. **The hand-calculated answers of §13 were worked out again by a reviewer with a separate script, and match.** The tests copy §13 as it is. If the code disagrees with it, the code is wrong until shown otherwise by hand.
+
+## 18. Decided while building
+
+Ordinary choices, each with its reason. None changes what the owner approved.
+
+| Choice | Why |
+| --- | --- |
+| Slices 1 and 2 were built together, and the lists behind the sales figures came with them | Correction 3.7 needs the Dashboard's card to open the figure's own list |
+| A figure is the number, or the sum, of the records behind it | The list then has as many rows as the figure says, always |
+| Inspections of a removed buyer aren't counted | The buyer's enquiry isn't either (§4.1) |
+| Imported buyers are left out of every step of the rate, not only purchases | An imported buyer was never an enquiry here, so no step may count them |
+| A rep's own clock starts at the enquiry when the first contact came before the buyer was given to anyone | The rep answered before the record said the buyer was theirs; a negative time means nothing |
+| An enquiry that can't be timed belongs to the buyer's first rep | The same rule as the enquiry itself |
+| "Last 3 months" is this month and the two before it, up to today | Whole months can be compared with a baseline later |
+| Lists go by page number | A cursor would carry the id of a buyer the rep may not see |
+| "Overdue at that moment" for a reminder means when that day began, before any payment dated that day | A payment has a date and no time |
+| When the period ends today, outstanding and overdue come from the sales' own accounts, by Collections' rule; the comparison uses the ledger for the earlier day | Today's figure equals Collections by construction, and tests compare both with the ledger |
+| Sales, their books and pending payments are read once for all the figures that use them | 16 round trips became 14 |
