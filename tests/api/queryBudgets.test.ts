@@ -157,7 +157,9 @@ const BUDGET: Record<string, number> = {
   // Phase 7 (16 §12.1): both periods are read together, so the comparison
   // adds no round trip.
   "GET /metrics/sales": 8,
-  "GET /metrics/sales (rep)": 8,
+  // One more than the Owner's below: these dates are this month so far in a new
+  // company, so what was typed for last month is looked up (16 §9).
+  "GET /metrics/sales (rep)": 9,
   // 16 §12.1 guessed 10 and 5 rows. Each figure lives in its own collection:
   // payments (three reads: collected, waiting, paid after a reminder),
   // refunds, sales, accounts, schedules, instalments, ledger, reminders, those
@@ -165,7 +167,9 @@ const BUDGET: Record<string, number> = {
   // share is read once, and the number doesn't grow with the sales or months.
   // A row that names a sale also reads the sale, its unit and its estate.
   "GET /metrics/collections": 14,
-  "GET /metrics/collections (rep)": 14,
+  "GET /metrics/collections (rep)": 15,
+  "GET /metrics/baselines": 2,
+  "PUT /metrics/baselines/:month": 7,
   "GET /metrics/reps": 13,
   // 16 §12.1 guessed 10: campaigns, first touches, their buyers, and those
   // buyers' visits and sales each come from their own collection.
@@ -206,7 +210,7 @@ const queriesFor = (method: string, path: string) => {
 let owner: TestAgent;
 
 // Calls the endpoint, checks its status, and records its round trips under `name`.
-const call = async (name: string, method: "get" | "post" | "patch", path: string, body?: Record<string, unknown>, status = method === "post" ? 201 : 200) => {
+const call = async (name: string, method: "get" | "post" | "patch" | "put", path: string, body?: Record<string, unknown>, status = method === "post" ? 201 : 200) => {
   reading = method === "get" ? name : null;
   let req = owner[method](path);
   if (method !== "get") req = req.set("Idempotency-Key", key());
@@ -453,6 +457,8 @@ describe("database round trips per endpoint (main screens and money actions)", (
     const { campaign } = (await owner.post("/api/v1/campaigns").set("Idempotency-Key", key()).send({ name: "Budget Campaign", platform: "facebook", destinationChannel: "whatsapp", destinationPhone: "0803 100 2000", leadCaptureMethod: "tracked_link", adSpendMinor: M })).body.data;
     expect((await owner.post("/api/v1/buyers").set("Idempotency-Key", key()).send({ name: "Budget Lead", phone: "08079000002", source: "facebook", campaignId: campaign.id })).status).toBe(201);
     await call("GET /metrics/sources", "get", `/api/v1/metrics/sources?from=${zonedTime.addCalendarDays(today(), -30)}`);
+    const { lastMonth } = await call("GET /metrics/baselines", "get", "/api/v1/metrics/baselines");
+    await call("PUT /metrics/baselines/:month", "put", `/api/v1/metrics/baselines/${lastMonth}`, { version: 0, metrics: { enquiries: 5 } });
     await call("GET /metrics/rows (collected)", "get", "/api/v1/metrics/rows?metric=collected");
     await call("GET /metrics/rows (overdue)", "get", "/api/v1/metrics/rows?metric=overdue");
 

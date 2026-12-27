@@ -38,6 +38,7 @@ import { storageUtil } from "../utils/storage";
 import { UnitStatus } from "../unit/enum";
 import { ledgerService } from "../ledger/service";
 import { requestContext } from "../utils/requestContext";
+import { MetricBaseline } from "../metricBaseline/entity";
 import { ImportBatch } from "../importBatch/entity";
 import { ChatImport } from "../chatImport/entity";
 import { ImportRow } from "../importRow/entity";
@@ -218,6 +219,10 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
   for (const file of chatFiles) if (!file.purgedAt) await storageUtil.remove(file.storageKey);
   for (const photo of photos) for (const variant of photo.variants) await storageUtil.remove(variant.storageKey);
 
+  // Phase 7: figures typed for a QA person's earlier months, and a month left
+  // with no figure in it. A company's own typed figures stay.
+  const baselines = await find(MetricBaseline, { ...inOrgs, $or: [{ userId: { $in: users } }, { metrics: {} }] });
+
   const counts: IResetCounts = {
     buyers: buyers.length,
     campaigns: campaigns.length,
@@ -244,11 +249,12 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
     invitations: await remove(Invitation, { ...inOrgs, email: { $regex: WALKTHROUGH_RESET.emailPrefix, $nin: keys.emails } }),
     supportGrants: await remove(SupportAccessGrant, { ...inOrgs, reason: startsWithQa }),
     sessions: await remove(Session, { principalId: { $in: users } }),
-    auditEvents: await remove(AuditEvent, { ...inOrgs, entityId: { $in: removedIds } }),
+    auditEvents: await remove(AuditEvent, { ...inOrgs, entityId: { $in: [...removedIds, ...baselines] } }),
     ...money.counts,
     importBatches: await remove(ImportBatch, { _id: { $in: batchIds } }),
     importRows: await remove(ImportRow, { ...inOrgs, batchId: { $in: batchIds } }),
     chatImports: await remove(ChatImport, { _id: { $in: ids(chatImports) } }),
+    metricBaselines: await remove(MetricBaseline, { _id: { $in: baselines } }),
   };
   counts.storedFiles += await remove(StoredFile, { _id: { $in: [...ids(importFiles), ...ids(chatFiles)] } });
   await remove(Buyer, { _id: { $in: buyers } });

@@ -37,6 +37,8 @@ export enum ComparisonKind {
 // Where the earlier period's figures come from.
 export enum ComparisonBasis {
   Measured = "measured",
+  // Typed by the company for a month before Estapath (16 §9).
+  Baseline = "baseline",
   None = "none",
 }
 

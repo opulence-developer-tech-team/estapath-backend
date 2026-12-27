@@ -53,6 +53,7 @@ export const APP_ROLE: Record<string, DbAction[]> = {
   aisuggestions: READ_ADD_CHANGE,
   importbatches: READ_ADD_CHANGE,
   chatimports: READ_ADD_CHANGE,
+  metricbaselines: READ_ADD_CHANGE,
 
   // Removed by the app:
   // an unverified sign-up taken over or cleaned up after 7 days (its

@@ -4,6 +4,9 @@ import { isAuth } from "../middleware/is_auth";
 import { isVerified } from "../middleware/is_verified";
 import { requireRole } from "../middleware/require_role";
 import { Role } from "../user/enum";
+import { idempotencyKey } from "../middleware/idempotency";
+import { metricBaselineController } from "../metricBaseline/controller";
+import { metricBaselineValidator } from "../metricBaseline/validator";
 import { metricsController } from "./controller";
 import { metricsValidator } from "./validator";
 
@@ -39,6 +42,20 @@ MetricsRouter.get("/reps", [owner, metricsValidator.dates], utils.wrapAsync(metr
  * @access Owner/Admin
  */
 MetricsRouter.get("/sources", [owner, metricsValidator.dates], utils.wrapAsync(metricsController.sources.bind(metricsController)));
+
+/**
+ * @route GET /api/v1/metrics/baselines
+ * @desc The figures typed for months before Estapath, for everyone or for one person (16 §9)
+ * @access Owner/Admin
+ */
+MetricsRouter.get("/baselines", [owner, metricBaselineValidator.list], utils.wrapAsync(metricBaselineController.list.bind(metricBaselineController)));
+
+/**
+ * @route PUT /api/v1/metrics/baselines/:month
+ * @desc Save one month's figures; an empty one is "not known", never 0. Refused for a month Estapath measured, and when someone else saved first
+ * @access Owner/Admin
+ */
+MetricsRouter.put("/baselines/:month", [owner, metricBaselineValidator.save, idempotencyKey], utils.wrapAsync(metricBaselineController.save.bind(metricBaselineController)));
 
 /**
  * @route GET /api/v1/metrics/rows

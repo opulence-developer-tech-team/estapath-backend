@@ -75,6 +75,9 @@ export interface IFigure {
   earlier?: number;
   // Now less earlier; missing when the two can't be compared.
   difference?: number;
+  // Typed for the whole month before, while only part of a month is chosen:
+  // shown beside it, never compared (16 §9.4).
+  wholeMonth?: number;
 }
 
 export interface IRate {
@@ -89,7 +92,12 @@ export interface IPeriodHeader {
   from: string;
   to: string;
   today: string;
-  comparison: IComparisonDates & { basis: ComparisonBasis };
+  comparison: IComparisonDates & {
+    basis: ComparisonBasis;
+    // The earlier month, when Estapath didn't measure it: figures for it may
+    // be typed.
+    baselineMonth?: string;
+  };
   person?: { id: string; name: string; hasAccess: boolean };
 }
 
@@ -104,7 +112,8 @@ export interface ISalesMetrics {
   // Imported buyers' purchases, left out of the rate.
   importedPurchases: number;
   firstContact: { average: IFigure; median: IFigure; timed: number };
-  now: { at: Date; overdueFollowUps: number };
+  // typedFollowUps: what was typed for the month before.
+  now: { at: Date; overdueFollowUps: number; typedFollowUps?: number };
 }
 
 export interface ICollectionsMetrics {

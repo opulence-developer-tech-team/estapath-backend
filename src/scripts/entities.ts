@@ -43,3 +43,5 @@ import "../estatePage/entity";
 import "../importBatch/entity";
 import "../chatImport/entity";
 import "../importRow/entity";
+// Phase 7: figures typed for the months before Estapath.
+import "../metricBaseline/entity";

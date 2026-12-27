@@ -10,7 +10,8 @@ import { IUser } from "../user/interface";
 import { AppError } from "../utils/error";
 import { zonedTime } from "../utils/zonedTime";
 import { METRIC_LIMITS, NO_REP } from "./constants";
-import { ComparisonBasis, MetricKey } from "./enum";
+import { metricBaselineService } from "../metricBaseline/service";
+import { ComparisonBasis, ComparisonKind, MetricKey } from "./enum";
 import { belongsTo, EVERYONE, total, Whose } from "./figures";
 import { ICollectionsMetrics, IFact, IMetricRow, IMetricRows, IPeriodHeader, IPeriodQuery, IRange, IRepsMetrics, IRowsQuery, ISalesMetrics, ISourcesMetrics } from "./interface";
 import { chosenDates, comparisonFor, rangeOf } from "./period";
@@ -23,6 +24,8 @@ type Reader = Pick<IUser, "_id" | "role">;
 type Company = Pick<IOrganization, "timezone" | "currency" | "createdAt">;
 
 const NOT_FOUND = "Not found.";
+// Compared with the month before, or with part of it.
+const MONTHLY: readonly ComparisonKind[] = [ComparisonKind.MonthBefore, ComparisonKind.SameDaysLastMonth];
 const byId = <T extends { _id: Types.ObjectId }>(rows: T[]) => new Map(rows.map((row) => [String(row._id), row]));
 
 // These lists show people or records, not money, so their total says nothing.
@@ -59,14 +62,30 @@ class MetricsService {
     // Estapath measured it if the organisation was here on its first day.
     const basis = zonedTime.calendarDate(company.createdAt, company.timezone) <= comparison.from ? ComparisonBasis.Measured : ComparisonBasis.None;
     const earlier = basis === ComparisonBasis.Measured ? rangeOf(comparison.from, comparison.to, company.timezone) : undefined;
-    return { range, earlier, header: { from, to, today, comparison: { ...comparison, basis } } };
+    // A month before Estapath: the company may have typed its figures.
+    const baselineMonth = basis === ComparisonBasis.None && MONTHLY.includes(comparison.kind) ? comparison.from.slice(0, 7) : undefined;
+    return { range, earlier, header: { from, to, today, comparison: { ...comparison, basis, ...(baselineMonth && { baselineMonth }) } } };
+  }
+
+  // The same, with what was typed for the month before: for everyone, or for
+  // the one person asked about. Nobody types figures for "no rep".
+  private async typed(company: Company, whose: Whose, header: IPeriodHeader) {
+    const { baselineMonth, kind } = header.comparison;
+    if (!baselineMonth || whose === undefined) return undefined;
+    const metrics = await metricBaselineService.forMonth(company, whose === EVERYONE ? null : whose, baselineMonth);
+    if (!metrics) return undefined;
+    header.comparison.basis = ComparisonBasis.Baseline;
+    return { metrics, isPart: kind !== ComparisonKind.MonthBefore };
   }
 
   public async sales(user: Reader, company: Company, query: IPeriodQuery, now = new Date()): Promise<ISalesMetrics> {
     const { whose, person } = await this.whose(user, query.userId);
     const { range, earlier, header } = this.period(company, query, now);
-    const all = await readSalesFacts(earlier ? [range, earlier] : [range], SALES_FACTS, { timeZone: company.timezone, now, currency: company.currency });
-    return { period: { ...header, person }, currency: company.currency, ...salesSummary(all, whose, { range, earlier }, now) };
+    const [all, typed] = await Promise.all([
+      readSalesFacts(earlier ? [range, earlier] : [range], SALES_FACTS, { timeZone: company.timezone, now, currency: company.currency }),
+      this.typed(company, whose, header),
+    ]);
+    return { period: { ...header, person }, currency: company.currency, ...salesSummary(all, whose, { range, earlier, typed }, now) };
   }
 
   // The money: collected and refunded in the period, owed on its last day
@@ -74,8 +93,11 @@ class MetricsService {
   public async collections(user: Reader, company: Company, query: IPeriodQuery, now = new Date()): Promise<ICollectionsMetrics> {
     const { whose, person } = await this.whose(user, query.userId);
     const { range, earlier, header } = this.period(company, query, now);
-    const all = await readCollectionsFacts(earlier ? [range, earlier] : [range], COLLECTIONS_FACTS, { timeZone: company.timezone, now, currency: company.currency });
-    return { period: { ...header, person }, currency: company.currency, asOf: header.to, ...collectionsSummary(all, whose, { range, earlier }, now) };
+    const [all, typed] = await Promise.all([
+      readCollectionsFacts(earlier ? [range, earlier] : [range], COLLECTIONS_FACTS, { timeZone: company.timezone, now, currency: company.currency }),
+      this.typed(company, whose, header),
+    ]);
+    return { period: { ...header, person }, currency: company.currency, asOf: header.to, ...collectionsSummary(all, whose, { range, earlier, typed }, now) };
   }
 
   // One row per person with anything in it, by name, and everyone's first

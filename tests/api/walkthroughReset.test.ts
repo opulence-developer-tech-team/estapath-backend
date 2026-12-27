@@ -36,7 +36,7 @@ import { HistoryView } from "../../src/ledger/enum";
 import { ILedgerActor } from "../../src/ledger/interface";
 import { ledgerService } from "../../src/ledger/service";
 import { ledgerHistory } from "../../src/ledger/history";
-import { Role } from "../../src/user/enum";
+import { Role, UserStatus } from "../../src/user/enum";
 import { equalTerms, naira } from "../helpers/ledger";
 import { StoredFile } from "../../src/storedFile/entity";
 import { storedFileService } from "../../src/storedFile/service";
@@ -45,6 +45,7 @@ import { AiSuggestion } from "../../src/aiSuggestion/entity";
 import { activeEstate, estateWithInfo, suggest } from "../helpers/ai";
 import { EstatePhoto } from "../../src/estatePhoto/entity";
 import { EstatePageVisit, EstateShare } from "../../src/estatePage/entity";
+import { MetricBaseline } from "../../src/metricBaseline/entity";
 import { ImportBatch } from "../../src/importBatch/entity";
 import { ImportRow } from "../../src/importRow/entity";
 import { importJobs } from "../../src/importBatch/jobs";
@@ -390,6 +391,19 @@ describe("the walkthrough reset: chat imports", () => {
     await chatImportJobs.drain();
     return inOrg(demoOrgId, async () => (await ChatImport.findById(chatImport.id).lean())!);
   };
+
+  it("removes a QA person's typed earlier figures and an emptied month; a company's own stay", async () => {
+    const { lastMonth } = (await demo.get("/api/v1/metrics/baselines")).body.data;
+    const qaPerson = await inOrg(demoOrgId, () => User.create({ organizationId: demoOrgId, firstName: "QA", lastName: "Typed", email: "qa+typed@example.com", passwordHash: "x", role: Role.SalesRep, status: UserStatus.Active, emailVerified: true }));
+    const earlier = `${Number(lastMonth.slice(0, 4)) - 1}${lastMonth.slice(4)}`;
+    const save = async (month: string, body: Record<string, unknown>) => expect((await demo.put(`/api/v1/metrics/baselines/${month}`).send(body)).status).toBe(200);
+    await save(lastMonth, { version: 0, metrics: { enquiries: 7 } });
+    await save(lastMonth, { userId: String(qaPerson._id), version: 0, metrics: { enquiries: 2 } });
+    await save(earlier, { version: 0, metrics: {} });
+    expect((await removeWalkthroughRecords(await demoOrganizationIds())).metricBaselines).toBe(2);
+    const left = await inOrg(demoOrgId, () => MetricBaseline.find().lean());
+    expect(left.map((row) => [row.month, row.userId, row.metrics])).toEqual([[lastMonth, null, { enquiries: 7 }]]);
+  });
 
   it("removes a QA buyer's chat imports, files and messages; keeps another buyer's", async () => {
     const qa = (await addBuyer(demo, "QA Chat desktop abc")).body.data.buyer.id as string;

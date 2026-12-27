@@ -544,7 +544,7 @@ Indexes: `{ organizationId: 1, buyerId: 1, createdAt: -1 }`; `{ organizationId: 
 
 ### MetricBaseline
 
-`organizationId`, `userId` (null = whole organisation), `month` (`YYYY-MM`), `metrics { enquiries, qualified, inspectionsBooked, inspectionsCompleted, purchases, avgFirstContactMinutes, overdueFollowUps, outstandingMinor, overdueMinor, collectionsMinor, paidAfterReminder }`, `currency`, `enteredBy`. Index `{ organizationId: 1, userId: 1, month: 1 }` unique. All dashboard figures come from one tested aggregation module.
+`organizationId`, `userId` (null = whole organisation), `month` (`YYYY-MM`), `metrics { enquiries, qualified, inspectionsBooked, inspectionsCompleted, purchases, avgFirstContactMinutes, overdueFollowUps, outstandingMinor, overdueMinor, collectionsMinor, paidAfterReminder }`, `currency`, `enteredBy`, `version` (goes up with every save; a save names the version it was typed over). Every figure is optional: a missing one is "not known", never 0. Never deleted. Index `{ organizationId: 1, userId: 1, month: 1 }` unique. All dashboard figures come from one tested aggregation module.
 
 ---
 

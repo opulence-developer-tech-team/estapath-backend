@@ -1,6 +1,9 @@
+import { BaselineField } from "../metricBaseline/enum";
+import { BaselineMetrics } from "../metricBaseline/interface";
+import { TYPED_AS } from "./constants";
 import { MetricKey, RateStep } from "./enum";
 import { average, belongsTo, EVERYONE, factsIn, figure, median, rate, total, Whose } from "./figures";
-import { ICollectionsMetrics, IFact, IRange, IRepFigures, ISalesMetrics } from "./interface";
+import { ICollectionsMetrics, IFact, IFigure, IRange, IRepFigures, ISalesMetrics } from "./interface";
 
 // The figures of one person, or of everyone, from facts already read. The
 // sections and the Reps table use these same functions, so a rep's row is
@@ -9,7 +12,24 @@ import { ICollectionsMetrics, IFact, IRange, IRepFigures, ISalesMetrics } from "
 interface IPeriods {
   range: IRange;
   earlier?: IRange;
+  // What the company typed for the month before; isPart: only part of a month
+  // is chosen.
+  typed?: { metrics: BaselineMetrics; isPart: boolean };
 }
+
+// A typed figure beside one of ours. A whole month against part of one is
+// shown, not compared: dividing it into days would invent figures. An average
+// can be compared either way (16 §9.4). `compared`: the value to compare, when
+// it isn't the one shown.
+const beside = (key: MetricKey, shown: IFigure, typed: IPeriods["typed"], compared = shown.value): IFigure => {
+  const field = TYPED_AS[key];
+  const before = field && typed?.metrics[field];
+  if (before === undefined) return shown;
+  if (typed!.isPart && key !== MetricKey.FirstContact) return { value: shown.value, wholeMonth: before };
+  return { ...figure(compared, before), value: shown.value };
+};
+const allBeside = (figures: Partial<Record<MetricKey, IFigure>>, typed: IPeriods["typed"]) =>
+  Object.fromEntries(Object.entries(figures).map(([key, shown]) => [key, beside(key as MetricKey, shown, typed)])) as Partial<Record<MetricKey, IFigure>>;
 
 const size = (facts: IFact[]) => facts.length;
 
@@ -34,19 +54,23 @@ export const salesSummary = (everybodys: IFact[], whose: Whose, periods: IPeriod
   // An imported buyer's enquiry is never counted, so what they did since
   // isn't set against the enquiries either (16 §4.6).
   const ofEnquirers = (key: MetricKey) => here(key).filter((fact) => !fact.isImported).length;
+  const typedFollowUps = periods.typed?.metrics[BaselineField.OverdueFollowUps];
   return {
-    figures: {
-      [MetricKey.Enquiries]: compare(MetricKey.Enquiries, size),
-      [MetricKey.Qualified]: compare(MetricKey.Qualified, size),
-      [MetricKey.InspectionsBooked]: compare(MetricKey.InspectionsBooked, size),
-      [MetricKey.InspectionsCompleted]: compare(MetricKey.InspectionsCompleted, size),
-      [MetricKey.NoShows]: compare(MetricKey.NoShows, size),
-      [MetricKey.Purchases]: compare(MetricKey.Purchases, size),
-      [MetricKey.SalesValue]: compare(MetricKey.Purchases, total),
-      [MetricKey.SalesCancelled]: compare(MetricKey.SalesCancelled, size),
-      [MetricKey.NotYetContacted]: { value: here(MetricKey.NotYetContacted).length },
-      [MetricKey.NotTimed]: { value: here(MetricKey.NotTimed).length },
-    },
+    figures: allBeside(
+      {
+        [MetricKey.Enquiries]: compare(MetricKey.Enquiries, size),
+        [MetricKey.Qualified]: compare(MetricKey.Qualified, size),
+        [MetricKey.InspectionsBooked]: compare(MetricKey.InspectionsBooked, size),
+        [MetricKey.InspectionsCompleted]: compare(MetricKey.InspectionsCompleted, size),
+        [MetricKey.NoShows]: compare(MetricKey.NoShows, size),
+        [MetricKey.Purchases]: compare(MetricKey.Purchases, size),
+        [MetricKey.SalesValue]: compare(MetricKey.Purchases, total),
+        [MetricKey.SalesCancelled]: compare(MetricKey.SalesCancelled, size),
+        [MetricKey.NotYetContacted]: { value: here(MetricKey.NotYetContacted).length },
+        [MetricKey.NotTimed]: { value: here(MetricKey.NotTimed).length },
+      },
+      periods.typed
+    ),
     bookedThenCancelled: here(MetricKey.InspectionsBooked).filter((fact) => fact.isCancelled).length,
     cancelledValueMinor: total(here(MetricKey.SalesCancelled)),
     rates: [
@@ -57,11 +81,11 @@ export const salesSummary = (everybodys: IFact[], whose: Whose, periods: IPeriod
     ],
     importedPurchases: here(MetricKey.Purchases).filter((fact) => fact.isImported).length,
     firstContact: {
-      average: compare(MetricKey.FirstContact, minutesOf(whose, average)),
+      average: beside(MetricKey.FirstContact, compare(MetricKey.FirstContact, minutesOf(whose, average)), periods.typed),
       median: compare(MetricKey.FirstContact, minutesOf(whose, median)),
       timed: here(MetricKey.FirstContact).length,
     },
-    now: { at: now, overdueFollowUps: facts.filter((fact) => fact.metric === MetricKey.OverdueFollowUps).length },
+    now: { at: now, overdueFollowUps: facts.filter((fact) => fact.metric === MetricKey.OverdueFollowUps).length, ...(typedFollowUps !== undefined && { typedFollowUps }) },
   };
 };
 
@@ -71,19 +95,27 @@ export const collectionsSummary = (everybodys: IFact[], whose: Whose, periods: I
   const uncovered = (key: MetricKey, measure: (facts: IFact[]) => number) => ({ ...compare(key, measure), value: measure(here(key).filter((fact) => !fact.isCovered)) });
   const [collected, refunded] = [compare(MetricKey.Collected, total), compare(MetricKey.Refunded, total)];
   const covered = here(MetricKey.Overdue).filter((fact) => fact.isCovered);
-  const isCompared = Boolean(periods.earlier) && ![...here(MetricKey.Reminded), ...(before(MetricKey.Reminded) ?? [])].some((fact) => fact.isOpen);
+  const answered = { value: here(MetricKey.PaidAfterReminder).length };
+  const isCompared = Boolean(periods.earlier || periods.typed) && ![...here(MetricKey.Reminded), ...(before(MetricKey.Reminded) ?? [])].some((fact) => fact.isOpen);
   const paid = new Set(here(MetricKey.PaidAfterReminder).map((fact) => String(fact.buyerId)));
   const waiting = facts.filter((fact) => fact.metric === MetricKey.WaitingToBeVerified);
   return {
     figures: {
-      [MetricKey.Collected]: collected,
-      [MetricKey.Refunded]: refunded,
-      [MetricKey.KeptAfterRefunds]: { value: collected.value! - refunded.value! },
-      [MetricKey.Outstanding]: compare(MetricKey.Outstanding, total),
-      [MetricKey.Overdue]: uncovered(MetricKey.Overdue, total),
-      [MetricKey.OverdueBuyers]: uncovered(MetricKey.OverdueBuyers, size),
-      [MetricKey.Reminded]: { value: here(MetricKey.Reminded).length },
-      [MetricKey.PaidAfterReminder]: isCompared ? compare(MetricKey.PaidAfterReminder, size) : { value: here(MetricKey.PaidAfterReminder).length },
+      ...allBeside(
+        {
+          [MetricKey.Collected]: collected,
+          [MetricKey.Refunded]: refunded,
+          [MetricKey.KeptAfterRefunds]: { value: collected.value! - refunded.value! },
+          [MetricKey.Outstanding]: compare(MetricKey.Outstanding, total),
+          [MetricKey.OverdueBuyers]: uncovered(MetricKey.OverdueBuyers, size),
+          [MetricKey.Reminded]: { value: here(MetricKey.Reminded).length },
+        },
+        periods.typed
+      ),
+      // Compared with everything overdue, covered or not, as its earlier
+      // figure is.
+      [MetricKey.Overdue]: beside(MetricKey.Overdue, uncovered(MetricKey.Overdue, total), periods.typed, total(here(MetricKey.Overdue))),
+      [MetricKey.PaidAfterReminder]: isCompared ? beside(MetricKey.PaidAfterReminder, compare(MetricKey.PaidAfterReminder, size), periods.typed) : answered,
     },
     collectedCount: here(MetricKey.Collected).length,
     coveredMinor: total(covered),

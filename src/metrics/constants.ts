@@ -1,4 +1,21 @@
 import { BuyerSource, BuyerStage } from "../buyer/enum";
+import { BaselineField } from "../metricBaseline/enum";
+import { MetricKey } from "./enum";
+
+// Which typed figure stands beside which metric (16 §9.1). Overdue
+// follow-ups are "now", so theirs is shown apart.
+export const TYPED_AS: Partial<Record<MetricKey, BaselineField>> = {
+  [MetricKey.Enquiries]: BaselineField.Enquiries,
+  [MetricKey.Qualified]: BaselineField.Qualified,
+  [MetricKey.InspectionsBooked]: BaselineField.InspectionsBooked,
+  [MetricKey.InspectionsCompleted]: BaselineField.InspectionsCompleted,
+  [MetricKey.Purchases]: BaselineField.Purchases,
+  [MetricKey.FirstContact]: BaselineField.AvgFirstContactMinutes,
+  [MetricKey.Collected]: BaselineField.Collections,
+  [MetricKey.Outstanding]: BaselineField.Outstanding,
+  [MetricKey.Overdue]: BaselineField.Overdue,
+  [MetricKey.PaidAfterReminder]: BaselineField.PaidAfterReminder,
+};
 
 export const METRIC_LIMITS = {
   earliest: "2000-01-01",

@@ -283,7 +283,7 @@ One `MetricBaseline` per organisation, person (or the whole organisation) and mo
 - **Who:** Owner/Admin only, for the organisation or for one rep.
 - **Which months:** any finished month before the current one.
 - **A month Estapath already measured:** not offered. A month is measured if the organisation existed on its first day. The form says "Estapath already has June 2026", and the API refuses it. One month never has two answers.
-- **Changes:** may be corrected at any time. Each save writes the old and new values to the activity log (`metric_baseline_saved`). Two people at once: the second is told, by a version check. Nothing is deleted; a field is cleared by emptying it.
+- **Changes:** may be corrected at any time. Each save writes the old and new values to the activity log (`metric_baseline.saved`). Two people at once: the second is told, by a version check. Nothing is deleted; a field is cleared by emptying it.
 
 ### 9.2 How a comparison reads
 
@@ -380,13 +380,13 @@ All open one list screen fed by `GET /metrics/rows`, which uses the same functio
 
 | Route | Who | Queries, at most | Reads |
 | --- | --- | --- | --- |
-| `GET /metrics/sales` | Owner; a rep for themselves | 8 | Buyers, timeline, inspections, sales |
-| `GET /metrics/collections` | Same | 14 (first guess: 10) | Payment states, ledger, sales, accounts, schedules, timeline |
+| `GET /metrics/sales` | Owner; a rep for themselves | 8, or 9 with a typed month | Buyers, timeline, inspections, sales |
+| `GET /metrics/collections` | Same | 14, or 15 with a typed month (first guess: 10) | Payment states, ledger, sales, accounts, schedules, timeline |
 | `GET /metrics/reps` | Owner | 13 | The same, grouped by rep in one pass |
 | `GET /metrics/sources` | Owner | 13 (first guess: 10) | Buyers, attribution, campaigns, sales |
 | `GET /metrics/ai` | Owner | 3 | Suggestions |
 | `GET /metrics/rows` | Owner; a rep for themselves | 4 to 9, by figure (first guess: 5) | The records behind one figure, in pages |
-| `GET /metrics/baselines` | Owner | 3 | Baselines |
+| `GET /metrics/baselines` | Owner | 2, or 3 for one person | Baselines |
 | `PUT /metrics/baselines/:month` | Owner | 7 | One baseline and its activity log entry |
 
 Each number includes sign-in and the comparison period. They become the budgets in `tests/api/queryBudgets.test.ts`; a different number is written there with its reason. `PUT` also takes an `Idempotency-Key`. No other route writes.
@@ -729,3 +729,6 @@ Ordinary choices, each with its reason. None changes what the owner approved.
 | A removed campaign keeps its rows while it has any enquiry, marked "Removed" | Otherwise the columns wouldn't add up, and money spent would vanish |
 | A cost is rounded to the nearest whole naira | §7.2 |
 | The dates' line on Reps and Sources names the dates only | Nothing on them is compared |
+| The activity log's name is `metric_baseline.saved` | Every action there is written `thing.verb` |
+| Money typed in a currency the company has since left is treated as not known | The currency can still change before the first sale; comparing the two would be a wrong total |
+| The walkthrough reset removes only figures typed for a QA person, and months left with no figure | The reset touches only QA records. A company's own typed figures aren't marked QA, so they stay |

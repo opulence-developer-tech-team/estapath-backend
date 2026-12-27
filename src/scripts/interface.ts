@@ -126,6 +126,8 @@ export interface IResetCounts {
   importBatches: number;
   importRows: number;
   chatImports: number;
+  // Phase 7: earlier months' figures typed by hand, whoever's.
+  metricBaselines: number;
 }
 
 // ---- Phase 4 seed (spec §11): sales in every state, payments in every status ----

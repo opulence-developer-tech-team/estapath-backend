@@ -568,6 +568,8 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
 
 **The walkthrough reset** removes imports into QA estates, their rows, files, and the buyers, sales and payments they created.
 
+**Earlier figures (Phase 7).** An Owner/Admin types a month from before Estapath in Performance. They are kept in `metricbaselines`, never deleted, and every save is in the activity log with the old and new values. The walkthrough reset removes only those typed for a QA person and months left empty.
+
 ## 16. WhatsApp chats and inspection notes (5d, 24 December 2026)
 
 **What it is.** On a buyer's page, **Import a WhatsApp chat** takes an exported chat (`.txt` or `.zip`) or pasted text. The person says who is who (the buyer, our team, someone else); only the buyer's and the team's messages are saved, apart from the timeline (**View messages**). Estapath AI then reads the chat and suggests a summary, a stage, a next action and buyer details, and flags money talk and a stop request. Nothing changes until a person accepts each card. On an inspection, **Completed → Fill in with AI** fills the outcome form from the rep's note; the rep checks it and saves. Design and every decision: [13-chat-notes-design.md](docs/architecture/13-chat-notes-design.md).
