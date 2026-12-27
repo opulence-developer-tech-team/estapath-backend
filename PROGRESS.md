@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (26 December 2026: 5d approved; Phase 6 Stage 1, the design, in review; details below)
+## Current state (27 December 2026: Phase 6 built and verified, waiting for the owner's review; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -70,7 +70,7 @@
 
 **Phase 5d was approved on 26 December 2026** on backend `fab858b` and frontend `2dba2b8`, after the closing fixes and the final fixes (the sections "5d closing fixes" and "5d final fixes" below).
 
-**26 December: Phase 6, Stage 1.** The design is [15-daily-list-design.md](docs/architecture/15-daily-list-design.md), waiting for the owner's review. No Phase 6 code is written. See the section "Phase 6, Stage 1" below.
+**27 December: Phase 6 (the daily list and drafted messages) is built and verified, waiting for the owner's review.** The design, [15-daily-list-design.md](docs/architecture/15-daily-list-design.md), was approved on 26 December ("APPROVED: BUILD PHASE 6"). See the section "Phase 6, Stage 2" below. Phase 7 has not started.
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 
@@ -572,6 +572,7 @@ How I read 04 and 07 where they leave room (please check):
 | Phase 2: unapproved info is never returned to AI functions (tested) | ✅ `tests/propertyInfo/approvedForAi.test.ts`: `getApprovedForAi` returns nothing for a draft-only estate, the approved version and not a newer draft, the latest of several approved versions, never a discarded draft, nothing for an archived (and again after restore) or deleted estate, nothing for another organisation, nothing for a bad id, and refuses to run outside an organisation. The same file shows an approved version can't be changed or deleted even by code. The walkthrough checks it through the screens (reps see approved only) and the API (409 on changing an approved version). |
 | Phase 4: a hand-calculated dataset covering every allocation, refund and reversal case (including the worked examples) matches exactly, including balances as of past dates | ✅ (P4-S1, engine level) `tests/ledger/handCalculatedDataset.test.ts` with its fixture (every figure worked out by hand in the comments; all 11 entry types), and the nine worked examples in `tests/ledger/workedExamples.test.ts` (example 8's two tables cell by cell). Through the screens (P4-S5): every money case, its figures checked against hand calculations, including the "as of" view on three past dates in both views, phone and desktop ([docs/qa/phase-4-walkthrough.md](docs/qa/phase-4-walkthrough.md), scenarios 34–36 and 41). |
 | Phase 4: no financial record is ever hard-deleted (tested) | ✅ `tests/ledger/models.test.ts`: every delete path (`deleteOne`, `deleteMany`, `findOneAndDelete`, `bulkWrite`, `document.deleteOne()`) is refused on all nine Phase 4 collections; no source file calls one. |
+| Phase 6: a rep can clear their daily list from a phone in minutes | ✅ Walkthrough 89.2: ten mixed rows on a phone on slow 3G in 62.5 s with 21 taps (production; 5 s of reading set for each message). 82 to 88 clear a row of every kind. No real person or real phone has been timed yet. |
 | `docker compose up` runs everything | ✅ Run on 3 and 4 December 2026. The api, worker and web containers start healthy. MongoDB and Redis are hosted, not containers: an Atlas test cluster (`estapath-test`) and Redis Cloud, from `.env`, as in onaaga. Health reports database and Redis up, index sync ran on Atlas, and the demo seed ran. The full user walkthrough passed on this stack (P1-QA). |
 
 **Test totals:**
@@ -615,7 +616,46 @@ How I read 04 and 07 where they leave room (please check):
 **Later items (not in 5d):**
 - Editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3), so the AI helper works there too.
 
-## Phase 6, Stage 1 (26 December 2026, waiting for review)
+## Phase 6, Stage 2: built and verified (27 December 2026, waiting for review)
+
+**What was built,** in four slices:
+1. The daily list: who is on it, the order, the reason, the Owner's view, and Today as a rep's home.
+2. Clearing a row: later, call, no-show, next step, give to a rep.
+3. Messages: the plain message, the links to WhatsApp and SMS, "Did you send it?", the timeline, pausing reminders.
+4. Estapath AI's wording of the message, with code's own names, dates and figures.
+
+Also the new logo, and items 2.1 to 2.5.
+
+**Verification** (figures, failed steps and causes in [docs/qa/phase-6-walkthrough.md](docs/qa/phase-6-walkthrough.md)), on backend `ba356d2` and frontend `1e8850b`:
+- **Tests:** backend 2,033; frontend 181 unit and 236 browser tests; lint and both typechecks clean.
+- **Four local passes from the reset, zero failed steps:** 694 on a phone and 697 on a desktop, in development and in production.
+- **Ten mixed rows** cleared on a phone on slow 3G in 62.5 s (production), 19.9 s of it waiting for Estapath.
+- **Speed:** the first check on the final code failed (Dashboard, 7,476 ms against 7,300). The one full recheck passed. The cause is not proved (doc 10 §8.16).
+- **Seeded money,** local: `a6c4e9a6156a368c`, unchanged.
+- **Atlas check** (production, phone, `DB_PRIVILEGE_CHECK=true`): 138 of 138 steps passed, rule B not needed, no permission error; ten rows took 97.6 s there. Seeded money `4f4ee5b03eb35ee1`, unchanged. The owner synced the three new indexes.
+
+**Faults found by the tests and by looking, each fixed after a test that failed first:**
+- an open question kept on the phone was never asked when the list came with the page;
+- a refresh dropped a long list back to 20 rows, and "Try again" had stopped working;
+- the Pidgin word list held duplicates and English words;
+- the main action for a debt counted instalments only due soon;
+- the time zone of a buyer abroad was missing or wrong;
+- a rep's saved home still pointed to the dashboard;
+- AI usage had no readable name for four tasks;
+- a date in another year was shown without its year;
+- the About box cut its words on a phone (`0cdd724`);
+- a kept slow visit held no requests (`4c2b9df`, item 2.5);
+- the buyer's page downloaded the message box on every visit (`39e0d95`);
+- "Write a message" tapped offline made the button vanish (`39e0d95`);
+- the quiet hours note said "It's late" before 8 in the morning (`1e8850b`).
+
+**Not proved yet:** the "Before launch" list under "Next".
+
+**For the owner to decide:** a "usable" limit for the daily list on a phone's first visit. Proposed: 7,500 ms (its medians were 7,133 to 7,173 ms).
+
+**Seen, not changed** (older than this phase): on a phone, the invitation email's "copy this link" line breaks in the middle of a word (`src/utils/template.ts`).
+
+## Phase 6, Stage 1 (26 December 2026, approved 26 December 2026)
 
 - **5d approved** by the owner on 26 December 2026, on backend `fab858b` and frontend `2dba2b8`.
 - **The real-AI check waits until launch** (owner, decided 25 December 2026). It is in "Before launch" under "Next".
@@ -1094,11 +1134,10 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The owner reviews the Phase 6 design ([15-daily-list-design.md](docs/architecture/15-daily-list-design.md)).
-2. The new logo: the owner saves the new `estapath-logo-pack.zip` in Downloads (the one there is the old pack). It then goes in as Phase 6 Stage 1, item 1B says.
-3. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
-4. Phase 6, Stage 2 (the build) only after the owner writes "APPROVED: BUILD PHASE 6".
-5. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8, now with `chatimports`), cut the first visit's JavaScript, CI, staging and the security review (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
+1. The owner reviews Phase 6 (the section "Phase 6, Stage 2" above). Phase 7 starts only after that.
+2. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
+3. Phase 8: load the receipt-reading card on the buyer's page when it is tapped (22 KB, doc 10 §8.16).
+4. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8, now with `chatimports`), cut the first visit's JavaScript, CI, staging and the security review (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
 
 ### Before launch
 
@@ -1106,6 +1145,9 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
   - **Not proved yet: how well the real model reads.** The tests so far prove the pipeline and its safety, with the fake provider.
   - It includes `tests/live/chat.live.ts`, which compares Sonnet 5.5 and Haiku 5.5 on the sample chats. Its result decides whether `chat_read` can move to a cheaper model.
   - It includes `tests/live/drafts.live.ts` (Phase 6): how well Haiku 5.5 words 30 messages, and the planted instructions D1 to D10. **A Nigerian property seller reads the 30 messages** and the playbook (doc 15 §6.9 has the questions). The pass mark is in RUNBOOK §12.
+- **Five minutes with a real iPhone and a real Android phone** (doc 15 §15): open one WhatsApp link and one SMS link on each. Check that the words arrive whole, with an emoji, a line break and "₦".
+- **The Nigerian property seller's review** of the refused phrases and the playbook (doc 15 §6.5, §6.9).
+- **Before Phase 9's first automatic reminder,** the Owner turns automatic reminders on (doc 15 §15, answer 2).
 
 ## Open questions
 

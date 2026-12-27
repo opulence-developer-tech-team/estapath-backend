@@ -784,18 +784,18 @@ Also accepted: the three additions (inspections with no outcome, new buyers for 
 
 ## 16. The owner's corrections (26 December 2026)
 
-| Correction | Where it lives |
-| --- | --- |
-| 3.1 Buyers with no rep are never on nobody's list | §2.1, §3.1 |
-| 3.2 Buyers of a deactivated rep | §3.2 |
-| 3.3 The message after a no-show and after an inspection | §4.2a |
-| 3.4 A follow-up set for a later date is kept | §4.2 |
-| 3.5 A pending payment stops every kind of reminder | §5.3, `04` §7 |
-| 3.6 The check's age is worked out at the tap | §5.1, §7.3 |
-| 3.7 Payment claims, plot promises, word families | §6.5, §13.3 |
-| 3.8 Dates in words | §6.2 |
-| 3.9 The fingerprint holds everything | §10 |
-| 3.10 Names are filled when the draft is read | §10 |
-| 3.11 A refused answer is kept | §10 |
+| Correction | Where it lives | Test |
+| --- | --- | --- |
+| 3.1 Buyers with no rep are never on nobody's list | §2.1, §3.1 | `dataset.test.ts` "buyers with no rep, on Ngozi's own list"; `rules.test.ts` (two tests marked 3.1); `api/dailyList.test.ts`; walkthrough 88 |
+| 3.2 Buyers of a deactivated rep | §3.2 | `dataset.test.ts` "the buyers of Tola"; `api/dailyList.test.ts` "someone without access keeps their list…" |
+| 3.3 The message after a no-show and after an inspection | §4.2a | `dailyListClear.test.ts` "a no-show clears the row…"; e2e "a no-show offers its message at once"; walkthrough 83.12, 83.13 |
+| 3.4 A follow-up set for a later date is kept | §4.2 | `followUp.test.ts` "a follow-up already set for a later day…"; `dailyListClear.test.ts` "a later follow-up is kept as it is…" |
+| 3.5 A pending payment stops every kind of reminder | §5.3, `04` §7 | `rules.test.ts` "a pending payment stops every kind it reaches"; walkthrough 84.2, 84.3 |
+| 3.6 The check's age is worked out at the tap | §5.1, §7.3 | e2e "a page asleep for 10 minutes: the link doesn't open…"; walkthrough 85 |
+| 3.7 Payment claims, plot promises, word families | §6.5, §13.3 | `checks.test.ts` "refused phrases" and "the injection samples' effects…"; walkthrough 86 |
+| 3.8 Dates in words | §6.2 | `checks.test.ts` "dates in words" |
+| 3.9 The fingerprint holds everything | §10 | `messageDrafts.test.ts` (two tests marked 3.9) |
+| 3.10 Names are filled when the draft is read | §10 | `messageDrafts.test.ts` "a renamed buyer or estate…" |
+| 3.11 A refused answer is kept | §10 | `messageDrafts.test.ts` (two tests marked 3.11) |
 
-Each one's test is in §13.1, marked with its number.
+The rules they prove are in §13.1. **Built and verified on 27 December 2026:** `docs/qa/phase-6-walkthrough.md`.

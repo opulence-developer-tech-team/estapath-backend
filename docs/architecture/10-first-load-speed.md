@@ -473,7 +473,8 @@ No other speed work was started; the owner decides at the Stage 1 review.
 **When a check fails (owner, 26 December 2026).**
 - **Once more, in full.** A failed check may be run again once, and both are reported: `PERF_RECHECK_OF=<first label> PERF_LABEL=<new label> npm run perf:phone`. If the second fails too, or the same screen misses the content limit again, it is a real miss: find the cause. The command refuses a third check, a second check of one that passed, and a label used before.
 - **What the machine was doing.** Each run records the load average, the number of cores and the free memory before every screen (`machine` in the results JSON), so "the machine was slow" can be shown and not guessed. On a Mac, "available" also counts the memory macOS can hand back at once, because "free" alone is always near nothing.
-- **The trace.** Playwright's trace of any first visit over 2.5 s is kept in `perf-results/traces/`, which is never committed: it holds the test session's cookies. It records requests and actions only. Screenshots and page snapshots are left out, because taking them would slow the visit being timed.
+- **What is kept of a slow visit.** Two files for any first visit over 2.5 s, in `perf-results/traces/`, which is never committed: they hold the test session's cookies. The `.zip` has the actions (Playwright's trace) and the `.har` has every request with its start, wait and length, without the answers' bodies (a browser's network panel opens it). Screenshots and page snapshots are left out, because taking them would slow the visit being timed.
+  - **Corrected 27 December 2026.** Until then only the `.zip` was kept, and this page said it held the requests. It didn't: Playwright records requests in a trace only when it also takes page snapshots. Found by proving it on the live stack (Phase 6, item 2.5). `npm run perf:pages -- --project=kept-visit` checks it.
 - **Return visits and in-app taps** are reported as the median of the three runs (`<label>-revisits-phone.json`). If a median is over 1.5 s, or any single one is over 3 s, the report names the cause or says it is not known. This is a report, not a pass or fail limit.
 - **The result** of each check is in `<label>-check-phone.json`: the screens over the content limit with their run, the medians over, and which check it runs again.
 
@@ -496,3 +497,37 @@ Source: `Fast4GConditions` in [`front_end/core/sdk/NetworkManager.ts`](https://r
 - **No pass or fail limit.** It is for judging what most buyers' and reps' phones see.
 - **Its files are apart:** `perf-results/4g/<label>-<n>-phone-4g.json` and `<label>-medians-phone-4g.json`. A slow-3G check never reads that folder, and the command refuses a label used before.
 - **It slows the network only, not the processor.** A cheap phone runs the page's scripts more slowly than this Mac, so its usable times will be longer than these.
+
+### 8.16 Phase 6: the message box loads when it is asked for (27 December 2026)
+
+**What went wrong.** Phase 6 put "Send a message" on the buyer's page. Its message box (13.8 KB compressed) came with every visit, though most visits never open it. "A buyer", already the slowest screen, then failed its limit twice: 7,607 ms (`p6-final-b`) and 7,612 ms (`p6-final-c`, its one recheck), against 7,600 ms.
+
+**The fix.** The page has only the card and its button. The message box loads on the first tap, or at once when an earlier message still waits for "Did you send it?". With no connection, the tap says so and the button stays. The e2e test "the buyer's page leaves the message box's scripts until it is asked for" failed first (expected 0 scripts before the tap, received 1).
+
+**Every phone check of Phase 6** (production, slow 3G, first visit, usable in ms; the median of three runs):
+
+| Check | Dashboard | Collections | Buyers list | Payments | A sale | A buyer | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Limit | 7,300 | 7,300 | 7,300 | 7,300 | 7,300 | 7,600 | |
+| `p6-final` (before the fix) | 6,932 | 6,839 | 6,919 | 6,824 | 6,865 | 7,497 | passed |
+| `p6-final-b` (before the fix) | 6,991 | 6,766 | 6,906 | 6,816 | 6,837 | **7,607** | **failed** |
+| `p6-final-c` (recheck of `-b`) | 6,992 | 6,845 | 7,084 | 6,901 | 6,848 | **7,612** | **failed** |
+| `p6-fixed` | 7,035 | 6,822 | 6,933 | 6,843 | 6,897 | 7,471 | passed |
+| `p6-end` (final code) | **7,476** | 6,827 | 7,009 | 6,859 | 7,010 | 7,442 | **failed** |
+| `p6-end-b` (recheck of `p6-end`) | 7,013 | 6,827 | 6,925 | 6,808 | 6,867 | 7,486 | passed |
+
+**`p6-end`, the failure on the final code.** The dashboard's three runs were 7,476, 6,994 and 7,788 ms, and its content came at 2,554, 1,863 and 2,580 ms (the limit is 2,500 on every run). What the kept requests show for the two slow runs:
+- the server answered in 417 and 439 ms, of which 400 is the set delay;
+- the scripts had all arrived by about 6.7 and 6.8 s, and the page was usable 0.8 to 1.0 s later;
+- the good run between them downloaded the same number of script bytes as `p6-fixed` (258,057), so the page had not grown.
+
+The extra time was therefore in the browser, on this Mac. **What kept it busy is not known.** The full recheck passed on every screen and every run.
+
+**The daily list** has no limit yet. Its medians were 7,166 (`p6-final`), 7,173 (`p6-fixed`) and 7,170 (`p6-end`). **Proposed to the owner: 7,500 ms.** It is not set in the code.
+
+**Slow return visits and taps, and their causes** (`p6-end` medians):
+- Chat review and Imported messages, coming back: 1,926 and 1,912 ms. These two screens are not built the design C way, so the browser reads their data after the scripts have started.
+- The first tap to Chat review: about 2.1 s, because it downloads 26 KB of the screen's scripts. Later taps take 0.8 s.
+- The first tap to the daily list: 1.7 s, for the same reason. Later taps take 0.8 s.
+
+**For Phase 8.** The largest script a buyer's page still loads without needing it is the receipt-reading card (22 KB, Phase 5c). Loading it on the first tap, as here, is the next step for that screen.
