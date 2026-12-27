@@ -94,9 +94,9 @@ It reads nothing from `.env` and connects to nothing.
 1. Open **Custom Roles → Add New Custom Role**.
 2. Name it `estapathApp`.
 3. Under **Collection Actions**, add each action with its collections, all on database `estapath-test`, exactly as printed:
-   - **find:** all 40 collections;
-   - **insert:** all 40;
-   - **update:** the 27 printed;
+   - **find:** all 41 collections;
+   - **insert:** all 41;
+   - **update:** the 28 printed;
    - **remove:** the 8 printed.
 4. Leave **Database Actions and Roles** and **Global Actions and Roles** empty. Do not leave a collection field empty: an empty field means the whole database.
 5. Save.
@@ -141,7 +141,7 @@ Atlas may take a minute to apply a role change.
 
 In Atlas:
 - [ ] `estapathApp` has exactly the rows printed by `npm run db:print-roles`:
-  - [ ] find 40, insert 40, update 27, remove 8;
+  - [ ] find 41, insert 41, update 28, remove 8;
   - [ ] no database-wide or global action;
   - [ ] no empty collection field.
 - [ ] `estapathMigrate` has the ten database actions on `estapath-test` and nothing else.
