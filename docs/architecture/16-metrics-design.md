@@ -250,13 +250,15 @@ A campaign has one typed amount with no dates.
 
 | Metric | Rep | Why |
 | --- | --- | --- |
-| Enquiries | The first rep given the buyer; "No rep" until then | A later move is not a new enquiry |
+| Enquiries | The first person given the buyer, an Owner included; "No rep" until then | A later move is not a new enquiry |
 | Qualified | The buyer's rep at that moment | They did the work |
 | First contact | The rep who had the buyer when reached; not yet contacted: the rep now | They made it, or still have to |
 | Inspections | Whoever handled it, otherwise the buyer's rep then | Same |
 | Purchases, value, cancellations | The rep on the sale | It is recorded there |
 | Outstanding, overdue, collected, refunded | The buyer's rep now | The same as that rep's Collections page |
 | Paid after a reminder | Whoever sent the first reminder that counted | They sent it |
+
+**An Owner who adds a buyer and passes them on** (found by the walkthrough, 27 December 2026). The Add buyer form has "Assign to: Me" chosen for an Owner. If they leave it and give the buyer to a rep afterwards, the enquiry is the Owner's, not the rep's. If they pick the rep in the form, it is the rep's. Whether such an enquiry should count for the first sales rep instead is **a question for the owner**; nothing is changed until it is answered.
 
 Moving a buyer moves the money figures to the new rep, past months included, and leaves the work figures where they were. This is the owner's answer 2.
 

@@ -102,6 +102,8 @@ it("who had the buyer, first and at a moment", () => {
   expect(["2026-08-01 10:00", "2026-08-02 10:00", "2026-08-04 10:00"].map((when) => repAt(buyer, story, at(when)).repId)).toEqual([undefined, "a", "b"]);
   // No history kept: whoever has them now.
   expect(firstRep(buyer)).toBe(String(buyer.assignedUserId));
+  // An Owner who adds a buyer with "Assign to: Me" had them first, and passing them on doesn't change that (16 §7.3).
+  expect(firstRep(buyer, { stages: [], reps: [{ at: at("2026-08-01 09:00"), repId: "owner" }, { at: at("2026-08-01 09:01"), repId: "a" }] })).toBe("owner");
 });
 
 it("rates: none under 20 enquiries, then whole numbers, halves up (16 §4.7)", () => {
