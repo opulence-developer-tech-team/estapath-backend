@@ -10,12 +10,13 @@ import { IUser } from "../user/interface";
 import { AppError } from "../utils/error";
 import { zonedTime } from "../utils/zonedTime";
 import { METRIC_LIMITS, NO_REP } from "./constants";
-import { ComparisonBasis, MetricKey, RateStep } from "./enum";
-import { average, belongsTo, EVERYONE, factsIn, figure, median, rate, total, Whose } from "./figures";
-import { ICollectionsMetrics, IFact, IMetricRow, IMetricRows, IPeriodHeader, IPeriodQuery, IRange, IRowsQuery, ISalesMetrics } from "./interface";
+import { ComparisonBasis, MetricKey } from "./enum";
+import { belongsTo, EVERYONE, total, Whose } from "./figures";
+import { ICollectionsMetrics, IFact, IMetricRow, IMetricRows, IPeriodHeader, IPeriodQuery, IRange, IRepsMetrics, IRowsQuery, ISalesMetrics } from "./interface";
 import { chosenDates, comparisonFor, rangeOf } from "./period";
 import { COLLECTIONS_FACTS, readCollectionsFacts } from "./collectionsFacts";
 import { enquiredIn, readSalesFacts, SALES_FACTS } from "./salesFacts";
+import { collectionsSummary, REP_COLLECTIONS_FACTS, REP_SALES_FACTS, repSummary, salesSummary } from "./summaries";
 
 type Reader = Pick<IUser, "_id" | "role">;
 type Company = Pick<IOrganization, "timezone" | "currency" | "createdAt">;
@@ -64,53 +65,7 @@ class MetricsService {
     const { whose, person } = await this.whose(user, query.userId);
     const { range, earlier, header } = this.period(company, query, now);
     const all = await readSalesFacts(earlier ? [range, earlier] : [range], SALES_FACTS, { timeZone: company.timezone, now, currency: company.currency });
-    const facts = all.filter(belongsTo(whose));
-
-    const read = <T>(pick: (metric: (key: MetricKey) => IFact[]) => T) => ({ now: pick((key) => factsIn(facts, key, range)), before: earlier ? pick((key) => factsIn(facts, key, earlier)) : undefined });
-    const count = (key: MetricKey) => {
-      const both = read((metric) => metric(key).length);
-      return figure(both.now, both.before);
-    };
-    const minutes = (summarise: (values: number[]) => number | null) => {
-      const both = read((metric) => summarise(metric(MetricKey.FirstContact).map((fact) => (whose === EVERYONE ? fact.minutes! : fact.repMinutes!))));
-      return figure(both.now, both.before);
-    };
-    const value = read((metric) => total(metric(MetricKey.Purchases)));
-    const purchases = factsIn(facts, MetricKey.Purchases, range);
-    const cancelled = factsIn(facts, MetricKey.SalesCancelled, range);
-    const booked = factsIn(facts, MetricKey.InspectionsBooked, range);
-    const enquiries = factsIn(facts, MetricKey.Enquiries, range).length;
-    // An imported buyer's enquiry is never counted, so what they did since
-    // isn't set against the enquiries either (16 §4.6).
-    const ofEnquirers = (key: MetricKey) => factsIn(facts, key, range).filter((fact) => !fact.isImported).length;
-
-    return {
-      period: { ...header, person },
-      currency: company.currency,
-      figures: {
-        [MetricKey.Enquiries]: count(MetricKey.Enquiries),
-        [MetricKey.Qualified]: count(MetricKey.Qualified),
-        [MetricKey.InspectionsBooked]: count(MetricKey.InspectionsBooked),
-        [MetricKey.InspectionsCompleted]: count(MetricKey.InspectionsCompleted),
-        [MetricKey.NoShows]: count(MetricKey.NoShows),
-        [MetricKey.Purchases]: count(MetricKey.Purchases),
-        [MetricKey.SalesValue]: figure(value.now, value.before),
-        [MetricKey.SalesCancelled]: count(MetricKey.SalesCancelled),
-        [MetricKey.NotYetContacted]: { value: factsIn(facts, MetricKey.NotYetContacted, range).length },
-        [MetricKey.NotTimed]: { value: factsIn(facts, MetricKey.NotTimed, range).length },
-      },
-      bookedThenCancelled: booked.filter((fact) => fact.isCancelled).length,
-      cancelledValueMinor: total(cancelled),
-      rates: [
-        rate(RateStep.Qualified, ofEnquirers(MetricKey.Qualified), enquiries),
-        rate(RateStep.InspectionsBooked, ofEnquirers(MetricKey.InspectionsBooked), enquiries),
-        rate(RateStep.InspectionsCompleted, ofEnquirers(MetricKey.InspectionsCompleted), enquiries),
-        rate(RateStep.Purchases, ofEnquirers(MetricKey.Purchases), enquiries),
-      ],
-      importedPurchases: purchases.filter((fact) => fact.isImported).length,
-      firstContact: { average: minutes(average), median: minutes(median), timed: factsIn(facts, MetricKey.FirstContact, range).length },
-      now: { at: now, overdueFollowUps: facts.filter((fact) => fact.metric === MetricKey.OverdueFollowUps).length },
-    };
+    return { period: { ...header, person }, currency: company.currency, ...salesSummary(all, whose, { range, earlier }, now) };
   }
 
   // The money: collected and refunded in the period, owed on its last day
@@ -119,43 +74,28 @@ class MetricsService {
     const { whose, person } = await this.whose(user, query.userId);
     const { range, earlier, header } = this.period(company, query, now);
     const all = await readCollectionsFacts(earlier ? [range, earlier] : [range], COLLECTIONS_FACTS, { timeZone: company.timezone, now, currency: company.currency });
-    const facts = all.filter(belongsTo(whose));
-    const here = (key: MetricKey) => factsIn(facts, key, range);
-    const before = (key: MetricKey) => (earlier ? factsIn(facts, key, earlier) : undefined);
-    const compare = (key: MetricKey, measure: (facts: IFact[]) => number) => {
-      const then = before(key);
-      return figure(measure(here(key)), then && measure(then));
-    };
-    const size = (list: IFact[]) => list.length;
-    // Shown without what payments being checked cover; compared with it.
-    const uncovered = (key: MetricKey, measure: (facts: IFact[]) => number) => ({ ...compare(key, measure), value: measure(here(key).filter((fact) => !fact.isCovered)) });
-    const collected = compare(MetricKey.Collected, total);
-    const refunded = compare(MetricKey.Refunded, total);
-    const covered = here(MetricKey.Overdue).filter((fact) => fact.isCovered);
-    const isCompared = Boolean(earlier) && ![...here(MetricKey.Reminded), ...(before(MetricKey.Reminded) ?? [])].some((fact) => fact.isOpen);
-    const paid = new Set(here(MetricKey.PaidAfterReminder).map((fact) => String(fact.buyerId)));
-    const waitingNow = facts.filter((fact) => fact.metric === MetricKey.WaitingToBeVerified);
+    return { period: { ...header, person }, currency: company.currency, asOf: header.to, ...collectionsSummary(all, whose, { range, earlier }, now) };
+  }
 
-    return {
-      period: { ...header, person },
-      currency: company.currency,
-      figures: {
-        [MetricKey.Collected]: collected,
-        [MetricKey.Refunded]: refunded,
-        [MetricKey.KeptAfterRefunds]: { value: collected.value! - refunded.value! },
-        [MetricKey.Outstanding]: compare(MetricKey.Outstanding, total),
-        [MetricKey.Overdue]: uncovered(MetricKey.Overdue, total),
-        [MetricKey.OverdueBuyers]: uncovered(MetricKey.OverdueBuyers, size),
-        [MetricKey.Reminded]: { value: here(MetricKey.Reminded).length },
-        [MetricKey.PaidAfterReminder]: isCompared ? compare(MetricKey.PaidAfterReminder, size) : { value: here(MetricKey.PaidAfterReminder).length },
-      },
-      collectedCount: here(MetricKey.Collected).length,
-      asOf: header.to,
-      coveredMinor: total(covered),
-      coveredSales: covered.length,
-      reminders: { stillOpen: here(MetricKey.Reminded).filter((fact) => fact.isOpen && !paid.has(String(fact.buyerId))).length, isCompared },
-      now: { at: now, waitingMinor: total(waitingNow), waitingCount: waitingNow.length },
-    };
+  // One row per person with anything in it, by name, and everyone's first
+  // (16 §8). No comparison and no order by result: a rep's row opens their own
+  // page, where they are compared with themselves.
+  public async reps(company: Company, query: IPeriodQuery, now = new Date()): Promise<IRepsMetrics> {
+    const { range, header } = this.period(company, query, now);
+    const context = { timeZone: company.timezone, now, currency: company.currency };
+    const [sales, money, team] = await Promise.all([
+      readSalesFacts([range], REP_SALES_FACTS, context),
+      readCollectionsFacts([range], REP_COLLECTIONS_FACTS, context),
+      User.find().select("firstName lastName status").lean(),
+    ]);
+    const facts = [...sales, ...money];
+    const row = (whose: Whose) => repSummary(facts, whose, range, now);
+    const isAnyones = (whose: Whose) => facts.some(belongsTo(whose));
+    const people = team
+      .filter((member) => isAnyones(String(member._id)))
+      .map((member) => ({ id: String(member._id), name: `${member.firstName} ${member.lastName}`.trim(), hasAccess: member.status === UserStatus.Active, ...row(String(member._id)) }))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    return { period: header, currency: company.currency, everyone: row(EVERYONE), people, ...(isAnyones(undefined) && { noRep: row(undefined) }) };
   }
 
   // The dashboard's card: this month's enquiries, by the same rule (2.4).

@@ -166,6 +166,7 @@ const BUDGET: Record<string, number> = {
   // A row that names a sale also reads the sale, its unit and its estate.
   "GET /metrics/collections": 14,
   "GET /metrics/collections (rep)": 14,
+  "GET /metrics/reps": 13,
   "GET /metrics/rows (enquiries)": 4,
   "GET /metrics/rows (purchases)": 7,
   "GET /metrics/rows (collected)": 7,
@@ -444,6 +445,7 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /metrics/rows (enquiries)", "get", "/api/v1/metrics/rows?metric=enquiries");
     await call("GET /metrics/rows (purchases)", "get", "/api/v1/metrics/rows?metric=purchases");
     await call("GET /metrics/collections", "get", `/api/v1/metrics/collections?from=${zonedTime.addCalendarDays(today(), -30)}`);
+    await call("GET /metrics/reps", "get", `/api/v1/metrics/reps?from=${zonedTime.addCalendarDays(today(), -30)}`);
     await call("GET /metrics/rows (collected)", "get", "/api/v1/metrics/rows?metric=collected");
     await call("GET /metrics/rows (overdue)", "get", "/api/v1/metrics/rows?metric=overdue");
 

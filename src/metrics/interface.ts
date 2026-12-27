@@ -123,6 +123,29 @@ export interface ICollectionsMetrics {
   now: { at: Date; waitingMinor: number; waitingCount: number };
 }
 
+export interface IRepFigures {
+  enquiries: number;
+  qualified: number;
+  booked: number;
+  completed: number;
+  purchases: number;
+  valueMinor: number;
+  firstContactMinutes: number | null;
+  timed: number;
+  collectedMinor: number;
+  outstandingMinor: number;
+  overdueMinor: number;
+}
+
+export interface IRepsMetrics {
+  period: IPeriodHeader;
+  currency: string;
+  everyone: IRepFigures;
+  people: (IRepFigures & { id: string; name: string; hasAccess: boolean })[];
+  // What belongs to nobody yet; left out when there is nothing.
+  noRep?: IRepFigures;
+}
+
 export interface IPeriodQuery {
   from?: string;
   to?: string;

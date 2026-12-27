@@ -13,13 +13,21 @@ const date = (label: string) =>
     .custom((value: string, helpers) => (isRealDate(value) ? value : helpers.error("string.pattern.base")))
     .messages({ "string.pattern.base": `${label} must be a real date, like 2026-01-15.` });
 
-const period = {
+const dates = {
   from: date("The first day"),
   to: date("The last day"),
+};
+const period = {
+  ...dates,
   userId: Joi.alternatives().try(Joi.string().valid(NO_REP), commonValidator.id("Team member")),
 };
 
 class MetricsValidator {
+  // For everyone's figures side by side: nobody is chosen.
+  public dates(req: Request, res: Response, next: NextFunction) {
+    return commonValidator.validate({ query: Joi.object<IPeriodQuery>(dates) }, req, res, next);
+  }
+
   public period(req: Request, res: Response, next: NextFunction) {
     return commonValidator.validate({ query: Joi.object<IPeriodQuery>(period) }, req, res, next);
   }

@@ -2,12 +2,15 @@ import { Router } from "express";
 import { utils } from "../utils";
 import { isAuth } from "../middleware/is_auth";
 import { isVerified } from "../middleware/is_verified";
+import { requireRole } from "../middleware/require_role";
+import { Role } from "../user/enum";
 import { metricsController } from "./controller";
 import { metricsValidator } from "./validator";
 
 export const MetricsRouter = Router();
 
 MetricsRouter.use(isAuth, isVerified);
+const owner = requireRole(Role.OwnerAdmin);
 
 /**
  * @route GET /api/v1/metrics/sales
@@ -22,6 +25,13 @@ MetricsRouter.get("/sales", [metricsValidator.period], utils.wrapAsync(metricsCo
  * @access Owner/Admin (everyone, one person with userId, or "none"); sales reps (their buyers now, and reminders they sent)
  */
 MetricsRouter.get("/collections", [metricsValidator.period], utils.wrapAsync(metricsController.collections.bind(metricsController)));
+
+/**
+ * @route GET /api/v1/metrics/reps
+ * @desc One row of figures per person, by name, everyone's first; "no rep" apart (16 §8)
+ * @access Owner/Admin
+ */
+MetricsRouter.get("/reps", [owner, metricsValidator.dates], utils.wrapAsync(metricsController.reps.bind(metricsController)));
 
 /**
  * @route GET /api/v1/metrics/rows

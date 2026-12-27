@@ -382,7 +382,7 @@ All open one list screen fed by `GET /metrics/rows`, which uses the same functio
 | --- | --- | --- | --- |
 | `GET /metrics/sales` | Owner; a rep for themselves | 8 | Buyers, timeline, inspections, sales |
 | `GET /metrics/collections` | Same | 14 (first guess: 10) | Payment states, ledger, sales, accounts, schedules, timeline |
-| `GET /metrics/reps` | Owner | 14 | The same, grouped by rep in one pass |
+| `GET /metrics/reps` | Owner | 13 | The same, grouped by rep in one pass |
 | `GET /metrics/sources` | Owner | 10 | Buyers, attribution, campaigns, sales |
 | `GET /metrics/ai` | Owner | 3 | Suggestions |
 | `GET /metrics/rows` | Owner; a rep for themselves | 4 to 9, by figure (first guess: 5) | The records behind one figure, in pages |
@@ -722,3 +722,5 @@ Ordinary choices, each with its reason. None changes what the owner approved.
 | "Overdue at that moment" for a reminder means when that day began, before any payment dated that day | A payment has a date and no time |
 | When the period ends today, outstanding and overdue come from the sales' own accounts, by Collections' rule; the comparison uses the ledger for the earlier day | Today's figure equals Collections by construction, and tests compare both with the ledger |
 | Sales, their books and pending payments are read once for all the figures that use them | 16 round trips became 14 |
+| The Reps table has no comparisons; a person's name opens their own Sales section | They are compared with their own earlier figures there, never with the row above |
+| "No rep" is the last row, whatever its place in the alphabet | It isn't a person |

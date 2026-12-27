@@ -44,6 +44,8 @@ const busy = async (account: Account, name: string, assignedUserId?: string) => 
 };
 
 const ROUTES = ["/metrics/sales", "/metrics/collections", "/metrics/rows?metric=enquiries", "/metrics/rows?metric=collected"];
+// The Owner's alone: a rep gets nothing of them.
+const OWNER_ROUTES = ["/metrics/reps"];
 // Worked out from other figures, which have the lists.
 const NO_LIST = [MetricKey.Per100, MetricKey.KeptAfterRefunds];
 const get = (agent: TestAgent, path: string, query: Record<string, string> = {}) => agent.get(`/api/v1${path}`).query(query);
@@ -81,6 +83,36 @@ describe.each(ROUTES)("GET %s", (route) => {
       expect((await a.agent.get(`/api/v1${route}${mark}${query}`)).status, query).toBe(400);
     }
   });
+});
+
+describe.each(OWNER_ROUTES)("GET %s, the Owner's alone", (route) => {
+  it("needs a signed-in Owner/Admin", async () => {
+    expect((await get(newAgent(), route)).status).toBe(401);
+    const refused = await get(rep.agent, route);
+    expect(refused.status).toBe(403);
+    expect(refused.body.data ?? null).toBeNull();
+    expect((await get(a.agent, route)).status).toBe(200);
+  });
+
+  it("refuses dates that aren't real, the future, and unknown keys", async () => {
+    for (const query of ["from=2026-02-31", "to=2999-01-01", "from=2026-03-02&to=2026-03-01", "extra=1", "from[$gt]=2026-01-01"]) {
+      expect((await a.agent.get(`/api/v1${route}?${query}`)).status, query).toBe(400);
+    }
+  });
+
+  it("holds nothing of another organisation", async () => {
+    const [mine, theirs] = [await get(a.agent, route), await get(b.agent, route)];
+    expect(JSON.stringify(mine.body)).not.toMatch(new RegExp(`Stranger|${b.user.id}`));
+    expect(JSON.stringify(theirs.body)).not.toMatch(new RegExp(`Alpha|Beta|${rep.user.id}|${other.user.id}|${a.user.id}`));
+  });
+});
+
+it("reps side by side: each one's own, adding up", async () => {
+  const { everyone, people, noRep } = (await get(a.agent, "/metrics/reps")).body.data;
+  expect(everyone).toMatchObject({ enquiries: 2, purchases: 2, valueMinor: 20 * M, collectedMinor: 2 * M, outstandingMinor: 18 * M });
+  expect(people.map((person: { id: string }) => person.id).sort()).toEqual([rep.user.id, other.user.id].sort());
+  for (const person of people) expect(person).toMatchObject({ enquiries: 1, purchases: 1, collectedMinor: 1 * M, outstandingMinor: 9 * M, hasAccess: true });
+  expect(noRep).toBeUndefined();
 });
 
 it("each organisation reads only its own, and a rep only theirs, with no other name", async () => {
@@ -146,6 +178,9 @@ describe("nothing in Phase 7 changes a record", () => {
   });
   it.each(ROUTES)("%s", async (route) => {
     for (const agent of [a.agent, rep.agent]) expect((await get(agent, route)).status).toBe(200);
+  });
+  it.each(OWNER_ROUTES)("%s", async (route) => {
+    expect((await get(a.agent, route)).status).toBe(200);
   });
   afterAll(async () => {
     expect(await copy()).toBe(before);
