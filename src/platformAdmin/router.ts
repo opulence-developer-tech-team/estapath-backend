@@ -4,6 +4,7 @@ import { auditEventValidator } from "../auditEvent/validator";
 import { commonValidator } from "../utils/validator";
 import GeneralMiddleware from "../middleware/general";
 import { isPlatformAdminAuth } from "../middleware/is_platform_admin_auth";
+import { changesNeedSuperAdmin } from "../middleware/require_super_admin";
 import { platformAdminController } from "./controller";
 import { platformAdminValidator } from "./validator";
 
@@ -42,7 +43,7 @@ PlatformAdminRouter.post(
   utils.wrapAsync(platformAdminController.logout.bind(platformAdminController)),
 );
 
-PlatformAdminRouter.use(isPlatformAdminAuth);
+PlatformAdminRouter.use(isPlatformAdminAuth, changesNeedSuperAdmin);
 
 /**
  * @route GET /api/v1/platform-admin/auth/me
@@ -70,7 +71,7 @@ PlatformAdminRouter.get(
 /**
  * @route POST /api/v1/platform-admin/organizations
  * @desc Create an organisation and invite its owner
- * @access Platform admin
+ * @access Super admin
  */
 PlatformAdminRouter.post(
   "/organizations",
@@ -82,7 +83,7 @@ PlatformAdminRouter.post(
 
 /**
  * @route PATCH /api/v1/platform-admin/organizations/:id/suspend
- * @access Platform admin
+ * @access Super admin
  */
 PlatformAdminRouter.patch(
   "/organizations/:id/suspend",
@@ -95,7 +96,7 @@ PlatformAdminRouter.patch(
 /**
  * @route PATCH /api/v1/platform-admin/organizations/:id/ai-allowance
  * @desc One organisation's monthly Estapath AI allowance, in US dollars
- * @access Platform admin
+ * @access Super admin
  */
 PlatformAdminRouter.patch(
   "/organizations/:id/ai-allowance",
@@ -107,7 +108,7 @@ PlatformAdminRouter.patch(
 
 /**
  * @route PATCH /api/v1/platform-admin/organizations/:id/reactivate
- * @access Platform admin
+ * @access Super admin
  */
 PlatformAdminRouter.patch(
   "/organizations/:id/reactivate",

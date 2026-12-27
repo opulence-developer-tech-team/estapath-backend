@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { CookieName } from "../../src/utils/enum";
 import { OrganizationStatus } from "../../src/organization/enum";
 import { PlatformAdminRole } from "../../src/platformAdmin/enum";
+import { PlatformAdminRouter } from "../../src/platformAdmin/router";
+import { Organization } from "../../src/organization/entity";
+import { AuditEvent } from "../../src/auditEvent/entity";
+import { AuditScope } from "../../src/auditEvent/enum";
+import { requestContext } from "../../src/utils/requestContext";
 import { Role } from "../../src/user/enum";
 import {
   acceptInvitation,
@@ -108,6 +113,58 @@ describe("platform admin", () => {
     const res = await admin.agent.get("/api/v1/platform-admin/audit-events");
     expect(res.status).toBe(200);
     expect((res.body.data.events as { scope: string }[]).every((e) => e.scope === "platform")).toBe(true);
+  });
+});
+
+// The owner, 27 December 2026: support staff look, they don't change.
+describe("the support role reads only", () => {
+  const BASE = "/api/v1/platform-admin";
+  // Everything the router serves once signed in, read from the router itself:
+  // a route added later is in here without anybody remembering it.
+  const layers = PlatformAdminRouter.stack as unknown as { route?: { path: string; methods: Record<string, boolean> } }[];
+  const signedInFrom = layers.findIndex((layer) => !layer.route);
+  const routes = layers.slice(signedInFrom).flatMap(({ route }) => (route ? Object.keys(route.methods).map((method) => ({ method, path: route.path })) : []));
+  const changing = routes.filter(({ method }) => method !== "get");
+  const send = (agent: ReturnType<typeof newAgent>, method: string, url: string) => (agent as unknown as Record<string, (url: string) => ReturnType<typeof agent.post>>)[method](url);
+
+  const state = async (id: string) => ({
+    organizations: await Organization.countDocuments(),
+    organization: await Organization.findById(id).lean(),
+    events: await requestContext.runAsPlatform(async () => await AuditEvent.countDocuments({ scope: AuditScope.Platform })),
+  });
+
+  it("finds the routes that change something", () => expect(changing.length).toBeGreaterThanOrEqual(4));
+
+  it("every route that changes something answers 403, and nothing is written", async () => {
+    const owner = await signUpVerified();
+    const id = owner.organization.id;
+    const support = await signedInPlatformAdmin(PlatformAdminRole.Support);
+    const before = await state(id);
+    for (const { method, path } of changing) {
+      const res = await send(support.agent, method, BASE + path.replace(/:\w+/g, id)).send({
+        name: "Not Allowed Homes", country: "NG", ownerEmail: uniqueEmail("no"), ownerFirstName: "No", reason: "Not allowed", monthlyAllowanceUsd: 9000,
+      });
+      expect(res.status, `${method} ${path}`).toBe(403);
+    }
+    expect(await state(id)).toEqual(before);
+    expect((await owner.agent.get("/api/v1/auth/me")).status).toBe(200);
+  });
+
+  it("a changing route nobody has thought about is refused too", async () => {
+    const support = await signedInPlatformAdmin(PlatformAdminRole.Support);
+    const admin = await signedInPlatformAdmin();
+    for (const method of ["post", "put", "patch", "delete"]) {
+      expect((await send(support.agent, method, `${BASE}/added-later`)).status, method).toBe(403);
+      expect((await send(admin.agent, method, `${BASE}/added-later`)).status, method).toBe(404);
+    }
+  });
+
+  it("keeps the organisation list, health, the activity log, its own grants and the team under a grant", async () => {
+    const owner = await signUpVerified();
+    const support = await signedInPlatformAdmin(PlatformAdminRole.Support);
+    for (const path of ["/auth/me", "/organizations", "/health", "/audit-events", "/support/grants"]) expect((await support.agent.get(BASE + path)).status, path).toBe(200);
+    await owner.agent.post("/api/v1/support-access/grants").send({ platformAdminId: support.id, reason: "Help" });
+    expect((await support.agent.get(`${BASE}/support/organizations/${owner.organization.id}/team`)).status).toBe(200);
   });
 });
 

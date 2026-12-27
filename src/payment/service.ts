@@ -8,6 +8,7 @@ import { IPaymentState } from "../paymentState/interface";
 import { VerificationStatus } from "../paymentState/enum";
 import { PaymentParty } from "../paymentParty/entity";
 import { PaymentEvent } from "../paymentEvent/entity";
+import { PaymentEventType } from "../paymentEvent/enum";
 import { IPaymentEvent } from "../paymentEvent/interface";
 import { LedgerEntry } from "../ledgerEntry/entity";
 import { StoredFile } from "../storedFile/entity";
@@ -83,7 +84,7 @@ class PaymentService {
       PaymentParty.find({ paymentId: { $in: paymentIds } }).lean(),
       fileIds.length ? StoredFile.find({ _id: { $in: fileIds } }).lean() : Promise.resolve([]),
       duplicateIds.length ? Payment.find({ _id: { $in: duplicateIds } }).select("amountMinor paidAt reference").lean() : Promise.resolve([]),
-      buyerIds.length ? Buyer.find({ _id: { $in: buyerIds } }).setOptions({ withDeleted: true }).select("name").lean() : Promise.resolve([]),
+      buyerIds.length ? Buyer.find({ _id: { $in: buyerIds } }).setOptions({ withDeleted: true }).select("name assignedUserId isDeleted").lean() : Promise.resolve([]),
       saleIds.length ? Sale.find({ _id: { $in: saleIds } }).select("unitId isActive").lean() : Promise.resolve([]),
       User.find({ _id: { $in: ids([...payments.map((payment) => payment.createdBy), ...events.map((event) => event.actorUserId)]) } }).select("firstName lastName").lean(),
       importIds.length ? ImportBatch.find({ _id: { $in: importIds } }).select("code").lean() : Promise.resolve([]),
@@ -148,20 +149,35 @@ class PaymentService {
       };
     });
 
+    // The history follows the same rule as the buyer it names: a rep reads a
+    // past match only while that buyer is theirs. What was typed while the
+    // payment was another buyer's is hidden with it, and so is the reason it
+    // moved: people write names there.
+    const mayRead = (buyerId?: Types.ObjectId) => {
+      if (!buyerId || !viewer || viewer.role === Role.OwnerAdmin) return true;
+      const buyer = buyerById.get(String(buyerId));
+      return Boolean(buyer && !buyer.isDeleted && buyer.assignedUserId && String(buyer.assignedUserId) === String(viewer._id));
+    };
+    let heldBy: Types.ObjectId | undefined;
     const publicEvents = events.map((event): IPublicPaymentEvent => {
+      const from = heldBy;
+      if (event.type === PaymentEventType.Matched) heldBy = event.buyerId;
+      const isAnotherBuyer = !mayRead(event.buyerId);
+      const reasonHidden = isAnotherBuyer || !mayRead(from) || !mayRead(heldBy);
       const actor = event.actorUserId ? userById.get(String(event.actorUserId)) : undefined;
-      const buyer = event.buyerId ? buyerById.get(String(event.buyerId)) : undefined;
-      const sale = event.saleId ? saleById.get(String(event.saleId)) : undefined;
+      const buyer = event.buyerId && !isAnotherBuyer ? buyerById.get(String(event.buyerId)) : undefined;
+      const sale = event.saleId && !isAnotherBuyer ? saleById.get(String(event.saleId)) : undefined;
       return {
         id: String(event._id),
         type: event.type,
         createdAt: event.createdAt,
         effectiveAt: event.effectiveAt,
         supersedesEventId: event.supersedesEventId ? String(event.supersedesEventId) : undefined,
-        reason: event.reason,
+        reason: reasonHidden ? undefined : event.reason,
         actorName: actor ? `${actor.firstName} ${actor.lastName}` : undefined,
         buyer: buyer ? { id: String(buyer._id), name: buyer.name } : undefined,
         sale: sale ? { id: String(sale._id), unitLabel: unitById.get(String(sale.unitId))?.label ?? "" } : undefined,
+        ...(isAnotherBuyer && { isAnotherBuyer }),
         amountMinor: event.amountMinor,
         refund: event.refund ? { method: event.refund.method, payoutReference: event.refund.payoutReference, paidOutAt: event.refund.paidOutAt } : undefined,
       };

@@ -487,6 +487,54 @@ describe("the unmatched queue", () => {
     expect((await listed(owner)).sort()).toEqual([kept.id, paid.id].sort());
   });
 
+  // The owner, 27 December 2026: a payment's history follows the same rule as
+  // the buyer it names.
+  describe("a payment's history names a buyer only to those who may open them", () => {
+    const move = async (id: string, to: { buyerId: string; saleId?: string }, reason: string) => {
+      const res = await post(owner, `/api/v1/payments/${id}/match`, { ...to, supersedesEventId: (await payment(id)).payment.currentMatchEventId, reason });
+      expect(res.status, res.body.description).toBe(200);
+    };
+
+    it("the new rep sees neither the previous buyer, their sale and plot, nor what was typed while it was theirs", async () => {
+      const previous = await addBuyer(owner);
+      const previousSale = await newSale(previous);
+      const paid = await record(owner, { buyerId: previous, saleId: previousSale });
+      expect((await confirm(owner, paid.id)).status).toBe(200);
+      const tip = (await payment(paid.id)).payment.currentVerificationEventId;
+      expect((await reject(owner, paid.id, { supersedesEventId: tip, reason: "Secret Name's bank said no" })).status).toBe(200);
+      const theirs = await addBuyer(payingRep);
+      const theirSale = await newSale(theirs);
+      await move(paid.id, { buyerId: theirs, saleId: theirSale }, "Secret Name paid for her sister");
+
+      expect((await payingRep.get(`/api/v1/buyers/${previous}`)).status).toBe(404);
+      const seen = await payingRep.get(`/api/v1/payments/${paid.id}`);
+      expect(seen.status).toBe(200);
+      const text = JSON.stringify(seen.body);
+      const names = await owner.get(`/api/v1/buyers/${previous}`);
+      const plot = (await sale(previousSale)).unit.label;
+      for (const secret of [previous, previousSale, names.body.data.buyer.name, `"${plot}"`, "Secret Name"]) expect(text, secret).not.toContain(secret);
+      const matches = seen.body.data.events.filter((event: { type: string }) => event.type === "matched");
+      expect(matches).toHaveLength(2);
+      expect(matches[0]).toMatchObject({ isAnotherBuyer: true });
+      expect(matches[0].buyer ?? matches[0].sale).toBeUndefined();
+      expect(matches[1]).toMatchObject({ buyer: { id: theirs }, sale: { id: theirSale } });
+      expect(matches[1].isAnotherBuyer).toBeUndefined();
+
+      // An Owner/Admin still sees everything.
+      const full = await payment(paid.id);
+      expect(full.events[0]).toMatchObject({ buyer: { id: previous }, sale: { id: previousSale } });
+      expect(full.events.map((event) => event.reason)).toEqual(expect.arrayContaining(["Secret Name's bank said no", "Secret Name paid for her sister"]));
+    });
+
+    it("a move between two of the rep's own buyers keeps its names and its reason", async () => {
+      const [first, second] = [await addBuyer(payingRep), await addBuyer(payingRep)];
+      const paid = await record(payingRep, { buyerId: first });
+      await move(paid.id, { buyerId: second }, "Typed on the wrong buyer");
+      const events = (await payingRep.get(`/api/v1/payments/${paid.id}`)).body.data.events;
+      expect(events.map((event: Record<string, any>) => [event.buyer.id, event.reason])).toEqual([[first, undefined], [second, "Typed on the wrong buyer"]]);
+    });
+  });
+
   it("a possible duplicate the rep can't open is still a warning, with no id and no reference", async () => {
     const amountMinor = 777_777 * NAIRA;
     const owners = await record(owner, { amountMinor });
