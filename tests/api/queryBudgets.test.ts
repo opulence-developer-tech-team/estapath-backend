@@ -155,22 +155,30 @@ const BUDGET: Record<string, number> = {
   "POST /buyers/:id/message-drafts": 23,
   "POST /buyers/:id/message-drafts (asked again)": 15,
   // Phase 7 (16 §12.1): both periods are read together, so the comparison
-  // adds no round trip.
-  "GET /metrics/sales": 8,
-  // One more than the Owner's below: these dates are this month so far in a new
-  // company, so what was typed for last month is looked up (16 §9).
-  "GET /metrics/sales (rep)": 9,
+  // adds no round trip. The chart's six months (§11.2) are one more read, side
+  // by side with the rest; the page asks once, not twice. First contact is two
+  // small reads (messages marked not sent, then each buyer's first contact,
+  // found by the database) in place of loading every message there is.
+  "GET /metrics/sales": 11,
+  // The chart needs to know whose each enquiry was: one more than the
+  // company's. And these dates are this month so far in a new company, so what
+  // was typed for last month is looked up (16 §9).
+  "GET /metrics/sales (rep)": 13,
   // 16 §12.1 guessed 10 and 5 rows. Each figure lives in its own collection:
   // payments (three reads: collected, waiting, paid after a reminder),
   // refunds, sales, accounts, schedules, instalments, ledger, reminders, those
   // marked not sent, buyers; plus sign-in and organisation. What two figures
   // share is read once, and the number doesn't grow with the sales or months.
   // A row that names a sale also reads the sale, its unit and its estate.
+  // The chart's months are one more read, and the company's figures don't look
+  // up whose each payment is: one fewer, so still 14. A rep's do, for the
+  // figures and for the chart.
   "GET /metrics/collections": 14,
-  "GET /metrics/collections (rep)": 15,
+  "GET /metrics/collections (rep)": 17,
   "GET /metrics/baselines": 2,
   "PUT /metrics/baselines/:month": 7,
-  "GET /metrics/reps": 13,
+  // Two of them are first contact, as in Sales above.
+  "GET /metrics/reps": 15,
   // 16 §12.1 guessed 10: campaigns, first touches, their buyers, and those
   // buyers' visits and sales each come from their own collection.
   "GET /metrics/sources": 13,

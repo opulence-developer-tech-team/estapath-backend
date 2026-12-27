@@ -34,22 +34,31 @@ const allBeside = (figures: Partial<Record<MetricKey, IFigure>>, typed: IPeriods
 const size = (facts: IFact[]) => facts.length;
 
 const reader = (everybodys: IFact[], whose: Whose, { range, earlier }: IPeriods) => {
-  const facts = everybodys.filter(belongsTo(whose));
-  const here = (key: MetricKey) => factsIn(facts, key, range);
-  const before = (key: MetricKey) => (earlier ? factsIn(facts, key, earlier) : undefined);
+  // Sorted by figure once: every figure below asks for its own.
+  const isTheirs = belongsTo(whose);
+  const byMetric = new Map<MetricKey, IFact[]>();
+  for (const fact of everybodys) {
+    if (!isTheirs(fact)) continue;
+    const alike = byMetric.get(fact.metric);
+    if (alike) alike.push(fact);
+    else byMetric.set(fact.metric, [fact]);
+  }
+  const all = (key: MetricKey) => byMetric.get(key) ?? [];
+  const here = (key: MetricKey) => factsIn(all(key), key, range);
+  const before = (key: MetricKey) => (earlier ? factsIn(all(key), key, earlier) : undefined);
   const compare = (key: MetricKey, measure: (facts: IFact[]) => number | null) => {
     const then = before(key);
     return figure(measure(here(key)), then && measure(then));
   };
-  return { facts, here, before, compare };
+  return { all, here, before, compare };
 };
 
 // The company waits from the enquiry; a rep's time starts when they were
 // given the buyer (16 §5).
 const minutesOf = (whose: Whose, summarise: (values: number[]) => number | null) => (facts: IFact[]) => summarise(facts.map((fact) => (whose === EVERYONE ? fact.minutes! : fact.repMinutes!)));
 
-export const salesSummary = (everybodys: IFact[], whose: Whose, periods: IPeriods, now: Date): Omit<ISalesMetrics, "period" | "currency"> => {
-  const { facts, here, compare } = reader(everybodys, whose, periods);
+export const salesSummary = (everybodys: IFact[], whose: Whose, periods: IPeriods, now: Date): Omit<ISalesMetrics, "period" | "currency" | "months"> => {
+  const { all, here, compare } = reader(everybodys, whose, periods);
   const enquiries = here(MetricKey.Enquiries).length;
   // An imported buyer's enquiry is never counted, so what they did since
   // isn't set against the enquiries either (16 §4.6).
@@ -85,12 +94,12 @@ export const salesSummary = (everybodys: IFact[], whose: Whose, periods: IPeriod
       median: compare(MetricKey.FirstContact, minutesOf(whose, median)),
       timed: here(MetricKey.FirstContact).length,
     },
-    now: { at: now, overdueFollowUps: facts.filter((fact) => fact.metric === MetricKey.OverdueFollowUps).length, ...(typedFollowUps !== undefined && { typedFollowUps }) },
+    now: { at: now, overdueFollowUps: all(MetricKey.OverdueFollowUps).length, ...(typedFollowUps !== undefined && { typedFollowUps }) },
   };
 };
 
-export const collectionsSummary = (everybodys: IFact[], whose: Whose, periods: IPeriods, now: Date): Omit<ICollectionsMetrics, "period" | "currency" | "asOf"> => {
-  const { facts, here, before, compare } = reader(everybodys, whose, periods);
+export const collectionsSummary = (everybodys: IFact[], whose: Whose, periods: IPeriods, now: Date): Omit<ICollectionsMetrics, "period" | "currency" | "asOf" | "months"> => {
+  const { all, here, before, compare } = reader(everybodys, whose, periods);
   // Shown without what payments being checked cover; compared with it.
   const uncovered = (key: MetricKey, measure: (facts: IFact[]) => number) => ({ ...compare(key, measure), value: measure(here(key).filter((fact) => !fact.isCovered)) });
   const [collected, refunded] = [compare(MetricKey.Collected, total), compare(MetricKey.Refunded, total)];
@@ -98,7 +107,7 @@ export const collectionsSummary = (everybodys: IFact[], whose: Whose, periods: I
   const answered = { value: here(MetricKey.PaidAfterReminder).length };
   const isCompared = Boolean(periods.earlier || periods.typed) && ![...here(MetricKey.Reminded), ...(before(MetricKey.Reminded) ?? [])].some((fact) => fact.isOpen);
   const paid = new Set(here(MetricKey.PaidAfterReminder).map((fact) => String(fact.buyerId)));
-  const waiting = facts.filter((fact) => fact.metric === MetricKey.WaitingToBeVerified);
+  const waiting = all(MetricKey.WaitingToBeVerified);
   return {
     figures: {
       ...allBeside(

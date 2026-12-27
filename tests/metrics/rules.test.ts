@@ -74,30 +74,30 @@ describe("qualified: once, the first time (16 §4.2)", () => {
 
 describe("time to first contact (16 §5)", () => {
   const buyer = (more: Partial<IMetricBuyer> = {}): IMetricBuyer => ({ _id: new Types.ObjectId(), enquiredAt: at("2026-08-01 09:00"), source: BuyerSource.Facebook, isDeleted: false, ...more });
-  const story = (more: Partial<IBuyerStory> = {}): IBuyerStory => ({ createdStage: BuyerStage.Enquiry, stages: [], reps: [{ at: at("2026-08-01 09:00"), repId: "a" }], contacts: [], ...more });
+  const story = (more: Partial<IBuyerStory> = {}): IBuyerStory => ({ createdStage: BuyerStage.Enquiry, stages: [], reps: [{ at: at("2026-08-01 09:00"), repId: "a" }], ...more });
 
   it("stops at the first contact, or a visit the buyer came to", () => {
     const contacts = [at("2026-08-03 09:00"), at("2026-08-02 09:00")];
-    expect(firstContact(buyer(), story({ contacts }), [])).toEqual({ reached: Reached.Timed, minutes: 1440, repMinutes: 1440, repId: "a" });
-    expect(firstContact(buyer(), story({ contacts }), [at("2026-08-01 10:00")])).toMatchObject({ minutes: 60 });
+    expect(firstContact(buyer(), story(), contacts)).toEqual({ reached: Reached.Timed, minutes: 1440, repMinutes: 1440, repId: "a" });
+    expect(firstContact(buyer(), story(), [...contacts, at("2026-08-01 10:00")])).toMatchObject({ minutes: 60 });
   });
   it("isn't timed for a walk-in, a phone call, a buyer added further on, or a contact before the enquiry", () => {
     for (const source of [BuyerSource.WalkIn, BuyerSource.PhoneCall]) expect(firstContact(buyer({ source }), story(), []).reached).toBe(Reached.NotTimed);
     expect(firstContact(buyer(), story({ createdStage: BuyerStage.Contacted }), []).reached).toBe(Reached.NotTimed);
-    expect(firstContact(buyer(), story({ contacts: [at("2026-07-31 09:00")] }), []).reached).toBe(Reached.NotTimed);
+    expect(firstContact(buyer(), story(), [at("2026-07-31 09:00")]).reached).toBe(Reached.NotTimed);
   });
   it("nobody reached them", () => {
     expect(firstContact(buyer(), story(), [])).toEqual({ reached: Reached.NotYet });
   });
   it("a rep's clock starts when they were given the buyer", () => {
     const reps = [{ at: at("2026-08-01 09:00") }, { at: at("2026-08-01 20:00"), repId: "b" }];
-    expect(firstContact(buyer(), story({ reps, contacts: [at("2026-08-02 08:00")] }), [])).toEqual({ reached: Reached.Timed, minutes: 1380, repMinutes: 720, repId: "b" });
+    expect(firstContact(buyer(), story({ reps }), [at("2026-08-02 08:00")])).toEqual({ reached: Reached.Timed, minutes: 1380, repMinutes: 720, repId: "b" });
   });
 });
 
 it("who had the buyer, first and at a moment", () => {
   const buyer = { _id: new Types.ObjectId(), assignedUserId: new Types.ObjectId() } as IMetricBuyer;
-  const story: IBuyerStory = { stages: [], contacts: [], reps: [{ at: at("2026-08-01 09:00") }, { at: at("2026-08-02 09:00"), repId: "a" }, { at: at("2026-08-03 09:00"), repId: "b" }] };
+  const story: IBuyerStory = { stages: [], reps: [{ at: at("2026-08-01 09:00") }, { at: at("2026-08-02 09:00"), repId: "a" }, { at: at("2026-08-03 09:00"), repId: "b" }] };
   expect(firstRep(buyer, story)).toBe("a");
   expect(["2026-08-01 10:00", "2026-08-02 10:00", "2026-08-04 10:00"].map((when) => repAt(buyer, story, at(when)).repId)).toEqual([undefined, "a", "b"]);
   // No history kept: whoever has them now.

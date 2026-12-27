@@ -1,4 +1,3 @@
-import { aiSummary, readAiGroups } from "./ai";
 import { Types } from "mongoose";
 import { Buyer } from "../buyer/entity";
 import { Estate } from "../estate/entity";
@@ -12,12 +11,14 @@ import { AppError } from "../utils/error";
 import { zonedTime } from "../utils/zonedTime";
 import { METRIC_LIMITS, NO_REP } from "./constants";
 import { metricBaselineService } from "../metricBaseline/service";
+import { aiSummary, readAiGroups } from "./ai";
 import { ComparisonBasis, ComparisonKind, MetricKey } from "./enum";
 import { belongsTo, EVERYONE, total, Whose } from "./figures";
 import { IAiMetrics, ICollectionsMetrics, IFact, IMetricRow, IMetricRows, IPeriodHeader, IPeriodQuery, IRange, IRepsMetrics, IRowsQuery, ISalesMetrics, ISourcesMetrics } from "./interface";
+import { byMonth, chartMonths } from "./months";
 import { chosenDates, comparisonFor, rangeOf } from "./period";
 import { COLLECTIONS_FACTS, readCollectionsFacts } from "./collectionsFacts";
-import { enquiredIn, readSalesFacts, SALES_FACTS } from "./salesFacts";
+import { enquiredIn, readCompanyEnquiries, readSalesFacts, SALES_FACTS } from "./salesFacts";
 import { SOURCE_SALES_FACTS, sourcesSummary } from "./sources";
 import { collectionsSummary, REP_COLLECTIONS_FACTS, REP_SALES_FACTS, repSummary, salesSummary } from "./summaries";
 
@@ -79,14 +80,21 @@ class MetricsService {
     return { metrics, isPart: kind !== ComparisonKind.MonthBefore };
   }
 
+  private months(company: Company, now: Date) {
+    return chartMonths(zonedTime.calendarDate(now, company.timezone), zonedTime.calendarDate(company.createdAt, company.timezone), company.timezone);
+  }
+
   public async sales(user: Reader, company: Company, query: IPeriodQuery, now = new Date()): Promise<ISalesMetrics> {
     const { whose, person } = await this.whose(user, query.userId);
     const { range, earlier, header } = this.period(company, query, now);
-    const [all, typed] = await Promise.all([
-      readSalesFacts(earlier ? [range, earlier] : [range], SALES_FACTS, { timeZone: company.timezone, now, currency: company.currency }),
+    const context = { timeZone: company.timezone, now, currency: company.currency, isCompany: whose === EVERYONE };
+    const months = this.months(company, now);
+    const [all, typed, charted] = await Promise.all([
+      readSalesFacts(earlier ? [range, earlier] : [range], SALES_FACTS, context),
       this.typed(company, whose, header),
+      whose === EVERYONE ? readCompanyEnquiries(months) : readSalesFacts(months, [MetricKey.Enquiries], context),
     ]);
-    return { period: { ...header, person }, currency: company.currency, ...salesSummary(all, whose, { range, earlier, typed }, now) };
+    return { period: { ...header, person }, currency: company.currency, ...salesSummary(all, whose, { range, earlier, typed }, now), months: byMonth(charted, MetricKey.Enquiries, whose, months, (facts) => facts.length) };
   }
 
   // The money: collected and refunded in the period, owed on its last day
@@ -94,11 +102,14 @@ class MetricsService {
   public async collections(user: Reader, company: Company, query: IPeriodQuery, now = new Date()): Promise<ICollectionsMetrics> {
     const { whose, person } = await this.whose(user, query.userId);
     const { range, earlier, header } = this.period(company, query, now);
-    const [all, typed] = await Promise.all([
-      readCollectionsFacts(earlier ? [range, earlier] : [range], COLLECTIONS_FACTS, { timeZone: company.timezone, now, currency: company.currency }),
+    const context = { timeZone: company.timezone, now, currency: company.currency, isCompany: whose === EVERYONE };
+    const months = this.months(company, now);
+    const [all, typed, charted] = await Promise.all([
+      readCollectionsFacts(earlier ? [range, earlier] : [range], COLLECTIONS_FACTS, context),
       this.typed(company, whose, header),
+      readCollectionsFacts(months, [MetricKey.Collected], context),
     ]);
-    return { period: { ...header, person }, currency: company.currency, asOf: header.to, ...collectionsSummary(all, whose, { range, earlier, typed }, now) };
+    return { period: { ...header, person }, currency: company.currency, asOf: header.to, ...collectionsSummary(all, whose, { range, earlier, typed }, now), months: byMonth(charted, MetricKey.Collected, whose, months, total) };
   }
 
   // One row per person with anything in it, by name, and everyone's first
@@ -113,8 +124,15 @@ class MetricsService {
       User.find().select("firstName lastName status").lean(),
     ]);
     const facts = [...sales, ...money];
-    const row = (whose: Whose) => repSummary(facts, whose, range, now);
-    const isAnyones = (whose: Whose) => facts.some(belongsTo(whose));
+    // Shared out once, not searched again for every person.
+    const factsOf = new Map<string | undefined, IFact[]>();
+    for (const fact of facts) {
+      const theirs = factsOf.get(fact.repId);
+      if (theirs) theirs.push(fact);
+      else factsOf.set(fact.repId, [fact]);
+    }
+    const row = (whose: Whose) => repSummary(whose === EVERYONE ? facts : (factsOf.get(whose) ?? []), whose, range, now);
+    const isAnyones = (whose: string | undefined) => factsOf.has(whose);
     const people = team
       .filter((member) => isAnyones(String(member._id)))
       .map((member) => ({ id: String(member._id), name: `${member.firstName} ${member.lastName}`.trim(), hasAccess: member.status === UserStatus.Active, ...row(String(member._id)) }))
@@ -125,7 +143,7 @@ class MetricsService {
   // By where buyers came from, by campaign, and the campaigns' costs (16 §7).
   public async sources(company: Company, query: IPeriodQuery, now = new Date()): Promise<ISourcesMetrics> {
     const { range, header } = this.period(company, query, now);
-    const context = { timeZone: company.timezone, now, currency: company.currency };
+    const context = { timeZone: company.timezone, now, currency: company.currency, isCompany: true };
     const [sales, money] = await Promise.all([readSalesFacts([range], SOURCE_SALES_FACTS, context), readCollectionsFacts([range], [MetricKey.Collected], context)]);
     return { period: header, currency: company.currency, ...(await sourcesSummary([...sales, ...money], range, company.currency)) };
   }
@@ -179,7 +197,7 @@ class MetricsService {
     const key = metric === MetricKey.SalesValue ? MetricKey.Purchases : metric;
     const read = SALES_FACTS.includes(key) ? readSalesFacts : COLLECTIONS_FACTS.includes(key) ? readCollectionsFacts : null;
     if (!read) throw new AppError(400, "This figure has no list.");
-    const all = await read([range], [key], { timeZone: company.timezone, now, currency: company.currency });
+    const all = await read([range], [key], { timeZone: company.timezone, now, currency: company.currency, isCompany: whose === EVERYONE });
     // Newest first; the record's id settles a tie, so pages never overlap.
     const when = (fact: IFact) => fact.at?.toISOString() ?? fact.date ?? "";
     const facts = all.filter((fact) => fact.metric === key && !fact.isCovered && belongsTo(whose)(fact)).sort((a, b) => when(b).localeCompare(when(a)) || String(b.id).localeCompare(String(a.id)));

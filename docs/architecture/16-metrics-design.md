@@ -351,7 +351,7 @@ The dates stay the same from section to section. **My figures** is the same page
 
 ### 11.2 Charts
 
-Two only, because "is it rising or falling?" is the question a figure can't answer: enquiries by month and collected by month, the last six months. They are plain bars drawn in HTML and CSS with no library, planned at under 3 KB compressed, measured in the build. Each value is written on its bar. A real table holds the same figures for a screen reader. An unfinished month has a striped bar and the words "so far".
+Two only, because "is it rising or falling?" is the question a figure can't answer: enquiries by month and collected by month, the last six months. They are plain bars drawn in HTML and CSS with no library, planned at under 3 KB compressed, measured in the build. Each value is written on its bar. Each bar is a link to its month, read out with the exact figure (§18). An unfinished month has a striped bar and the words "so far".
 
 ### 11.3 Opening the list behind a figure
 
@@ -380,14 +380,16 @@ All open one list screen fed by `GET /metrics/rows`, which uses the same functio
 
 | Route | Who | Queries, at most | Reads |
 | --- | --- | --- | --- |
-| `GET /metrics/sales` | Owner; a rep for themselves | 8, or 9 with a typed month | Buyers, timeline, inspections, sales |
-| `GET /metrics/collections` | Same | 14, or 15 with a typed month (first guess: 10) | Payment states, ledger, sales, accounts, schedules, timeline |
-| `GET /metrics/reps` | Owner | 13 | The same, grouped by rep in one pass |
+| `GET /metrics/sales` | Owner; a rep for themselves | 11, or 13 for a rep with a typed month (first plan: 8; the chart and first contact, §18) | Buyers, timeline, inspections, sales |
+| `GET /metrics/collections` | Same | 14, or 17 for a rep with a typed month (first guess: 10) | Payment states, ledger, sales, accounts, schedules, timeline |
+| `GET /metrics/reps` | Owner | 15 | The same, grouped by rep in one pass |
 | `GET /metrics/sources` | Owner | 13 (first guess: 10) | Buyers, attribution, campaigns, sales |
 | `GET /metrics/ai` | Owner | 3 | Suggestions |
 | `GET /metrics/rows` | Owner; a rep for themselves | 4 to 9, by figure (first guess: 5) | The records behind one figure, in pages |
 | `GET /metrics/baselines` | Owner | 2, or 3 for one person | Baselines |
 | `PUT /metrics/baselines/:month` | Owner | 7 | One baseline and its activity log entry |
+
+The two charts (§11.2) come with Sales and Collections, in the same answer.
 
 Each number includes sign-in and the comparison period. They become the budgets in `tests/api/queryBudgets.test.ts`; a different number is written there with its reason. `PUT` also takes an `Idempotency-Key`. No other route writes.
 
@@ -410,6 +412,7 @@ A test runs `explain` on every query and fails on a collection scan.
 
 - **Page:** server-first, like the six main screens. Content within 2.5 s on a first visit, phone, slow 3G. Existing limits don't change.
 - **API:** p95 of 300 ms (the RUNBOOK §14 read budget) for a company with 5,000 buyers, 1,000 sales and 12 months of history. A script builds that company in the in-memory test database, never in Atlas or among the seeded records, and times each route 100 times for a month and for a year.
+- **Measured, 27 December 2026** (`npm run test:speed`: 5,016 buyers, 1,008 sales, 30 reps, 44,436 timeline events, each route 100 times, on the build laptop). The slowest is Reps for a year, p95 263 ms; Sales for a year 222 ms, Collections for a year 221 ms; every section for a month is at most 190 ms. No cache was needed. The first run took 2.7 s for Collections over a year; §18 says what was wrong.
 - **Caching:** start with none, as the owner prefers. Figures then always equal Collections, and nothing can leak between companies or reps. If a route misses 300 ms after its indexes are right, the measured times come to the owner with a proposal, before any cache is built.
 
 ### 12.4 Atlas
@@ -732,3 +735,10 @@ Ordinary choices, each with its reason. None changes what the owner approved.
 | The activity log's name is `metric_baseline.saved` | Every action there is written `thing.verb` |
 | Money typed in a currency the company has since left is treated as not known | The currency can still change before the first sale; comparing the two would be a wrong total |
 | The walkthrough reset removes only figures typed for a QA person, and months left with no figure | The reset touches only QA records. A company's own typed figures aren't marked QA, so they stay |
+| The charts leave out a month the company wasn't here for from its first day, and show from two months on | The rule for a typed month (§9.1): a part month would read as a bad one, and could be a second answer beside a typed figure |
+| Large amounts are shortened on a bar (₦12.3m); the bar opens that month, with the exact figure | Six exact amounts don't fit across a phone |
+| No hidden table beside a chart (§11.2 planned one) | Each bar is a link read out with its month and exact figure. A hidden table would say everything twice |
+| "No one answered" is a sentence under the people, not a row | A row would have three empty cells |
+| The database finds each buyer's first contact | A buyer can have hundreds of messages; loading them all to use one made a year slow |
+| One time-zone formatter is kept per zone (`utils/zonedTime.ts`) | Making one costs far more than using it. It was the largest part of Collections' time, and the whole app gains |
+| The whole company's figures don't look up whose each record is | Nobody asks. A rep's own figures, and Reps, still do |

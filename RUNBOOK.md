@@ -532,6 +532,8 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
 
 **Round trips per endpoint.** `tests/api/queryBudgets.test.ts` holds a query budget for every endpoint the main screens and money actions use, and checks that none of their reads scans a collection. A change that adds a round trip fails the test; raise a budget only on purpose, in the same commit.
 
+**Performance at a large company.** `npm run test:speed` builds a company with 5,000 buyers, 1,000 sales and 12 months behind it in the in-memory test database (never Atlas, never seeded records) and times each `/metrics` route 100 times, for a month and for a year; it fails if any p95 reaches 300 ms. About four minutes, with nothing else running. `SPEED_RUNS=20` is a quick look; `SPEED_ONLY=reps` times one section. It isn't part of `npm test`: a busy machine makes it slower.
+
 **Page speed.** With a Docker stack running (§3), `PERF_LABEL=<label> npm run perf:pages` in the frontend opens each main screen as the seeded owner, on a phone on slow 3G and on a desktop, and writes `perf-results/<label>-<project>.json`: time to main content, API calls and JavaScript per screen. Run it on the production-mode stack (`WALKTHROUGH_MODE=production`) for figures that mean anything.
 
 **Screens read on the web server (doc 10 §8, 24 December).** The dashboard, collections, buyers list, payments, a sale and a buyer arrive with their content in the HTML.

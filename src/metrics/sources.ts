@@ -65,7 +65,11 @@ const figuresOf = (facts: IFact[], range: IRange): ISourceFigures => {
 
 const groupBy = (facts: IFact[], keyOf: (fact: IFact) => string) => {
   const groups = new Map<string, IFact[]>();
-  for (const fact of facts) groups.set(keyOf(fact), [...(groups.get(keyOf(fact)) ?? []), fact]);
+  for (const fact of facts) {
+    const group = groups.get(keyOf(fact));
+    if (group) group.push(fact);
+    else groups.set(keyOf(fact), [fact]);
+  }
   return groups;
 };
 

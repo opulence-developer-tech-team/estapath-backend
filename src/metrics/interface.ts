@@ -67,8 +67,6 @@ export interface IBuyerStory {
   stages: IStageStep[];
   // Who had the buyer, from when. The first is the rep given at the start.
   reps: { at?: Date; repId?: string }[];
-  // Every time someone from the team really reached them.
-  contacts: Date[];
 }
 
 export interface IFigure {
@@ -102,6 +100,14 @@ export interface IPeriodHeader {
   person?: { id: string; name: string; hasAccess: boolean };
 }
 
+// One bar of a chart. isSoFar: the month isn't over.
+export interface IMonthFigure {
+  from: string;
+  to: string;
+  value: number;
+  isSoFar?: true;
+}
+
 export interface ISalesMetrics {
   period: IPeriodHeader;
   currency: string;
@@ -115,6 +121,8 @@ export interface ISalesMetrics {
   firstContact: { average: IFigure; median: IFigure; timed: number };
   // typedFollowUps: what was typed for the month before.
   now: { at: Date; overdueFollowUps: number; typedFollowUps?: number };
+  // Enquiries in the last six months, whatever dates are chosen.
+  months: IMonthFigure[];
 }
 
 export interface ICollectionsMetrics {
@@ -132,6 +140,8 @@ export interface ICollectionsMetrics {
   // Reminders not compared: some in one of the periods can still be answered.
   reminders: { stillOpen: number; isCompared: boolean };
   now: { at: Date; waitingMinor: number; waitingCount: number };
+  // Collected in the last six months, whatever dates are chosen.
+  months: IMonthFigure[];
 }
 
 export interface IRepFigures {

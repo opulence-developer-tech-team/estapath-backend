@@ -1,9 +1,14 @@
 // Calendar boundaries in an organisation's time zone, as UTC instants: the
 // start of today, of this week (Monday) and of this month.
 
-const parts = (at: Date, timeZone: string) => {
-  const values = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
+// One formatter per zone, kept: making one costs far more than using it, and
+// a year of a large company asks thousands of times (16 §12.3). There are only
+// as many as there are time zones.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+const formatterFor = (timeZone: string) => {
+  let formatter = formatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
       timeZone,
       hourCycle: "h23",
       year: "numeric",
@@ -13,7 +18,15 @@ const parts = (at: Date, timeZone: string) => {
       minute: "2-digit",
       second: "2-digit",
       weekday: "short",
-    })
+    });
+    formatters.set(timeZone, formatter);
+  }
+  return formatter;
+};
+
+const parts = (at: Date, timeZone: string) => {
+  const values = Object.fromEntries(
+    formatterFor(timeZone)
       .formatToParts(at)
       .map((part) => [part.type, part.value])
   );

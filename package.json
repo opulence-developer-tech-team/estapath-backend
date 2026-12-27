@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:speed": "vitest run -c vitest.perf.config.mts --silent=false",
     "test:live": "vitest run -c vitest.live.config.mts",
     "seed": "tsx src/scripts/seed.ts",
     "walkthrough:reset": "tsx src/scripts/walkthrough_reset.ts",

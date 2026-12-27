@@ -11,7 +11,7 @@ import { QUALIFIED_ON } from "./constants";
 import { MetricKey } from "./enum";
 import { IFact, IMetricBuyer, IRange } from "./interface";
 import { inRange } from "./period";
-import { firstContact, firstQualified, firstRep, isImported, Reached, readStories, repAt } from "./story";
+import { firstContact, firstQualified, firstRep, isImported, Reached, readFirstContacts, readNotSent, readStories, repAt } from "./story";
 
 export const BUYER_FIELDS = "enquiredAt source importBatchId assignedUserId isDeleted";
 
@@ -49,17 +49,21 @@ const text = (id?: Types.ObjectId) => (id ? String(id) : undefined);
 // doesn't say when they did. One rule, for the figure and the dashboard's card.
 export const enquiredIn = (ranges: IRange[]) => ({ $or: during("enquiredAt", ranges), importBatchId: { $exists: false }, source: { $ne: BuyerSource.Import } });
 
+// The whole company's enquiries need nobody's name, so no buyer's story is read.
+export const readCompanyEnquiries = async (ranges: IRange[]): Promise<IFact[]> =>
+  (await Buyer.find(enquiredIn(ranges)).select("enquiredAt").lean<Pick<IMetricBuyer, "_id" | "enquiredAt">[]>()).map((buyer) => ({ metric: MetricKey.Enquiries, id: buyer._id, buyerId: buyer._id, at: buyer.enquiredAt }));
+
 /**
  * The facts behind the Sales section, for one or more periods at once, for
  * the whole organisation (the tenant plugin holds it to one). Only what is
  * `wanted` is read. Who may see which is decided by whoever asks: every fact
- * says whose it is.
+ * says whose it is, unless `isCompany`: then nobody asks.
  */
-export const readSalesFacts = async (ranges: IRange[], wanted: readonly MetricKey[], context: { timeZone: string; now: Date; currency: string }): Promise<IFact[]> => {
+export const readSalesFacts = async (ranges: IRange[], wanted: readonly MetricKey[], context: { timeZone: string; now: Date; currency: string; isCompany?: boolean }): Promise<IFact[]> => {
   const wants = (metrics: readonly MetricKey[]) => metrics.some((metric) => wanted.includes(metric));
   const counts = (fact: IFact) => ranges.some((range) => inRange(fact, range));
 
-  const [enquiries, reached, visits, sales, followUps] = await Promise.all([
+  const [enquiries, reached, visits, sales, followUps, notSent] = await Promise.all([
     wants([...ENQUIRY, ...CONTACT]) ? Buyer.find(enquiredIn(ranges)).select(BUYER_FIELDS).lean<IMetricBuyer[]>() : [],
     // Buyers who came to Qualified, or past it, in these periods: whether it
     // was the first time is read from their whole story below.
@@ -88,19 +92,25 @@ export const readSalesFacts = async (ranges: IRange[], wanted: readonly MetricKe
     wants([MetricKey.OverdueFollowUps])
       ? Buyer.find(overdueFollowUpQuery(context.now, context.timeZone)).select("assignedUserId nextActionAt").lean<{ _id: Types.ObjectId; assignedUserId?: Types.ObjectId; nextActionAt: Date }[]>()
       : [],
+    wants(CONTACT) ? readNotSent() : [],
   ]);
 
   const known = new Map(enquiries.map((buyer) => [String(buyer._id), buyer]));
   const others = new Map([...reached, ...visits.map((visit) => visit.buyerId), ...sales.map((sale) => sale.buyerId)].filter((id) => !known.has(String(id))).map((id) => [String(id), id]));
-  // Visits with somebody named on them don't need the buyer's story.
-  const storyIds = new Map([...enquiries.map((buyer) => buyer._id), ...reached, ...visits.filter((visit) => !visit.handledByUserId).map((visit) => visit.buyerId)].map((id) => [String(id), id]));
+  const enquirers = enquiries.map((buyer) => buyer._id);
+  const timed = wants(CONTACT) ? enquirers : [];
+  // Whose an enquiry or a visit was is in the buyer's story; a visit with
+  // somebody named on it doesn't need it.
+  const whose = context.isCompany ? timed : [...enquirers, ...visits.filter((visit) => !visit.handledByUserId).map((visit) => visit.buyerId)];
+  const storyIds = new Map([...whose, ...reached].map((id) => [String(id), id]));
 
-  const [stories, otherBuyers, met] = await Promise.all([
+  const [stories, otherBuyers, met, contacts] = await Promise.all([
     readStories([...storyIds.values()]),
     others.size ? Buyer.find({ _id: { $in: [...others.values()] } }).setOptions({ withDeleted: true }).select(BUYER_FIELDS).lean<IMetricBuyer[]>() : [],
     wants(CONTACT) && enquiries.length
-      ? Inspection.find({ buyerId: { $in: enquiries.map((buyer) => buyer._id) }, status: InspectionStatus.Completed }).select("buyerId scheduledAt").lean<Pick<IVisit, "buyerId" | "scheduledAt">[]>()
+      ? Inspection.find({ buyerId: { $in: enquirers }, status: InspectionStatus.Completed }).select("buyerId scheduledAt").lean<Pick<IVisit, "buyerId" | "scheduledAt">[]>()
       : [],
+    readFirstContacts(timed, notSent),
   ]);
   for (const buyer of otherBuyers) known.set(String(buyer._id), buyer);
 
@@ -113,7 +123,7 @@ export const readSalesFacts = async (ranges: IRange[], wanted: readonly MetricKe
     const fact = { id: buyer._id, buyerId: buyer._id, at: buyer.enquiredAt };
     facts.push({ ...fact, metric: MetricKey.Enquiries, repId: firstRep(buyer, story) });
     if (!wants(CONTACT)) continue;
-    const contact = firstContact(buyer, story, visitsOf.get(String(buyer._id)) ?? []);
+    const contact = firstContact(buyer, story, [contacts.get(String(buyer._id)) ?? [], visitsOf.get(String(buyer._id)) ?? []].flat());
     if (contact.reached === Reached.Timed) facts.push({ ...fact, metric: MetricKey.FirstContact, repId: contact.repId, minutes: contact.minutes, repMinutes: contact.repMinutes });
     else if (contact.reached === Reached.NotTimed) facts.push({ ...fact, metric: MetricKey.NotTimed, repId: firstRep(buyer, story) });
     else facts.push({ ...fact, metric: MetricKey.NotYetContacted, repId: text(buyer.assignedUserId) });

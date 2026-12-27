@@ -9,26 +9,20 @@ import { IBuyerStory, IMetricBuyer, IStageStep } from "./interface";
 interface IStoryEvent {
   _id: Types.ObjectId;
   buyerId: Types.ObjectId;
-  kind: TimelineKind;
   occurredAt: Date;
   eventType?: SystemEventType;
   data?: { stage?: BuyerStage; to?: BuyerStage; assignedUserId?: string; fromUserId?: string; toUserId?: string };
-  relatedEntityId?: Types.ObjectId;
 }
 
-const FIELDS = "buyerId kind occurredAt eventType relatedEntityId data.stage data.to data.assignedUserId data.fromUserId data.toUserId";
-const STORY_EVENTS = [SystemEventType.BuyerCreated, SystemEventType.StageChanged, SystemEventType.Assigned, SystemEventType.MessageMarkedNotSent];
+const FIELDS = "buyerId occurredAt eventType data.stage data.to data.assignedUserId data.fromUserId data.toUserId";
+const STORY_EVENTS = [SystemEventType.BuyerCreated, SystemEventType.StageChanged, SystemEventType.Assigned];
 
-const inOrder = (a: IStoryEvent, b: IStoryEvent) => a.occurredAt.getTime() - b.occurredAt.getTime() || String(a._id).localeCompare(String(b._id));
+const inOrder = (a: IStoryEvent, b: IStoryEvent) => a.occurredAt.getTime() - b.occurredAt.getTime() || (String(a._id) < String(b._id) ? -1 : 1);
 
 const toStory = (events: IStoryEvent[]): IBuyerStory => {
-  const story: IBuyerStory = { stages: [], reps: [], contacts: [] };
-  const unsent = new Set(events.filter((event) => event.eventType === SystemEventType.MessageMarkedNotSent).map((event) => String(event.relatedEntityId)));
+  const story: IBuyerStory = { stages: [], reps: [] };
   for (const event of events.sort(inOrder)) {
-    if (event.kind === TimelineKind.Call) story.contacts.push(event.occurredAt);
-    else if (event.kind === TimelineKind.ConversationMessage) {
-      if (!unsent.has(String(event._id))) story.contacts.push(event.occurredAt);
-    } else if (event.eventType === SystemEventType.BuyerCreated) {
+    if (event.eventType === SystemEventType.BuyerCreated) {
       story.createdStage = event.data?.stage;
       if (event.data?.stage) story.stages.push({ at: event.occurredAt, to: event.data.stage });
       story.reps.push({ at: event.occurredAt, repId: event.data?.assignedUserId });
@@ -46,14 +40,7 @@ const toStory = (events: IStoryEvent[]): IBuyerStory => {
 export const readStories = async (buyerIds: Types.ObjectId[]): Promise<Map<string, IBuyerStory>> => {
   const stories = new Map<string, IBuyerStory>();
   if (!buyerIds.length) return stories;
-  const events = await TimelineEvent.find({
-    buyerId: { $in: buyerIds },
-    $or: [
-      { kind: TimelineKind.SystemEvent, eventType: { $in: STORY_EVENTS } },
-      { kind: TimelineKind.Call, outcome: CallOutcome.Answered },
-      { kind: TimelineKind.ConversationMessage },
-    ],
-  })
+  const events = await TimelineEvent.find({ buyerId: { $in: buyerIds }, kind: TimelineKind.SystemEvent, eventType: { $in: STORY_EVENTS } })
     .select(FIELDS)
     .lean<IStoryEvent[]>();
   const byBuyer = new Map<string, IStoryEvent[]>();
@@ -65,6 +52,21 @@ export const readStories = async (buyerIds: Types.ObjectId[]): Promise<Map<strin
   }
   for (const [buyerId, list] of byBuyer) stories.set(buyerId, toStory(list));
   return stories;
+};
+
+// Messages a rep later said were never sent. Few, in any company.
+export const readNotSent = async () =>
+  (await TimelineEvent.find({ kind: TimelineKind.SystemEvent, eventType: SystemEventType.MessageMarkedNotSent }).select("relatedEntityId").lean<{ relatedEntityId: Types.ObjectId }[]>()).map((event) => event.relatedEntityId);
+
+// The first answered call or sent message of each buyer. The database finds
+// it: a buyer can have hundreds, and only the first is asked about.
+export const readFirstContacts = async (buyerIds: Types.ObjectId[], notSent: Types.ObjectId[]): Promise<Map<string, Date>> => {
+  if (!buyerIds.length) return new Map();
+  const rows = await TimelineEvent.aggregate<{ _id: Types.ObjectId; at: Date }>([
+    { $match: { buyerId: { $in: buyerIds }, kind: { $in: [TimelineKind.Call, TimelineKind.ConversationMessage] }, $or: [{ outcome: CallOutcome.Answered }, { kind: TimelineKind.ConversationMessage, _id: { $nin: notSent } }] } },
+    { $group: { _id: "$buyerId", at: { $min: "$occurredAt" } } },
+  ]);
+  return new Map(rows.map((row) => [String(row._id), row.at]));
 };
 
 export const isImported = (buyer: Pick<IMetricBuyer, "importBatchId" | "source">) => Boolean(buyer.importBatchId) || buyer.source === "import";
@@ -107,12 +109,12 @@ export enum Reached {
   NotYet = "not_yet",
 }
 
-// When someone first reached a buyer who enquired (16 §5). `visits` are the
-// inspections the buyer came to.
-export const firstContact = (buyer: IMetricBuyer, story: IBuyerStory | undefined, visits: Date[]) => {
+// When someone first reached a buyer who enquired (16 §5). `reached`: when they
+// were, by call, by message, or by a visit they came to.
+export const firstContact = (buyer: IMetricBuyer, story: IBuyerStory | undefined, reached: Date[]) => {
   if (MET_AT_ONCE.includes(buyer.source)) return { reached: Reached.NotTimed as const };
   if (story?.createdStage && story.createdStage !== BuyerStage.Enquiry) return { reached: Reached.NotTimed as const };
-  const contacts = [...(story?.contacts ?? []), ...visits].sort((a, b) => a.getTime() - b.getTime());
+  const contacts = [...reached].sort((a, b) => a.getTime() - b.getTime());
   if (!contacts.length) return { reached: Reached.NotYet as const };
   const at = contacts[0];
   if (at < buyer.enquiredAt) return { reached: Reached.NotTimed as const };

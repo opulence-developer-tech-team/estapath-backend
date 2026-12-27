@@ -49,6 +49,8 @@ interface IReminder {
 }
 
 interface IContext {
+  // The whole company is asked about, so nobody needs to know whose each is.
+  isCompany?: boolean;
   timeZone: string;
   now: Date;
   currency: string;
@@ -80,6 +82,18 @@ const readOnce = (context: IContext) => {
   };
 };
 type Shared = ReturnType<typeof readOnce>;
+
+// Looked up, never searched: a year of a large company is thousands of
+// reminders against thousands of payments.
+const groupBy = <T>(rows: T[], keyOf: (row: T) => string) => {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(keyOf(row));
+    if (group) group.push(row);
+    else groups.set(keyOf(row), [row]);
+  }
+  return groups;
+};
 
 // One currency (16 §6.6): an error, never a wrong total.
 const checkCurrency = (rows: { currency: string }[], currency: string) => {
@@ -188,19 +202,29 @@ const reminders = async (ranges: IRange[], context: IContext, shared: Shared): P
   const taken = new Set(unsent.map((event) => String(event.relatedEntityId)));
   const payments = await PaymentState.find({ ...CONFIRMED, currentSaleId: { $in: sales.map((sale) => sale._id) }, paidAt: { $gt: sent[0].occurredAt } }).select(PAID_FIELDS).lean<IPaid[]>();
 
+  const [salesOf, paymentsOf] = [groupBy(sales, (sale) => String(sale.buyerId)), groupBy(payments, (payment) => String(payment.currentSaleId))];
   const today = zonedTime.calendarDate(context.now, timeZone);
+  // Each day's own limits, worked out once however many were reminded on it.
+  const days = new Map<string, { start: Date; last: string; from: Date; until: Date }>();
+  const limitsOf = (day: string) => {
+    const known = days.get(day);
+    if (known) return known;
+    const start = zonedTime.startOfDate(day, timeZone);
+    const last = zonedTime.addCalendarDays(day, METRIC_LIMITS.paidAfterReminderDays);
+    const limits = { start, last, from: zonedTime.addDays(start, 1, timeZone), until: zonedTime.startOfDate(zonedTime.addCalendarDays(last, 1), timeZone) };
+    days.set(day, limits);
+    return limits;
+  };
   const facts: IFact[] = [];
   for (const range of ranges) {
     const buyers = new Map<string, { first: IReminder; paid: boolean; isOpen: boolean }>();
     for (const message of sent) {
       if (taken.has(String(message._id)) || !inRange({ at: message.occurredAt }, range)) continue;
       const day = zonedTime.calendarDate(message.occurredAt, timeZone);
-      const dayStart = zonedTime.startOfDate(day, timeZone);
-      const behind = new Set(sales.filter((sale) => String(sale.buyerId) === String(message.buyerId) && owedOn(sale, day, dayStart).overdueMinor > 0).map((sale) => String(sale._id)));
-      if (!behind.size) continue;
-      const last = zonedTime.addCalendarDays(day, METRIC_LIMITS.paidAfterReminderDays);
-      const [from, until] = [zonedTime.addDays(dayStart, 1, timeZone), zonedTime.startOfDate(zonedTime.addCalendarDays(last, 1), timeZone)];
-      const paid = payments.some((payment) => behind.has(String(payment.currentSaleId)) && payment.paidAt >= from && payment.paidAt < until && netOf(payment) > 0);
+      const { start, last, from, until } = limitsOf(day);
+      const behind = (salesOf.get(String(message.buyerId)) ?? []).filter((sale) => owedOn(sale, day, start).overdueMinor > 0);
+      if (!behind.length) continue;
+      const paid = behind.flatMap((sale) => paymentsOf.get(String(sale._id)) ?? []).some((payment) => payment.paidAt >= from && payment.paidAt < until && netOf(payment) > 0);
       const isOpen = today <= last;
       const buyer = buyers.get(String(message.buyerId));
       if (!buyer) buyers.set(String(message.buyerId), { first: message, paid, isOpen });
@@ -228,8 +252,10 @@ export const readCollectionsFacts = async (ranges: IRange[], wanted: readonly Me
     ]).then((lists) => lists.flat().filter((fact) => wanted.includes(fact.metric))),
     wants(REMINDERS) ? reminders(ranges, context, shared) : [],
   ]);
+  const kept = reminded.filter((fact) => wanted.includes(fact.metric));
+  if (context.isCompany) return [...money, ...kept];
   const buyerIds = [...new Map(money.flatMap((fact) => (fact.buyerId ? [[String(fact.buyerId), fact.buyerId] as const] : []))).values()];
   const buyers = buyerIds.length ? await Buyer.find({ _id: { $in: buyerIds } }).select("assignedUserId").lean() : [];
   const repOf = new Map(buyers.map((buyer) => [String(buyer._id), buyer.assignedUserId && String(buyer.assignedUserId)]));
-  return [...money.map((fact) => ({ ...fact, repId: fact.buyerId && repOf.get(String(fact.buyerId)) })), ...reminded.filter((fact) => wanted.includes(fact.metric))];
+  return [...money.map((fact) => ({ ...fact, repId: fact.buyerId && repOf.get(String(fact.buyerId)) })), ...kept];
 };
