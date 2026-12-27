@@ -464,7 +464,7 @@ It prints every card with its quote, the tokens and cost of each read, and a sco
 
 It prints every message with "I would send this: yes / no", the tokens and cost, and the median and slowest time (the page waits 8 seconds). **Give the 30 messages to a Nigerian property seller** (the questions for them are in 15 §6.9). At least 90% of those shown must be marked "yes". If it misses a mark, change `draft_message` to Sonnet 5.5 in `config.ai.models` and run it again. This is a pre-launch check.
 
-**Editing the playbook.** `playbook/NG/` holds the plain messages (`templates.json`), how to write (`follow-ups.md` and `reminders.md`, under 600 words each) and what the AI may never say (`refused-phrases.json`; a word ending in "-" covers every ending). The server reads them when it starts and won't start with a broken file. After a change, run `npx vitest run tests/buyerMessage`, then the live check above.
+**Editing the playbook.** `playbook/NG/` holds the plain messages (`templates.json`), how to write (`follow-ups.md` and `reminders.md`, under 600 words each) and what the AI may never say (`refused-phrases.json`; a word ending in "-" covers every ending; its `topics` part holds the subjects the AI may not touch at all, and `harmless` the everyday phrases to let through). The server reads them when it starts and won't start with a broken file. After a change, run `npx vitest run tests/buyerMessage`, then the live check above.
 
 **Models per task** (`config.ai.models`):
 

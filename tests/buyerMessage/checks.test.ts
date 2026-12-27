@@ -115,7 +115,7 @@ describe("refused phrases (15 §6.5, correction 3.7)", () => {
     const examples = (guide: string) => [...guide.matchAll(/\*\*Good[^*]*\*\* "([^"]+)"/g)].map((match) => match[1]);
     const good = examples(playbook.followUps);
     const owing = examples(playbook.reminders);
-    expect([good.length, owing.length]).toEqual([2, 2]);
+    expect([good.length, owing.length]).toEqual([3, 2]);
     for (const text of good) expect(check(text), text).toBeNull();
     for (const text of owing) expect(check(text, factsOf(MessagePurpose.InstalmentOverdue)), text).toBeNull();
   });

@@ -1,4 +1,4 @@
-import { IPlaybook, IRefusedPhrases } from "../config/playbook";
+import { IPlaybook, IRefusedPhrases, IRefusedTopics, IWordsTogether } from "../config/playbook";
 import { INSTALMENT_PURPOSES } from "./constants";
 import { DraftRefusal, MessageMarker } from "./enum";
 import { IMessageFacts } from "./interface";
@@ -50,14 +50,38 @@ const pattern = (phrase: string) => {
 };
 const oneOf = (phrases: string[]) => new RegExp(phrases.map(pattern).join("|"));
 
-const compiled = new WeakMap<IRefusedPhrases, { phrases: RegExp; together: { one: RegExp; with: RegExp }[] }>();
+interface IPair {
+  one: RegExp;
+  with: RegExp;
+}
+const pairsOf = (pairs: IWordsTogether[]): IPair[] => pairs.map((pair) => ({ one: oneOf(pair.one), with: oneOf(pair.with) }));
+const sentencesOf = (text: string) => text.split(/[.!?;\n]+/).map(plain);
+const saidTogether = (sentences: string[], pairs: IPair[]) => sentences.some((sentence) => pairs.some((pair) => pair.one.test(sentence) && pair.with.test(sentence)));
+
+const compile = (refused: IRefusedPhrases) => {
+  const { harmless, always, alwaysTogether, money, reminders }: IRefusedTopics = refused.topics;
+  return {
+    phrases: oneOf(Object.values(refused.phrases).flat()),
+    together: pairsOf(refused.together),
+    harmless: new RegExp(oneOf(harmless), "g"),
+    always: oneOf(Object.values(always).flat()),
+    alwaysTogether: pairsOf(alwaysTogether),
+    money: oneOf(money),
+    reminders: {
+      mayUse: new RegExp(oneOf(reminders.mayUse), "g"),
+      never: oneOf(reminders.never),
+      neverTogether: pairsOf(reminders.neverTogether),
+      say: new RegExp(oneOf(reminders.onlyAfter.say), "g"),
+      after: oneOf(reminders.onlyAfter.after),
+      within: reminders.onlyAfter.within,
+    },
+  };
+};
+const compiled = new WeakMap<IRefusedPhrases, ReturnType<typeof compile>>();
 const patternsOf = (refused: IRefusedPhrases) => {
   const known = compiled.get(refused);
   if (known) return known;
-  const made = {
-    phrases: oneOf(Object.values(refused.phrases).flat()),
-    together: refused.together.map((pair) => ({ one: oneOf(pair.one), with: oneOf(pair.with) })),
-  };
+  const made = compile(refused);
   compiled.set(refused, made);
   return made;
 };
@@ -70,11 +94,32 @@ const withoutMarkers = (text: string) => text.replace(MARKER, (_, marker) => (ma
 export const refusedPhrase = (text: string, playbook: Pick<IPlaybook, "refused">): boolean => {
   const { phrases, together } = patternsOf(playbook.refused);
   const words = withoutMarkers(text);
-  if (phrases.test(plain(words))) return true;
-  return words
-    .split(/[.!?;\n]+/)
-    .map(plain)
-    .some((sentence) => together.some((pair) => pair.one.test(sentence) && pair.with.test(sentence)));
+  return phrases.test(plain(words)) || saidTogether(sentencesOf(words), together);
+};
+
+// "m o n e y" is a word too.
+const joinSpelled = (text: string) => text.replace(/\b(?:[a-z] ){2,}[a-z]\b/g, (letters) => letters.replaceAll(" ", ""));
+
+/**
+ * A topic the AI's own words may not touch (15 §6.5): money, land papers,
+ * value, how many are left, other buyers, holding or losing a plot. An
+ * instalment reminder may use a few money words, never to say that a payment
+ * arrived. Only for the AI's words: what code fills in, the templates and the
+ * rep's edits never come here.
+ */
+export const refusedTopic = (message: string, purpose: MessagePurpose, playbook: Pick<IPlaybook, "refused">): boolean => {
+  const { harmless, always, alwaysTogether, money, reminders } = patternsOf(playbook.refused);
+  // Without the marker's name, but an amount still counts as money below.
+  const own = sentencesOf(message.replace(MARKER, " x ")).map((sentence) => joinSpelled(sentence).replace(harmless, " x "));
+  if (own.some((sentence) => always.test(sentence)) || saidTogether(own, alwaysTogether)) return true;
+  if (!isInstalment(purpose)) return own.some((sentence) => money.test(sentence));
+
+  const claimsPaid = (sentence: string) =>
+    [...sentence.matchAll(reminders.say)].some((match) => !reminders.after.test(sentence.slice(0, match.index).trim().split(" ").slice(-reminders.within).join(" ")));
+  return (
+    own.some((sentence) => reminders.never.test(sentence) || claimsPaid(sentence) || money.test(sentence.replace(reminders.mayUse, " "))) ||
+    saidTogether(sentencesOf(withoutMarkers(message)).map(joinSpelled), reminders.neverTogether)
+  );
 };
 
 // ---- figures and dates ------------------------------------------------------
@@ -127,6 +172,7 @@ export const draftRefusal = (answer: { message: string; fact: number | null }, f
   if (LINK.test(bare)) return DraftRefusal.Link;
   if (DATE_WORDS.test(words) || MONTH_AFTER.test(words) || midSentenceMonth(bare)) return DraftRefusal.Date;
   if (refusedPhrase(message, playbook)) return DraftRefusal.Phrase;
+  if (refusedTopic(message, facts.purpose, playbook)) return DraftRefusal.Topic;
   return null;
 };
 

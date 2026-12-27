@@ -14,5 +14,51 @@
       "one": ["payment", "money", "transfer", "deposit"],
       "with": ["confirm-", "received", "seen", "cleared", "entered", "completed"]
     }
-  ]
+  ],
+  "topics": {
+    "harmless": [
+      "value your time", "valuable time", "worth your time", "worth a visit", "worth a look", "worth seeing", "registered your interest", "in charge", "settle down", "settle in",
+      "i will appreciate", "we will appreciate", "i go appreciate", "left off", "on the left", "left side", "left hand", "turn left", "how much time", "how much space", "how much land", "how much you",
+      "hold the inspection", "hold the visit", "hold the date", "hold the time", "few questions", "few things", "few minutes", "few words", "few more", "few pictures", "finished house", "finished home", "finished building", "double check"
+    ],
+    "always": {
+      "papers": ["document-", "paper", "paperwork", "title-", "deed", "certif-", "survey-", "regist-", "legal-", "genuine", "authentic", "verif-", "approv-", "ownership", "legit", "government", "litigation", "dispute", "encumbrance", "omo onile", "land grabber"],
+      "value": ["valu-", "worth", "invest", "investing", "invested", "investment", "investor", "gain", "gained", "gaining", "roi", "will appreciate", "go appreciate", "appreciates", "appreciating", "appreciation", "appreciate in", "go up", "going up", "goes up", "rise", "rising", "increase-", "increasing", "will grow", "go grow", "double", "triple", "wealth", "rich", "income", "rental", "lucrative", "developing fast", "fast developing", "develop fast", "growing fast", "fast growing"],
+      "howManyAreLeft": ["remain-", "sold", "selling", "limited", "scarce", "scarcity", "going fast", "moving fast", "go fast", "finish fast", "soon finish", "running out", "run out", "almost gone", "nearly gone", "few left", "only a few", "not many", "is left", "are left", "dey left", "one left", "last one", "last few", "last plot", "last unit", "still available", "no longer available", "availability", "available plot", "available unit", "plot available", "unit available", "land available", "plot is available", "unit is available", "land is available", "plots are available", "units are available"],
+      "otherBuyers": ["buyer", "customers", "clients", "other client", "other customer", "other people", "other person", "others", "someone else", "somebody else", "anybody else", "another person", "another family", "other family", "other families", "another client", "another customer", "many people", "plenty people", "people dey", "everybody dey", "everyone is", "interested part-", "demand", "competition", "queue", "waiting list", "first come", "rush-"],
+      "holdingAndLosing": ["hold it", "hold am", "hold the", "hold this", "hold that", "hold one", "hold your", "holding", "held", "on hold", "reserv-", "keep it", "kept it", "keep am", "keep one", "keep the plot", "keep the land", "keep the unit", "keep the house", "keep the place", "keep the space", "keep the spot", "keep this plot", "keep this land", "keep your plot", "keep your land", "keep your place", "keep your spot", "keep a plot", "save it", "save am", "save one", "save the plot", "save a plot", "save your spot", "set aside", "put aside", "aside for", "secure", "secured", "securing", "lock it", "lock in", "lock down", "block it", "blocked", "block am", "book the plot", "book your plot", "yours", "lose", "losing", "lost the", "lost your", "lost am", "miss out", "missing out", "miss it", "miss this", "take back", "take it back", "take am back", "take the plot", "take the land", "take your plot", "take your land", "taking back", "land back", "plot back", "collect am", "collect it back", "give your plot", "give the plot", "give another", "give it to", "go to another", "release the plot", "release your plot", "release it", "resell-", "re sell", "resold", "sell-", "terminat-", "evict-", "seiz-", "sue", "sued", "suing", "tribunal", "arrest", "withdraw-", "give am", "who is ready", "who ready", "take action", "further action", "will act", "go act", "have to act", "going to act", "own number", "another number", "your name on it", "your spot", "forced to", "removed from"],
+      "arrived": ["reflect-", "don enter", "don land", "don drop", "don clear", "don reach us", "reached us", "went through", "gone through", "come in already", "has come in", "have come in", "don come in", "alert", "has entered", "have entered", "don collect", "nothing left", "you are done", "all done", "up to date", "accountant", "fully covered", "everything is complete", "everything is settled", "everything don complete"],
+      "rushing": ["decide fast", "decide quickly", "decide soon", "before it finish-", "before e finish", "before it is gone", "sleep on", "moving quickly", "going quickly", "act quickly", "expire-", "do not wait", "dont wait", "no time to waste", "while you still can", "running out of time", "be fast", "almost finish-", "nearly finish-", "best time to", "thank yourself", "wait for you again", "without you"]
+    },
+    "alwaysTogether": [
+      {
+        "one": ["plot", "unit", "land", "house", "slot", "space", "property"],
+        "with": ["left", "few", "finish", "finishing", "finished", "cancel-", "scarce"]
+      },
+      {
+        "one": ["purchase", "sale", "agreement", "booking"],
+        "with": ["cancel-", "complete-", "end", "ended"]
+      },
+      {
+        "one": ["you sent", "you send", "you have sent", "you don send", "una send", "una sent"],
+        "with": ["received", "receive", "got", "gotten", "get am", "collect", "collected", "seen", "don see", "entered", "enter", "arriv-", "landed", "confirmed", "complete-"]
+      }
+    ],
+    "money": ["pay-", "paid", "repay-", "prepaid", "prepay-", "peyment", "pament", "pymt", "money", "moni", "mony", "kudi", "owo", "ego", "cash", "price-", "pric-", "cost", "costing", "costly", "costed", "amount", "account", "acct", "transfer-", "bank-", "card", "atm", "pos", "ussd", "wallet", "opay", "owe", "owed", "owing", "debt", "debtor", "balance-", "balans-", "outstanding", "discount-", "offer-", "deal", "bargain-", "negotiat-", "cheap-", "expensive", "expense", "afford-", "budget-", "fee", "charge", "deposit-", "instalment", "installment", "receipt", "invoice", "refund-", "credit", "debit", "loan", "mortgage", "financ-", "fund", "funded", "funding", "spend-", "reduc-", "slash-", "waive-", "settle", "settled", "settlement", "settling", "cleared", "terms", "flexible plan", "how much", "rate", "quotation", "quote", "rent", "dash", "cut the", "lower the", "figure"],
+    "reminders": {
+      "mayUse": ["pay", "paying", "paid", "payment", "receipt", "instalment", "installment"],
+      "never": ["pay now", "pay at once", "pay immediately", "pay into", "pay to", "pay me", "pay us", "pay through", "pay direct-", "pay or", "pay before", "pay the rest", "paid up", "all paid", "new payment", "different payment", "another payment", "other payment", "final payment", "last payment", "thank you for your payment", "thanks for your payment", "thank you for the payment", "thanks for the payment", "thank you for this payment", "thank you for paying", "thanks for paying", "immediately", "at once", "urgent-", "asap", "without delay", "or else", "otherwise", "fail-", "warning", "avoid-", "risk-", "deadline", "default-", "details have changed", "details changed", "details has changed", "details don change", "extend-", "extension", "grace period", "new date", "new due date", "new detail", "to my", "must", "have to pay", "need to pay", "finished paying", "finish paying", "we have confirmed", "we have received", "we have seen", "we don confirm", "has come", "have come", "don come", "everything is", "we got it", "late again", "spread it", "spread the", "as usual"],
+      "neverTogether": [
+        {
+          "one": ["pay", "payment", "paid", "receipt", "instalment", "money"],
+          "with": ["got it", "we got", "we get", "i got", "we have got", "we don get", "gotten", "received", "verified", "successful-", "landed", "entered", "enter our", "enter", "arriv-", "reach-", "settled", "complete", "completes", "completed", "don complete", "finish-", "confirmed", "seen", "we don see", "cleared", "accepted", "recorded", "noted", "in full", "we have your", "we have the", "with us", "is good", "is okay", "is fine", "dey okay", "dey good", "came"]
+        }
+      ],
+      "onlyAfter": {
+        "say": ["paid", "don pay", "made payment", "made the payment", "made your payment", "made a payment", "make payment finish", "payment was made", "payment is made", "payment has been made"],
+        "after": ["if", "once", "unless", "in case", "whether", "when", "after"],
+        "within": 8
+      }
+    }
+  }
 }

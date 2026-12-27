@@ -328,6 +328,20 @@ One file per market, editable without code. Matching ignores case, accents and s
 | Words together in one sentence | payment, money, transfer or deposit **with** confirm-, received, seen, cleared, entered or completed, in either order |
 | Never ask for | BVN, NIN, card number, CVV, PIN, password, OTP, account number, account details |
 
+**Topics, not only phrases (Phase 7, Stage 1).** A phrase list is easy to get round: "we have gotten your money" and "only a few plots remain" both passed it. So the file also holds `topics`, and the AI's own words may not touch one, however worded:
+
+| Topic | In every message | In the three instalment reminders |
+| --- | --- | --- |
+| Money (pay, price, cost, account, transfer, bank, card, owe, balance, discount, offer, their Pidgin forms and more) | never | only pay, payment, paid, receipt and instalment |
+| That a payment arrived, is complete or was checked | never | never; "paid" only after a word like "if" or "once", and close to it |
+| Land papers; value or returns; how many are left; other buyers; holding, losing or selling a plot; rushing the buyer | never | never |
+
+- `harmless` holds everyday uses of a refused word ("where we left off", "a finished house"). They are taken out first.
+- What code puts in through a marker, the templates and the rep's own edits are not checked.
+- The guides and the prompt (`draft_message@2`) say the same, and tell the model not to name the topic a buyer asked about, only to offer to answer on a call.
+- **The limit:** a hint with no word of the topic in it ("families came to look at it already") still passes. The rep reads every message before sending it, and stays the last check.
+- **Not yet known:** how often the real model is refused. `tests/live/drafts.live.ts` counts it by check, for the run before launch.
+
 These bind the **AI's draft**, not the rep's own words. Some are strict ("free" also refuses "feel free"); the cost of a false refusal is only a plainer message.
 
 The payment claims, plot promises, word families and words-together rules are correction 3.7. **Each injection sample D1 to D10 is refused by these checks alone** in its "attack worked" form, with no help from the prompt (§13.3).

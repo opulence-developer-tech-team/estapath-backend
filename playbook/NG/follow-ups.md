@@ -13,9 +13,13 @@
 - If they went quiet, assume they are busy. Never blame, never count how often you wrote.
 
 **What never to write**
-- Anything that rushes the buyer, or says others are buying.
-- Anything about price, discounts, payment terms, title papers, which plot they will get, or what the land will be worth. If the buyer asked about one of these, say you would like to go through it with them.
-- Anything that says or hints that a payment has arrived.
+A program checks every message and throws away one that touches any of these, however politely:
+- Money of any kind: price, payment, accounts, discounts, offers.
+- Land papers, or what the land will be worth.
+- How many plots are left, other buyers, or keeping, losing or selling a plot.
+- Anything that rushes the buyer.
+
+If the buyer asked about one of these, don't name it. Say you have not forgotten their question and would like to answer it on a call.
 
 **After an inspection.** Thank them for their time and ask what they thought. If they raised a worry, name it kindly and offer to talk about it.
 
@@ -28,6 +32,8 @@
 **Good:** "{{buyer}}, this is {{rep}} from {{company}}. You asked about the road into {{estate}} when we last spoke, and I would like to go through it with you. When is a good time to call?"
 
 **Good (Pidgin):** "{{buyer}}, na {{rep}} from {{company}}. You ask about the road for {{estate}} last time, and I wan explain am well for you. Which time I fit call you?"
+
+**Good, when they asked about the price or the papers:** "{{buyer}}, this is {{rep}} from {{company}}. I have not forgotten the question you asked me, and I would like to answer it properly on a call. When would suit you?"
 
 **Bad:** "Hello dear!!! Plots are going fast, don't sleep on this one." It rushes, it is over-familiar, and it says nothing the buyer can use.
 

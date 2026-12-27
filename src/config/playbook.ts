@@ -21,7 +21,30 @@ export interface ITemplate {
 export interface IRefusedPhrases {
   phrases: Record<string, string[]>;
   // A word of `one` and a word of `with` in the same sentence.
-  together: { one: string[]; with: string[] }[];
+  together: IWordsTogether[];
+  topics: IRefusedTopics;
+}
+
+export interface IWordsTogether {
+  one: string[];
+  with: string[];
+}
+
+// What the AI's own words may not speak of at all, however worded.
+export interface IRefusedTopics {
+  // Everyday uses of a refused word ("where we left off"): taken out first.
+  harmless: string[];
+  always: Record<string, string[]>;
+  alwaysTogether: IWordsTogether[];
+  // Refused everywhere, except the few words an instalment reminder needs.
+  money: string[];
+  reminders: {
+    mayUse: string[];
+    never: string[];
+    neverTogether: IWordsTogether[];
+    // "Paid" only with a word like "if" at most `within` words before it.
+    onlyAfter: { say: string[]; after: string[]; within: number };
+  };
 }
 
 export interface IPlaybook {
@@ -69,11 +92,24 @@ const schema = Joi.object<ITemplatesFile>({
 });
 
 const phraseList = Joi.array().items(Joi.string().min(3).pattern(/\p{L}/u)).min(1).required();
+const wordsTogether = Joi.array()
+  .items(Joi.object({ one: phraseList, with: phraseList }))
+  .required();
 const refusedSchema = Joi.object<IRefusedPhrases>({
   phrases: Joi.object().pattern(Joi.string(), phraseList).min(1).required(),
-  together: Joi.array()
-    .items(Joi.object({ one: phraseList, with: phraseList }))
-    .required(),
+  together: wordsTogether,
+  topics: Joi.object({
+    harmless: phraseList,
+    always: Joi.object().pattern(Joi.string(), phraseList).min(1).required(),
+    alwaysTogether: wordsTogether,
+    money: phraseList,
+    reminders: Joi.object({
+      mayUse: phraseList,
+      never: phraseList,
+      neverTogether: wordsTogether,
+      onlyAfter: Joi.object({ say: phraseList, after: Joi.array().items(Joi.string().min(2)).min(1).required(), within: Joi.number().integer().min(1).required() }).required(),
+    }).required(),
+  }).required(),
 });
 
 class PlaybookConfig {

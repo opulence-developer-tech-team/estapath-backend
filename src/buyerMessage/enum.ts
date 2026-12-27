@@ -47,5 +47,6 @@ export enum DraftRefusal {
   Link = "link",
   Date = "date",
   Phrase = "phrase",
+  Topic = "topic",
   TooLong = "too_long",
 }
