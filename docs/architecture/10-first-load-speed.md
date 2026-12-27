@@ -531,3 +531,38 @@ The extra time was therefore in the browser, on this Mac. **What kept it busy is
 - The first tap to the daily list: 1.7 s, for the same reason. Later taps take 0.8 s.
 
 **For Phase 8.** The largest script a buyer's page still loads without needing it is the receipt-reading card (22 KB, Phase 5c). Loading it on the first tap, as here, is the next step for that screen.
+
+### 8.17 Phase 7's speed checks (27 December 2026)
+
+Production, phone, slow 3G, first visit, in ms: three runs' content, and the median "usable". Content is held to 2,500 in every run.
+
+| Screen | `p7-a` content | usable | `p7-b` content | usable | `p7-c` content | usable | Usable limit |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Dashboard | 2,324 · 2,352 · 2,406 | 6,901 | 2,406 · 2,323 · 2,339 | 7,217 | 2,324 · 2,333 · 2,433 | 7,000 | 7,300 |
+| Collections | 1,862 · 2,518 · 2,002 | 6,961 | 2,383 · 2,334 · 2,355 | 6,829 | 2,327 · 2,035 · 2,337 | 6,753 | 7,300 |
+| Buyers list | 2,345 · 2,338 · 2,060 | 6,970 | 1,880 · 2,040 · 2,333 | 7,003 | 2,337 · 2,329 · 2,346 | 6,942 | 7,300 |
+| Payments | 2,351 · 2,354 · 2,428 | 7,298 | 2,347 · 2,345 · 2,331 | 6,843 | 2,335 · 2,343 · 2,367 | 6,779 | 7,300 |
+| A sale | 2,347 · 2,340 · 2,362 | 6,859 | 2,405 · 2,339 · 2,351 | 6,942 | 2,333 · 2,380 · 2,432 | 6,921 | 7,300 |
+| A buyer | 1,894 · 1,890 · 2,356 | 7,502 | 2,364 · 2,384 · 2,320 | 7,451 | 2,460 · 1,904 · 1,879 | 7,456 | 7,600 |
+| Daily list | 2,347 · 1,973 · 2,360 | 7,183 | 2,335 · 1,767 · 2,340 | 7,249 | 2,345 · 2,307 · 2,358 | 7,154 | 7,500 |
+| Performance | 2,340 · 3,484 · 2,345 | 7,115 | 2,663 · 2,340 · 2,348 | 7,154 | 2,318 · 2,345 · 2,344 | 7,163 | none yet |
+| Performance: Collections | 2,372 · 1,844 · 1,838 | 7,182 | 2,357 · 2,347 · 2,336 | 7,143 | 2,331 · 2,320 · 2,319 | 7,097 | none yet |
+| Performance: Reps | 2,295 · 1,900 · 1,835 | 7,085 | 2,338 · 2,333 · 2,334 | 7,043 | 2,336 · 2,324 · 1,832 | 7,042 | none yet |
+| Performance: Sources | 2,358 · 2,334 · 2,415 | 7,214 | 2,374 · 2,324 · 2,340 | 7,116 | 2,319 · 2,412 · 2,327 | 7,084 | none yet |
+| Performance: AI | 2,333 · 2,430 · 2,495 | 7,123 | 2,348 · 2,058 · 2,348 | 7,068 | 2,338 · 2,354 · 1,848 | 7,013 | none yet |
+| Behind a figure | 2,366 · 2,355 · 1,878 | 7,071 | 2,457 · 1,938 · 1,987 | 7,012 | 2,368 · 2,335 · 2,341 | 6,910 | none yet |
+| My figures | 1,893 · 2,369 · 1,935 | 7,144 | 2,364 · 2,347 · 2,378 | 7,172 | 2,336 · 1,826 · 2,319 | 7,130 | none yet |
+
+- **`p7-a` failed** (before the change of whose an enquiry is, 16 §7.3): content, Performance 3,484 and Collections 2,518, both in run 2. Its power mode wasn't recorded.
+- **`p7-b` failed** (final code): content, Performance 2,663 in run 1. The Mac was in Low Power Mode when it started and out of it when the phone runs ended. Desktop passed.
+- **`p7-c` passed**, the one full recheck of `p7-b`, on the same code with Low Power Mode off. Desktop passed.
+
+**Performance missed twice, so the cause was looked for** (RUNBOOK §14).
+- The kept visits show that the browser asked for the style sheet at 1,842 ms (`p7-a`) and 1,085 ms (`p7-b`). Nothing is drawn before it arrives.
+- In 12 ordinary visits each to Performance, Reps, Collections and the Dashboard, it was asked for between 456 and 521 ms, and the first text was drawn between 1,628 and 1,960 ms (missing for two visits of the 48). Performance was no later than the others, and none of the 48 went over 2,500.
+- In both of Performance's misses the API was slower at the same second for unrelated reads too: `GET /auth/me` took 59 and 56 ms, against 4 to 9 usually. So the whole Mac was slow for a moment, and the page was not the cause. **What else was running then is not proved.**
+- Collections' one miss (`p7-a`, 2,518) is different: its style sheet was asked for at the usual time (520 ms). Its cause is not proved.
+
+**The figure is higher than what a person sees.** The check looks at the page at growing intervals, so "content" was up to about 0.6 s after the first text was drawn in those visits. That leaves little room under 2,500 for a stall. The way of measuring and the limit are unchanged.
+
+**Seven new screens have no usable limit yet.** Their medians in the three checks were 6,910 to 7,214 ms. Proposed to the owner: 7,500 ms for each, as the daily list has. It would be a limit against getting worse, not the goal.
