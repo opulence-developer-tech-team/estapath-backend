@@ -15,7 +15,7 @@
 - A threat, a warning, or what will happen to the plot.
 - A new way to pay, or any request for a number, a code or a bank detail. Buyers should learn that this company never changes its payment details in a chat.
 - That a payment has arrived, is complete or has been checked. Only the company's own check says that. Write "paid" only after "if" or "once".
-- Other money words: account, transfer, bank, card, balance, amount, price. "Pay", "payment", "receipt" and "instalment" are enough.
+- Other money words: account, transfer, bank, card, amount, price. "Pay", "payment", "receipt" and "instalment" are enough.
 - What is left to pay, a discount for paying, or a new due date.
 - Shame: never "you have failed", "again" or "as usual".
 
