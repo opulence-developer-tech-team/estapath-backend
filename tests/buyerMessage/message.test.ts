@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import { Types } from "mongoose";
 import { playbookConfig } from "../../src/config/playbook";
 import { buyerCalled, factsFor } from "../../src/buyerMessage/facts";
-import { languageFrom, templateText } from "../../src/buyerMessage/text";
+import { fakeDraftMessage } from "../../src/buyerMessage/fakeAnswers";
+import { fillMarkers, languageFrom, templateText } from "../../src/buyerMessage/text";
 import { kindsFor, quietUntil } from "../../src/buyerMessage/message";
 import { IMessageContext, IMessageSale } from "../../src/buyerMessage/interface";
 import { MessageLanguage } from "../../src/buyerMessage/enum";
 import { MESSAGE_LIMITS } from "../../src/buyerMessage/constants";
 import { InspectionStatus } from "../../src/inspection/enum";
 import { DueTiming } from "../../src/reminder/enum";
+import { ILlmRequest } from "../../src/llm/interface";
 import { MessagePurpose } from "../../src/timeline/enum";
 
 // Phase 6 slice 3 (15 §6): what code puts in a message, and the plain
@@ -129,11 +131,30 @@ describe("money in a message (15 §6.2)", () => {
 describe("visits in a message", () => {
   it("today and tomorrow in words, and both times for a buyer abroad", () => {
     const ctx = context({ visits: [visit("2027-01-12T15:00:00+01:00")] }, { timeZone: "Europe/London" });
-    expect(say(MessagePurpose.InspectionReminder, ctx)).toContain("Plot 14, Palm Grove Estate: tomorrow, Tuesday 12 January at 3:00 pm Lagos time (2:00 pm your time)");
+    expect(say(MessagePurpose.InspectionReminder, ctx)).toContain("Plot 14, Palm Grove Estate: Tuesday 12 January (tomorrow) at 3:00 pm Lagos time (2:00 pm your time)");
     const late = context({ visits: [visit("2027-01-12T09:00:00+01:00")] }, { timeZone: "America/Los_Angeles" });
     expect(say(MessagePurpose.InspectionReminder, late)).toContain("9:00 am Lagos time (12:00 am your time)");
     const far = context({ visits: [visit("2027-01-12T08:00:00+01:00")] }, { timeZone: "America/Los_Angeles" });
     expect(say(MessagePurpose.InspectionReminder, far)).toContain("8:00 am Lagos time (11:00 pm on Monday your time)");
+  });
+
+  // Walkthrough 83.14 read "on tomorrow, Monday 28 December": the day must
+  // read well after "on", "is", "na", "for" and a colon.
+  it("the day reads well in the AI's wording and in the templates, in English and Pidgin", () => {
+    const days: [MessagePurpose, string, string][] = [
+      [MessagePurpose.InspectionConfirm, "2027-01-11T15:00:00+01:00", "Monday 11 January (today)"],
+      [MessagePurpose.InspectionReminder, "2027-01-12T15:00:00+01:00", "Tuesday 12 January (tomorrow)"],
+    ];
+    for (const [purpose, when, day] of days) {
+      const facts = factsFor(purpose, context({ visits: [visit(when)] }), playbook.titles, playbook.greeting)!;
+      for (const language of Object.values(MessageLanguage)) {
+        const ai = fillMarkers(fakeDraftMessage({ content: `<reference_data label="message">\n${JSON.stringify({ kind: purpose, languageCode: language })}\n</reference_data>` } as ILlmRequest).message, facts);
+        expect(ai).toContain(`${language === MessageLanguage.English ? "on" : "for"} ${day} ${language === MessageLanguage.English ? "at" : "by"} 3:00 pm`);
+        const template = templateText(playbook, facts, language);
+        expect(template).toMatch(new RegExp(`(?: is| na|:) ${day.replace(/[()]/g, "\\$&")} (?:at|by) 3:00 pm`));
+        for (const text of [ai, template]) expect(text).not.toMatch(/(?:on|for|na|is) (?:today|tomorrow)/);
+      }
+    }
   });
 
   it("after a visit: for 7 days, once, and not when a new one is booked", () => {

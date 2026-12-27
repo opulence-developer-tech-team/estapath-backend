@@ -40,12 +40,13 @@ const plotName = (unitId: Types.ObjectId | undefined, context: IMessageContext) 
 };
 const placeOf = (estateId: Types.ObjectId, unitId: Types.ObjectId | undefined, context: IMessageContext) => [plotName(unitId, context), context.estates.get(String(estateId))].filter(Boolean).join(", ");
 
-// "today, Monday 11 January", "tomorrow, Tuesday 12 January" or "Friday 15 January".
+// "Monday 11 January (today)", "Tuesday 12 January (tomorrow)" or "Friday 15
+// January": reads well after "on", "is", "na", "for" and a colon.
 const visitDay = (at: Date, context: IMessageContext) => {
   const date = zonedTime.calendarDate(at, context.timeZone);
   const ahead = zonedTime.daysBetween(zonedTime.calendarDate(context.now, context.timeZone), date);
   const day = `${words.weekday(date)} ${words.dayLong(date)}`;
-  return ahead === 0 ? `today, ${day}` : ahead === 1 ? `tomorrow, ${day}` : day;
+  return ahead === 0 ? `${day} (today)` : ahead === 1 ? `${day} (tomorrow)` : day;
 };
 
 const cityOf = (timeZone: string) => timeZone.split("/").pop()!.replaceAll("_", " ");

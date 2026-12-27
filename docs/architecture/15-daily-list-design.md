@@ -288,7 +288,7 @@ The model returns `{ "message": "…" }` with markers, and code fills them:
   - links, email addresses and `@`;
   - hidden or direction-changing Unicode;
   - the refused phrases in §6.5.
-- **Dates reach the message only through markers.** `{{visit_date}}` is filled with the relative day where it helps ("tomorrow, Tuesday 12 January"). No other kind needs a date.
+- **Dates reach the message only through markers.** `{{visit_date}}` is filled with the relative day where it helps ("Tuesday 12 January (tomorrow)", which reads well after "on", "is" and "na"). No other kind needs a date.
 - **The figure** is the sum of the instalments `reminderEligibility` allows, from the sale account, in integer kobo, formatted by the existing money function. With nothing pending it equals the overdue figure on the sale page to the kobo. More than one instalment or plot: code writes the breakdown line.
 - **The buyer's name** is never sent to the model. Code takes the recorded first name, or the title with the next word ("Alhaji Musa"), and never guesses Mr or Mrs. A name that isn't letters, hyphens, apostrophes or a full stop, or is over 30 characters, becomes a plain "Good day".
 

@@ -64,7 +64,7 @@ const VALUES: Partial<Record<MessageMarker, string>> = {
   [MessageMarker.Amount]: "₦500,000",
   [MessageMarker.DueDate]: "5 Jan 2027",
   [MessageMarker.DaysOverdue]: "6 days",
-  [MessageMarker.VisitDate]: "tomorrow, Tuesday 12 January",
+  [MessageMarker.VisitDate]: "Tuesday 12 January (tomorrow)",
   [MessageMarker.VisitTime]: "2:00 pm",
   [MessageMarker.VisitPlace]: "Plot 14, Palm Grove Estate",
 };
