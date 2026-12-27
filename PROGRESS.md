@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (27 December 2026: Phase 6 approved; Phase 7, Stage 1 waiting for review; details below)
+## Current state (27 December 2026: Phase 6 approved; Phase 7 approved to build, Stage 2 in progress; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -71,6 +71,11 @@
 **Phase 5d was approved on 26 December 2026** on backend `fab858b` and frontend `2dba2b8`, after the closing fixes and the final fixes (the sections "5d closing fixes" and "5d final fixes" below).
 
 **Phase 6 (the daily list and drafted messages) was approved on 27 December 2026.** The app code is backend `ba356d2` and frontend `1e8850b`; the last documents commit is backend `b40e45d`. The design is [15-daily-list-design.md](docs/architecture/15-daily-list-design.md). See the section "Phase 6, Stage 2" below for what is not proved. No Phase 7 code is written until the owner writes "APPROVED: BUILD PHASE 7".
+
+**27 December: Phase 7, Stage 2 (the build) started** on the owner's "APPROVED: BUILD PHASE 7". The design is [16-metrics-design.md](docs/architecture/16-metrics-design.md), with the owner's answers (§15) and corrections (§17). Done first, each with a test that failed first (backend `472e97d`, `43352fd`; frontend `f8066bf`):
+- **The platform's `support` role reads only.** Before, it could create, suspend and reactivate organisations and change their AI allowance. Now it gets 403 and nothing is written; the console doesn't show it the buttons (07, PlatformAdmin).
+- **A payment's history no longer tells a rep whose it was before.** A move from a buyer who isn't theirs says "Matched to another buyer", with no name, sale, plot or reason. The Owner sees everything, and the event itself is unchanged.
+- **A harmless phrase never hides a refused one** in the message checks (15).
 
 The architecture was approved on 3 December 2026 with corrections 1–9. All open questions are resolved; the decisions are in [docs/architecture/05-open-questions.md](docs/architecture/05-open-questions.md).
 

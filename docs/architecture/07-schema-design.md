@@ -169,6 +169,8 @@ Indexes: `{ tokenHash: 1 }` unique; `{ organizationId: 1, email: 1 }` unique par
 
 `email` (unique, lowercase), `firstName`, `lastName`, `passwordHash`, `role` (`super_admin`, `support`), `status` (`active`, `deactivated`), OTP fields as User, `lastLoginAt`. Index `{ email: 1 }` unique. Deletion: *Deactivate*.
 
+Who may change what (the owner, 27 December 2026): **`support` looks and changes nothing.** Only `super_admin` may create, suspend or reactivate an organisation, or change its AI allowance. `support` keeps the organisation list, the health page, the platform activity log, its own grants, and the team view under a grant. One guard on the whole platform router (`middleware/require_super_admin.ts`) refuses every route that isn't a read, so a route added later is refused to `support` until it is listed there. `tests/api/platformAdmin.test.ts` goes through every such route.
+
 ### SupportAccessGrant
 
 | Field | Type | Rules |
