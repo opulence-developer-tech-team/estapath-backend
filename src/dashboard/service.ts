@@ -1,5 +1,6 @@
 import { Buyer } from "../buyer/entity";
 import { BuyerStage } from "../buyer/enum";
+import { overdueFollowUpQuery } from "../buyer/followUp";
 import { IBuyer, IStageCounts } from "../buyer/interface";
 import { buyerService } from "../buyer/service";
 import { Inspection } from "../inspection/entity";
@@ -35,7 +36,7 @@ class DashboardService {
     // A rep's inspections: those of their buyers.
     const myBuyerIds = isOwner ? null : await Buyer.find(scope).distinct("_id");
     const inspectionScope = myBuyerIds ? { buyerId: { $in: myBuyerIds } } : {};
-    const overdue = { ...scope, nextActionAt: { $lt: now }, stage: { $ne: BuyerStage.Lost } };
+    const overdue = { ...scope, ...overdueFollowUpQuery(now, timeZone) };
     const today = { ...inspectionScope, status: InspectionStatus.Scheduled, scheduledAt: { $gte: todayStart, $lt: todayEnd } };
     const unassigned = { assignedUserId: { $exists: false }, stage: { $ne: BuyerStage.Lost } };
 

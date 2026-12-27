@@ -52,8 +52,8 @@ beforeAll(async () => {
   await addBuyer(owner, "Nobody's Buyer");
   const repBuyer = await addBuyer(rep, "Rep Overdue");
   await addBuyer(rep, "Rep Fresh");
-  // Next actions in the past (the API takes only future ones from a person).
-  await inOrg(() => Buyer.updateMany({ _id: { $in: [overdue.id, repBuyer.id].map((id) => new Types.ObjectId(id)) } }, { nextAction: "Call back", nextActionAt: new Date(Date.now() - 3_600_000) }));
+  // Next actions due yesterday: overdue is by calendar day (the API takes only future ones from a person).
+  await inOrg(() => Buyer.updateMany({ _id: { $in: [overdue.id, repBuyer.id].map((id) => new Types.ObjectId(id)) } }, { nextAction: "Call back", nextActionAt: new Date(Date.now() - 86_400_000) }));
   const visit = await rep.post("/api/v1/inspections").send({ buyerId: repBuyer.id, estateId, type: "physical", scheduledAt: new Date(Date.now() - 60_000).toISOString() });
   expect(visit.status, JSON.stringify(visit.body)).toBe(201);
 });

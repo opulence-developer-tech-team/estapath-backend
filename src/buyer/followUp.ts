@@ -4,13 +4,24 @@ import { AppError } from "../utils/error";
 import { MessageResponse } from "../utils/enum";
 import { zonedTime } from "../utils/zonedTime";
 import { BUYER_LIMITS } from "./constants";
-import { FollowUpChoice } from "./enum";
+import { BuyerStage, FollowUpChoice } from "./enum";
 import { IBuyer, IFollowUpInput, ISeenFollowUp } from "./interface";
 import { setNextAction } from "./nextAction";
 
 const CHANGED = "This buyer's next follow-up was changed a moment ago. Check it and try again.";
 
 type FollowUp = Pick<IBuyer, "nextAction" | "nextActionAt">;
+
+/**
+ * An overdue follow-up, everywhere it is shown or counted: its calendar day,
+ * in the organisation's time zone, is before today. One due at 9 this
+ * morning is still due today at 11. A lost buyer has none.
+ */
+export const isOverdueFollowUp = (buyer: Pick<IBuyer, "nextActionAt" | "stage">, now: Date, timeZone: string) =>
+  Boolean(buyer.nextActionAt && buyer.stage !== BuyerStage.Lost && zonedTime.calendarDate(buyer.nextActionAt, timeZone) < zonedTime.calendarDate(now, timeZone));
+
+/** The same rule as a query on buyers. */
+export const overdueFollowUpQuery = (now: Date, timeZone: string) => ({ nextActionAt: { $lt: zonedTime.startOfDay(now, timeZone) }, stage: { $ne: BuyerStage.Lost } });
 
 /** A follow-up already set for a later day (15 §4.2, correction 3.4). */
 export const isLaterFollowUp = (buyer: FollowUp, now: Date, timeZone: string) =>

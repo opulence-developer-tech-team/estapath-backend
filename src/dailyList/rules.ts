@@ -1,5 +1,6 @@
 import { BuyerStage, PreferredChannel } from "../buyer/enum";
 import { contactGate } from "../buyer/contactGate";
+import { isOverdueFollowUp } from "../buyer/followUp";
 import { MessagePurpose } from "../timeline/enum";
 import { DueTiming, ReminderStop } from "../reminder/enum";
 import { zonedTime } from "../utils/zonedTime";
@@ -83,10 +84,9 @@ const reasonsFor = ({ buyer, inspections, debts, contacts }: IDailyFacts, day: I
   if (isNewBuyer(buyer, day)) reasons.push({ reason: DailyReason.NewBuyer, order: [buyer.enquiredAt.getTime(), 0] });
 
   if (buyer.nextActionAt && buyer.stage !== BuyerStage.Lost) {
-    const due = dateOf(buyer.nextActionAt);
     const order: [number, number] = [buyer.nextActionAt.getTime(), 0];
-    if (due < day.today) reasons.push({ reason: DailyReason.FollowUpOverdue, order });
-    else if (due === day.today) reasons.push({ reason: DailyReason.FollowUpToday, order });
+    if (isOverdueFollowUp(buyer, day.now, day.timeZone)) reasons.push({ reason: DailyReason.FollowUpOverdue, order });
+    else if (dateOf(buyer.nextActionAt) === day.today) reasons.push({ reason: DailyReason.FollowUpToday, order });
   }
 
   // With no rep, all their debts are one line on the Owner's list (15 §3.1).
