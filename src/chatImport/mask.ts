@@ -63,6 +63,13 @@ export const maskForPrompt = (text: string, country: string): string => {
   return out;
 };
 
+const SHORT_NAME = 2;
+// Every word of a person's name out of a text for a prompt.
+export const withoutName = (text: string, name: string): string => {
+  const names = (name.normalize("NFC").match(/[\p{L}\p{M}]+/gu) ?? []).filter((part) => part.length >= SHORT_NAME);
+  return names.length ? text.normalize("NFC").replace(new RegExp(`(?<![\\p{L}\\p{M}])(?:${names.join("|")})(?![\\p{L}\\p{M}])`, "giu"), "[buyer]") : text;
+};
+
 // A rep's own note (an inspection's, correction 2.7) for a prompt: every
 // kind of number and the emails out.
 export const maskNoteForPrompt = (note: string, country: string) => maskForPrompt(maskBody(note), country);

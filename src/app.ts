@@ -42,6 +42,7 @@ import { PublicEstatePageRouter } from "./estatePage/router";
 import { RedirectRouter } from "./trackedLink/router";
 import { TestSupportRouter } from "./testSupport/router";
 import TestSupportMiddleware from "./testSupport/middleware";
+import { loggablePath } from "./utils/loggablePath";
 
 const app: Express = express();
 
@@ -179,13 +180,13 @@ app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
 
   // The database dropped mid-request or can't be reached: 503, quickly.
   if (isDatabaseUnavailable(err)) {
-    Logging.warn(`Database unavailable: ${err.name} [${req.method} ${req.originalUrl.split("?")[0]}]`);
+    Logging.warn(`Database unavailable: ${err.name} [${req.method} ${loggablePath(req.originalUrl)}]`);
     return GeneralMiddleware.unavailable(res);
   }
 
   // Our own bugs: logged loudly, generic to the client.
   if (err instanceof TenantViolationError || err instanceof AppendOnlyViolationError) {
-    Logging.error(`${err.name}: ${err.message} [${req.method} ${req.originalUrl}]`);
+    Logging.error(`${err.name}: ${err.message} [${req.method} ${loggablePath(req.originalUrl)}]`);
     return utils.customResponse({
       status: 500,
       res,

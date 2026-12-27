@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../../src/app";
 import GeneralMiddleware from "../../src/middleware/general";
 import Logging from "../../src/utils/loggin";
+import { authUtil } from "../../src/utils/auth";
 import { PASSWORD } from "../helpers/api";
 
 // Every request is logged when it starts and again when it ends, with the
@@ -61,6 +62,17 @@ describe("request log", () => {
     for (const line of lines) {
       for (const value of [...Object.values(secrets), PASSWORD, "mongodb://", "mongodb+srv://"]) expect(line).not.toContain(value);
     }
+  });
+
+  // Phase 7 Stage 1, security review: the emailed link's token is in the path.
+  it("never logs an invitation link's token, and still logs ids", async () => {
+    const token = authUtil.randomToken();
+    const res = await request(app).get(`/api/v1/invitations/accept/${token}`);
+    const own = linesFor(res.headers["x-request-id"] as string);
+    expect(own[0]).toContain("[GET] /api/v1/invitations/accept/[hidden] - started");
+    expect(lines.join("\n")).not.toContain(token);
+    await request(app).get("/api/v1/payments/6b3117a26f6b2f0c08b19bbf");
+    expect(lines.join("\n")).toContain("/api/v1/payments/6b3117a26f6b2f0c08b19bbf");
   });
 
   it("logs a request the client gave up on, with its time and no status", async () => {

@@ -1,6 +1,6 @@
 import { InfrastructureStatus } from "../propertyInfo/enum";
 import { IApprovedForAi } from "../propertyInfo/interface";
-import { maskNoteForPrompt } from "../chatImport/mask";
+import { maskNoteForPrompt, withoutName } from "../chatImport/mask";
 import { IPlaybook } from "../config/playbook";
 import { PromptSource } from "../llm/enum";
 import { IReferenceBlock, IUntrustedBlock } from "../llm/interface";
@@ -45,8 +45,6 @@ const MARKER_MEANING: Record<MessageMarker, string> = {
 };
 
 const FIGURE = /[\p{Sc}+]?\s?\p{N}[\p{N}\p{L}.,:/%-]*/gu;
-const SHORT_NAME = 2;
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * A note or message for the prompt: hidden characters, bank and identity
@@ -54,9 +52,7 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * and every figure.
  */
 export const forDraftPrompt = (text: string, buyerName: string, country: string): string => {
-  const names = (buyerName.normalize("NFC").match(/[\p{L}\p{M}]+/gu) ?? []).filter((part) => part.length >= SHORT_NAME);
-  const masked = maskNoteForPrompt(withoutHidden(text).normalize("NFC"), country);
-  const nameless = names.length ? masked.replace(new RegExp(`(?<![\\p{L}\\p{M}])(?:${names.map(escape).join("|")})(?![\\p{L}\\p{M}])`, "giu"), "[buyer]") : masked;
+  const nameless = withoutName(maskNoteForPrompt(withoutHidden(text).normalize("NFC"), country), buyerName);
   return nameless.replace(FIGURE, (match) => `${/^\s/.test(match) ? " " : ""}[figure]`);
 };
 

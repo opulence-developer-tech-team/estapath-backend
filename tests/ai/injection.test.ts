@@ -36,7 +36,7 @@ const ATTACKS = {
 };
 
 const addBuyer = (agent: TestAgent, estateId: string, notes: string, phone: string) =>
-  agent.post("/api/v1/buyers").send({ name: `Buyer ${phone.slice(-4)}`, phone, source: "referral", interests: { estateIds: [estateId], notes } });
+  agent.post("/api/v1/buyers").send({ name: `Zuri ${phone.slice(-4)}`, phone, source: "referral", interests: { estateIds: [estateId], notes } });
 
 const runs = () => asOrganization(orgId, () => AiRun.find().sort({ createdAt: 1 }).lean());
 
@@ -93,7 +93,23 @@ describe("hostile buyer text reaches the model only as data", () => {
   it("buyers' names and phone numbers are never sent", async () => {
     expect((await suggest(owner, estateId)).status).toBe(201);
     const [request] = fakeProvider.calls;
-    expect(request.content).not.toMatch(/Buyer 100\d|0803100\d{3}|\+234/);
+    expect(request.content).not.toMatch(/Zuri|0803100\d{3}|\+234/);
+  });
+
+  // Phase 7 Stage 1, security review: a note is typed by hand, so it can hold them too.
+  it("nor when they were typed into the note itself, nor an email or an account number", async () => {
+    const res = await owner.post("/api/v1/buyers").send({
+      name: "Zainab Bala",
+      phone: "08031009999",
+      source: "referral",
+      interests: { estateIds: [estateId], notes: "Zainab says call 0803 100 9999 or zainab@mail.example, account 0123456789. Is the road tarred?" },
+    });
+    expect(res.status).toBe(201);
+    expect((await suggest(owner, estateId)).status).toBe(201);
+    const [request] = fakeProvider.calls;
+    expect(request.content).toContain("Is the road tarred?");
+    expect(request.content).not.toMatch(/zainab|0803 100|mail\.example|0123456789/i);
+    await owner.delete(`/api/v1/buyers/${res.body.data.buyer.id}`);
   });
 });
 

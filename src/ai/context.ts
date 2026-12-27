@@ -5,6 +5,8 @@ import { IApprovedForAi } from "../propertyInfo/interface";
 import { Buyer } from "../buyer/entity";
 import { PromptSource } from "../llm/enum";
 import { IReferenceBlock, IUntrustedBlock } from "../llm/interface";
+import { withoutHidden } from "../llm/promptBuilder";
+import { maskNoteForPrompt, withoutName } from "../chatImport/mask";
 
 // How many recent enquiry notes go into one prompt.
 const MAX_ENQUIRY_NOTES = 20;
@@ -20,7 +22,8 @@ export interface ISuggestQuestionsContext {
  * Every read runs in the request's organisation (tenant plugin): another
  * organisation's estate gives null, another organisation's buyers are never
  * read. Only the latest APPROVED information of an active estate is used;
- * drafts never are. Buyers' notes are sent without names, phones or emails.
+ * drafts never are. Buyers' notes are sent without the buyer's name, phone
+ * numbers, emails, or bank and identity numbers, also when typed in the note.
  */
 class AiContextService {
   public async suggestQuestions(estateId: Types.ObjectId | string): Promise<ISuggestQuestionsContext | null> {
@@ -28,10 +31,10 @@ class AiContextService {
     if (!approved) return null;
 
     const buyers = await Buyer.find({ "interests.estateIds": approved.estate.id, "interests.notes": { $nin: [null, ""] } })
-      .select("interests.notes")
+      .select("name countryCode interests.notes")
       .sort({ enquiredAt: -1 })
       .limit(MAX_ENQUIRY_NOTES)
-      .lean<{ _id: Types.ObjectId; interests: { notes?: string } }[]>();
+      .lean<{ _id: Types.ObjectId; name: string; countryCode: string; interests: { notes?: string } }[]>();
 
     const { content } = approved;
     return {
@@ -60,7 +63,7 @@ class AiContextService {
           },
         },
       ],
-      untrusted: buyers.map((buyer) => ({ source: PromptSource.BuyerEnquiryNote, ref: String(buyer._id), text: buyer.interests.notes! })),
+      untrusted: buyers.map((buyer) => ({ source: PromptSource.BuyerEnquiryNote, ref: String(buyer._id), text: withoutName(maskNoteForPrompt(withoutHidden(buyer.interests.notes!), buyer.countryCode), buyer.name) })),
     };
   }
 }

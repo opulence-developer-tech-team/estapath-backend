@@ -9,6 +9,7 @@ import { utils } from "../utils";
 import { SERVICE_UNAVAILABLE } from "../utils/error";
 import { requestContext } from "../utils/requestContext";
 import Logging from "../utils/loggin";
+import { loggablePath } from "../utils/loggablePath";
 
 const tooManyRequests = (_req: Request, res: Response) =>
   utils.customResponse({
@@ -74,7 +75,7 @@ export default class GeneralMiddleware {
     const context = requestContext.get();
     const requestId = context?.requestId ?? "none";
     const db = context?.db;
-    const label = `[${req.method}] ${req.originalUrl.split("?")[0]}`;
+    const label = `[${req.method}] ${loggablePath(req.originalUrl)}`;
 
     Logging.info(`${label} - started - request: [${requestId}]`);
 
