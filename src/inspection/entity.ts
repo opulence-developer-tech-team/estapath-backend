@@ -61,5 +61,7 @@ inspectionSchema.pre("validate", function (this: IInspection) {
 inspectionSchema.index({ organizationId: 1, handledByUserId: 1, scheduledAt: 1 });
 inspectionSchema.index({ organizationId: 1, buyerId: 1, scheduledAt: -1 });
 inspectionSchema.index({ organizationId: 1, status: 1, scheduledAt: 1 });
+// Phase 7 (16 §12.2): visits booked in a period.
+inspectionSchema.index({ organizationId: 1, createdAt: 1 });
 
 export const Inspection = mongoose.model<IInspection>("Inspection", inspectionSchema);

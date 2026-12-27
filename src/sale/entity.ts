@@ -66,5 +66,8 @@ saleSchema.pre("validate", function (this: ISale) {
 saleSchema.index({ organizationId: 1, unitId: 1 }, { unique: true, partialFilterExpression: { isActive: true } });
 saleSchema.index({ organizationId: 1, buyerId: 1 });
 saleSchema.index({ organizationId: 1, assignedUserId: 1, isActive: 1 });
+// Phase 7 (16 §12.2): sales made, and cancelled, in a period.
+saleSchema.index({ organizationId: 1, saleDate: 1 });
+saleSchema.index({ organizationId: 1, cancelledAt: 1 }, { partialFilterExpression: { cancelledAt: { $exists: true } } });
 
 export const Sale = mongoose.model<ISale>("Sale", saleSchema);

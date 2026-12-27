@@ -114,3 +114,28 @@ describe("the dashboard", () => {
     expect(data.recentBuyers[0].name).toBe("<img src=x onerror=alert(1)>");
   });
 });
+
+// 16 §2.4, correction 3.7: the card counts who enquired (Q36: not who was
+// imported), a rep's by who first had them, and the list it opens has exactly
+// those rows.
+describe("the card \"Enquired this month\"", () => {
+  it("leaves out imported buyers, keeps a moved buyer with their first rep, and equals its list", async () => {
+    const own = await signUpVerified();
+    const [first, second] = [await inviteSalesRep(own.agent), await inviteSalesRep(own.agent)];
+    const moved = await addBuyer(own.agent, "Moved On", { assignedUserId: first.user.id });
+    await addBuyer(own.agent, "Stayed", { assignedUserId: first.user.id });
+    const res = await own.agent.patch(`/api/v1/buyers/${moved.id}/assignment`).send({ assignedUserId: second.user.id });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const imported = await addBuyer(own.agent, "From a Sheet", { assignedUserId: first.user.id });
+    await requestContext.runInOrganization(new Types.ObjectId(own.organization.id), async () => {
+      await Buyer.updateOne({ _id: imported.id }, { source: "import", importBatchId: new Types.ObjectId() });
+    });
+
+    for (const [agent, expected] of [[own.agent, 2], [first.agent, 2], [second.agent, 0]] as const) {
+      expect((await dashboard(agent)).enquiredThisMonth).toBe(expected);
+      const list = await agent.get("/api/v1/metrics/rows").query({ metric: "enquiries" });
+      expect(list.status, JSON.stringify(list.body)).toBe(200);
+      expect(list.body.data.rows).toHaveLength(expected);
+    }
+  });
+});

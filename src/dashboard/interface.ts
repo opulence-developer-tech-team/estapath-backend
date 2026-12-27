@@ -15,7 +15,8 @@ export interface IDashboard {
   weekStart: Date;
   weekEnd: Date;
   todayStart: Date;
-  // Buyers whose first enquiry falls in this month.
+  // Who enquired this month, by the metrics' rule (16 §2.4): no imported
+  // buyers, and a rep's are those first given to them.
   enquiredThisMonth: number;
   // Inspections this week that aren't cancelled.
   inspectionsThisWeek: number;

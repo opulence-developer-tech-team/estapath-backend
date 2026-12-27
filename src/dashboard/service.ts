@@ -11,6 +11,7 @@ import { IUser } from "../user/interface";
 import { Role } from "../user/enum";
 import { userService } from "../user/service";
 import { zonedTime } from "../utils/zonedTime";
+import { metricsService } from "../metrics/service";
 import { collectionsService } from "../collections/service";
 import { DASHBOARD_LIMITS } from "./constants";
 import { IDashboard } from "./interface";
@@ -42,7 +43,7 @@ class DashboardService {
 
     const [enquiredThisMonth, inspectionsThisWeek, grouped, overdueCount, overdueRows, todayCount, todayRows, unassignedCount, unassignedRows, recentRows, team, collections] =
       await Promise.all([
-        Buyer.countDocuments({ ...scope, enquiredAt: { $gte: monthStart } }),
+        metricsService.enquiredThisMonth(user, { timezone: timeZone, currency }, now),
         Inspection.countDocuments({ ...inspectionScope, status: { $ne: InspectionStatus.Cancelled }, scheduledAt: { $gte: weekStart, $lt: weekEnd } }),
         Buyer.aggregate<{ _id: BuyerStage; count: number }>([{ $match: scope }, { $group: { _id: "$stage", count: { $sum: 1 } } }]),
         Buyer.countDocuments(overdue),

@@ -154,6 +154,12 @@ const BUDGET: Record<string, number> = {
   // rep has the plain message meanwhile, so nobody waits for these.
   "POST /buyers/:id/message-drafts": 23,
   "POST /buyers/:id/message-drafts (asked again)": 15,
+  // Phase 7 (16 §12.1): both periods are read together, so the comparison
+  // adds no round trip.
+  "GET /metrics/sales": 8,
+  "GET /metrics/sales (rep)": 8,
+  "GET /metrics/rows (enquiries)": 4,
+  "GET /metrics/rows (purchases)": 7,
 };
 
 const lines: string[] = [];
@@ -418,8 +424,14 @@ describe("database round trips per endpoint (main screens and money actions)", (
     const written = await call("POST /buyers/:id/message-drafts", "post", `/api/v1/buyers/${debtRow.buyer.id}/message-drafts`, { purpose: "follow_up", language: "en" });
     expect(written.draft.text).toContain("Good day Daily");
     await call("POST /buyers/:id/message-drafts (asked again)", "post", `/api/v1/buyers/${debtRow.buyer.id}/message-drafts`, { purpose: "follow_up", language: "en" });
+    await call("GET /metrics/sales (rep)", "get", "/api/v1/metrics/sales");
     owner = asOwner;
     await call("GET /daily-list (Owner)", "get", "/api/v1/daily-list");
+
+    // Phase 7: every section, with every kind of record above behind it.
+    await call("GET /metrics/sales", "get", `/api/v1/metrics/sales?from=${zonedTime.addCalendarDays(today(), -30)}`);
+    await call("GET /metrics/rows (enquiries)", "get", "/api/v1/metrics/rows?metric=enquiries");
+    await call("GET /metrics/rows (purchases)", "get", "/api/v1/metrics/rows?metric=purchases");
 
     const over = counts.filter(([name, count]) => BUDGET[name] !== undefined && count > BUDGET[name]).map(([name, count]) => `${name}: ${count} > ${BUDGET[name]}`);
     expect(over).toEqual([]);
