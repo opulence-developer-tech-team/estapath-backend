@@ -2,7 +2,7 @@
 
 # 16. Dashboard and metrics (Phase 7)
 
-Written 27 December 2026, before the build. **Waiting for the owner's review.** No Phase 7 code is written until the owner writes `APPROVED: BUILD PHASE 7`.
+Written 27 December 2026, before the build. **Approved by the owner on 27 December 2026** ("APPROVED: BUILD PHASE 7") with the answers in §15 and corrections 3.1 to 3.7, which are written into the sections below. §17 lists each correction, where it now lives and the test that proves it.
 
 Spec: §7 item 12 (the owner's dashboard), §8 rule 9 (one tested module), §12 (the metrics), §13 row 7. Decisions: Q36 (what an enquiry is), Q39 (covered sales). Ledger: `04` §6 and examples 1–9. The baseline: `07` §7. The daily list: `15`. Principles: `14`.
 
@@ -59,6 +59,8 @@ All figures come from a new module, `src/metrics`. The existing dashboard and Co
 
 The dashboard's "enquired this month" counts imported buyers in the month they were imported, against Q36. The new module leaves them out. The build starts with a failing test for it.
 
+The card's own list has the same fault, and another: it opens the buyers list with `enquiredFrom`, which counts imported buyers and, for a rep, today's buyers instead of the first rep's. **The card and the list it opens use this module's rule and have the same number of rows**, for an Owner and for a rep (correction 3.7). Both are fixed in slice 7.1.
+
 ## 3. Dates
 
 **Any range**, first and last day included, from 1 January 2000 to today. A date in the future is refused.
@@ -99,7 +101,8 @@ By `enquiredAt`, which a rep may set to an earlier day. An imported buyer (`sour
 | Jumps past Qualified (booking a visit does this) | Counts that day: they are at least qualified |
 | Added at Qualified or later | Counts the day they were added |
 | Goes back, then forward again | Counts once, the first time |
-| Moved forward by mistake and moved back the same day | A correction: does not count |
+| Moved back to Enquiry or Contacted the same day | A correction: that day does not count. If they qualify again on a later day, they count on the later day (correction 3.6) |
+| Marked Lost the day they qualified | Still counts: Lost is not "moved back" |
 | Moved back on a later day | Still counts: they did reach it |
 | Stage set by an import | Never counts, and neither do that buyer's later moves |
 | Lost after qualifying | Still counts |
@@ -161,7 +164,9 @@ The screen says how many: "2 not timed". Imported buyers are neither.
 
 ### 6.1 The same functions as Collections
 
-Every figure is integer minor units, in the organisation's one currency. Collections' monthly query becomes `collectedBetween(from, to, buyers)` and is used by Collections, the dashboard and Performance. Overdue uses `overdueOf`. A sale at a past date uses the ledger's existing reconstruction, made to work on many sales in one query. A test compares it with `ledgerHistory.salePosition` for every sale.
+Every figure is integer minor units, in the organisation's one currency. Collections' monthly query becomes `collectedBetween(from, to, buyers)` and is used by Collections, the dashboard and Performance. Overdue uses `overdueOf`. A sale at a past date uses the ledger's existing reconstruction, made to work on many sales in one query. A test compares it with `ledgerHistory.salePosition` for every sale that existed on that date.
+
+**A sale counts only from its sale date** (correction 3.4). For a date before the sale, `salePosition` gives the first schedule with nothing paid, so S3 would show ₦7,000,000 owed on 30 June, three weeks before it was made. Outstanding and overdue leave such a sale out.
 
 ### 6.2 The day each thing counts
 
@@ -195,7 +200,7 @@ Collected less refunded up to 10 April is 4,800,000 − 150,000 = **4,650,000**.
 | Equals Collections | Yes: Collections already counts this way | No |
 | Two halves add up | Yes | Yes |
 
-**Recommended: as corrected.** A figure for June can then change in July if a June payment is reversed; the definition says so. The sale page still shows both views for any one sale. This is question 1 in §15.
+**Recommended: as corrected.** A figure for June can then change in July if a June payment is reversed; the definition says so. The sale page still shows both views for any one sale. The owner chose this (§15, answer 1).
 
 ### 6.4 Overdue, and payments being checked
 
@@ -210,7 +215,7 @@ Collections leaves out sales whose pending payments cover what is overdue (Q39).
 - **Why 14 days:** instalments are usually monthly. Thirty days would count the next ordinary instalment as an answer to the reminder; seven is short for someone waiting for a salary.
 - **A reversed payment** counts only for what is left. If nothing is left, the buyer did not pay.
 - **Two reminders:** the buyer counts once in a period, and the payment counts once.
-- **Still inside the 14 days:** shown apart, so recent reminders don't look like failures.
+- **Still inside the 14 days:** shown apart, so recent reminders don't look like failures. **While any reminder in the period is still inside its 14 days, the figure is shown but not compared** with any other period (correction 3.5): a recent period would always look worse. The line says "Not compared yet: 1 buyer is still inside the 14 days." The same holds if the earlier period has one.
 
 The screen says: "2 overdue buyers were reminded. 1 paid within 14 days after." Its definition says: "They paid **after** the reminder. We can't know they paid because of it."
 
@@ -253,7 +258,9 @@ A campaign has one typed amount with no dates.
 | Outstanding, overdue, collected, refunded | The buyer's rep now | The same as that rep's Collections page |
 | Paid after a reminder | Whoever sent the first reminder that counted | They sent it |
 
-Moving a buyer moves the money figures to the new rep, past months included, and leaves the work figures where they were. The table's note says so. This is question 2.
+Moving a buyer moves the money figures to the new rep, past months included, and leaves the work figures where they were. This is the owner's answer 2.
+
+**Say that the money moved** (correction 3.2). After a move, a rep can have a sale of ₦10,000,000 and ₦0 collected. On the Reps section and on "My figures", one line beside the money says: "Money follows the buyer's rep today. Sales stay with the rep who made them."
 
 People who no longer have access keep their rows, marked "No longer has access". "No rep" is a row. Rows with nothing in them are left out. Every column adds up to the company's figure.
 
@@ -262,6 +269,7 @@ People who no longer have access keep their rows, marked "No longer has access".
 - **An Owner/Admin** sees every rep. **A rep** sees only themselves. The API enforces it: a rep who asks for another person gets "Not found", and gets no company total and no other name.
 - Order is by name, always. There is no sorting by result, rank, medal, red name, "best" or "worst".
 - Every rate shows the counts behind it, and rates follow §4.7.
+- **The list behind a rep's figure never names a buyer they no longer have** (correction 3.1). Work figures stay with the first rep, so Bayo's June enquiries include Bola, now Ada's buyer. For a rep, a row whose buyer is no longer theirs has no name, phone, plot, amount or link, only "A buyer now with another rep". The number of rows still equals the figure. The same holds for inspections and sales, in every section of "My figures". A buyer now with no rep, or removed since, is hidden the same way. An Owner sees every row in full.
 - Comparisons are with the rep's own earlier figures, never with another rep's.
 - The first line of the section says: "Reps get different buyers and different numbers of them."
 - **Where a rep sees it:** "My figures", under More. Today stays their home. It has the Sales and Collections sections and no source, rep or AI tables.
@@ -355,7 +363,7 @@ Two only, because "is it rising or falling?" is the question a figure can't answ
 | Collected, refunded | Payments |
 | Outstanding, overdue, paid after a reminder | Sales, or buyers |
 
-All open one list screen fed by `GET /metrics/rows`, which uses the same function as the figure, so the number of rows is the figure. Where they differ, the list says why: "12 payments make up ₦6,000,000". Rates, averages and AI figures open their definition instead.
+All open one list screen fed by `GET /metrics/rows`, which uses the same function as the figure, so the number of rows is the figure. Where they differ, the list says why: "12 payments make up ₦6,000,000". Rates, averages and AI figures open their definition instead. For a rep, rows of buyers now with somebody else are counted but not named (§8).
 
 ### 11.4 States and rules
 
@@ -561,7 +569,29 @@ Money at the last day of each range, as corrected:
 
 Bola's June enquiry and qualification stay with Bayo. Bola's sale is Ada's.
 
-### 13.6 Expected: sources, campaigns, baseline and AI
+### 13.6 A second case: the money moves with the buyer
+
+The first dataset has no past money that moves, because Bola moved before paying anything. This is a company of its own (correction 3.3): reps Emeka and Zainab, one buyer, Tunde.
+
+- Enquired 2 June, with Emeka. One sale by Emeka, dated 10 June: ₦6,000,000, in three instalments of 2,000,000 due 10 June, 10 July and 10 August.
+- Paid 2,000,000 on 10 June. **Moved to Zainab on 5 July.** Paid 2,000,000 on 10 July.
+
+Read twice: on 4 July, before the move, and on 31 July, after it.
+
+| | Emeka, before | Emeka, after | Zainab, before | Zainab, after | Company, before | Company, after |
+| --- | --- | --- | --- | --- | --- | --- |
+| **June** enquiries | 1 | 1 | 0 | 0 | 1 | 1 |
+| Purchases, value | 1, 6,000,000 | 1, 6,000,000 | 0 | 0 | 1, 6,000,000 | 1, 6,000,000 |
+| Collected in June | 2,000,000 | **0** | 0 | **2,000,000** | 2,000,000 | 2,000,000 |
+| Outstanding, 30 June | 6 − 2 = 4,000,000 | **0** | 0 | **4,000,000** | 4,000,000 | 4,000,000 |
+| **July** enquiries, purchases | 0 | 0 | 0 | 0 | 0 | 0 |
+| Collected in July | 0 | 0 | 0 | **2,000,000** | 0 | 2,000,000 |
+| Outstanding, last day read | 4,000,000 (4 July) | 0 (31 July) | 0 | 6 − 4 = **2,000,000** (31 July) | 4,000,000 | 2,000,000 |
+| Overdue, last day read | 0 | 0 | 0 | 0 | 0 | 0 |
+
+The move changes no company figure. Company July goes from 0 to 2,000,000 because Tunde paid on 10 July.
+
+### 13.7 Expected: sources, campaigns, baseline and AI
 
 | Enquiries by source | June | July | 1–20 Aug |
 | --- | --- | --- | --- |
@@ -613,6 +643,13 @@ Sales value by source: June, Facebook 10,000,000 and Imported 8,000,000. July, I
 | Reminders (§6.5) | The same day, day 1, 14 and 15; two reminders; a reversal; marked not sent; not overdue |
 | One currency (§6.6) | A record in another currency is an error |
 | Cost (§7.2) | A zero count gives no cost |
+| The money moves with the buyer (§13.6, correction 3.3) | `tests/metrics/moved.test.ts`: both reps and the company, before and after, exact |
+| A sale before its date (§6.1, correction 3.4) | S2 and S3 count as nothing on 30 June; the rest equal `salePosition` |
+| Reminders still inside 14 days (§6.5, correction 3.5) | 1–20 August is not compared; the same period read on 2 September is |
+| Undone the same day (§4.2, correction 3.6) | Lost the same day counts; back that day and qualified again later counts on the later day |
+| The Dashboard's card (§2.4, correction 3.7) | Card = rows in the list it opens, for an Owner and for a rep, with an imported and a moved buyer |
+| Rows a rep may not read (§8, correction 3.1) | Bayo's June enquiries are one row with no name, phone, plot, amount or link; the same for inspections and sales; the Owner sees them all |
+| The line about moved money (§7.3, correction 3.2) | End-to-end, on Reps and on "My figures" |
 | Rep scope (§8) | Every route: a rep asking for another person gets 404 and no company figure |
 | Two organisations | Every route, with the second company present |
 | Baseline (§9) | Empty is not 0; a measured month refused; a rep refused; the log has old and new; two people at once; the same key twice |
@@ -623,14 +660,14 @@ Sales value by source: June, Facebook 10,000,000 and Imported 8,000,000. July, I
 | Every key has its words (§2.1) | Frontend unit test |
 | Screens (§11) | End-to-end on a phone and a desktop: every state, the largest amount, 30 reps, no sideways scroll |
 
-## 15. Questions for the owner
+## 15. The owner's answers (27 December 2026)
 
-None stops the design. Each has a recommendation, which is built unless you say otherwise.
+1. **A June payment reversed in July:** June's figure goes down ("as corrected", §6.3).
+2. **A buyer who moves to another rep:** the money moves with them, past months included. Enquiries, qualified, inspections and sales stay with the rep who did them (§7.3, §8).
+3. **Paid after a reminder:** 14 days (§6.5).
+4. **No rate under 20 enquiries:** only the counts (§4.7).
 
-1. **Money at a past date.** If a June payment is reversed in July, should June's figure go down? **Recommended: yes** ("as corrected"). It is how Collections already counts, and it is the truth. The other choice keeps June as it was first reported, but it would not match Collections.
-2. **When a buyer moves to another rep, does the money collected before the move go with them?** **Recommended: yes,** so a rep's figures equal their Collections page. Work already done (enquiries, qualified, inspections, sales) stays with the first rep either way.
-3. **Fourteen days for "paid after a reminder".** **Recommended: 14** (§6.5).
-4. **No rate under 20 enquiries.** **Recommended: 20.** A small company may see counts rather than rates for months.
+Also accepted: "Other or not known" as the row's name, and the ordinary choices below.
 
 **Ordinary choices made here, with reasons above:** the day an inspection counts (§4.3); same-day corrections (§4.2); Option A for rates (§4.6); nights count (§5); the median beside the average (§5); whole-life ad spend (§7.2); no percentages (§9.2); two charts (§11.2); no cache (§12.3).
 
@@ -653,3 +690,17 @@ Each slice is API and tests, then the screen, then end-to-end, pushed when it pa
 | 7.8 | AI |
 | 7.9 | Charts, the 5,000-buyer timing, indexes by `explain`, page speed |
 | 7.10 | Phase 7 walkthrough, then verification |
+
+## 17. The owner's corrections (27 December 2026)
+
+| | Correction | Where |
+| --- | --- | --- |
+| 3.1 | The list behind a rep's figure never names a buyer they no longer have | §8, §11.3 |
+| 3.2 | Say that the money moved | §7.3 |
+| 3.3 | A second hand-calculated case, where past money moves | §13.6 |
+| 3.4 | A sale counts only from its sale date | §6.1 |
+| 3.5 | "Paid after a reminder" isn't compared while a reminder is inside its 14 days | §6.5 |
+| 3.6 | "Undone the same day" means back to Enquiry or Contacted | §4.2 |
+| 3.7 | The Dashboard's card and its list use the module's rule | §2.4 |
+
+Each has its test in §14. **The hand-calculated answers of §13 were worked out again by a reviewer with a separate script, and match.** The tests copy §13 as it is. If the code disagrees with it, the code is wrong until shown otherwise by hand.
