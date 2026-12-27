@@ -74,7 +74,7 @@ class AuditEventService {
   // invitations are looked up in the organisation in the context, so
   // platform events (no organisation) get staff names only.
   public async withNames(events: IAuditEvent[], inOrganization: boolean): Promise<IPublicAuditEvent[]> {
-    const userIds = [...this.actorIds(events, ActorType.User), ...this.entityIds(events, AuditEntity.User)];
+    const userIds = [...this.actorIds(events, ActorType.User), ...this.entityIds(events, AuditEntity.User), ...this.baselinePeople(events)];
     // Read side by side: one round trip of waiting, not three.
     const [users, platformAdmins, invitations, buyers] = await Promise.all([
       inOrganization ? userService.namesByIds(userIds) : new Map<string, string>(),
@@ -114,12 +114,19 @@ class AuditEventService {
               ? names.buyers.get(String(event.entityId))
             : event.entity === AuditEntity.Inspection && typeof event.details?.buyerId === "string"
               ? names.buyers.get(event.details.buyerId)
+            : event.entity === AuditEntity.MetricBaseline && typeof event.details?.userId === "string"
+              ? names.users.get(event.details.userId)
             : event.entity === AuditEntity.SupportAccess && typeof event.details?.platformAdminId === "string"
               ? names.platformAdmins.get(event.details.platformAdminId)
               : undefined,
       details: event.details,
       createdAt: event.createdAt,
     };
+  }
+
+  // The person an earlier month's figures were typed for.
+  private baselinePeople(events: Pick<IAuditEvent, "entity" | "details">[]) {
+    return events.flatMap((event) => (event.entity === AuditEntity.MetricBaseline && typeof event.details?.userId === "string" ? [new Types.ObjectId(event.details.userId)] : []));
   }
 
   // The staff member a support grant names.

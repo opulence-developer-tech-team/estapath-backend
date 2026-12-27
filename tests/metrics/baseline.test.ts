@@ -180,6 +180,13 @@ describe("part of a month against a whole typed one (16 §9.4)", () => {
     expect(s.figures.enquiries).toEqual({ value: 1 });
   });
 
+  it("the form isn't offered money typed in another currency, so it can't be saved again as this one", async () => {
+    const read = await w.inOrg(() => metricBaselineService.list({ ...org, currency: "GHS" }, undefined, at));
+    const june = read.baselines.find((row) => row.month === "2026-06")!;
+    expect(Object.keys(june.metrics).some((field) => field.endsWith("Minor"))).toBe(false);
+    expect(june.metrics.enquiries).toBeDefined();
+  });
+
   it("money typed in another currency isn't known in this one; the counts still are", async () => {
     const metrics = await w.inOrg(() => metricBaselineService.forMonth({ ...org, currency: "GHS" }, null, "2026-06"));
     expect(metrics).toMatchObject({ enquiries: 24 });

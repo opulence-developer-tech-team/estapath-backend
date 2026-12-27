@@ -50,6 +50,14 @@ describe("who may", () => {
   });
 });
 
+it("the activity log names the person they were typed for", async () => {
+  const { events } = (await a.agent.get("/api/v1/audit-events").query({ entity: "metric_baseline" })).body.data as { events: { subjectName?: string; details: { userId?: string } }[] };
+  expect(events).toHaveLength(2);
+  const about = events.find((event) => event.details.userId)!;
+  expect(about.subjectName).toBe(`${rep.user.firstName} ${rep.user.lastName}`);
+  expect(events.find((event) => !event.details.userId)!.subjectName).toBeUndefined();
+});
+
 it("the same key twice saves once and answers the same", async () => {
   const key = crypto.randomUUID();
   const body = { version: 1, metrics: { enquiries: 12 } };

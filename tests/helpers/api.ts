@@ -95,7 +95,7 @@ export const inviteSalesRep = async (owner: TestAgent, permissions: Permission[]
   const agent = newAgent();
   const accepted = await acceptInvitation(agent, await invitationTokenFor(email));
   if (accepted.status !== 201) throw new Error(`accept failed: ${JSON.stringify(accepted.body)}`);
-  return { agent, email, user: accepted.body.data.user as { id: string } };
+  return { agent, email, user: accepted.body.data.user as { id: string; firstName: string; lastName: string } };
 };
 
 // A platform admin, signed in on their own agent.

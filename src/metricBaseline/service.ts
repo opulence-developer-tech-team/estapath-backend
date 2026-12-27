@@ -24,6 +24,14 @@ const monthName = (month: string) => new Intl.DateTimeFormat("en-GB", { month: "
 const known = (metrics: ISaveBaselineInput["metrics"] | BaselineMetrics) =>
   Object.fromEntries(Object.values(BaselineField).flatMap((field) => (typeof metrics[field] === "number" ? [[field, metrics[field]]] : []))) as BaselineMetrics;
 
+// Money typed in another currency than today's isn't known in this one, so it
+// is left out.
+const knownIn = (currency: string, row: Pick<IMetricBaseline, "metrics" | "currency">) => {
+  const metrics = known(row.metrics);
+  if (row.currency !== currency) for (const field of MONEY_FIELDS) delete metrics[field];
+  return metrics;
+};
+
 // For the activity log: null says "nothing was known"; an empty object would
 // be dropped, and say nothing.
 const logged = (metrics: BaselineMetrics) => (Object.keys(metrics).length ? metrics : null);
@@ -46,8 +54,8 @@ class MetricBaselineService {
     return finished < unmeasured ? finished : unmeasured;
   }
 
-  private toPublic({ month, metrics, version, updatedAt }: Pick<IMetricBaseline, "month" | "metrics" | "version" | "updatedAt">): IPublicBaseline {
-    return { month, metrics: known(metrics), version, updatedAt };
+  private toPublic(company: Company, row: Pick<IMetricBaseline, "month" | "metrics" | "currency" | "version" | "updatedAt">): IPublicBaseline {
+    return { month: row.month, metrics: knownIn(company.currency, row), version: row.version, updatedAt: row.updatedAt };
   }
 
   private async member(userId?: string | null) {
@@ -59,16 +67,14 @@ class MetricBaselineService {
   public async list(company: Company, userId?: string, now = new Date()): Promise<IBaselines> {
     const person = await this.member(userId);
     const baselines = await MetricBaseline.find({ userId: person }).sort({ month: -1 }).lean<IMetricBaseline[]>();
-    return { currency: company.currency, lastMonth: this.lastMonth(company, now), baselines: baselines.map((row) => this.toPublic(row)) };
+    return { currency: company.currency, lastMonth: this.lastMonth(company, now), baselines: baselines.map((row) => this.toPublic(company, row)) };
   }
 
-  // One month's figures to compare with. Money typed in another currency
-  // than today's isn't known in this one, so it is left out.
+  // One month's figures to compare with.
   public async forMonth(company: Company, userId: string | null, month: string): Promise<BaselineMetrics | undefined> {
     const row = await MetricBaseline.findOne({ userId: userId && new Types.ObjectId(userId), month }).lean<IMetricBaseline>();
     if (!row) return undefined;
-    const metrics = known(row.metrics);
-    if (row.currency !== company.currency) for (const field of MONEY_FIELDS) delete metrics[field];
+    const metrics = knownIn(company.currency, row);
     return Object.keys(metrics).length ? metrics : undefined;
   }
 
@@ -91,10 +97,10 @@ class MetricBaselineService {
           : (await MetricBaseline.create([{ userId, month, ...change }], { session }))[0];
         if (!saved) throw new AppError(409, CHANGED);
         await auditEventService.record(
-          { action: AuditAction.MetricBaselineSaved, entity: AuditEntity.MetricBaseline, entityId: saved._id, details: { month, ...(userId && { userId: String(userId) }), currency: company.currency, from: logged(known(before?.metrics ?? {})), to: logged(metrics) } },
+          { action: AuditAction.MetricBaselineSaved, entity: AuditEntity.MetricBaseline, entityId: saved._id, details: { month, ...(userId && { userId: String(userId) }), currency: company.currency, ...(before && before.currency !== company.currency && { fromCurrency: before.currency }), from: logged(known(before?.metrics ?? {})), to: logged(metrics) } },
           session
         );
-        return this.toPublic(saved);
+        return this.toPublic(company, saved);
       });
     } catch (error) {
       // Two people typed the same month for the first time at once.
