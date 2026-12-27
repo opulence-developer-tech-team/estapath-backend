@@ -461,6 +461,50 @@ describe("the unmatched queue", () => {
     expect((await payingRep.get(`/api/v1/payments/${owners.id}`)).status).toBe(404);
     expect((await rep.get("/api/v1/payments").query({ list: "unmatched" })).status).toBe(403);
   });
+
+  // Phase 7 Stage 1, security review: matching follows the same rule as seeing.
+  it("a rep can't match a payment somebody else recorded, and it stays unmatched", async () => {
+    const owners = await record(owner);
+    const buyerId = await addBuyer(payingRep);
+    const saleId = await newSale(buyerId);
+    expect((await post(payingRep, `/api/v1/payments/${owners.id}/match`, { buyerId, saleId })).status).toBe(404);
+    expect((await payment(owners.id)).payment).toMatchObject({ isMatched: false });
+    // Their own, still.
+    const theirs = await record(payingRep);
+    expect((await post(payingRep, `/api/v1/payments/${theirs.id}/match`, { buyerId, saleId })).status).toBe(200);
+  });
+
+  it("a payment moved to another rep's buyer leaves the first rep's sale page; the Owner/Admin still sees it", async () => {
+    const buyerId = await addBuyer(payingRep);
+    const saleId = await newSale(buyerId);
+    const kept = await record(payingRep, { buyerId, saleId });
+    const paid = await record(owner, { buyerId, saleId });
+    const other = await addBuyer(owner);
+    const moved = await post(owner, `/api/v1/payments/${paid.id}/match`, { buyerId: other, saleId: await newSale(other), supersedesEventId: paid.currentMatchEventId, reason: "Wrong buyer" });
+    expect(moved.status, moved.body.description).toBe(200);
+    const listed = async (agent: TestAgent) => ((await agent.get(`/api/v1/sales/${saleId}/payments`)).body.data.payments as { id: string }[]).map((row) => row.id);
+    expect(await listed(payingRep)).toEqual([kept.id]);
+    expect((await listed(owner)).sort()).toEqual([kept.id, paid.id].sort());
+  });
+
+  it("a possible duplicate the rep can't open is still a warning, with no id and no reference", async () => {
+    const amountMinor = 777_777 * NAIRA;
+    const owners = await record(owner, { amountMinor });
+    const first = await record(payingRep, { amountMinor });
+    expect(first.possibleDuplicates).toEqual([{ amountMinor, paidAt: owners.paidAt }]);
+    const second = await record(payingRep, { amountMinor });
+    expect(second.possibleDuplicates).toContainEqual(expect.objectContaining({ id: first.id, reference: first.reference }));
+    expect(second.possibleDuplicates).toHaveLength(2);
+    expect((await payment(first.id)).payment.possibleDuplicates).toEqual([expect.objectContaining({ id: owners.id, reference: owners.reference })]);
+
+    // The same when a receipt's file is one already used.
+    const bytes = png();
+    const used = await upload(owner, bytes, "image/png");
+    const withReceipt = await record(owner, { receiptFileId: used.body.data.file.id });
+    const again = await upload(payingRep, bytes, "image/png");
+    expect(again.body.data.duplicates).toEqual([expect.not.objectContaining({ paymentId: expect.anything() })]);
+    expect((await upload(owner, bytes, "image/png")).body.data.duplicates).toEqual([expect.objectContaining({ paymentId: withReceipt.id })]);
+  });
 });
 
 // Doc 10 §8 slice 4: the web server reads the payments page before it knows

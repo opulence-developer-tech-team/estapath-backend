@@ -171,7 +171,7 @@ class SaleService {
   // Every payment that has touched the sale, with its status (P4-S3).
   public async payments(user: IUser, saleId: string) {
     const sale = await this.saleInScope(user, saleId);
-    return { payments: await paymentService.forSale(sale._id) };
+    return { payments: await paymentService.forSale(user, sale._id) };
   }
 
   // Where the sale stood at the end of a past day (04 §2): as the books said

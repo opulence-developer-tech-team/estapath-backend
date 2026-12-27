@@ -36,7 +36,8 @@ export interface IPublicStoredFile {
 
 // Payments already carrying the same receipt (the upload's warning).
 export interface IReceiptDuplicate {
-  paymentId: string;
+  // None for a payment the viewer may not open.
+  paymentId?: string;
   amountMinor: number;
   currency: string;
   paidAt: Date;

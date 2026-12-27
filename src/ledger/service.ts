@@ -607,6 +607,8 @@ class LedgerService {
       const tip = book.matchTip(entry.events);
       // Moving a payment that is already matched is an Owner/Admin decision.
       if (tip) this.requireOwner(actor);
+      // A rep matches only what they can see: the unmatched ones they recorded.
+      else if (!this.isOwner(actor) && !same(entry.payment.createdBy, actor._id)) throw new AppError(404, "Payment not found.");
 
       const buyer = await this.requireBuyerInScope(actor, input.buyerId, session, op);
       let saleId: Types.ObjectId | undefined;

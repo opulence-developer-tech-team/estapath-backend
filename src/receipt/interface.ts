@@ -73,7 +73,8 @@ export interface IReadReceiptBody {
 }
 
 export interface IReceiptDuplicateOut {
-  paymentId: string;
+  // No id or reference for a payment the viewer may not open.
+  paymentId?: string;
   amountMinor: number;
   currency: string;
   paidAt: Date;

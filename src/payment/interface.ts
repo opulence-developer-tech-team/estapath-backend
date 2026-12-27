@@ -78,7 +78,8 @@ export interface IListPaymentsQuery {
 }
 
 export interface IPublicPaymentDuplicate {
-  id: string;
+  // No id or reference for a payment the viewer may not open.
+  id?: string;
   amountMinor: number;
   paidAt: Date;
   reference?: string;

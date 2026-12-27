@@ -5,6 +5,7 @@ import { IPublicStoredFile, IReceiptDuplicate, IStoredFile } from "./interface";
 import { ReceiptMimeType, ScanStatus, StoredFilePurpose } from "./enum";
 import { RECEIPT_SIGNATURES, STORED_FILE_LIMITS } from "./constants";
 import { Payment } from "../payment/entity";
+import { visiblePaymentIds } from "../payment/visible";
 import { PaymentState } from "../paymentState/entity";
 import { Buyer } from "../buyer/entity";
 import { IUser } from "../user/interface";
@@ -50,7 +51,7 @@ class StoredFileService {
         // No scanner yet: the type is checked from the bytes, nothing else.
         scanStatus: ScanStatus.Clean,
       });
-      return { file: this.toPublic(file), duplicates: await this.paymentsWithHash(sha256) };
+      return { file: this.toPublic(file), duplicates: await this.paymentsWithHash(user, sha256) };
     } catch (error) {
       await storageUtil.remove(storageKey);
       throw error;
@@ -58,9 +59,10 @@ class StoredFileService {
   }
 
   // Payments already carrying a receipt with these bytes.
-  public async paymentsWithHash(sha256: string): Promise<IReceiptDuplicate[]> {
+  public async paymentsWithHash(user: IUser, sha256: string): Promise<IReceiptDuplicate[]> {
     const payments = await Payment.find({ receiptHash: sha256 }).sort({ createdAt: -1 }).limit(STORED_FILE_LIMITS.duplicates).select("amountMinor currency paidAt").lean();
-    return payments.map((payment) => ({ paymentId: String(payment._id), amountMinor: payment.amountMinor, currency: payment.currency, paidAt: payment.paidAt }));
+    const visible = await visiblePaymentIds(user, payments.map((payment) => payment._id));
+    return payments.map((payment) => ({ ...(visible.has(String(payment._id)) && { paymentId: String(payment._id) }), amountMinor: payment.amountMinor, currency: payment.currency, paidAt: payment.paidAt }));
   }
 
   // A receipt this user may see, or 404 (another organisation's id, or a

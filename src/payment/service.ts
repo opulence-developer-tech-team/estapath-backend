@@ -21,6 +21,7 @@ import { IUser } from "../user/interface";
 import { Permission, Role } from "../user/enum";
 import { userService } from "../user/service";
 import { AppError } from "../utils/error";
+import { visiblePaymentIds } from "./visible";
 
 const PAYMENT_NOT_FOUND = "Payment not found.";
 const ids = (values: (Types.ObjectId | undefined)[]) => [...new Set(values.filter(Boolean).map(String))].map((value) => new Types.ObjectId(value));
@@ -60,11 +61,13 @@ class PaymentService {
   // detail screen) their history. Part B (11 December): every name, sale and
   // unit for both is read once, the independent reads side by side, so the
   // detail answers in 3 steps instead of 8.
-  public async load(payments: IPayment[], known: { states?: IPaymentState[]; events?: IPaymentEvent[] } = {}): Promise<IPublicPayment[]> {
-    return (await this.lookUp(payments, known)).payments;
+  public async load(payments: IPayment[], known: { states?: IPaymentState[]; events?: IPaymentEvent[] } = {}, viewer?: IUser): Promise<IPublicPayment[]> {
+    return (await this.lookUp(payments, known, viewer)).payments;
   }
 
-  private async lookUp(payments: IPayment[], known: { states?: IPaymentState[]; events?: IPaymentEvent[] }) {
+  // `viewer`: whose screen it is. A possible duplicate they may not open keeps
+  // its amount and day, which they typed themselves, and nothing more.
+  private async lookUp(payments: IPayment[], known: { states?: IPaymentState[]; events?: IPaymentEvent[] }, viewer?: IUser) {
     const events = known.events ?? [];
     if (!payments.length) return { payments: [] as IPublicPayment[], events: [] as IPublicPaymentEvent[] };
     const paymentIds = payments.map((payment) => payment._id);
@@ -76,7 +79,7 @@ class PaymentService {
     const duplicateIds = ids(payments.flatMap((payment) => payment.possibleDuplicateOfIds));
     const buyerIds = ids([...states.map((state) => state.currentBuyerId), ...events.map((event) => event.buyerId)]);
     const saleIds = ids([...states.map((state) => state.currentSaleId), ...events.map((event) => event.saleId)]);
-    const [parties, files, duplicates, buyers, sales, users, imports] = await Promise.all([
+    const [parties, files, duplicates, buyers, sales, users, imports, openable] = await Promise.all([
       PaymentParty.find({ paymentId: { $in: paymentIds } }).lean(),
       fileIds.length ? StoredFile.find({ _id: { $in: fileIds } }).lean() : Promise.resolve([]),
       duplicateIds.length ? Payment.find({ _id: { $in: duplicateIds } }).select("amountMinor paidAt reference").lean() : Promise.resolve([]),
@@ -84,6 +87,7 @@ class PaymentService {
       saleIds.length ? Sale.find({ _id: { $in: saleIds } }).select("unitId isActive").lean() : Promise.resolve([]),
       User.find({ _id: { $in: ids([...payments.map((payment) => payment.createdBy), ...events.map((event) => event.actorUserId)]) } }).select("firstName lastName").lean(),
       importIds.length ? ImportBatch.find({ _id: { $in: importIds } }).select("code").lean() : Promise.resolve([]),
+      viewer ? visiblePaymentIds(viewer, duplicateIds) : Promise.resolve(null),
     ]);
     const unitIds = ids(sales.map((sale) => sale.unitId));
     const units = unitIds.length ? await Unit.find({ _id: { $in: unitIds } }).setOptions({ withDeleted: true }).select("label").lean() : [];
@@ -136,7 +140,11 @@ class PaymentService {
         possibleDuplicates: payment.possibleDuplicateOfIds
           .map((id) => duplicateById.get(String(id)))
           .filter((row) => row !== undefined)
-          .map((row) => ({ id: String(row._id), amountMinor: row.amountMinor, paidAt: row.paidAt, reference: row.reference })),
+          .map((row) => ({
+            amountMinor: row.amountMinor,
+            paidAt: row.paidAt,
+            ...((!openable || openable.has(String(row._id))) && { id: String(row._id), reference: row.reference }),
+          })),
       };
     });
 
@@ -172,7 +180,7 @@ class PaymentService {
         ])
       : [null, null, []];
     if (!payment || !state || !(await this.canSee(user, payment, state))) throw new AppError(404, PAYMENT_NOT_FOUND);
-    const loaded = await this.lookUp([payment], { states: [state], events });
+    const loaded = await this.lookUp([payment], { states: [state], events }, user);
     return { payment: loaded.payments[0], events: loaded.events };
   }
 
@@ -205,20 +213,23 @@ class PaymentService {
     payments.sort((a, b) => order.get(String(a._id))! - order.get(String(b._id))!);
     // A rep's unmatched queue: the payments they recorded.
     if (repBuyers && list === PaymentList.Unmatched) payments = payments.filter((payment) => String(payment.createdBy) === String(user._id)).slice(0, PAYMENT_LIST_LIMIT);
-    return { list, payments: await this.load(payments, { states }), total: repBuyers && list === PaymentList.Unmatched ? payments.length : total };
+    return { list, payments: await this.load(payments, { states }, user), total: repBuyers && list === PaymentList.Unmatched ? payments.length : total };
   }
 
   // Every payment that has touched this sale (matched to it, or money on
-  // it), newest first. The caller has checked the sale is visible.
-  public async forSale(saleId: Types.ObjectId) {
+  // it), newest first. The caller has checked the sale is visible; a payment
+  // since moved to a buyer who isn't the rep's is no longer theirs to see.
+  public async forSale(user: IUser, saleId: Types.ObjectId) {
     const [matched, booked] = await Promise.all([
       PaymentEvent.find({ saleId }).distinct("paymentId"),
       LedgerEntry.find({ saleId }).distinct("paymentId"),
     ]);
-    const payments = await Payment.find({ _id: { $in: ids([...matched, ...booked]) } })
+    const paymentIds = ids([...matched, ...booked]);
+    const visible = await visiblePaymentIds(user, paymentIds);
+    const payments = await Payment.find({ _id: { $in: paymentIds.filter((id) => visible.has(String(id))) } })
       .sort({ paidAt: -1, _id: -1 })
       .lean<IPayment[]>();
-    return this.load(payments);
+    return this.load(payments, {}, user);
   }
 }
 

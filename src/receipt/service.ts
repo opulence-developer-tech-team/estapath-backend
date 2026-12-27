@@ -13,6 +13,7 @@ import { IAiSuggestion } from "../aiSuggestion/interface";
 import { storedFileService } from "../storedFile/service";
 import { IStoredFile } from "../storedFile/interface";
 import { Payment } from "../payment/entity";
+import { visiblePaymentIds } from "../payment/visible";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { storageUtil } from "../utils/storage";
@@ -127,7 +128,7 @@ class ReceiptService {
           today: zonedTime.calendarDate(new Date(), organization.timezone),
         })
       : [];
-    const duplicates = ran.value.isReceipt ? await this.duplicates(receiptHash, read, organization) : [];
+    const duplicates = ran.value.isReceipt ? await this.duplicates(user, receiptHash, read, organization) : [];
 
     const output: IReceiptSuggestionOutput = {
       input: file ? ReceiptInputKind.Image : ReceiptInputKind.Text,
@@ -233,7 +234,7 @@ class ReceiptService {
 
   // Payments that may be this one (11 §8): the same receipt, or the same
   // amount on the same day with the same reference. Shown, never refused.
-  private async duplicates(receiptHash: string, read: IReceiptFields, organization: IOrganization): Promise<IReceiptDuplicateOut[]> {
+  private async duplicates(user: IUser, receiptHash: string, read: IReceiptFields, organization: IOrganization): Promise<IReceiptDuplicateOut[]> {
     const sameAmount =
       read.amountMinor !== null && read.paidOn && read.currency === organization.currency
         ? (() => {
@@ -250,12 +251,12 @@ class ReceiptService {
       .limit(5)
       .select("_id amountMinor currency paidAt reference receiptHash")
       .lean();
+    const visible = await visiblePaymentIds(user, payments.map((payment) => payment._id));
     return payments.map((payment) => ({
-      paymentId: String(payment._id),
+      ...(visible.has(String(payment._id)) && { paymentId: String(payment._id), ...(payment.reference && { reference: payment.reference }) }),
       amountMinor: payment.amountMinor,
       currency: payment.currency,
       paidAt: payment.paidAt,
-      ...(payment.reference && { reference: payment.reference }),
       why: payment.receiptHash === receiptHash ? DuplicateReason.SameReceipt : DuplicateReason.SameAmountDateReference,
     }));
   }
