@@ -44,6 +44,13 @@ MetricsRouter.get("/reps", [owner, metricsValidator.dates], utils.wrapAsync(metr
 MetricsRouter.get("/sources", [owner, metricsValidator.dates], utils.wrapAsync(metricsController.sources.bind(metricsController)));
 
 /**
+ * @route GET /api/v1/metrics/ai
+ * @desc What became of the AI's suggestions made in the dates, by kind and by who decided them (16 §10)
+ * @access Owner/Admin
+ */
+MetricsRouter.get("/ai", [owner, metricsValidator.dates], utils.wrapAsync(metricsController.ai.bind(metricsController)));
+
+/**
  * @route GET /api/v1/metrics/baselines
  * @desc The figures typed for months before Estapath, for everyone or for one person (16 §9)
  * @access Owner/Admin

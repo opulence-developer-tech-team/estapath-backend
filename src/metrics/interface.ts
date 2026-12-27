@@ -1,3 +1,4 @@
+import { AiSuggestionKind } from "../aiSuggestion/enum";
 import { Types } from "mongoose";
 import { BuyerSource, BuyerStage } from "../buyer/enum";
 import { CampaignPlatform } from "../campaign/enum";
@@ -228,4 +229,25 @@ export interface IMetricRows {
   totalMinor?: number;
   rows: IMetricRow[];
   nextPage: number | null;
+}
+
+// What became of the AI's suggestions (16 §10).
+export interface IAiAnswers {
+  used: number;
+  changed: number;
+  turnedDown: number;
+  notAnswered: number;
+  waiting: number;
+}
+
+export type AiDecisions = Pick<IAiAnswers, "used" | "changed" | "turnedDown">;
+
+export interface IAiMetrics {
+  period: IPeriodHeader;
+  everything: IAiAnswers;
+  // Kinds with nothing made in the dates are left out.
+  kinds: (IAiAnswers & { kind: AiSuggestionKind })[];
+  // By who decided them, by name.
+  people: (AiDecisions & { id: string; name: string; hasAccess: boolean })[];
+  noOne: Pick<IAiAnswers, "notAnswered" | "waiting">;
 }

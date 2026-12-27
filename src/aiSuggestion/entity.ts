@@ -109,6 +109,8 @@ aiSuggestionSchema.plugin(tenantPlugin);
 
 aiSuggestionSchema.index({ organizationId: 1, subjectEntity: 1, subjectId: 1, status: 1, createdAt: -1 });
 aiSuggestionSchema.index({ organizationId: 1, aiRunId: 1 });
+// Phase 7: what became of the suggestions made in some dates (16 §10).
+aiSuggestionSchema.index({ organizationId: 1, createdAt: 1, kind: 1 });
 // 5d: one suggestion per slot of a chat import, so a retried read only
 // creates the missing ones (13 §7).
 aiSuggestionSchema.index(

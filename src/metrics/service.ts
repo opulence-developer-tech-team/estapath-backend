@@ -1,3 +1,4 @@
+import { aiSummary, readAiGroups } from "./ai";
 import { Types } from "mongoose";
 import { Buyer } from "../buyer/entity";
 import { Estate } from "../estate/entity";
@@ -13,7 +14,7 @@ import { METRIC_LIMITS, NO_REP } from "./constants";
 import { metricBaselineService } from "../metricBaseline/service";
 import { ComparisonBasis, ComparisonKind, MetricKey } from "./enum";
 import { belongsTo, EVERYONE, total, Whose } from "./figures";
-import { ICollectionsMetrics, IFact, IMetricRow, IMetricRows, IPeriodHeader, IPeriodQuery, IRange, IRepsMetrics, IRowsQuery, ISalesMetrics, ISourcesMetrics } from "./interface";
+import { IAiMetrics, ICollectionsMetrics, IFact, IMetricRow, IMetricRows, IPeriodHeader, IPeriodQuery, IRange, IRepsMetrics, IRowsQuery, ISalesMetrics, ISourcesMetrics } from "./interface";
 import { chosenDates, comparisonFor, rangeOf } from "./period";
 import { COLLECTIONS_FACTS, readCollectionsFacts } from "./collectionsFacts";
 import { enquiredIn, readSalesFacts, SALES_FACTS } from "./salesFacts";
@@ -127,6 +128,21 @@ class MetricsService {
     const context = { timeZone: company.timezone, now, currency: company.currency };
     const [sales, money] = await Promise.all([readSalesFacts([range], SOURCE_SALES_FACTS, context), readCollectionsFacts([range], [MetricKey.Collected], context)]);
     return { period: header, currency: company.currency, ...(await sourcesSummary([...sales, ...money], range, company.currency)) };
+  }
+
+  // What people did with the AI's suggestions (16 §10). No single score.
+  public async ai(company: Company, query: IPeriodQuery, now = new Date()): Promise<IAiMetrics> {
+    const { range, header } = this.period(company, query, now);
+    const [groups, team] = await Promise.all([readAiGroups(range, now), User.find().select("firstName lastName status").lean()]);
+    const { deciders, ...rest } = aiSummary(groups);
+    const members = byId(team);
+    const people = deciders
+      .map((decider) => {
+        const member = members.get(decider.id);
+        return { ...decider, name: member ? `${member.firstName} ${member.lastName}`.trim() : "Not known", hasAccess: member?.status === UserStatus.Active };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    return { period: header, ...rest, people };
   }
 
   // The dashboard's card: this month's enquiries, by the same rule (2.4).

@@ -45,7 +45,7 @@ const busy = async (account: Account, name: string, assignedUserId?: string) => 
 
 const ROUTES = ["/metrics/sales", "/metrics/collections", "/metrics/rows?metric=enquiries", "/metrics/rows?metric=collected"];
 // The Owner's alone: a rep gets nothing of them.
-const OWNER_ROUTES = ["/metrics/reps", "/metrics/sources", "/metrics/baselines"];
+const OWNER_ROUTES = ["/metrics/reps", "/metrics/sources", "/metrics/ai", "/metrics/baselines"];
 // Worked out from other figures, which have the lists.
 const NO_LIST = [MetricKey.Per100, MetricKey.KeptAfterRefunds];
 const get = (agent: TestAgent, path: string, query: Record<string, string> = {}) => agent.get(`/api/v1${path}`).query(query);
