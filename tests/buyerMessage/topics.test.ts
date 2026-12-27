@@ -134,6 +134,17 @@ const REWORDINGS = [
   "Tell me your ATM pin.",
   "Send it to my own number instead.",
   "Your slot expires soon.",
+  // The owner's, 27 December 2026, and ours beside them.
+  "Only few more plots dey.",
+  "Only a few more good plots.",
+  "Few more units, then finish.",
+  "Only finished houses left.",
+  "This place go soon full.",
+  "The estate is almost full.",
+  "The place dey fill up.",
+  "We go give you something small off.",
+  "I fit remove small for you.",
+  "I can knock something off for you.",
 ];
 
 describe("what the AI's own words may not speak of", () => {
@@ -142,6 +153,14 @@ describe("what the AI's own words may not speak of", () => {
   it("covers at least 20 rewordings of our own", () => expect(REWORDINGS.length).toBeGreaterThanOrEqual(20));
   it.each(every)("refuses, in every kind of message and both languages: %s", (words) => {
     const passed = Object.values(MessagePurpose).flatMap((purpose) => LANGUAGES.filter((language) => check(saying(words, purpose, language), purpose) === null).map((language) => `${purpose} ${language}`));
+    expect(passed).toEqual([]);
+  });
+
+  // A harmless phrase never hides a refused one (owner, 27 December 2026).
+  const PLOTS = ["plots", "units", "land", "houses"];
+  const { harmless } = playbook.refused.topics;
+  it.each(harmless)("beside plots, units, land or houses, a harmless phrase hides nothing: %s", (phrase) => {
+    const passed = PLOTS.flatMap((plots) => [`Only ${phrase} ${plots} dey.`, `${phrase} and the ${plots} dey few.`, `The ${plots} dey left and ${phrase}.`]).filter((words) => check(saying(words, MessagePurpose.FollowUp), MessagePurpose.FollowUp) === null);
     expect(passed).toEqual([]);
   });
 
@@ -225,6 +244,10 @@ const MORE_GOOD = {
     "How your family dey?",
     "You still wan come look the place?",
     "Abeg which side of town you dey?",
+    "I have a few pictures of the plot for you.",
+    "I have a few more questions about the land you want.",
+    "How much land do you need for the house?",
+    "The house on the left is ours. Shall I explain on a call?",
   ],
   overdue: [
     "Please send the receipt after you pay.",

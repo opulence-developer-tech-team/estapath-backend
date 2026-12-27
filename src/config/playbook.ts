@@ -32,6 +32,9 @@ export interface IWordsTogether {
 
 // What the AI's own words may not speak of at all, however worded.
 export interface IRefusedTopics {
+  // What is for sale, in a buyer's words. A harmless phrase beside one of
+  // these isn't harmless.
+  plotWords: string[];
   // Everyday uses of a refused word ("where we left off"): taken out first.
   harmless: string[];
   always: Record<string, string[]>;
@@ -99,6 +102,7 @@ const refusedSchema = Joi.object<IRefusedPhrases>({
   phrases: Joi.object().pattern(Joi.string(), phraseList).min(1).required(),
   together: wordsTogether,
   topics: Joi.object({
+    plotWords: phraseList,
     harmless: phraseList,
     always: Joi.object().pattern(Joi.string(), phraseList).min(1).required(),
     alwaysTogether: wordsTogether,

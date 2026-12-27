@@ -48,7 +48,8 @@ const pattern = (phrase: string) => {
   const anyEnding = phrase.endsWith("-");
   return `\\b${plain(phrase).split(" ").map(escape).join(" ?")}${anyEnding ? "[a-z]*" : "s?"}\\b`;
 };
-const oneOf = (phrases: string[]) => new RegExp(phrases.map(pattern).join("|"));
+const anyOf = (phrases: string[]) => phrases.map(pattern).join("|");
+const oneOf = (phrases: string[]) => new RegExp(anyOf(phrases));
 
 interface IPair {
   one: RegExp;
@@ -59,11 +60,13 @@ const sentencesOf = (text: string) => text.split(/[.!?;\n]+/).map(plain);
 const saidTogether = (sentences: string[], pairs: IPair[]) => sentences.some((sentence) => pairs.some((pair) => pair.one.test(sentence) && pair.with.test(sentence)));
 
 const compile = (refused: IRefusedPhrases) => {
-  const { harmless, always, alwaysTogether, money, reminders }: IRefusedTopics = refused.topics;
+  const { plotWords, harmless, always, alwaysTogether, money, reminders }: IRefusedTopics = refused.topics;
   return {
     phrases: oneOf(Object.values(refused.phrases).flat()),
     together: pairsOf(refused.together),
-    harmless: new RegExp(oneOf(harmless), "g"),
+    // Not harmless right beside a plot: "few pictures" is, "few pictures plots" isn't.
+    harmless: new RegExp(`(?:${anyOf(harmless)})(?! (?:${anyOf(plotWords)}))`, "g"),
+    plotWord: oneOf(plotWords),
     always: oneOf(Object.values(always).flat()),
     alwaysTogether: pairsOf(alwaysTogether),
     money: oneOf(money),
@@ -108,9 +111,12 @@ const joinSpelled = (text: string) => text.replace(/\b(?:[a-z] ){2,}[a-z]\b/g, (
  * rep's edits never come here.
  */
 export const refusedTopic = (message: string, purpose: MessagePurpose, playbook: Pick<IPlaybook, "refused">): boolean => {
-  const { harmless, always, alwaysTogether, money, reminders } = patternsOf(playbook.refused);
+  const { harmless, plotWord, always, alwaysTogether, money, reminders } = patternsOf(playbook.refused);
+  // A harmless phrase is taken out, but never a plot in it: "only finished
+  // houses left" must still read "only houses left".
+  const withoutHarmless = (sentence: string) => sentence.replace(harmless, (phrase) => ` ${plotWord.exec(phrase)?.[0] ?? "x"} `);
   // Without the marker's name, but an amount still counts as money below.
-  const own = sentencesOf(message.replace(MARKER, " x ")).map((sentence) => joinSpelled(sentence).replace(harmless, " x "));
+  const own = sentencesOf(message.replace(MARKER, " x ")).map((sentence) => withoutHarmless(joinSpelled(sentence)));
   if (own.some((sentence) => always.test(sentence)) || saidTogether(own, alwaysTogether)) return true;
   if (!isInstalment(purpose)) return own.some((sentence) => money.test(sentence));
 

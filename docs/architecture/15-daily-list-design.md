@@ -336,7 +336,7 @@ One file per market, editable without code. Matching ignores case, accents and s
 | That a payment arrived, is complete or was checked | never | never; "paid" only after a word like "if" or "once", and close to it |
 | Land papers; value or returns; how many are left; other buyers; holding, losing or selling a plot; rushing the buyer | never | never |
 
-- `harmless` holds everyday uses of a refused word ("where we left off", "a finished house"). They are taken out first.
+- `harmless` holds everyday uses of a refused word ("where we left off", "a finished house"). They are taken out first, but never hide a refused phrase: one right beside a plot, unit, land or house isn't harmless ("only few pictures plots"), and a plot named inside it stays ("only finished houses left"). Each is tested beside plots, units, land and houses.
 - What code puts in through a marker, the templates and the rep's own edits are not checked.
 - The guides and the prompt (`draft_message@2`) say the same, and tell the model not to name the topic a buyer asked about, only to offer to answer on a call.
 - **The limit:** a hint with no word of the topic in it ("families came to look at it already") still passes. The rep reads every message before sending it, and stays the last check.
