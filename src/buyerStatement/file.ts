@@ -24,7 +24,7 @@ const INSTALMENTS: IColumn[] = [{ title: "Due", width: 103 }, { title: "Amount",
 const PAYMENTS: IColumn[] = [{ title: "Date", width: 103 }, { title: "How", width: 84 }, { title: "Reference", width: 132 }, { title: "Amount", width: 104, isAmount: true }, { title: "Receipt", width: 76 }];
 
 export const drawStatement = (paper: IStatementPaper, madeOn: string, logo: Buffer | null, at: Date) =>
-  renderPdf({ title: `${paper.title}, ${paper.asAt.toLowerCase()}`, at, margin: MARGIN }, ({ doc, tag, font, clean }) => {
+  renderPdf({ title: `${paper.title}, ${paper.asAt.toLowerCase()}`, at, margin: MARGIN, compress: true }, ({ doc, tag, font, clean }) => {
     const width = doc.page.width - 2 * MARGIN;
     const bottom = doc.page.height - MARGIN - FOOT;
     // What must fit under the piece being drawn: the closing line, for the last

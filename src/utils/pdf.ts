@@ -5,8 +5,10 @@ import { Response } from "express";
 
 // PDFs for buyers (17 §A6): made by PDFKit, with our own font inside, so ₦
 // and names such as Ṣadé look the same on every phone. The same input gives
-// the same bytes: the dates come from the record, nothing is compressed (two
-// versions of Node may compress differently), and PDFKit is pinned.
+// the same bytes: the dates come from the record, and PDFKit is pinned. A receipt is
+// not compressed (two versions of Node may compress differently), so that it is
+// the same file years later. A statement is made anew each time and can be
+// long: compressed, the largest is a tenth of the size (17 §C3).
 const FONTS = path.resolve(__dirname, "../../config/fonts");
 const read = (name: string) => fs.readFileSync(path.join(FONTS, name));
 let fonts: Record<PdfFont, Buffer> | undefined;
@@ -31,10 +33,10 @@ export interface IPdfPage {
   clean(text: string): string;
 }
 
-export const renderPdf = (options: { title: string; at: Date; margin: number }, draw: (page: IPdfPage) => void): Promise<Buffer> => {
+export const renderPdf = (options: { title: string; at: Date; margin: number; compress?: boolean }, draw: (page: IPdfPage) => void): Promise<Buffer> => {
   fonts ??= { [PdfFont.Regular]: read("Inter-Regular.ttf"), [PdfFont.Bold]: read("Inter-Bold.ttf") };
   const doc = new PDFDocument({
-    size: "A4", margin: options.margin, pdfVersion: "1.7", subset: "PDF/UA", tagged: true, lang: "en", displayTitle: true, compress: false, bufferPages: true,
+    size: "A4", margin: options.margin, pdfVersion: "1.7", subset: "PDF/UA", tagged: true, lang: "en", displayTitle: true, compress: options.compress ?? false, bufferPages: true,
     info: { Title: options.title, CreationDate: options.at, ModDate: options.at },
   } as unknown as PDFKit.PDFDocumentOptions);
   const chunks: Buffer[] = [];

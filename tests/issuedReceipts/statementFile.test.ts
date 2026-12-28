@@ -26,6 +26,15 @@ describe("the statement's file", () => {
     expect(page).not.toContain("2026-12-28");
   });
 
+  // 17 §C3: it must be on a slow phone within 4 seconds, at 50 KB a second.
+  // Found by timing it on 28 December 2026: 347 KB, 7.4 seconds.
+  it("is a small file, however long the statement is", async () => {
+    const sale = { title: "Plot 4, Palm Grove Estate", rows: [{ label: "Price", value: "₦10,000,000" }], instalments: times(60, instalment) };
+    const file = await drawStatement(paper({ sales: [sale], payments: times(100, payment) }), "2026-12-28", null, new Date("2026-12-28T10:00:00Z"));
+    expect(file.length).toBeLessThan(80_000);
+    expect((await pdfPages(file)).join(" ")).toContain("179-455-050");
+  });
+
   it("never leaves the closing line alone on a page, whatever comes last and however long it is", async () => {
     const lonely: string[] = [];
     const sale = { title: "Plot 4, Palm Grove Estate", rows: [{ label: "Price", value: "₦10,000,000" }] };
