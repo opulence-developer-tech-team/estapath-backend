@@ -1,5 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import { IOrganization } from "./interface";
+import { ORGANIZATION_LIMITS } from "./constants";
 import { AiPlan, LeadAssignment, OrganizationCreatedVia, OrganizationStatus } from "./enum";
 
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -52,6 +53,10 @@ const organizationSchema = new Schema<IOrganization>(
     },
     settings: {
       salesPhoneE164: { type: String, match: E164 },
+      // Phase 7b (17 §A4), all optional: printed on receipts and statements.
+      address: { type: String, trim: true, maxlength: ORGANIZATION_LIMITS.address },
+      registrationNumber: { type: String, trim: true, maxlength: ORGANIZATION_LIMITS.registrationNumber },
+      logoFileId: { type: Schema.Types.ObjectId, ref: "StoredFile" },
       quietHours: {
         start: { type: String, match: HH_MM },
         end: { type: String, match: HH_MM },

@@ -80,6 +80,9 @@ class OrganizationService {
       currencyLocked: Boolean(organization.currencyLockedAt),
       requireDifferentVerifier: Boolean(organization.settings?.requireDifferentVerifier),
       salesPhoneE164: organization.settings?.salesPhoneE164 ?? null,
+      address: organization.settings?.address ?? null,
+      registrationNumber: organization.settings?.registrationNumber ?? null,
+      logoId: organization.settings?.logoFileId ? String(organization.settings.logoFileId) : null,
       createdAt: organization.createdAt,
     };
   }

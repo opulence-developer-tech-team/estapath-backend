@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import mongoose from "mongoose";
+import sharp from "sharp";
 import TestAgent from "supertest/lib/agent";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import config from "../../src/config";
@@ -93,6 +94,11 @@ const BUDGET: Record<string, number> = {
   "GET /buyers/:id/timeline (with a receipt)": 6,
   "GET /issued-receipts/:id": 6,
   "GET /issued-receipts/:id/file": 3,
+  // One more than without a logo: the record of the logo it was made with.
+  "GET /issued-receipts/:id/file (with a logo)": 4,
+  "POST /organizations/current/logo": 7,
+  "GET /organizations/current/logo": 2,
+  "DELETE /organizations/current/logo": 4,
   "GET /collections": 3,
   "GET /estates": 7,
   "GET /estates/:id": 7,
@@ -271,10 +277,11 @@ const overBudget = (budget: Record<string, number>) =>
 let owner: TestAgent;
 
 // Calls the endpoint, checks its status, and records its round trips under `name`.
-const call = async (name: string, method: "get" | "post" | "patch" | "put", path: string, body?: Record<string, unknown>, status = method === "post" ? 201 : 200) => {
+const call = async (name: string, method: "get" | "post" | "patch" | "put" | "delete", path: string, body?: Record<string, unknown> | Buffer, status = method === "post" ? 201 : 200) => {
   reading = method === "get" ? name : null;
   let req = owner[method](path);
   if (method !== "get") req = req.set("Idempotency-Key", key());
+  if (Buffer.isBuffer(body)) req = req.set("Content-Type", "application/octet-stream");
   const res = await (body ? req.send(body) : req);
   expect(res.status, `${name}: ${res.body.description}`).toBe(status);
   reading = null;
@@ -379,6 +386,13 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /payments/:id/issued-receipts", "get", `/api/v1/payments/${first}/issued-receipts`);
     await call("GET /issued-receipts/:id", "get", `/api/v1/issued-receipts/${issued.id}`);
     await call("GET /issued-receipts/:id/file", "get", `/api/v1/issued-receipts/${issued.id}/file`);
+    // The company's logo (7b.4), and the file of a receipt that has one.
+    const logo = await sharp({ create: { width: 600, height: 200, channels: 3, background: "#1a5c48" } }).png().toBuffer();
+    await call("POST /organizations/current/logo", "post", "/api/v1/organizations/current/logo", logo);
+    await call("GET /organizations/current/logo", "get", "/api/v1/organizations/current/logo");
+    const withLogo = (await owner.post(`/api/v1/payments/${overpaid}/issued-receipts`).send({})).body.data.receipt;
+    await call("GET /issued-receipts/:id/file (with a logo)", "get", `/api/v1/issued-receipts/${withLogo.id}/file`);
+    await call("DELETE /organizations/current/logo", "delete", "/api/v1/organizations/current/logo");
     // Shared with the buyer, then no longer true.
     const share = { key: key(), purpose: "payment_receipt", channel: "shared", words: `Payment receipt ${issued.number}.`, source: "template", edited: false, issuedReceiptId: issued.id };
     await call("POST /buyers/:id/messages/opened (a receipt)", "post", `/api/v1/buyers/${buyers[0]}/messages/opened`, share);

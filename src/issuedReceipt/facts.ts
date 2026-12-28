@@ -75,6 +75,9 @@ export const receiptFacts = ({ payment, state, events, sale, organization, now }
     company: {
       name: organization.name,
       phone: organization.settings.salesPhoneE164 && phoneUtil.display(organization.settings.salesPhoneE164),
+      address: organization.settings.address,
+      registrationNumber: organization.settings.registrationNumber,
+      logoFileId: organization.settings.logoFileId,
     },
   };
 };

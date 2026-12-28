@@ -10,6 +10,9 @@ export enum StoredFilePurpose {
   Attachment = "attachment",
   // Estate photos (Part 1 of 10 December): the storage path of each size.
   EstatePhoto = "estate_photo",
+  // Phase 7b: kept for good, also after a new one. An old receipt is made
+  // again with the logo it had (17 §A4), so no clean-up may remove one.
+  CompanyLogo = "company_logo",
 }
 
 export enum ScanStatus {

@@ -4,6 +4,7 @@ import { auditEventService } from "../auditEvent/service";
 import { Buyer } from "../buyer/entity";
 import { buyerService } from "../buyer/service";
 import { Estate } from "../estate/entity";
+import { companyLogoService } from "../organization/logo";
 import { IOrganization } from "../organization/interface";
 import { Payment } from "../payment/entity";
 import { IPayment } from "../payment/interface";
@@ -291,7 +292,10 @@ class IssuedReceiptService {
     const party = await IssuedReceiptParty.findOne({ receiptId: receipt._id }).lean();
     if (!party) throw new Error("A receipt has no names.");
     const layout = LAYOUTS[receipt.layout];
-    return { number: receipt.number, bytes: await layout.draw(layout.paper(receipt, namesOn(party)), null, receipt.createdAt) };
+    // The logo it was made with, not today's (correction 7).
+    const { logoFileId } = receipt.facts.company;
+    const logo = logoFileId ? await companyLogoService.read(logoFileId) : null;
+    return { number: receipt.number, bytes: await layout.draw(layout.paper(receipt, namesOn(party)), logo, receipt.createdAt) };
   }
 }
 

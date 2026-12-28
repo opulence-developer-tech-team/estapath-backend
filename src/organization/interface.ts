@@ -8,6 +8,9 @@ export interface IOrganizationQuietHours {
 
 export interface IOrganizationSettings {
   salesPhoneE164?: string;
+  address?: string;
+  registrationNumber?: string;
+  logoFileId?: Types.ObjectId;
   quietHours?: IOrganizationQuietHours;
   requireReminderApproval: boolean;
   requireDifferentVerifier: boolean;
@@ -58,10 +61,12 @@ export interface IUpdateOrganizationInput {
 
 // The organisation settings an Owner/Admin changes (P4-S3: Q22).
 // One or more settings at a time. salesPhone is the company's WhatsApp
-// number as typed ("" clears it); it is stored in E.164.
+// number as typed; it is stored in E.164. "" clears any of the three texts.
 export interface IUpdateOrganizationSettingsInput {
   requireDifferentVerifier?: boolean;
   salesPhone?: string;
+  address?: string;
+  registrationNumber?: string;
 }
 
 // What the API returns about an organisation.
@@ -80,5 +85,10 @@ export interface IPublicOrganization {
   requireDifferentVerifier: boolean;
   // The company's WhatsApp number (estate pages, WhatsApp campaigns).
   salesPhoneE164: string | null;
+  // Printed on receipts and statements, each only if there is one (17 §A4).
+  address: string | null;
+  registrationNumber: string | null;
+  // The logo's id: it changes with the logo, so a screen knows to read it.
+  logoId: string | null;
   createdAt: Date;
 }

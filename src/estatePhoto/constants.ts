@@ -22,10 +22,3 @@ export const PHOTO_VARIANTS: { size: PhotoSize; width: number; height: number; f
 // The blurred preview shown at once while a photo loads (Part B, 11
 // December): a few hundred bytes, kept on the photo's record and sent with it.
 export const PHOTO_PREVIEW = { width: 16, quality: 40, maxBytes: 1_000 } as const;
-
-// The format sharp reads for each sniffed type: both must agree.
-export const SHARP_FORMAT: Record<ReceiptMimeType, string> = {
-  [ReceiptMimeType.Jpeg]: "jpeg",
-  [ReceiptMimeType.Png]: "png",
-  [ReceiptMimeType.Webp]: "webp",
-};

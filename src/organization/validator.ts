@@ -2,6 +2,9 @@ import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { marketConfig } from "../config/market";
+import { utils } from "../utils";
+import { MessageResponse } from "../utils/enum";
+import { ORGANIZATION_LIMITS } from "./constants";
 import { IUpdateOrganizationInput, IUpdateOrganizationSettingsInput } from "./interface";
 
 class OrganizationValidator {
@@ -34,10 +37,25 @@ class OrganizationValidator {
       }),
       // The company's WhatsApp number (estate pages' WhatsApp button, Q43).
       salesPhone: Joi.string().trim().max(30).allow("").messages({ "string.max": "Please enter a valid phone number." }),
+      address: Joi.string().trim().max(ORGANIZATION_LIMITS.address).allow("").messages({ "string.max": `The address must be at most ${ORGANIZATION_LIMITS.address} characters.` }),
+      registrationNumber: Joi.string().trim().max(ORGANIZATION_LIMITS.registrationNumber).allow("").messages({ "string.max": `The registration number must be at most ${ORGANIZATION_LIMITS.registrationNumber} characters.` }),
     })
-      .or("requireDifferentVerifier", "salesPhone")
+      .or("requireDifferentVerifier", "salesPhone", "address", "registrationNumber")
       .messages({ "object.missing": "Say which setting to change." });
     return commonValidator.validate({ body: schema }, req, res, next);
+  }
+
+  // The body is the logo's bytes (express.raw on the route), not JSON.
+  public uploadLogo(req: Request, res: Response, next: NextFunction) {
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return utils.customResponse({ status: 400, res, message: MessageResponse.Error, description: "Choose a picture of your logo.", data: null });
+    }
+    const bytes: Buffer = req.body;
+    req.body = {};
+    return commonValidator.validate({}, req, res, () => {
+      req.body = bytes;
+      next();
+    });
   }
 }
 

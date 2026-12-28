@@ -4,6 +4,7 @@ import { CustomRequest } from "../utils/interface";
 import { MessageResponse } from "../utils/enum";
 import { utils } from "../utils";
 import { transactionUtil } from "../utils/transaction";
+import { companyLogoService } from "./logo";
 import { organizationService } from "./service";
 import { IUpdateOrganizationInput, IUpdateOrganizationSettingsInput } from "./interface";
 import { auditEventService } from "../auditEvent/service";
@@ -103,7 +104,9 @@ class OrganizationController {
       salesPhoneE164 = body.salesPhone ? phoneUtil.toE164(body.salesPhone, organization.country) : null;
       if (body.salesPhone && !salesPhoneE164) throw new AppError(400, "Please enter a valid phone number.");
     }
-    const changes = { requireDifferentVerifier: body.requireDifferentVerifier, salesPhoneE164 };
+    // "" clears it.
+    const typed = (text?: string) => (text === undefined ? undefined : text || null);
+    const changes = { requireDifferentVerifier: body.requireDifferentVerifier, salesPhoneE164, address: typed(body.address), registrationNumber: typed(body.registrationNumber) };
     const updated = await transactionUtil.run(async (session) => {
       const result = await organizationService.updateSettings(organization._id, changes, session);
       await auditEventService.record(
@@ -124,6 +127,25 @@ class OrganizationController {
       description: "Settings saved.",
       data: { organization: organizationService.toPublic(updated!) },
     });
+  }
+
+  public async uploadLogo(req: CustomRequest, res: Response) {
+    const updated = await companyLogoService.save(req.organization!._id, req.user!, req.body as Buffer);
+    return utils.customResponse({ status: 201, res, message: MessageResponse.Success, description: "Logo saved.", data: { organization: organizationService.toPublic(updated) } });
+  }
+
+  public async removeLogo(req: CustomRequest, res: Response) {
+    const updated = await companyLogoService.takeOff(req.organization!._id);
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Logo taken off.", data: { organization: organizationService.toPublic(updated) } });
+  }
+
+  public async logo(req: CustomRequest, res: Response) {
+    const id = req.organization!.settings.logoFileId;
+    if (!id) throw new AppError(404, "There is no logo.");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Disposition", "inline");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    return res.status(200).type("image/jpeg").send(await companyLogoService.read(id));
   }
 }
 

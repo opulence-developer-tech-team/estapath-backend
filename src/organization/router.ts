@@ -1,4 +1,8 @@
-import { Router } from "express";
+import express, { NextFunction, Request, Response, Router } from "express";
+import config from "../config";
+import { AppError } from "../utils/error";
+import { requestContext } from "../utils/requestContext";
+import { idempotencyKey } from "../middleware/idempotency";
 import { utils } from "../utils";
 import { commonValidator } from "../utils/validator";
 import { isAuth } from "../middleware/is_auth";
@@ -51,3 +55,33 @@ OrganizationRouter.patch(
   [requireRole(Role.OwnerAdmin), organizationValidator.updateSettings],
   utils.wrapAsync(organizationController.updateSettings.bind(organizationController))
 );
+
+// The raw bytes of any content type, up to the cap; too large is 413 in words.
+const rawLogo = (req: Request, res: Response, next: NextFunction) =>
+  express.raw({ type: () => true, limit: config.storage.receiptMaxBytes })(req, res, (error?: { type?: string }) => {
+    if (error?.type === "entity.too.large") return next(new AppError(413, `A logo can be at most ${Math.round(config.storage.receiptMaxBytes / (1024 * 1024))} MB.`));
+    // The clock for saving starts once the file is here (A1, 14 December 2026).
+    if (!error) requestContext.setDeadline(Date.now() + config.http.writeDeadlineMs);
+    next(error);
+  });
+
+/**
+ * @route POST /api/v1/organizations/current/logo
+ * @desc The company's logo, for receipts and statements (the body is the file; Idempotency-Key header)
+ * @access Owner/Admin
+ */
+OrganizationRouter.post("/current/logo", [requireRole(Role.OwnerAdmin), rawLogo, organizationValidator.uploadLogo, idempotencyKey], utils.wrapAsync(organizationController.uploadLogo.bind(organizationController)));
+
+/**
+ * @route GET /api/v1/organizations/current/logo
+ * @desc The logo as it is printed
+ * @access Owner/Admin
+ */
+OrganizationRouter.get("/current/logo", [requireRole(Role.OwnerAdmin), commonValidator.none], utils.wrapAsync(organizationController.logo.bind(organizationController)));
+
+/**
+ * @route DELETE /api/v1/organizations/current/logo
+ * @desc Take the logo off new receipts; old ones keep theirs
+ * @access Owner/Admin
+ */
+OrganizationRouter.delete("/current/logo", [requireRole(Role.OwnerAdmin), commonValidator.none], utils.wrapAsync(organizationController.removeLogo.bind(organizationController)));
