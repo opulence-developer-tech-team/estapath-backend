@@ -1,9 +1,9 @@
 import { Document, Types } from "mongoose";
-import { CallDirection, CallOutcome, CallSource, DeliveryStatus, DraftSource, MessageChannel, MessageDirection, MessagePurpose, PaperPurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
+import { CallDirection, CallOutcome, CallSource, DeliveryStatus, DraftSource, DayPurpose, MessageChannel, MessageDirection, MessagePurpose, PaperPurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
 import { ChatMarker, ChatSenderRole } from "../chatImport/enum";
 
 // What a message a person sent was about.
-export type SentPurpose = MessagePurpose | PaperPurpose;
+export type SentPurpose = MessagePurpose | PaperPurpose | DayPurpose;
 
 export interface ITimelineEvent extends Document {
   _id: Types.ObjectId;
@@ -15,6 +15,10 @@ export interface ITimelineEvent extends Document {
   actorUserId?: Types.ObjectId;
   // The receipt of ours it is about (17 §C2).
   issuedReceiptId?: Types.ObjectId;
+  // The group day it is about, and that day's version as the buyer was told
+  // it: a day changed since must be told again (17 §B5).
+  inspectionDayId?: Types.ObjectId;
+  dayVersion?: number;
   createdAt: Date;
 }
 
@@ -95,6 +99,8 @@ export interface ISystemEventInput {
   relatedEntity?: string;
   relatedEntityId?: Types.ObjectId;
   issuedReceiptId?: Types.ObjectId;
+  inspectionDayId?: Types.ObjectId;
+  dayVersion?: number;
   occurredAt?: Date;
 }
 

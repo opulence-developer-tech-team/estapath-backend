@@ -44,6 +44,8 @@ export interface IOpenMessage {
   // contacted asked for it.
   issuedReceiptId?: Types.ObjectId | string;
   statementId?: Types.ObjectId | string;
+  inspectionDayId?: Types.ObjectId | string;
+  dayVersion?: number;
   buyerAsked?: boolean;
   // The AI's draft they were shown (a string from the phone, an id once kept).
   draftId?: Types.ObjectId | string;

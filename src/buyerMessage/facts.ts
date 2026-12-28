@@ -15,6 +15,9 @@ const TIMING: Partial<Record<MessagePurpose, DueTiming>> = {
 };
 const DAY_MS = 86_400_000;
 
+// When it is, at the estate and for the buyer.
+type VisitClock = Pick<IMessageContext, "now" | "timeZone"> & { buyer: Pick<IMessageContext["buyer"], "timeZone"> };
+
 const NAME = /^[\p{L}\p{M}][\p{L}\p{M}'’.-]*$/u;
 
 /**
@@ -42,7 +45,7 @@ const placeOf = (estateId: Types.ObjectId, unitId: Types.ObjectId | undefined, c
 
 // "Monday 11 January (today)", "Tuesday 12 January (tomorrow)" or "Friday 15
 // January": reads well after "on", "is", "na", "for" and a colon.
-const visitDay = (at: Date, context: IMessageContext) => {
+export const visitDay = (at: Date, context: VisitClock) => {
   const date = zonedTime.calendarDate(at, context.timeZone);
   const ahead = zonedTime.daysBetween(zonedTime.calendarDate(context.now, context.timeZone), date);
   const day = `${words.weekday(date)} ${words.dayLong(date)}`;
@@ -52,7 +55,7 @@ const visitDay = (at: Date, context: IMessageContext) => {
 const cityOf = (timeZone: string) => timeZone.split("/").pop()!.replaceAll("_", " ");
 
 // "3:00 pm", or for a buyer abroad "3:00 pm Lagos time (2:00 pm your time)".
-const visitTime = (at: Date, context: IMessageContext) => {
+export const visitTime = (at: Date, context: VisitClock) => {
   const time = words.time(at, context.timeZone);
   const theirs = context.buyer.timeZone;
   if (!theirs || words.time(at, theirs) === time) return time;
@@ -60,6 +63,8 @@ const visitTime = (at: Date, context: IMessageContext) => {
   const otherDay = theirDate !== zonedTime.calendarDate(at, context.timeZone) ? ` on ${words.weekday(theirDate)}` : "";
   return `${time} ${cityOf(context.timeZone)} time (${words.time(at, theirs)}${otherDay} your time)`;
 };
+
+export const meetAt = (meetingPoint: string) => `Meet at: ${meetingPoint}`;
 
 const visitFor = (purpose: MessagePurpose, context: IMessageContext): MessageVisit | undefined => {
   const today = zonedTime.calendarDate(context.now, context.timeZone);
@@ -130,5 +135,8 @@ export const factsFor = (purpose: MessagePurpose, context: IMessageContext, titl
   values[MessageMarker.VisitPlace] = placeOf(visit.estateId, visit.unitId, context);
   values[MessageMarker.VisitDate] = visitDay(visit.scheduledAt, context);
   values[MessageMarker.VisitTime] = visitTime(visit.scheduledAt, context);
-  return { purpose, values, about: { inspectionId: visit._id }, basis: [`${String(visit._id)}:${visit.scheduledAt.toISOString()}:${String(visit.unitId ?? "")}`], estateId: visit.estateId };
+  // Before a visit on a group day: where everyone meets (17 §B6).
+  const day = purpose === MessagePurpose.InspectionConfirm || purpose === MessagePurpose.InspectionReminder ? visit.day : undefined;
+  const about = { inspectionId: visit._id, ...(day && { inspectionDayId: day.id, dayVersion: day.version }) };
+  return { purpose, values, ...(day && { breakdown: meetAt(day.meetingPoint) }), about, basis: [`${String(visit._id)}:${visit.scheduledAt.toISOString()}:${String(visit.unitId ?? "")}`], estateId: visit.estateId };
 };

@@ -1,4 +1,4 @@
-import { ClientSession } from "mongoose";
+import { ClientSession, Types } from "mongoose";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { contactGate } from "../buyer/contactGate";
@@ -10,10 +10,11 @@ import { dailyListService } from "../dailyList/service";
 import { AiSuggestionStatus } from "../aiSuggestion/enum";
 import { aiSuggestionService } from "../aiSuggestion/service";
 import { buyerStatementService } from "../buyerStatement/service";
+import { inspectionDayMessageService } from "../inspectionDay/messages";
 import { issuedReceiptService } from "../issuedReceipt/service";
 import { IOrganization } from "../organization/interface";
 import { maskSensitive } from "../receipt/privacy";
-import { DeliveryStatus, DraftSource, MessageChannel, MessageDirection, PaperPurpose, SystemEventType, TimelineActorType } from "../timeline/enum";
+import { DayPurpose, DeliveryStatus, DraftSource, MessageChannel, MessageDirection, PaperPurpose, SystemEventType, TimelineActorType } from "../timeline/enum";
 import { IContactState, SentPurpose } from "../timeline/interface";
 import { timelineService } from "../timeline/service";
 import { Role } from "../user/enum";
@@ -33,6 +34,8 @@ const DAY_MS = 86_400_000;
 
 const PAPERS = Object.values(PaperPurpose) as SentPurpose[];
 const isPaper = (purpose: SentPurpose): purpose is PaperPurpose => PAPERS.includes(purpose);
+const DAY_PURPOSES = Object.values(DayPurpose) as SentPurpose[];
+const isDay = (purpose: SentPurpose): purpose is DayPurpose => DAY_PURPOSES.includes(purpose);
 
 // Bank and identity numbers are never kept, even ones the person chose to
 // send (15 §6.8).
@@ -68,7 +71,7 @@ class BuyerMessageService {
     const { purpose } = input;
     // Worked out before the transaction: it only reads.
     if (purpose === PaperPurpose.BuyerStatement) await buyerStatementService.checkBeforeSending(user, organization, buyerId, input.statementId!);
-    const about = isPaper(purpose) ? {} : await dailyListService.about(user, organization, buyerId, purpose);
+    const about = isPaper(purpose) || isDay(purpose) ? {} : await dailyListService.about(user, organization, buyerId, purpose);
     await transactionUtil.run(async (session) => {
       const buyer = await this.load(buyerId, user, session);
       // The validator lets only a paper of ours say that the buyer asked.
@@ -78,6 +81,7 @@ class BuyerMessageService {
       // The answer got here first: nothing left to ask.
       if (await timelineService.findMessage({ buyerId: buyer._id, sendKey: input.key }, session)) return;
       if (input.issuedReceiptId && isPaper(purpose)) await issuedReceiptService.forMessage(buyer._id, purpose, input.issuedReceiptId, true, session);
+      if (isDay(purpose)) await inspectionDayMessageService.forMessage(purpose, input, true, session);
 
       const now = new Date();
       const others = (buyer.openMessages ?? [])
@@ -116,15 +120,17 @@ class BuyerMessageService {
         (typed && {
           ...typed,
           words: masked(typed.words),
-          ...(isPaper(typed.purpose) ? { buyerAsked: (buyer.optedOut && typed.buyerAsked) || undefined } : await dailyListService.about(user, organization, buyerId, typed.purpose)),
+          ...(isPaper(typed.purpose) ? { buyerAsked: (buyer.optedOut && typed.buyerAsked) || undefined } : isDay(typed.purpose) ? {} : await dailyListService.about(user, organization, buyerId, typed.purpose, typed.openedAt)),
         });
       if (!message) throw new AppError(409, FORGOTTEN);
       const isStatement = message.purpose === PaperPurpose.BuyerStatement;
       const receipt = isPaper(message.purpose) && !isStatement ? await issuedReceiptService.forMessage(buyer._id, message.purpose, String(message.issuedReceiptId), false, session) : null;
       const statement = isStatement ? await buyerStatementService.forMessage(buyer._id, String(message.statementId), session) : null;
       const paper = receipt ?? statement;
-      // A paper asks for nothing, so it leaves the next follow-up as it is.
-      if (paper && input.followUp!.choice !== FollowUpChoice.Keep) throw new AppError(400, `A ${statement ? "statement" : "receipt"} doesn't change the next follow-up.`);
+      const day = isDay(message.purpose) ? await inspectionDayMessageService.forMessage(message.purpose, message, false, session) : null;
+      // A paper asks for nothing, and the group day keeps its own lists, so
+      // these leave the next follow-up as it is.
+      if ((paper || day) && input.followUp!.choice !== FollowUpChoice.Keep) throw new AppError(400, `A ${statement ? "statement" : receipt ? "receipt" : "message about a group day"} doesn't change the next follow-up.`);
       const hadOptedOut = buyer.optedOut && (!buyer.optedOutAt || buyer.optedOutAt <= message.openedAt);
       if (paper && hadOptedOut && !message.buyerAsked) throw new AppError(409, NOT_ASKED);
 
@@ -153,6 +159,8 @@ class BuyerMessageService {
           instalmentIds: message.instalmentIds?.length ? message.instalmentIds : undefined,
           inspectionId: message.inspectionId,
           issuedReceiptId: receipt?._id,
+          inspectionDayId: day?._id ?? (message.inspectionDayId as Types.ObjectId | undefined),
+          dayVersion: day?.dayVersion ?? message.dayVersion,
           statementOn: statement?.asOf,
           buyerAsked: message.buyerAsked,
           draftSource: message.source,
@@ -179,7 +187,7 @@ class BuyerMessageService {
               entityId: receipt._id,
               details: { ...details, paymentId: String(receipt.paymentId), buyerId: String(buyer._id), number: receipt.number, ...(message.buyerAsked && { buyerAsked: true }) },
             }
-          : { action: AuditAction.BuyerMessageLogged, entity: AuditEntity.Buyer, entityId: buyer._id, details },
+          : { action: AuditAction.BuyerMessageLogged, entity: AuditEntity.Buyer, entityId: buyer._id, details: { ...details, ...(message.inspectionDayId && { groupDayId: String(message.inspectionDayId) }) } },
         session
       );
       return { eventId: String(event._id) };

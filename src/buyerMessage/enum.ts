@@ -27,6 +27,17 @@ export enum PaperMarker {
   Statement = "statement",
 }
 
+// The same, for a message about a group day (17 §B6).
+export enum DayMarker {
+  Buyer = "buyer",
+  Rep = "rep",
+  Company = "company",
+  Estate = "estate",
+  VisitDate = "visit_date",
+  VisitTime = "visit_time",
+  MeetingPoint = "meeting_point",
+}
+
 export enum MessageAnswer {
   Sent = "sent",
   NotSent = "not_sent",

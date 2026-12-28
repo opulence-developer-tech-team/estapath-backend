@@ -7,7 +7,11 @@ import { DraftSource, MessageChannel, MessagePurpose } from "../timeline/enum";
 import { SentPurpose } from "../timeline/interface";
 import { DraftState, MessageAnswer, MessageLanguage, MessageMarker } from "./enum";
 
-export type MessageVisit = Pick<IInspection, "_id" | "estateId" | "unitId" | "scheduledAt" | "status" | "statusChangedAt">;
+export type MessageVisit = Pick<IInspection, "_id" | "estateId" | "unitId" | "scheduledAt" | "status" | "statusChangedAt"> & {
+  // Set for a visit on a group day. No version when it isn't known that the
+  // words were made after its last change.
+  day?: { id: Types.ObjectId; meetingPoint: string; version?: number };
+};
 
 // One active sale and what a reminder may say about it.
 export interface IMessageSale {
@@ -39,13 +43,16 @@ export interface IMessageAbout {
   saleId?: Types.ObjectId;
   instalmentIds?: Types.ObjectId[];
   inspectionId?: Types.ObjectId;
+  inspectionDayId?: Types.ObjectId;
+  dayVersion?: number;
 }
 
 // Everything code puts into a message of one kind.
 export interface IMessageFacts {
   purpose: MessagePurpose;
   values: Partial<Record<MessageMarker, string>>;
-  // Written by code under the message when it covers more than one instalment.
+  // Written by code under the message: the instalments when it covers more
+  // than one, or where to meet on a group day.
   breakdown?: string;
   about: IMessageAbout;
   // The facts behind the values, without names: a change makes an AI draft
@@ -131,6 +138,9 @@ export interface IOpenedInput {
   issuedReceiptId?: string;
   // With a statement: which one was made (its activity entry).
   statementId?: string;
+  // With a message about a group day: which, and its version on the screen.
+  inspectionDayId?: string;
+  dayVersion?: number;
   buyerAsked?: boolean;
 }
 

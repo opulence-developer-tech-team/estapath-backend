@@ -1,9 +1,9 @@
 import fs from "fs";
 import path from "path";
 import Joi from "joi";
-import { MessageLanguage, MessageMarker, PaperMarker } from "../buyerMessage/enum";
+import { DayMarker, MessageLanguage, MessageMarker, PaperMarker } from "../buyerMessage/enum";
 import { MESSAGE_LIMITS } from "../buyerMessage/constants";
-import { MessagePurpose, PaperPurpose } from "../timeline/enum";
+import { DayPurpose, MessagePurpose, PaperPurpose } from "../timeline/enum";
 
 // The playbook: /playbook/<COUNTRY>/ (15 §6.4, §6.5, §6.9), edited without code
 // and read once at startup. A bad file stops the server, like a bad market
@@ -58,6 +58,8 @@ export interface IPlaybook {
   templates: Record<MessagePurpose, Record<MessageLanguage, ITemplate>>;
   // Messages that carry a paper of ours (17 §A6): never worded by the AI.
   papers: Record<PaperPurpose, Record<MessageLanguage, string>>;
+  // Messages about a group day (17 §B6): the same.
+  days: Record<DayPurpose, Record<MessageLanguage, string>>;
   refused: IRefusedPhrases;
   // How to write each sort of message, for the AI.
   followUps: string;
@@ -78,8 +80,8 @@ const templateText = Joi.string()
     return value;
   });
 
-// A paper's message holds its own few markers, each known, and no digits.
-const paperText = Joi.object(
+// These hold their own few markers, each known, and no digits.
+const plainText = (known: string[]) => Joi.object(
   Object.fromEntries(
     Object.values(MessageLanguage).map((language) => [
       language,
@@ -87,7 +89,7 @@ const paperText = Joi.object(
         .max(MESSAGE_LIMITS.text)
         .pattern(/^\{\{buyer\}\}, /)
         .pattern(/\d/, { invert: true })
-        .custom((value: string, helpers) => (markersIn(value).every((marker) => (Object.values(PaperMarker) as string[]).includes(marker)) ? value : helpers.error("any.invalid")))
+        .custom((value: string, helpers) => (markersIn(value).every((marker) => known.includes(marker)) ? value : helpers.error("any.invalid")))
         .required(),
     ])
   )
@@ -109,7 +111,8 @@ const schema = Joi.object<ITemplatesFile>({
     words: Joi.array().items(Joi.string().lowercase()).min(1).required(),
   }).required(),
   templates: Joi.object(Object.fromEntries(Object.values(MessagePurpose).map((purpose) => [purpose, everyLanguage.required()]))).required(),
-  papers: Joi.object(Object.fromEntries(Object.values(PaperPurpose).map((purpose) => [purpose, paperText.required()]))).required(),
+  papers: Joi.object(Object.fromEntries(Object.values(PaperPurpose).map((purpose) => [purpose, plainText(Object.values(PaperMarker)).required()]))).required(),
+  days: Joi.object(Object.fromEntries(Object.values(DayPurpose).map((purpose) => [purpose, plainText(Object.values(DayMarker)).required()]))).required(),
 });
 
 const phraseList = Joi.array().items(Joi.string().min(3).pattern(/\p{L}/u)).min(1).required();

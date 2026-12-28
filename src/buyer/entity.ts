@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import { IBuyer, IOpenMessage } from "./interface";
-import { DraftSource, MessageChannel, MessagePurpose, PaperPurpose } from "../timeline/enum";
+import { DraftSource, MessageChannel, MessagePurpose, DayPurpose, PaperPurpose } from "../timeline/enum";
 import { MESSAGE_LIMITS } from "../buyerMessage/constants";
 import { DraftState } from "../buyerMessage/enum";
 import { IMessageDraftRow } from "../buyerMessage/interface";
@@ -60,7 +60,7 @@ const buyerSchema = new Schema<IBuyer>(
           {
             userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
             key: { type: String, required: true, match: /^[a-f0-9-]{36}$/ },
-            purpose: { type: String, enum: [...Object.values(MessagePurpose), ...Object.values(PaperPurpose)], required: true },
+            purpose: { type: String, enum: [...Object.values(MessagePurpose), ...Object.values(PaperPurpose), ...Object.values(DayPurpose)], required: true },
             channel: { type: String, enum: Object.values(MessageChannel), required: true },
             openedAt: { type: Date, required: true },
             words: { type: String, required: true, maxlength: 2000 },
@@ -72,6 +72,8 @@ const buyerSchema = new Schema<IBuyer>(
             draftId: { type: Schema.Types.ObjectId, ref: "AiSuggestion" },
             issuedReceiptId: { type: Schema.Types.ObjectId, ref: "IssuedReceipt" },
             statementId: { type: Schema.Types.ObjectId, ref: "AuditEvent" },
+            inspectionDayId: { type: Schema.Types.ObjectId, ref: "InspectionDay" },
+            dayVersion: { type: Number, min: 1 },
             buyerAsked: { type: Boolean },
           },
           { _id: false }

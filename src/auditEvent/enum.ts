@@ -188,6 +188,8 @@ export enum AuditAction {
   InspectionDayMade = "inspection_day.made",
   InspectionDayChanged = "inspection_day.changed",
   InspectionDayCancelled = "inspection_day.cancelled",
+  // The buyer was told it changed, or is off, some other way than a message.
+  InspectionDayTold = "inspection_day.told",
   InspectionDayClosed = "inspection_day.closed",
   InspectionDayReopened = "inspection_day.reopened",
   // "Can mark everyone", for one person on one day.

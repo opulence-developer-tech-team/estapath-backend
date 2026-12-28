@@ -1,7 +1,7 @@
 import { Document, Types } from "mongoose";
 import { PaymentMethod } from "../payment/enum";
 import { MessageLanguage } from "../buyerMessage/enum";
-import { PaperPurpose } from "../timeline/enum";
+import { DayPurpose, PaperPurpose } from "../timeline/enum";
 import { ReceiptReason, ReceiptStanding } from "./enum";
 
 export interface IReceiptCompany {
@@ -135,9 +135,10 @@ export interface IReceiptToTell {
   canReplace: boolean;
 }
 
-// What a person needs to send a paper from their own phone (17 §A6).
+// What a person needs to send a paper of ours, or a message about a group
+// day, from their own phone (17 §A6, §B6).
 export interface IPaperMessage {
-  purpose: PaperPurpose;
+  purpose: PaperPurpose | DayPurpose;
   optedOut: boolean;
   // Ready to send, in each language of the market.
   texts: { code: MessageLanguage; label: string; text: string }[];

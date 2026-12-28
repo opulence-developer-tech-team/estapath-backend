@@ -2,7 +2,9 @@ import { Document, Types } from "mongoose";
 import { InspectionStatus } from "../inspection/enum";
 import { IBuyer } from "../buyer/interface";
 import { IInspection } from "../inspection/interface";
-import { BuyerSource } from "../buyer/enum";
+import { BuyerSource, ContactStop } from "../buyer/enum";
+import { IPaperMessage } from "../issuedReceipt/interface";
+import { IConversationMessage, ISystemEvent } from "../timeline/interface";
 import { AddResult, DayMark, EarlierVisit, GateFound, InspectionDayStatus } from "./enum";
 
 // One person's turn with the gate list (17 §B3). Kept after it ends: a mark
@@ -33,6 +35,8 @@ export interface IInspectionDay extends Document {
   // When the date, the time or the meeting point last changed, or the day was
   // cancelled: who must be told is worked out from it (§B5).
   changedAt?: Date;
+  // The version that change made: a buyer told an older one must be told again.
+  detailsVersion: number;
   // One more for each change of the day itself, never for a booking.
   version: number;
   createdBy: Types.ObjectId;
@@ -161,6 +165,9 @@ export interface IPublicInspectionDay {
   status: InspectionDayStatus;
   cancelReason?: string;
   closedAt?: Date;
+  // The date, the time or the meeting point changed, or it was cancelled,
+  // and it is still to come.
+  changedAt?: Date;
   // Its time has passed, and nobody closed it.
   stillToClose: boolean;
   // Its date has come, and it is open: people can be marked.
@@ -183,6 +190,35 @@ export interface IPublicDayBuyer {
   isWrittenDown: boolean;
 }
 
+// Asked, and not on the list (§B2). Only this person's own buyers.
+export interface IPublicAsked {
+  buyer: { id: string; name: string };
+  assignedTo?: string;
+  askedAt: Date;
+}
+
+// Coming or Asked when the day last changed, and not told yet (§B5).
+export interface IPublicToTell {
+  buyer: { id: string; name: string };
+  assignedTo?: string;
+  isComing: boolean;
+  // Why they can't be messaged: a person decides what to do.
+  stop?: ContactStop;
+}
+
+export interface IPublicDayMessage {
+  // Sent back with the message: what the buyer was told.
+  dayVersion: number;
+  // They stay on the "to be told" list until somebody has told them.
+  isToTell: boolean;
+  message: IPaperMessage;
+}
+
+export interface IToldInput {
+  // The version on the person's screen.
+  version: number;
+}
+
 export interface IDayFigures {
   bookedBefore: number;
   arrivedUnbooked: number;
@@ -200,11 +236,22 @@ export interface IPublicDayPage {
   day: IPublicInspectionDay;
   can: IDayRights;
   buyers: IPublicDayBuyer[];
+  asked: IPublicAsked[];
+  toTell: IPublicToTell[];
   figures: IDayFigures;
   othersNotMarked: number;
   // Who can mark everyone, for an Owner/Admin.
   gate?: { id: string; name: string };
 }
 
-export type DayVisit = Pick<IInspection, "_id" | "buyerId" | "estateId" | "status" | "scheduledAt" | "inspectionDayId" | "isOnDay" | "guests" | "arrivedUnbooked" | "handledByUserId" | "createdAt" | "mark" | "outcome">;
+export type DayVisit = Pick<IInspection, "_id" | "buyerId" | "estateId" | "status" | "scheduledAt" | "inspectionDayId" | "isOnDay" | "guests" | "arrivedUnbooked" | "handledByUserId" | "createdAt" | "mark" | "outcome" | "onDaySince" | "statusChangedAt">;
 export type DayBuyer = Pick<IBuyer, "_id" | "name" | "phoneE164" | "optedOut" | "assignedUserId">;
+
+// One thing said to a buyer about a day, that wasn't taken back.
+export type DaySaid = Pick<IConversationMessage, "_id" | "buyerId" | "occurredAt" | "dayVersion"> & Partial<Pick<IConversationMessage, "purpose">> & Partial<Pick<ISystemEvent, "eventType">>;
+
+export interface DayStanding {
+  isComing: boolean;
+  askedAt?: Date;
+  isToTell: boolean;
+}

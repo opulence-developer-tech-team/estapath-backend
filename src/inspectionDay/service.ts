@@ -3,6 +3,8 @@ import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { Buyer } from "../buyer/entity";
 import { BuyerStage } from "../buyer/enum";
+import { contactGate } from "../buyer/contactGate";
+import { ContactStop } from "../buyer/enum";
 import { IBuyer } from "../buyer/interface";
 import { buyerService } from "../buyer/service";
 import { advanceStages } from "../buyer/stage";
@@ -23,6 +25,7 @@ import { userService } from "../user/service";
 import { MessageResponse } from "../utils/enum";
 import { AppError, LockConflictError } from "../utils/error";
 import { transactionUtil } from "../utils/transaction";
+import { byBuyer, saidAbout, standingWith } from "./telling";
 import { zonedTime } from "../utils/zonedTime";
 import { INSPECTION_DAY, TAKEN_OFF } from "./constants";
 import { InspectionDay } from "./entity";
@@ -36,7 +39,7 @@ const NOT_ON_DAY = "This buyer isn't on this group day.";
 const MARKED = "Some buyers are already marked, so this day can't be moved. Cancel it and make a new one, or undo the marks first.";
 const OWNER_ONLY = "Only an Owner/Admin can do this.";
 const CHANGED = "This group day was changed a moment ago. Look at it again, then make your change.";
-const VISIT = "inspectionDayId isOnDay buyerId estateId status scheduledAt guests arrivedUnbooked handledByUserId createdAt mark.at mark.byUserId outcome";
+export const VISIT = "inspectionDayId isOnDay onDaySince statusChangedAt buyerId estateId status scheduledAt guests arrivedUnbooked handledByUserId createdAt mark.at mark.byUserId outcome";
 
 const blank = (value?: string) => (value && value.trim() ? value.trim() : undefined);
 const same = (a: unknown, b: unknown) => String(a) === String(b);
@@ -191,7 +194,7 @@ class InspectionDayService {
       const fields = day.modifiedPaths();
       if (!fields.length) return day;
       const now = new Date();
-      if (isMoved || fields.includes("meetingPoint")) day.changedAt = now;
+      if (isMoved || fields.includes("meetingPoint")) day.set({ changedAt: now, detailsVersion: day.version + 1 });
       // The gate list goes with the day to its new date.
       if (isMoved) day.gates = day.gates.map((gate) => ({ userId: gate.userId, from: gate.from, endsAt: gate.endsAt > now ? this.gateEndsAt(day) : gate.endsAt }));
       day.version += 1;
@@ -224,7 +227,7 @@ class InspectionDayService {
         await Inspection.updateMany({ inspectionDayId: day._id, isOnDay: true }, { $set: { status: InspectionStatus.Cancelled, statusChangedAt: now, cancelReason: reason } }, { session });
         await cancelledLines(day, visits, session);
       }
-      day.set({ status: InspectionDayStatus.Cancelled, cancelReason: reason, changedAt: now, seatsTaken: 0, gates: this.endedGates(day, now), version: day.version + 1 });
+      day.set({ status: InspectionDayStatus.Cancelled, cancelReason: reason, changedAt: now, seatsTaken: 0, gates: this.endedGates(day, now), detailsVersion: day.version + 1, version: day.version + 1 });
       await day.save({ session });
       await auditEventService.record(dayAudit(AuditAction.InspectionDayCancelled, day, { startsAt: day.startsAt.toISOString(), buyers: visits.length }), session);
       return day;
@@ -387,30 +390,37 @@ class InspectionDayService {
   // everyone while they have the gate list, with only what the gate needs of
   // another rep's (§B3).
   public async page(user: IUser, id: string): Promise<IPublicDayPage> {
-    const [day, visits] = await Promise.all([this.load(id), Inspection.find({ inspectionDayId: id }).select(VISIT).sort({ createdAt: 1, _id: 1 }).lean<DayVisit[]>()]);
+    const dayId = new Types.ObjectId(id);
+    const [day, visits, said] = await Promise.all([this.load(id), Inspection.find({ inspectionDayId: dayId }).select(VISIT).sort({ createdAt: 1, _id: 1 }).lean<DayVisit[]>(), saidAbout(dayId)]);
+    const visitsOf = byBuyer(visits);
+    const saidTo = byBuyer(said);
+    const now = new Date();
     const can = this.rights(day, user);
     const [buyers, [publicDay], bought] = await Promise.all([
-      visits.length
-        ? Buyer.find({ _id: { $in: visits.map((visit) => visit.buyerId) }, ...(can.canMarkAll ? {} : buyerService.scopeFor(user)) }).select("name nameLower phoneE164 optedOut assignedUserId").sort({ nameLower: 1, _id: 1 }).lean<DayBuyer[]>()
+      visits.length || said.length
+        ? Buyer.find({ _id: { $in: [...visits, ...said].map((row) => row.buyerId) }, ...(can.canMarkAll ? {} : buyerService.scopeFor(user)) }).select("name nameLower phoneE164 optedOut assignedUserId").sort({ nameLower: 1, _id: 1 }).lean<DayBuyer[]>()
         : [],
       this.toPublic([day]),
       this.boughtSince(day, visits),
     ]);
-    const held = day.gates.find((gate) => gate.from <= new Date() && new Date() < gate.endsAt);
+    const held = day.gates.find((gate) => gate.from <= now && now < gate.endsAt);
     const isOwner = user.role === Role.OwnerAdmin;
     const people = [...buyers.map((buyer) => buyer.assignedUserId), ...visits.map((visit) => visit.mark?.byUserId), isOwner ? held?.userId : undefined];
     const names = await userService.namesByIds([...new Set(people.filter(Boolean).map(String))].map((userId) => new Types.ObjectId(userId)));
     const nameOf = (userId?: Types.ObjectId) => userId && names.get(String(userId));
 
-    const visitsOf = new Map<string, DayVisit[]>();
     // Taken off and put back: only the visit that stands.
-    for (const visit of visits) visitsOf.set(String(visit.buyerId), [...(visitsOf.get(String(visit.buyerId)) ?? []), visit]);
     const standing = (buyerId: Types.ObjectId) => {
       const theirs = visitsOf.get(String(buyerId))!;
       return theirs.find((one) => one.isOnDay) ?? theirs[theirs.length - 1];
     };
-    const own = buyers.filter((buyer) => buyerService.canSee(user, buyer)).map((buyer) => standing(buyer._id));
-    const rows = buyers.flatMap((buyer): IPublicDayBuyer[] => {
+    const listed = buyers.filter((buyer) => visitsOf.has(String(buyer._id)));
+    const mine = buyers.filter((buyer) => buyerService.canSee(user, buyer));
+    const own = mine.filter((buyer) => visitsOf.has(String(buyer._id))).map((buyer) => standing(buyer._id));
+    // Theirs only, even with the gate list: that is for marking (§B3).
+    const stands = mine.map((buyer) => ({ buyer, ...standingWith(day, visitsOf.get(String(buyer._id)) ?? [], saidTo.get(String(buyer._id)) ?? [], now) }));
+    const who = (buyer: DayBuyer) => ({ buyer: { id: String(buyer._id), name: buyer.name }, assignedTo: nameOf(buyer.assignedUserId) });
+    const rows = listed.flatMap((buyer): IPublicDayBuyer[] => {
       const visit = standing(buyer._id);
       const isOwn = buyerService.canSee(user, buyer);
       if (!isOwn && !visit.isOnDay) return [];
@@ -434,6 +444,12 @@ class InspectionDayService {
       day: publicDay,
       can,
       buyers: rows,
+      asked: stands.flatMap(({ buyer, askedAt }) => (askedAt ? [{ ...who(buyer), askedAt }] : [])),
+      toTell: stands.filter(({ isToTell }) => isToTell).map(({ buyer, isComing }) => {
+        const gate = contactGate(buyer);
+        const stop = gate.stop ?? (gate.canMessage ? undefined : ContactStop.NoPhone);
+        return { ...who(buyer), isComing, ...(stop && { stop }) };
+      }),
       figures: this.figures(own, bought),
       // Other reps' buyers nobody has marked: how many, never who (correction 9).
       othersNotMarked: can.canClose && !can.canMarkAll ? notMarked(visits) - notMarked(own) : 0,
@@ -491,6 +507,7 @@ class InspectionDayService {
       status: day.status,
       cancelReason: day.cancelReason,
       closedAt: day.closedAt,
+      changedAt: day.status !== InspectionDayStatus.Closed && day.startsAt > new Date() ? day.changedAt : undefined,
       stillToClose: day.status === InspectionDayStatus.Open && day.startsAt < new Date(),
       isMarking: day.status === InspectionDayStatus.Open && opensAt(day) <= new Date(),
       version: day.version,

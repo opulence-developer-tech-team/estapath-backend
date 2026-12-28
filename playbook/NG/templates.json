@@ -73,5 +73,19 @@
       "en": "{{buyer}}, this is {{rep}} from {{company}}. Here is your statement.\n\n{{statement}}",
       "pcm": "{{buyer}}, na {{rep}} from {{company}}. Na your statement be this.\n\n{{statement}}"
     }
+  },
+  "days": {
+    "day_invitation": {
+      "en": "{{buyer}}, this is {{rep}} from {{company}}. There is an inspection of {{estate}} on {{visit_date}} at {{visit_time}}. Would you like to come?\n\nMeet at: {{meeting_point}}",
+      "pcm": "{{buyer}}, na {{rep}} from {{company}}. Inspection dey for {{estate}} on {{visit_date}} by {{visit_time}}. You go like come?\n\nMeet at: {{meeting_point}}"
+    },
+    "day_changed": {
+      "en": "{{buyer}}, this is {{rep}} from {{company}}. The inspection of {{estate}} has changed. It is now {{visit_date}} at {{visit_time}}. Does that suit you?\n\nMeet at: {{meeting_point}}",
+      "pcm": "{{buyer}}, na {{rep}} from {{company}}. The inspection for {{estate}} don change. Now na {{visit_date}} by {{visit_time}}. E dey okay for you?\n\nMeet at: {{meeting_point}}"
+    },
+    "day_cancelled": {
+      "en": "{{buyer}}, this is {{rep}} from {{company}}. The inspection of {{estate}} planned for {{visit_date}} at {{visit_time}} is cancelled. We are sorry. Which day would suit you better?",
+      "pcm": "{{buyer}}, na {{rep}} from {{company}}. The inspection for {{estate}} wey we plan for {{visit_date}} by {{visit_time}} no go hold again. Abeg no vex. Which day go better for you?"
+    }
   }
 }

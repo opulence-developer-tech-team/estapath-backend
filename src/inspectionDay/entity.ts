@@ -32,6 +32,7 @@ const inspectionDaySchema = new Schema<IInspectionDay>(
     gates: { type: [gateSchema], default: [], validate: { validator: (gates: unknown[]) => gates.length <= INSPECTION_DAY.gates, message: "The gate list was given too many times on this day." } },
     closedAt: { type: Date },
     changedAt: { type: Date },
+    detailsVersion: { type: Number, required: true, default: 1 },
     version: { type: Number, required: true, default: 1 },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true, immutable: true },
   },

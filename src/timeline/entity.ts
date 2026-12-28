@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import { ICallLog, IContactState, IConversationMessage, IImportedMessage, IInternalNote, ISystemEvent, ITimelineEvent } from "./interface";
-import { CallDirection, CallOutcome, CallSource, DeliveryStatus, DraftSource, MessageChannel, MessageDirection, MessagePurpose, PaperPurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
+import { CallDirection, CallOutcome, CallSource, DeliveryStatus, DraftSource, DayPurpose, MessageChannel, MessageDirection, MessagePurpose, PaperPurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
 import { ChatMarker, ChatSenderRole } from "../chatImport/enum";
 import { tenantPlugin } from "../plugins/tenant";
 import { appendOnlyPlugin } from "../plugins/appendOnly";
@@ -17,6 +17,8 @@ const timelineSchema = new Schema<ITimelineEvent>(
     actorType: { type: String, enum: Object.values(TimelineActorType), required: true },
     actorUserId: { type: Schema.Types.ObjectId, ref: "User" },
     issuedReceiptId: { type: Schema.Types.ObjectId, ref: "IssuedReceipt" },
+    inspectionDayId: { type: Schema.Types.ObjectId, ref: "InspectionDay" },
+    dayVersion: { type: Number, min: 1 },
   },
   { discriminatorKey: "kind", timestamps: { createdAt: true, updatedAt: false } }
 );
@@ -44,6 +46,8 @@ timelineSchema.index({ organizationId: 1, relatedEntityId: 1 }, { unique: true, 
 
 // Phase 7b (17 §C2): who was sent which receipt.
 timelineSchema.index({ organizationId: 1, issuedReceiptId: 1 }, { partialFilterExpression: { issuedReceiptId: { $exists: true } }, name: "issued_receipt" });
+// Who was asked to a group day, and who has been told of a change.
+timelineSchema.index({ organizationId: 1, inspectionDayId: 1, occurredAt: 1 }, { partialFilterExpression: { inspectionDayId: { $exists: true } }, name: "group_day" });
 
 export const TimelineEvent = mongoose.model<ITimelineEvent>("TimelineEvent", timelineSchema);
 
@@ -126,7 +130,7 @@ export const ConversationMessage = TimelineEvent.discriminator<IConversationMess
     // number.
     body: { type: String, required: true, maxlength: 2000 },
     deliveryStatus: { type: String, enum: Object.values(DeliveryStatus), required: true },
-    purpose: { type: String, enum: [...Object.values(MessagePurpose), ...Object.values(PaperPurpose)], required: true },
+    purpose: { type: String, enum: [...Object.values(MessagePurpose), ...Object.values(PaperPurpose), ...Object.values(DayPurpose)], required: true },
     buyerAsked: { type: Boolean },
     // The day of the statement it carried (17 §C2).
     statementOn: { type: String, match: CALENDAR_DATE },

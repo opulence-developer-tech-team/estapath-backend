@@ -1,11 +1,9 @@
 import { contactGate } from "../buyer/contactGate";
 import { IBuyer } from "../buyer/interface";
-import { buyerTimeZone } from "../buyer/timeZone";
 import { MESSAGE_LIMITS } from "../buyerMessage/constants";
 import { MessageLanguage, PaperMarker } from "../buyerMessage/enum";
 import { buyerCalled } from "../buyerMessage/facts";
-import { quietUntil } from "../buyerMessage/message";
-import { marketConfig } from "../config/market";
+import { sendingTo } from "../buyerMessage/message";
 import { playbookConfig } from "../config/playbook";
 import { IOrganization } from "../organization/interface";
 import { PaperPurpose } from "../timeline/enum";
@@ -28,10 +26,8 @@ interface IStatementWords {
 /** Everything the screen needs to send a paper, or to say a receipt is no longer valid. */
 export const paperMessage = (purpose: PaperPurpose, paper: IReceiptPaper | IStatementWords, buyer: PaperBuyer, user: IUser, organization: IOrganization, now = new Date()): IPaperMessage => {
   const playbook = playbookConfig.get(organization.country);
-  const market = marketConfig.get(organization.country);
   // The buyer may have asked for it: the screen asks that first.
   const gate = contactGate(buyer, { buyerAsked: true });
-  const quiet = market && quietUntil(now, buyerTimeZone(buyer, organization.timezone) ?? organization.timezone, market.quietHours);
   const called = playbook && buyerCalled(buyer.name, playbook.titles);
   const values: Record<PaperMarker, string> = {
     [PaperMarker.Buyer]: called ? `${playbook.greeting} ${called}` : (playbook?.greeting ?? ""),
@@ -47,8 +43,6 @@ export const paperMessage = (purpose: PaperPurpose, paper: IReceiptPaper | IStat
     purpose,
     optedOut: buyer.optedOut,
     texts: playbook ? playbook.languages.map(({ code, label }) => ({ code, label, text: fill(code) })) : [],
-    ...(gate.phoneE164 && { phoneE164: gate.phoneE164 }),
-    ...(gate.canMessage && { whatsapp: `https://wa.me/${gate.phoneE164!.slice(1)}`, sms: `sms:${gate.phoneE164}` }),
-    ...(quiet && { quietUntil: quiet }),
+    ...sendingTo(buyer, gate, organization, now),
   };
 };

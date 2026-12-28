@@ -6,7 +6,7 @@ import { InspectionStatus } from "../inspection/enum";
 import { commonValidator } from "../utils/validator";
 import { INSPECTION_DAY } from "./constants";
 import { DayMark, EarlierVisit } from "./enum";
-import { IAddBuyer, IAddBuyersInput, IArriveInput, ICancelDayInput, IChangeDayInput, ICloseDayInput, IDayBuyerParams, IFindArrivalInput, IGateInput, IGuestsInput, IListDaysQuery, IMakeDayInput, IMarkInput, ITakeOffInput, IUndoInput } from "./interface";
+import { IAddBuyer, IAddBuyersInput, IArriveInput, ICancelDayInput, IChangeDayInput, ICloseDayInput, IDayBuyerParams, IFindArrivalInput, IGateInput, IGuestsInput, IListDaysQuery, IMakeDayInput, IMarkInput, ITakeOffInput, IToldInput, IUndoInput } from "./interface";
 
 const params = commonValidator.idParams("Group day");
 const buyerParams = Joi.object<IDayBuyerParams>({ id: commonValidator.id("Group day").required(), buyerId: commonValidator.id("Buyer").required() });
@@ -84,6 +84,14 @@ class InspectionDayValidator {
 
   public takeOff(req: Request, res: Response, next: NextFunction) {
     return commonValidator.validate({ params: buyerParams, body: Joi.object<ITakeOffInput>({ reason: reason.allow("") }) }, req, res, next);
+  }
+
+  public buyer(req: Request, res: Response, next: NextFunction) {
+    return commonValidator.validate({ params: buyerParams }, req, res, next);
+  }
+
+  public told(req: Request, res: Response, next: NextFunction) {
+    return commonValidator.validate({ params: buyerParams, body: Joi.object<IToldInput>({ version: Joi.number().strict().integer().min(1).required() }) }, req, res, next);
   }
 
   public mark(req: Request, res: Response, next: NextFunction) {

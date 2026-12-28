@@ -111,11 +111,22 @@ const BUDGET: Record<string, number> = {
   "PATCH /inspection-days/:id/buyers/:buyerId": 8,
   "POST /inspection-days/:id/buyers/:buyerId/take-off": 11,
   "GET /inspection-days": 5,
-  "GET /inspection-days/:id": 6,
+  // 6 → 7, and 8 → 9 below, 28 December 2026 (7b.8): what was said to buyers
+  // about the day, for who was asked and who must be told; beside the other
+  // reads, and one however many buyers (17 §C3 allows 9).
+  "GET /inspection-days/:id": 7,
   "PATCH /inspection-days/:id": 11,
   "POST /inspection-days/:id/cancel": 12,
+  // 7b.8.
+  "GET /inspection-days/:id/buyers/:buyerId/message": 6,
+  "POST /buyers/:id/messages/opened (a group day)": 8,
+  "POST /buyers/:id/messages/answer (a group day)": 10,
+  // One read is where they meet, only for a visit on a group day.
+  "GET /daily-list/buyers/:id (on a group day)": 7,
+  "GET /inspection-days/:id (some to be told)": 7,
+  "POST /inspection-days/:id/buyers/:buyerId/told": 11,
   // 7b.7: at the gate, on a day with 50 buyers.
-  "GET /inspection-days/:id (somebody came)": 8,
+  "GET /inspection-days/:id (somebody came)": 9,
   "POST /inspection-days/:id/marks": 11,
   "POST /inspection-days/:id/buyers/:buyerId/undo": 11,
   "POST /inspection-days/:id/arrivals/find": 5,
@@ -600,7 +611,16 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("POST /inspection-days/:id/buyers/:buyerId/take-off", "post", `/api/v1/inspection-days/${groupDay.id}/buyers/${visitors[2]}/take-off`, {});
     await call("GET /inspection-days", "get", "/api/v1/inspection-days");
     await call("GET /inspection-days/:id", "get", `/api/v1/inspection-days/${groupDay.id}`);
+    // 7b.8: somebody asked, somebody told, a reminder that names the meeting point.
+    const invited = (await owner.post("/api/v1/buyers").send({ name: "Budget Invited", phone: "08068000001", source: "referral" })).body.data.buyer.id;
+    const invitation = await call("GET /inspection-days/:id/buyers/:buyerId/message", "get", `/api/v1/inspection-days/${groupDay.id}/buyers/${invited}/message`);
+    const inviteKey = key();
+    await call("POST /buyers/:id/messages/opened (a group day)", "post", `/api/v1/buyers/${invited}/messages/opened`, { key: inviteKey, purpose: "day_invitation", channel: "whatsapp", words: invitation.message.texts[0].text, source: "template", edited: false, inspectionDayId: groupDay.id, dayVersion: invitation.dayVersion });
+    await call("POST /buyers/:id/messages/answer (a group day)", "post", `/api/v1/buyers/${invited}/messages/answer`, { key: inviteKey, answer: "sent", followUp: { choice: "keep" } });
+    await call("GET /daily-list/buyers/:id (on a group day)", "get", `/api/v1/daily-list/buyers/${visitors[1]}`);
     await call("PATCH /inspection-days/:id", "patch", `/api/v1/inspection-days/${groupDay.id}`, { ...dayBody, startsAt: new Date(Date.now() + 6 * 86_400_000).toISOString(), version: 1 });
+    await call("GET /inspection-days/:id (some to be told)", "get", `/api/v1/inspection-days/${groupDay.id}`);
+    await call("POST /inspection-days/:id/buyers/:buyerId/told", "post", `/api/v1/inspection-days/${groupDay.id}/buyers/${visitors[1]}/told`, { version: 2 });
     await call("POST /inspection-days/:id/cancel", "post", `/api/v1/inspection-days/${groupDay.id}/cancel`, { reason: "Rain" });
 
     // On the day (7b.7): a mark, an undo, an arrival, closing with 50 left.

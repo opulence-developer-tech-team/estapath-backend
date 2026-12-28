@@ -1,10 +1,14 @@
 import { IContactGate } from "../buyer/contactGate";
 import { PreferredChannel } from "../buyer/enum";
+import { IBuyer } from "../buyer/interface";
+import { buyerTimeZone } from "../buyer/timeZone";
+import { marketConfig } from "../config/market";
 import { IPlaybook } from "../config/playbook";
 import { followUpFor } from "../dailyList/followUp";
 import { DailyBuyer } from "../dailyList/interface";
 import { MessageChannel, MessagePurpose } from "../timeline/enum";
 import { IMarket } from "../market/interface";
+import { IOrganization } from "../organization/interface";
 import { MessageLanguage } from "./enum";
 import { factsFor } from "./facts";
 import { IMessageContext, IMessageFacts, IPublicMessage } from "./interface";
@@ -42,6 +46,17 @@ export const quietUntil = (now: Date, timeZone: string, { start, end }: IMarket[
   if (!quiet) return undefined;
   const [hour, minute] = end.split(":").map(Number);
   return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+};
+
+/** Whose chat to choose, the links their number allows, and whether it is late for them. */
+export const sendingTo = (buyer: Pick<IBuyer, "locationType" | "timezone" | "countryCode">, { phoneE164, canMessage }: IContactGate, organization: Pick<IOrganization, "timezone" | "country">, now: Date) => {
+  const market = marketConfig.get(organization.country);
+  const quiet = market && quietUntil(now, buyerTimeZone(buyer, organization.timezone) ?? organization.timezone, market.quietHours);
+  return {
+    ...(phoneE164 && { phoneE164 }),
+    ...(phoneE164 && canMessage && { whatsapp: `https://wa.me/${phoneE164.slice(1)}`, sms: `sms:${phoneE164}` }),
+    ...(quiet && { quietUntil: quiet }),
+  };
 };
 
 /** Every kind of message that fits this buyer now, first the one to offer. */

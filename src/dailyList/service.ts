@@ -3,6 +3,9 @@ import { Buyer } from "../buyer/entity";
 import { BuyerStage } from "../buyer/enum";
 import { Inspection } from "../inspection/entity";
 import { InspectionStatus } from "../inspection/enum";
+import { IInspection } from "../inspection/interface";
+import { InspectionDay } from "../inspectionDay/entity";
+import { IInspectionDay } from "../inspectionDay/interface";
 import { Sale } from "../sale/entity";
 import { ISale } from "../sale/interface";
 import { SaleAccount } from "../saleAccount/entity";
@@ -351,14 +354,24 @@ class DailyListService {
 
   // Their visits still to come or to record, and those that ended lately: a
   // message after one is offered for a week (15 §6.1).
-  private async visits(buyerId: Types.ObjectId, now: Date) {
+  // `openedAt`: when the message left the page, if not now.
+  private async visits(buyerId: Types.ObjectId, now: Date, openedAt = now): Promise<(DailyInspection & MessageVisit)[]> {
     const since = new Date(now.getTime() - MESSAGE_LIMITS.afterVisitDays * DAY_MS);
-    return Inspection.find({
+    const visits = await Inspection.find({
       buyerId,
       $or: [{ status: InspectionStatus.Scheduled }, { status: { $in: [InspectionStatus.Completed, InspectionStatus.NoShow] }, statusChangedAt: { $gte: since } }],
     })
-      .select("buyerId estateId unitId scheduledAt status statusChangedAt")
-      .lean<(DailyInspection & MessageVisit)[]>();
+      .select("buyerId estateId unitId scheduledAt status statusChangedAt inspectionDayId isOnDay")
+      .lean<(DailyInspection & MessageVisit & Pick<IInspection, "inspectionDayId" | "isOnDay">)[]>();
+    // Where they meet, for one still to come on a group day (17 §B6).
+    const onDays = visits.filter((visit) => visit.isOnDay && visit.status === InspectionStatus.Scheduled);
+    if (!onDays.length) return visits;
+    const days = await InspectionDay.find({ _id: { $in: onDays.map((visit) => visit.inspectionDayId!) } }).select("meetingPoint version changedAt").lean<Pick<IInspectionDay, "_id" | "meetingPoint" | "version" | "changedAt">[]>();
+    const dayById = new Map(days.map((day) => [String(day._id), day]));
+    return visits.map((visit) => {
+      const day = visit.isOnDay && dayById.get(String(visit.inspectionDayId));
+      return day ? { ...visit, day: { id: day._id, meetingPoint: day.meetingPoint, version: day.changedAt && day.changedAt > openedAt ? undefined : day.version } } : visit;
+    });
   }
 
   private messageContext(input: {
@@ -396,12 +409,12 @@ class DailyListService {
   }
 
   /** What a message of this kind is about now, kept with it: ids only. */
-  public async about(user: IUser, organization: IOrganization, buyerId: string, purpose: MessagePurpose, now = new Date()): Promise<IMessageAbout> {
+  public async about(user: IUser, organization: IOrganization, buyerId: string, purpose: MessagePurpose, openedAt?: Date, now = new Date()): Promise<IMessageAbout> {
     const instalment = INSTALMENT_PURPOSES.includes(purpose);
     if (!instalment && !VISIT_PURPOSES.includes(purpose)) return {};
     const buyer = await Buyer.findOne({ _id: buyerId, ...buyerService.scopeFor(user) }).select(OPEN_FIELDS).lean<IOpenBuyer>();
     if (!buyer) return {};
-    const [visits, { sales }] = await Promise.all([instalment ? [] : this.visits(buyer._id, now), instalment ? this.money([buyer], now, organization.timezone, true) : { sales: [] }]);
+    const [visits, { sales }] = await Promise.all([instalment ? [] : this.visits(buyer._id, now, openedAt), instalment ? this.money([buyer], now, organization.timezone, true) : { sales: [] }]);
     const context = this.messageContext({ user, organization, buyer, visits, sales, contacts: [], now, units: new Map(), estates: new Map() });
     return factsFor(purpose, context, [], "")?.about ?? {};
   }

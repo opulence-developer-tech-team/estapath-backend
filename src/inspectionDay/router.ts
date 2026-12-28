@@ -70,6 +70,20 @@ InspectionDayRouter.patch("/:id/buyers/:buyerId", [inspectionDayValidator.guests
 InspectionDayRouter.post("/:id/buyers/:buyerId/take-off", [inspectionDayValidator.takeOff, idempotencyKey], handle(inspectionDayController.takeOff));
 
 /**
+ * @route GET /api/v1/inspection-days/:id/buyers/:buyerId/message
+ * @desc What to say to this buyer now: an invitation, that the day changed, or that it is off
+ * @access Owner/Admin; the buyer's sales rep
+ */
+InspectionDayRouter.get("/:id/buyers/:buyerId/message", [inspectionDayValidator.buyer], handle(inspectionDayController.message));
+
+/**
+ * @route POST /api/v1/inspection-days/:id/buyers/:buyerId/told
+ * @desc "I've told them" about the change, some other way (Idempotency-Key header)
+ * @access Owner/Admin; the buyer's sales rep
+ */
+InspectionDayRouter.post("/:id/buyers/:buyerId/told", [inspectionDayValidator.told, idempotencyKey], handle(inspectionDayController.told));
+
+/**
  * @route POST /api/v1/inspection-days/:id/marks
  * @desc Came or Didn't come, for one buyer; one kept on a phone may arrive late (Idempotency-Key header)
  * @access Owner/Admin; the buyer's sales rep; whoever has the gate list

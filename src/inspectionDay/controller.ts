@@ -2,8 +2,9 @@ import { Response } from "express";
 import { utils } from "../utils";
 import { MessageResponse, RequestSource } from "../utils/enum";
 import { CustomRequest, IQueryId } from "../utils/interface";
-import { IAddBuyersInput, IArriveInput, ICancelDayInput, IChangeDayInput, ICloseDayInput, IDayBuyerParams, IFindArrivalInput, IGateInput, IGuestsInput, IInspectionDay, IListDaysQuery, IMakeDayInput, IMarkInput, ITakeOffInput, IUndoInput } from "./interface";
+import { IAddBuyersInput, IArriveInput, ICancelDayInput, IChangeDayInput, ICloseDayInput, IDayBuyerParams, IFindArrivalInput, IGateInput, IGuestsInput, IInspectionDay, IListDaysQuery, IMakeDayInput, IMarkInput, ITakeOffInput, IToldInput, IUndoInput } from "./interface";
 import { inspectionDayMarkService } from "./marks";
+import { inspectionDayMessageService } from "./messages";
 import { inspectionDayService } from "./service";
 
 const ok = (res: Response, status: number, description: string, data: unknown) => utils.customResponse({ status, res, message: MessageResponse.Success, description, data });
@@ -49,6 +50,18 @@ class InspectionDayController {
     const { guests }: IGuestsInput = req.body;
     const day = await inspectionDayService.setGuests(req.user!, id, buyerId, guests);
     return ok(res, 200, "Saved.", { seats: day.seats, seatsTaken: day.seatsTaken });
+  }
+
+  public async message(req: CustomRequest, res: Response) {
+    const { id, buyerId } = utils.input<IDayBuyerParams>(res, RequestSource.Params);
+    return ok(res, 200, "Message ready.", await inspectionDayMessageService.ready(req.user!, req.organization!, id, buyerId));
+  }
+
+  public async told(req: CustomRequest, res: Response) {
+    const { id, buyerId } = utils.input<IDayBuyerParams>(res, RequestSource.Params);
+    const { version }: IToldInput = req.body;
+    await inspectionDayMessageService.told(req.user!, id, buyerId, version);
+    return ok(res, 201, "Saved.", {});
   }
 
   public async mark(req: CustomRequest, res: Response) {

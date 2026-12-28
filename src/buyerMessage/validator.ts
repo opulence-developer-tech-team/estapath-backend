@@ -1,7 +1,7 @@
 import Joi from "joi";
 import { NextFunction, Request, Response } from "express";
 import { followUpSchema } from "../buyer/followUp";
-import { DraftSource, MessageChannel, MessagePurpose, PaperPurpose } from "../timeline/enum";
+import { DayPurpose, DraftSource, MessageChannel, MessagePurpose, PaperPurpose } from "../timeline/enum";
 import { commonValidator } from "../utils/validator";
 import { MESSAGE_LIMITS } from "./constants";
 import { MessageAnswer, MessageLanguage } from "./enum";
@@ -13,6 +13,9 @@ const key = Joi.string().guid({ version: "uuidv4", separator: "-" }).lowercase()
 // goes through the share sheet.
 const PAPERS = Object.values(PaperPurpose);
 const RECEIPTS = [PaperPurpose.PaymentReceipt, PaperPurpose.ReceiptNotValid];
+// And only one about a group day names the day (17 §B6).
+const DAYS = Object.values(DayPurpose);
+const forDay = (schema: Joi.Schema) => Joi.when("purpose", { is: Joi.valid(...DAYS), then: schema.required(), otherwise: Joi.forbidden() });
 const forPaper = <T extends Joi.Schema>(schema: T) => Joi.when("purpose", { is: Joi.valid(...PAPERS), then: schema, otherwise: Joi.forbidden() });
 const words = (longest: number) =>
   Joi.string().trim().min(1).max(longest).required().messages({
@@ -21,13 +24,15 @@ const words = (longest: number) =>
     "string.max": `The message must be at most ${longest} characters.`,
   });
 const message = {
-  purpose: Joi.string().valid(...Object.values(MessagePurpose), ...PAPERS).required(),
+  purpose: Joi.string().valid(...Object.values(MessagePurpose), ...PAPERS, ...DAYS).required(),
   channel: Joi.string()
     .valid(...Object.values(MessageChannel))
     .when("purpose", { is: Joi.valid(PaperPurpose.PaymentReceipt, PaperPurpose.BuyerStatement), otherwise: Joi.invalid(MessageChannel.Shared) })
     .required(),
   issuedReceiptId: Joi.when("purpose", { is: Joi.valid(...RECEIPTS), then: commonValidator.id("Receipt").required(), otherwise: Joi.forbidden() }),
   statementId: Joi.when("purpose", { is: PaperPurpose.BuyerStatement, then: commonValidator.id("Statement").required(), otherwise: Joi.forbidden() }),
+  inspectionDayId: forDay(commonValidator.id("Group day")),
+  dayVersion: forDay(Joi.number().strict().integer().min(1)),
   buyerAsked: forPaper(Joi.boolean().strict()),
   words: Joi.when("purpose", { is: Joi.valid(...PAPERS), then: words(MESSAGE_LIMITS.paperText), otherwise: words(MESSAGE_LIMITS.text) }),
   source: Joi.string().valid(...Object.values(DraftSource)).required(),

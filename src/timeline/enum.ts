@@ -51,6 +51,8 @@ export enum SystemEventType {
   MessageMarkedNotSent = "message_marked_not_sent",
   // Phase 7b (17 §A2): a person told the buyer their receipt is no longer true.
   ToldReceiptInvalid = "told_receipt_invalid",
+  // Phase 7b (17 §B5): a person told the buyer the group day changed, or is off.
+  ToldDayChanged = "told_day_changed",
 }
 
 export enum CallDirection {
@@ -91,6 +93,15 @@ export enum PaperPurpose {
   PaymentReceipt = "payment_receipt",
   ReceiptNotValid = "receipt_not_valid",
   BuyerStatement = "buyer_statement",
+}
+
+// Phase 7b (17 §B6): messages about a group day. Plain templates, never worded
+// by the AI. Like a paper, they leave the next follow-up as it is: the day's
+// own page keeps the list of who was asked and who must be told.
+export enum DayPurpose {
+  Invitation = "day_invitation",
+  Changed = "day_changed",
+  Cancelled = "day_cancelled",
 }
 
 export enum MessageDirection {
