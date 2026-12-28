@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import config from "../../src/config";
 import { dbConnectOptions, watchCommands } from "../../src/config/db";
 import Logging from "../../src/utils/loggin";
+import { requestContext } from "../../src/utils/requestContext";
 import { zonedTime } from "../../src/utils/zonedTime";
 import { importJobs } from "../../src/importBatch/jobs";
 import { chatImportJobs } from "../../src/chatImport/jobs";
@@ -199,7 +200,7 @@ const BUDGET: Record<string, number> = {
 };
 
 const lines: string[] = [];
-const counts: [string, number][] = [];
+const counts: [string, number, string[]][] = [];
 // The reads the main screens make, to check each one's query plan.
 interface IRead {
   endpoint: string;
@@ -225,6 +226,23 @@ const queriesFor = (method: string, path: string) => {
   return Number(count);
 };
 
+// Each request's database commands and their collections, by request id: a
+// count alone can't say which one was new (28 December 2026: "POST /buyers"
+// was once over its budget and nobody could see why). Names only, no values.
+const commandsOf = new Map<string, string[]>();
+const watchNames = () => {
+  mongoose.connection.getClient().on("commandStarted", ({ commandName, command }) => {
+    const id = requestContext.get()?.requestId;
+    if (!id) return;
+    const on = commandName === "getMore" ? command.collection : command[commandName];
+    commandsOf.set(id, [...(commandsOf.get(id) ?? []), typeof on === "string" ? `${commandName} ${on}` : commandName]);
+  });
+};
+
+// Every call over its budget, with what it asked the database, in order.
+const overBudget = (budget: Record<string, number>) =>
+  counts.filter(([name, count]) => budget[name] !== undefined && count > budget[name]).map(([name, count, commands]) => `${name}: ${count} > ${budget[name]}: ${commands.join(", ")}`);
+
 let owner: TestAgent;
 
 // Calls the endpoint, checks its status, and records its round trips under `name`.
@@ -235,7 +253,7 @@ const call = async (name: string, method: "get" | "post" | "patch" | "put", path
   const res = await (body ? req.send(body) : req);
   expect(res.status, `${name}: ${res.body.description}`).toBe(status);
   reading = null;
-  counts.push([name, queriesFor(method.toUpperCase(), path.split("?")[0])]);
+  counts.push([name, queriesFor(method.toUpperCase(), path.split("?")[0]), commandsOf.get(res.headers["x-request-id"] as string) ?? []]);
   return res.body.data;
 };
 
@@ -253,6 +271,7 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await mongoose.disconnect();
     await mongoose.connect(config.db.uri, { ...dbConnectOptions(), monitorCommands: true });
     watchCommands();
+    watchNames();
     vi.spyOn(Logging, "info").mockImplementation((message: unknown) => {
       if (typeof message === "string") lines.push(message);
     });
@@ -358,8 +377,9 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await owner.patch(`/api/v1/property-info/${draft}/approve`);
     const slug = (await owner.patch(`/api/v1/estates/${estate.id}/page`).send({ published: true })).body.data.estate.page.url.split("/e/")[1];
     const visitor = newAgent();
-    expect((await visitor.get(`/api/v1/public/estate-pages/${slug}`)).status).toBe(200);
-    counts.push(["GET /public/estate-pages/:slug", queriesFor("GET", `/api/v1/public/estate-pages/${slug}`)]);
+    const page = await visitor.get(`/api/v1/public/estate-pages/${slug}`);
+    expect(page.status).toBe(200);
+    counts.push(["GET /public/estate-pages/:slug", queriesFor("GET", `/api/v1/public/estate-pages/${slug}`), commandsOf.get(page.headers["x-request-id"] as string) ?? []]);
 
     // 5d: a buyer with 20,000 imported messages (the most one import saves).
     const { buyer: chatBuyer } = await owner.post("/api/v1/buyers").set("Idempotency-Key", key()).send({ name: "Budget Chat Buyer", phone: "08079000001", source: "referral" }).then((res) => res.body.data);
@@ -377,7 +397,7 @@ describe("database round trips per endpoint (main screens and money actions)", (
     reading = null;
     const chatUpload = await owner.post("/api/v1/chat-imports").query(chatQuery).set("Idempotency-Key", key()).set("Content-Type", "application/octet-stream").send(chatFile);
     expect(chatUpload.status, chatUpload.body.description).toBe(201);
-    counts.push(["POST /chat-imports", queriesFor("POST", "/api/v1/chat-imports")]);
+    counts.push(["POST /chat-imports", queriesFor("POST", "/api/v1/chat-imports"), commandsOf.get(chatUpload.headers["x-request-id"] as string) ?? []]);
     const chatImport = chatUpload.body.data.chatImport;
     const roles = chatImport.senders.map((sender: { index: number; label: string }) => ({ index: sender.index, role: sender.label === "Ada Okafor" ? "staff" : "buyer" }));
     await call("POST /chat-imports/:id/confirm", "post", `/api/v1/chat-imports/${chatImport.id}/confirm`, { roles }, 202);
@@ -483,9 +503,18 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /metrics/rows (collected)", "get", "/api/v1/metrics/rows?metric=collected");
     await call("GET /metrics/rows (overdue)", "get", "/api/v1/metrics/rows?metric=overdue");
 
-    const over = counts.filter(([name, count]) => BUDGET[name] !== undefined && count > BUDGET[name]).map(([name, count]) => `${name}: ${count} > ${BUDGET[name]}`);
-    expect(over).toEqual([]);
+    expect(overBudget(BUDGET)).toEqual([]);
     expect(Object.keys(BUDGET).filter((name) => !counts.some(([counted]) => counted === name))).toEqual([]);
+  });
+
+  it("a broken budget names every query the request made", () => {
+    const [, count, commands] = counts.find(([name]) => name === "POST /buyers")!;
+    expect(commands).toHaveLength(count);
+    const [said] = overBudget({ "POST /buyers": count - 1 });
+    expect(said).toContain(`POST /buyers: ${count} > ${count - 1}: `);
+    expect(said).toContain("insert buyers");
+    expect(said).toContain("commitTransaction");
+    expect(said).not.toMatch(/Budget Buyer|0807/);
   });
 
   // Every read of the main screens uses an index: no collection scan (Part B).
