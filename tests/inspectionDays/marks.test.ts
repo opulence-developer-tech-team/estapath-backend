@@ -11,6 +11,7 @@ import { InspectionStatus } from "../../src/inspection/enum";
 import { InspectionDay } from "../../src/inspectionDay/entity";
 import { InspectionDayStatus } from "../../src/inspectionDay/enum";
 import { IPublicDayPage, IPublicInspectionDay } from "../../src/inspectionDay/interface";
+import { inspectionDayService } from "../../src/inspectionDay/service";
 import { SystemEvent } from "../../src/timeline/entity";
 import { SystemEventType } from "../../src/timeline/enum";
 import { inviteSalesRep, newAgent, signedInPlatformAdmin, signUpVerified } from "../helpers/api";
@@ -271,6 +272,26 @@ describe("a mark that arrives late (correction 10)", () => {
     expect(made!.lateAt!.getTime() - made!.at.getTime()).toBe(2 * HOUR);
     expect(statusChangedAt).toEqual(made!.at);
     expect(await lines(buyer, { "data.late": true, "data.tappedAt": made!.at.toISOString() })).toBe(1);
+  });
+
+  it("a slow server doesn't make a tap later than it was: the time runs back from when the request arrived", async () => {
+    const [day, before, after] = [await makeDay(), await addBuyer(ada), await addBuyer(ada)];
+    await put(day.id, before, after);
+    ok(await close(ada, day.id));
+    const closedAt = (await inOrg(() => InspectionDay.findById(day.id).lean()))!.closedAt!.getTime();
+    // A tap that long after the day was closed, sent now, and a day that takes 700 ms to read.
+    const sent = async (buyer: string, afterClosing: number) => {
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, closedAt + afterClosing - Date.now())));
+      const load = inspectionDayService.load.bind(inspectionDayService);
+      vi.spyOn(inspectionDayService, "load").mockImplementationOnce(async (...args) => {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        return load(...args);
+      });
+      return mark(ada, day.id, buyer, "came", "scheduled", Date.now() - closedAt - afterClosing);
+    };
+    ok(await sent(before, -300));
+    expect((await visitOf(day.id, before)).mark!.at.getTime()).toBeLessThan(closedAt);
+    expect(said(await sent(after, 100))).toEqual([409, "mark_not_saved", "The day was already closed when this was tapped."]);
   });
 
   it("refused, with the reason: tapped after closing, marked since, over 48 hours, before the day", async () => {

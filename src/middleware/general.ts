@@ -60,9 +60,10 @@ export default class GeneralMiddleware {
     const requestId = crypto.randomUUID();
     res.setHeader("X-Request-Id", requestId);
     const db = config.db.monitorCommands ? { queries: 0, timeMs: 0, commands: [] } : undefined;
+    const arrivedAt = Date.now();
     // A write must commit before the browser stops waiting (A1).
-    const deadline = SAFE_METHODS.includes(req.method) ? undefined : Date.now() + config.http.writeDeadlineMs;
-    requestContext.run({ requestId, scope: ContextScope.Organization, db, deadline }, () => next());
+    const deadline = SAFE_METHODS.includes(req.method) ? undefined : arrivedAt + config.http.writeDeadlineMs;
+    requestContext.run({ requestId, scope: ContextScope.Organization, db, arrivedAt, deadline }, () => next());
   };
 
   // One line when a request starts and one when it ends, both with the

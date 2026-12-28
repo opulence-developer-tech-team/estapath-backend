@@ -20,6 +20,7 @@ import { userService } from "../user/service";
 import { MessageResponse } from "../utils/enum";
 import { AppError, duplicateAs409 } from "../utils/error";
 import { phoneUtil } from "../utils/phone";
+import { requestContext } from "../utils/requestContext";
 import { transactionUtil } from "../utils/transaction";
 import { INSPECTION_DAY } from "./constants";
 import { InspectionDay } from "./entity";
@@ -94,7 +95,10 @@ class InspectionDayMarkService {
     return transactionUtil.run(async (session) => {
       const { day, buyer, visit, isOwn } = await this.forGate(user, id, input.buyerId, session);
       const now = new Date();
-      const tappedAt = new Date(now.getTime() - input.tappedAgoMs);
+      // Back from when the request arrived, not from now: signing in and
+      // reading the day take time, and must not make the tap look later.
+      const arrivedAt = new Date(requestContext.arrivedAt());
+      const tappedAt = new Date(arrivedAt.getTime() - input.tappedAgoMs);
 
       // A tap that waited on the phone (correction 10): judged by what this
       // person was allowed when they tapped.
@@ -121,7 +125,7 @@ class InspectionDayMarkService {
         status: target,
         statusChangedAt: tappedAt,
         outcome: undefined,
-        mark: { at: tappedAt, byUserId: user._id, ...(isLate && { lateAt: now }), ...(isHere && stageMove(buyer, BuyerStage.InspectionCompleted, now)) },
+        mark: { at: tappedAt, byUserId: user._id, ...(isLate && { lateAt: arrivedAt }), ...(isHere && stageMove(buyer, BuyerStage.InspectionCompleted, now)) },
       });
       await visit.save({ session });
       if (isHere) await advanceStage(buyer, BuyerStage.InspectionCompleted, "inspection", session, now);

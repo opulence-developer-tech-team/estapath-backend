@@ -26,6 +26,11 @@ class RequestContextUtil {
     if (context) context.deadline = deadline;
   }
 
+  // When the request reached the server, before anything was read for it.
+  public arrivedAt() {
+    return storage.getStore()?.arrivedAt ?? Date.now();
+  }
+
   public deadlinePassed() {
     const deadline = storage.getStore()?.deadline;
     return deadline !== undefined && Date.now() > deadline;
@@ -84,6 +89,7 @@ class RequestContextUtil {
         actorType: parent?.actorType ?? ActorType.System,
         actorId: parent?.actorId,
         db: parent?.db,
+        arrivedAt: parent?.arrivedAt,
         deadline: parent?.deadline,
         ...overrides,
         scope: ContextScope.Organization,
