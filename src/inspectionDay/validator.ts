@@ -1,10 +1,12 @@
 import Joi from "joi";
 import { NextFunction, Request, Response } from "express";
+import { BUYER_LIMITS, MANUAL_SOURCES } from "../buyer/constants";
 import { INSPECTION_LIMITS } from "../inspection/constants";
+import { InspectionStatus } from "../inspection/enum";
 import { commonValidator } from "../utils/validator";
 import { INSPECTION_DAY } from "./constants";
-import { EarlierVisit } from "./enum";
-import { IAddBuyer, IAddBuyersInput, ICancelDayInput, IChangeDayInput, IDayBuyerParams, IGuestsInput, IListDaysQuery, IMakeDayInput, ITakeOffInput } from "./interface";
+import { DayMark, EarlierVisit } from "./enum";
+import { IAddBuyer, IAddBuyersInput, IArriveInput, ICancelDayInput, IChangeDayInput, ICloseDayInput, IDayBuyerParams, IFindArrivalInput, IGateInput, IGuestsInput, IListDaysQuery, IMakeDayInput, IMarkInput, ITakeOffInput, IUndoInput } from "./interface";
 
 const params = commonValidator.idParams("Group day");
 const buyerParams = Joi.object<IDayBuyerParams>({ id: commonValidator.id("Group day").required(), buyerId: commonValidator.id("Buyer").required() });
@@ -15,6 +17,11 @@ const guests = Joi.number()
   .min(0)
   .max(INSPECTION_LIMITS.guests)
   .messages({ "any.required": "How many come with them?", "number.base": "How many come with them?", "number.integer": "How many come with them?", "number.min": "How many come with them?", "number.max": `At most ${INSPECTION_LIMITS.guests} can come with one buyer.` });
+
+const seen = Joi.string().valid(...Object.values(InspectionStatus)).required();
+const BAD_PHONE = "Please enter a valid phone number.";
+const phone = Joi.string().trim().min(1).max(30).pattern(/^[\d\s+().-]+$/).messages({ "any.required": "Please enter a phone number.", "string.empty": "Please enter a phone number.", "string.max": BAD_PHONE, "string.pattern.base": BAD_PHONE });
+const NEW_BUYER = { is: Joi.exist(), then: Joi.forbidden(), otherwise: Joi.required() };
 
 const dayFields = {
   startsAt: Joi.date().iso().required().messages({ "any.required": "Please choose the date and time.", "date.base": "Please choose a valid date and time.", "date.format": "Please choose a valid date and time." }),
@@ -77,6 +84,46 @@ class InspectionDayValidator {
 
   public takeOff(req: Request, res: Response, next: NextFunction) {
     return commonValidator.validate({ params: buyerParams, body: Joi.object<ITakeOffInput>({ reason: reason.allow("") }) }, req, res, next);
+  }
+
+  public mark(req: Request, res: Response, next: NextFunction) {
+    const body = Joi.object<IMarkInput>({
+      buyerId: commonValidator.id("Buyer").required(),
+      mark: Joi.string().valid(...Object.values(DayMark)).required(),
+      seen,
+      // Never negative: a tap can't be in the future. A year at most, so it
+      // stays a date; what is too old is refused with the reason.
+      tappedAgoMs: Joi.number().strict().integer().min(0).max(INSPECTION_LIMITS.aheadMs).required(),
+    });
+    return commonValidator.validate({ params, body }, req, res, next);
+  }
+
+  public undo(req: Request, res: Response, next: NextFunction) {
+    return commonValidator.validate({ params: buyerParams, body: Joi.object<IUndoInput>({ seen }) }, req, res, next);
+  }
+
+  public findArrival(req: Request, res: Response, next: NextFunction) {
+    return commonValidator.validate({ params, body: Joi.object<IFindArrivalInput>({ phone: phone.required() }) }, req, res, next);
+  }
+
+  public arrive(req: Request, res: Response, next: NextFunction) {
+    const body = Joi.object<IArriveInput>({
+      guests: guests.default(0),
+      buyerId: commonValidator.id("Buyer"),
+      phone: phone.when("buyerId", NEW_BUYER),
+      name: Joi.string().trim().min(1).max(BUYER_LIMITS.name).when("buyerId", NEW_BUYER).messages({ "any.required": "Please enter their name.", "string.empty": "Please enter their name.", "string.max": `Name must be at most ${BUYER_LIMITS.name} characters.` }),
+      source: Joi.string().valid(...MANUAL_SOURCES).when("buyerId", NEW_BUYER).messages({ "any.required": "Please choose how they heard about you.", "any.only": "Please choose how they heard about you." }),
+      assignedUserId: commonValidator.id("Team member").allow(null),
+    });
+    return commonValidator.validate({ params, body }, req, res, next);
+  }
+
+  public close(req: Request, res: Response, next: NextFunction) {
+    return commonValidator.validate({ params, body: Joi.object<ICloseDayInput>({ markRest: Joi.boolean().strict().required() }) }, req, res, next);
+  }
+
+  public gate(req: Request, res: Response, next: NextFunction) {
+    return commonValidator.validate({ params, body: Joi.object<IGateInput>({ userId: commonValidator.id("Team member").allow(null).required() }) }, req, res, next);
   }
 }
 

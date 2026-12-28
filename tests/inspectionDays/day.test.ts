@@ -298,9 +298,9 @@ describe("what each person reads (§B3)", () => {
     expect(JSON.stringify(forAda)).not.toContain("Hidden");
     expect((await page(day.id)).buyers).toHaveLength(2);
     expect([forAda.can, (await page(day.id, bayo)).can, (await page(day.id)).can]).toEqual([
-      { canChange: false, canClose: true, canMarkAll: false },
-      { canChange: false, canClose: false, canMarkAll: false },
-      { canChange: true, canClose: true, canMarkAll: true },
+      { canChange: false, canClose: true, canMarkAll: false, canReopen: false },
+      { canChange: false, canClose: false, canMarkAll: false, canReopen: false },
+      { canChange: true, canClose: true, canMarkAll: true, canReopen: false },
     ]);
   });
 

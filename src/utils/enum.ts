@@ -27,6 +27,13 @@ export enum MessageResponse {
   // This visit is on a group day: moving it takes the buyer off the day.
   // data.day has when; send again with leaveDay to go on (17 §B5).
   OnGroupDay = "on_group_day",
+  // Somebody else marked this buyer first: data has how; send again with what
+  // the person has now seen to change it (17 §B4).
+  MarkedAlready = "marked_already",
+  // A mark that can't be saved at all: said on the phone until it is read.
+  MarkNotSaved = "mark_not_saved",
+  // The person at the gate is on the list already.
+  OnTheList = "on_the_list",
 }
 
 export enum ErrorName {

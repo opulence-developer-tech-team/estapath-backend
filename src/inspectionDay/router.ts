@@ -68,3 +68,52 @@ InspectionDayRouter.patch("/:id/buyers/:buyerId", [inspectionDayValidator.guests
  * @access Owner/Admin; the buyer's sales rep
  */
 InspectionDayRouter.post("/:id/buyers/:buyerId/take-off", [inspectionDayValidator.takeOff, idempotencyKey], handle(inspectionDayController.takeOff));
+
+/**
+ * @route POST /api/v1/inspection-days/:id/marks
+ * @desc Came or Didn't come, for one buyer; one kept on a phone may arrive late (Idempotency-Key header)
+ * @access Owner/Admin; the buyer's sales rep; whoever has the gate list
+ */
+InspectionDayRouter.post("/:id/marks", [inspectionDayValidator.mark, idempotencyKey], handle(inspectionDayController.mark));
+
+/**
+ * @route POST /api/v1/inspection-days/:id/buyers/:buyerId/undo
+ * @desc A mark made by mistake; someone who arrived without a booking leaves the day (Idempotency-Key header)
+ * @access Owner/Admin; the buyer's sales rep; whoever has the gate list
+ */
+InspectionDayRouter.post("/:id/buyers/:buyerId/undo", [inspectionDayValidator.undo, idempotencyKey], handle(inspectionDayController.undo));
+
+/**
+ * @route POST /api/v1/inspection-days/:id/arrivals/find
+ * @desc Whose number somebody at the gate gave; saves nothing (a POST keeps the number out of the address)
+ * @access Everyone on the team
+ */
+InspectionDayRouter.post("/:id/arrivals/find", [inspectionDayValidator.findArrival], handle(inspectionDayController.findArrival));
+
+/**
+ * @route POST /api/v1/inspection-days/:id/arrivals
+ * @desc Someone else came: on the list and Came, with the buyer when they are new (Idempotency-Key header)
+ * @access Everyone on the team, for buyers they may mark
+ */
+InspectionDayRouter.post("/:id/arrivals", [inspectionDayValidator.arrive, idempotencyKey], handle(inspectionDayController.arrive));
+
+/**
+ * @route POST /api/v1/inspection-days/:id/close
+ * @desc Close the day; those not marked become Didn't come, or are left to their reps (Idempotency-Key header)
+ * @access Owner/Admin; the person in charge
+ */
+InspectionDayRouter.post("/:id/close", [inspectionDayValidator.close, idempotencyKey], handle(inspectionDayController.close));
+
+/**
+ * @route POST /api/v1/inspection-days/:id/reopen
+ * @desc Open a closed day again (Idempotency-Key header)
+ * @access Owner/Admin
+ */
+InspectionDayRouter.post("/:id/reopen", [inspectionDayValidator.dayId, idempotencyKey], handle(inspectionDayController.reopen));
+
+/**
+ * @route PATCH /api/v1/inspection-days/:id/gate
+ * @desc Who can mark everyone on this day; nobody turns it off
+ * @access Owner/Admin
+ */
+InspectionDayRouter.patch("/:id/gate", [inspectionDayValidator.gate], handle(inspectionDayController.gate));

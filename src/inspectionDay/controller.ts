@@ -2,7 +2,8 @@ import { Response } from "express";
 import { utils } from "../utils";
 import { MessageResponse, RequestSource } from "../utils/enum";
 import { CustomRequest, IQueryId } from "../utils/interface";
-import { IAddBuyersInput, ICancelDayInput, IChangeDayInput, IDayBuyerParams, IGuestsInput, IInspectionDay, IListDaysQuery, IMakeDayInput, ITakeOffInput } from "./interface";
+import { IAddBuyersInput, IArriveInput, ICancelDayInput, IChangeDayInput, ICloseDayInput, IDayBuyerParams, IFindArrivalInput, IGateInput, IGuestsInput, IInspectionDay, IListDaysQuery, IMakeDayInput, IMarkInput, ITakeOffInput, IUndoInput } from "./interface";
+import { inspectionDayMarkService } from "./marks";
 import { inspectionDayService } from "./service";
 
 const ok = (res: Response, status: number, description: string, data: unknown) => utils.customResponse({ status, res, message: MessageResponse.Success, description, data });
@@ -48,6 +49,52 @@ class InspectionDayController {
     const { guests }: IGuestsInput = req.body;
     const day = await inspectionDayService.setGuests(req.user!, id, buyerId, guests);
     return ok(res, 200, "Saved.", { seats: day.seats, seatsTaken: day.seatsTaken });
+  }
+
+  public async mark(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const input: IMarkInput = req.body;
+    const { visit } = await inspectionDayMarkService.mark(req.user!, id, input);
+    return ok(res, 201, "Saved.", { buyerId: input.buyerId, status: visit.status });
+  }
+
+  public async undo(req: CustomRequest, res: Response) {
+    const { id, buyerId } = utils.input<IDayBuyerParams>(res, RequestSource.Params);
+    const { seen }: IUndoInput = req.body;
+    const { day, removed } = await inspectionDayMarkService.undo(req.user!, id, buyerId, seen);
+    return ok(res, 201, removed ? "Taken off the day. The buyer stays in your list of buyers." : "Mark undone.", { removed, seats: day.seats, seatsTaken: day.seatsTaken });
+  }
+
+  public async findArrival(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const { phone }: IFindArrivalInput = req.body;
+    return ok(res, 200, "Looked up.", await inspectionDayMarkService.find(req.user!, req.organization!, id, phone));
+  }
+
+  public async arrive(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const input: IArriveInput = req.body;
+    const { day, buyer, isNew } = await inspectionDayMarkService.arrive(req.user!, req.organization!, id, input);
+    return ok(res, 201, "Added, and marked as Came.", { buyer, isNew, seats: day.seats, seatsTaken: day.seatsTaken });
+  }
+
+  public async close(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const { markRest }: ICloseDayInput = req.body;
+    const { day, marked, left } = await inspectionDayMarkService.close(req.user!, id, markRest);
+    return ok(res, 201, "Group day closed.", { day: await dayIn(day), marked, left });
+  }
+
+  public async reopen(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    return ok(res, 201, "Group day open again.", { day: await dayIn(await inspectionDayMarkService.reopen(req.user!, id)) });
+  }
+
+  public async gate(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const { userId }: IGateInput = req.body;
+    await inspectionDayMarkService.setGate(req.user!, id, userId);
+    return ok(res, 200, userId ? "They can mark everyone on this day." : "Nobody else can mark everyone now.", { userId });
   }
 
   public async takeOff(req: CustomRequest, res: Response) {

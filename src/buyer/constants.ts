@@ -41,3 +41,6 @@ export const BUYER_LIMITS = {
 // How a person links a buyer to a campaign: chosen from the list, or found
 // in a message they pasted (the other ways are automatic, later stages).
 export const MANUAL_CAPTURES = [CapturedVia.Manual, CapturedVia.RefCodeInMessage];
+
+// Why a stage went back: the group-day mark that moved it was undone (17 §B4).
+export const MARK_UNDONE = "inspection_undone";

@@ -2,7 +2,8 @@ import { Document, Types } from "mongoose";
 import { InspectionStatus } from "../inspection/enum";
 import { IBuyer } from "../buyer/interface";
 import { IInspection } from "../inspection/interface";
-import { AddResult, EarlierVisit, InspectionDayStatus } from "./enum";
+import { BuyerSource } from "../buyer/enum";
+import { AddResult, DayMark, EarlierVisit, GateFound, InspectionDayStatus } from "./enum";
 
 // One person's turn with the gate list (17 §B3). Kept after it ends: a mark
 // that arrives late is judged by who held it when it was tapped (§B4).
@@ -88,6 +89,51 @@ export interface ICancelDayInput {
   reason: string;
 }
 
+export interface IMarkInput {
+  buyerId: string;
+  mark: DayMark;
+  // The status on the person's screen: nothing is overwritten in silence.
+  seen: InspectionStatus;
+  // How long ago it was tapped, by the phone's own clock at both ends; the
+  // phone never sends a time (correction 10).
+  tappedAgoMs: number;
+}
+
+export interface IUndoInput {
+  seen: InspectionStatus;
+}
+
+export interface IFindArrivalInput {
+  phone: string;
+}
+
+export interface IArriveInput {
+  guests: number;
+  // Somebody Estapath knows, found by their number…
+  buyerId?: string;
+  // …or somebody new.
+  phone?: string;
+  name?: string;
+  source?: BuyerSource;
+  assignedUserId?: string | null;
+}
+
+export interface ICloseDayInput {
+  // Mark those who aren't marked as "Didn't come"; otherwise they are left.
+  markRest: boolean;
+}
+
+export interface IGateInput {
+  // Who can mark everyone; nobody turns it off.
+  userId: string | null;
+}
+
+export interface IFoundAtGate {
+  found: GateFound;
+  buyer?: { id: string; name: string };
+  assignedTo?: string;
+}
+
 export interface IAddedBuyer {
   buyerId: string;
   result: AddResult;
@@ -99,6 +145,7 @@ export interface IDayRights {
   canChange: boolean;
   canClose: boolean;
   canMarkAll: boolean;
+  canReopen: boolean;
 }
 
 export interface IPublicInspectionDay {
@@ -116,24 +163,48 @@ export interface IPublicInspectionDay {
   closedAt?: Date;
   // Its time has passed, and nobody closed it.
   stillToClose: boolean;
+  // Its date has come, and it is open: people can be marked.
+  isMarking: boolean;
   version: number;
 }
 
 export interface IPublicDayBuyer {
   inspectionId: string;
-  buyer: { id: string; name: string; phoneE164?: string; optedOut: boolean };
+  // Another rep's buyer has only the last 3 digits of the number (§B3).
+  buyer: { id: string; name: string; phoneE164?: string; phoneEnd?: string; optedOut?: boolean };
+  isOwn: boolean;
   assignedTo?: string;
   status: InspectionStatus;
   isOnDay: boolean;
   guests: number;
   arrivedUnbooked: boolean;
+  mark?: { at: Date; by?: string };
+  // How it went has been written down.
+  isWrittenDown: boolean;
+}
+
+export interface IDayFigures {
+  bookedBefore: number;
+  arrivedUnbooked: number;
+  came: number;
+  // Buyers who came, and those with them.
+  peopleWhoCame: number;
+  didNotCome: number;
+  notMarked: number;
+  cancelled: number;
+  boughtSince: number;
+  withoutOutcome: number;
 }
 
 export interface IPublicDayPage {
   day: IPublicInspectionDay;
   can: IDayRights;
   buyers: IPublicDayBuyer[];
+  figures: IDayFigures;
+  othersNotMarked: number;
+  // Who can mark everyone, for an Owner/Admin.
+  gate?: { id: string; name: string };
 }
 
-export type DayVisit = Pick<IInspection, "_id" | "buyerId" | "estateId" | "status" | "scheduledAt" | "inspectionDayId" | "isOnDay" | "guests" | "arrivedUnbooked" | "handledByUserId" | "createdAt">;
+export type DayVisit = Pick<IInspection, "_id" | "buyerId" | "estateId" | "status" | "scheduledAt" | "inspectionDayId" | "isOnDay" | "guests" | "arrivedUnbooked" | "handledByUserId" | "createdAt" | "mark" | "outcome">;
 export type DayBuyer = Pick<IBuyer, "_id" | "name" | "phoneE164" | "optedOut" | "assignedUserId">;

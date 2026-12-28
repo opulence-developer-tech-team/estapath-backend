@@ -188,4 +188,9 @@ export enum AuditAction {
   InspectionDayMade = "inspection_day.made",
   InspectionDayChanged = "inspection_day.changed",
   InspectionDayCancelled = "inspection_day.cancelled",
+  InspectionDayClosed = "inspection_day.closed",
+  InspectionDayReopened = "inspection_day.reopened",
+  // "Can mark everyone", for one person on one day.
+  InspectionDayGateOn = "inspection_day.gate_on",
+  InspectionDayGateOff = "inspection_day.gate_off",
 }

@@ -114,6 +114,15 @@ const BUDGET: Record<string, number> = {
   "GET /inspection-days/:id": 6,
   "PATCH /inspection-days/:id": 11,
   "POST /inspection-days/:id/cancel": 12,
+  // 7b.7: at the gate, on a day with 50 buyers.
+  "GET /inspection-days/:id (somebody came)": 8,
+  "POST /inspection-days/:id/marks": 11,
+  "POST /inspection-days/:id/buyers/:buyerId/undo": 11,
+  "POST /inspection-days/:id/arrivals/find": 5,
+  "POST /inspection-days/:id/arrivals": 14,
+  "PATCH /inspection-days/:id/gate": 7,
+  "POST /inspection-days/:id/close": 12,
+  "POST /inspection-days/:id/reopen": 9,
   "GET /collections": 3,
   "GET /estates": 7,
   "GET /estates/:id": 7,
@@ -593,6 +602,20 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /inspection-days/:id", "get", `/api/v1/inspection-days/${groupDay.id}`);
     await call("PATCH /inspection-days/:id", "patch", `/api/v1/inspection-days/${groupDay.id}`, { ...dayBody, startsAt: new Date(Date.now() + 6 * 86_400_000).toISOString(), version: 1 });
     await call("POST /inspection-days/:id/cancel", "post", `/api/v1/inspection-days/${groupDay.id}/cancel`, { reason: "Rain" });
+
+    // On the day (7b.7): a mark, an undo, an arrival, closing with 50 left.
+    const { day: gateDay } = (await owner.post("/api/v1/inspection-days").send({ estateId: estate.id, ...dayBody, startsAt: new Date().toISOString() })).body.data;
+    const gateUrl = `/api/v1/inspection-days/${gateDay.id}`;
+    expect((await owner.post(`${gateUrl}/buyers`).send({ buyers: visitors.map((buyerId) => ({ buyerId, earlierVisit: "keep_both" })) })).status).toBe(201);
+    const tap = (buyerId: string) => ({ buyerId, mark: "came", seen: "scheduled", tappedAgoMs: 0 });
+    await call("POST /inspection-days/:id/marks", "post", `${gateUrl}/marks`, tap(visitors[3]));
+    await call("GET /inspection-days/:id (somebody came)", "get", gateUrl);
+    await call("POST /inspection-days/:id/buyers/:buyerId/undo", "post", `${gateUrl}/buyers/${visitors[3]}/undo`, { seen: "completed" });
+    await call("PATCH /inspection-days/:id/gate", "patch", `${gateUrl}/gate`, { userId: dayBody.inChargeUserId });
+    await call("POST /inspection-days/:id/arrivals/find", "post", `${gateUrl}/arrivals/find`, { phone: "08061000004" }, 200);
+    await call("POST /inspection-days/:id/arrivals", "post", `${gateUrl}/arrivals`, { phone: "08069000001", name: "Budget Arrival", source: "walk_in", guests: 1 });
+    await call("POST /inspection-days/:id/close", "post", `${gateUrl}/close`, { markRest: true });
+    await call("POST /inspection-days/:id/reopen", "post", `${gateUrl}/reopen`, {});
 
     expect(overBudget(BUDGET)).toEqual([]);
     expect(Object.keys(BUDGET).filter((name) => !counts.some(([counted]) => counted === name))).toEqual([]);

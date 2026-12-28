@@ -2,7 +2,8 @@ import { ClientSession } from "mongoose";
 import { Buyer } from "./entity";
 import { IBuyer } from "./interface";
 import { BuyerStage, LostReason } from "./enum";
-import { SALE_STAGES } from "./constants";
+import { IMark } from "../inspection/interface";
+import { MARK_UNDONE, SALE_STAGES } from "./constants";
 import { IStageInput } from "./interface";
 import { AppError } from "../utils/error";
 import { timelineService } from "../timeline/service";
@@ -38,6 +39,20 @@ export const advanceStage = async (buyer: IBuyer, to: BuyerStage, via: string, s
   buyer.set({ stage: to, stageChangedAt: now, lostReason: undefined, lostNote: undefined });
   await buyer.save({ session });
   const data = { from, to, via };
+  await timelineService.recordSystem([{ buyerId: buyer._id, eventType: SystemEventType.StageChanged, data }], session);
+  await auditEventService.record({ action: AuditAction.BuyerStageChanged, entity: AuditEntity.Buyer, entityId: buyer._id, details: data }, session);
+  return true;
+};
+
+// The mark that moved this buyer was a mistake (17 §B4): the stage goes back
+// only if nothing has changed it since. `via` tells the figures that the move
+// never counted (metrics/story.ts).
+export const undoStageMove = async (buyer: IBuyer, mark: Pick<IMark, "stageBefore" | "stageMovedAt"> | undefined, session: ClientSession) => {
+  const before = mark?.stageBefore;
+  if (!before || buyer.stage !== BuyerStage.InspectionCompleted || buyer.stageChangedAt.getTime() !== mark?.stageMovedAt?.getTime()) return false;
+  const data = { from: buyer.stage, to: before.stage, via: MARK_UNDONE };
+  buyer.set({ stage: before.stage, stageChangedAt: before.changedAt, lostReason: before.lostReason, lostNote: before.lostNote });
+  await buyer.save({ session });
   await timelineService.recordSystem([{ buyerId: buyer._id, eventType: SystemEventType.StageChanged, data }], session);
   await auditEventService.record({ action: AuditAction.BuyerStageChanged, entity: AuditEntity.Buyer, entityId: buyer._id, details: data }, session);
   return true;

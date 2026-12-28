@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { MARK_UNDONE } from "../buyer/constants";
 import { BuyerStage } from "../buyer/enum";
 import { TimelineEvent } from "../timeline/entity";
 import { CallOutcome, MessageDirection, SystemEventType, TimelineKind } from "../timeline/enum";
@@ -11,10 +12,10 @@ interface IStoryEvent {
   buyerId: Types.ObjectId;
   occurredAt: Date;
   eventType?: SystemEventType;
-  data?: { stage?: BuyerStage; to?: BuyerStage; assignedUserId?: string; fromUserId?: string; toUserId?: string };
+  data?: { stage?: BuyerStage; to?: BuyerStage; from?: BuyerStage; via?: string; assignedUserId?: string; fromUserId?: string; toUserId?: string };
 }
 
-const FIELDS = "buyerId occurredAt eventType data.stage data.to data.assignedUserId data.fromUserId data.toUserId";
+const FIELDS = "buyerId occurredAt eventType data.stage data.to data.from data.via data.assignedUserId data.fromUserId data.toUserId";
 const STORY_EVENTS = [SystemEventType.BuyerCreated, SystemEventType.StageChanged, SystemEventType.Assigned];
 
 const inOrder = (a: IStoryEvent, b: IStoryEvent) => a.occurredAt.getTime() - b.occurredAt.getTime() || (String(a._id) < String(b._id) ? -1 : 1);
@@ -27,7 +28,12 @@ const toStory = (events: IStoryEvent[]): IBuyerStory => {
       if (event.data?.stage) story.stages.push({ at: event.occurredAt, to: event.data.stage });
       story.reps.push({ at: event.occurredAt, repId: event.data?.assignedUserId });
     } else if (event.eventType === SystemEventType.StageChanged) {
-      if (event.data?.to) story.stages.push({ at: event.occurredAt, to: event.data.to });
+      // A group-day mark made by mistake: the move it caused never was one
+      // (17 §B4), so both go.
+      if (event.data?.via === MARK_UNDONE) {
+        const moved = story.stages.map((step) => step.to).lastIndexOf(event.data.from!);
+        if (moved >= 0) story.stages.splice(moved, 1);
+      } else if (event.data?.to) story.stages.push({ at: event.occurredAt, to: event.data.to });
     } else if (event.eventType === SystemEventType.Assigned) {
       if (!story.reps.length) story.reps.push({ repId: event.data?.fromUserId });
       story.reps.push({ at: event.occurredAt, repId: event.data?.toUserId });

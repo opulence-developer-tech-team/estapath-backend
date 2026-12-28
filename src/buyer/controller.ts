@@ -21,9 +21,10 @@ import { timelineService } from "../timeline/service";
 import { CallDirection, CallOutcome, CallSource, SystemEventType, TimelineActorType } from "../timeline/enum";
 import { ISystemEventInput } from "../timeline/interface";
 import { campaignService } from "../campaign/service";
-import { buyerAttributionService } from "../buyerAttribution/service";
 import { CapturedVia } from "../buyerAttribution/enum";
 import { ATTRIBUTION_PLATFORM } from "../buyerAttribution/constants";
+import { buyerAttributionService } from "../buyerAttribution/service";
+import { addBuyer } from "./add";
 import { buyerService } from "./service";
 import { BuyerLocationType, BuyerStage, BuyerSwitch, PreferredChannel } from "./enum";
 import { setManualStage } from "./stage";
@@ -197,8 +198,8 @@ class BuyerController {
     const now = new Date();
     const stage = body.stage ?? BuyerStage.Enquiry;
     const buyer = await transactionUtil
-      .run(async (session) => {
-        const created = await buyerService.create(
+      .run((session) =>
+        addBuyer(
           {
             ...details,
             interests: details.interests as IBuyer["interests"],
@@ -208,39 +209,15 @@ class BuyerController {
             stageChangedAt: now,
             enquiredAt: body.enquiredAt ?? now,
             assignedUserId,
-            campaignId: campaign?._id,
             nextAction: blankToUndefined(body.nextAction),
             nextActionAt: body.nextActionAt,
             ...(body.nextActionAt && { nextActionSetAt: now }),
             createdBy: user._id,
           },
-          session
-        );
-        await buyerContactService.addPhone(created._id, details.phoneE164!, details.preferredChannel, session);
-        // Chosen by hand from the list: the first touch, with its code.
-        if (campaign) {
-          await buyerAttributionService.record(
-            {
-              buyerId: created._id,
-              platform: ATTRIBUTION_PLATFORM[campaign.platform],
-              capturedVia: body.campaignCapturedVia ?? CapturedVia.Manual,
-              campaignId: campaign._id,
-              refCode: campaign.refCode,
-              touchedAt: created.enquiredAt,
-            },
-            session
-          );
-        }
-        await timelineService.recordSystem(
-          [{ buyerId: created._id, eventType: SystemEventType.BuyerCreated, data: { stage, source: created.source, ...(assignedUserId && { assignedUserId: String(assignedUserId) }), ...(campaign && { campaignId: String(campaign._id), refCode: campaign.refCode }) } }],
-          session
-        );
-        await auditEventService.record(
-          audit(AuditAction.BuyerCreated, created, { stage, source: created.source, ...(assignedUserId && { assignedUserId: String(assignedUserId) }) }),
-          session
-        );
-        return created;
-      })
+          session,
+          campaign && { campaign, capturedVia: body.campaignCapturedVia ?? CapturedVia.Manual }
+        )
+      )
       .catch(duplicateAs409(PHONE_TAKEN));
 
     return utils.customResponse({

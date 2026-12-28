@@ -17,6 +17,8 @@ export const INSPECTION_DAY = {
   // Each time the gate list was given to somebody on one day.
   gates: 50,
   reason: 300,
+  // A mark kept on a phone longer than this is refused (§B4).
+  lateMs: 2 * DAY_MS,
 };
 
 export const TAKEN_OFF = "Taken off the group day.";
