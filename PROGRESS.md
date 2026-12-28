@@ -651,7 +651,17 @@ It reads code only. It does not look for denial of service, missing rate limits,
 
 **Tests on the final code** (backend `c2946ac`, frontend `f56388e`): backend 2,206; frontend 193 unit and 236 browser tests; lint and both typechecks clean.
 
-## Phase 7b, Stage 1 (28 December 2026, waiting for review)
+## Phase 7b, Stage 2: building (28 December 2026)
+
+The owner approved the design on 28 December 2026, with answers to both questions and fifteen corrections (doc 17, marked "correction 1" to "correction 15").
+
+**Small fixes first, each after a test that failed first:**
+- **Only our own messages count as our contact** (`9be75ba`). Two places the owner named (`contacts()` in `src/dailyList/service.ts`, `lastContactWithout` in `src/timeline/service.ts`), and a third found while looking: "Reminded" in `src/metrics/collectionsFacts.ts`. No answer that exists changed.
+- **One button, not two,** when the message after a no-show doesn't come (frontend `f4e4682`): "Check again", which works for every kind of failure.
+- **A broken query budget names every query** the request made (`fa8195e`). No budget changed.
+- Two Phase 8 notes in the spec: removing a buyer's personal details, and amounts of corrected payments in the log (`ac9402f`).
+
+## Phase 7b, Stage 1 (28 December 2026, approved 28 December 2026)
 
 Buyer receipts, statements and group inspection days. **Design only:** [17-receipts-and-inspection-days-design.md](docs/architecture/17-receipts-and-inspection-days-design.md). No Phase 7b code is written. The spec has it as §7 Stage 1 items 16 and 17, and §13 row 7b.
 
@@ -667,8 +677,7 @@ Buyer receipts, statements and group inspection days. **Design only:** [17-recei
 
 **Seen, not changed:**
 - An event of a payment confirmed, rejected or corrected holds no amount, so the log can't show one there. Audit content is never changed.
-- Today counts any message as our contact, whichever way it went (`contacts()` in `src/dailyList/service.ts`). It is right while every message is one we sent. **Phase 9 brings the buyer's own messages, and must put this right first.**
-- When the message after a no-show doesn't come, the row shows both "Try again" and "Check again", which do the same.
+- Today counted any message as our contact, whichever way it went, and a failed no-show message showed two buttons that did the same. *Both fixed in Stage 2, above.*
 - Removing a buyer's personal data on request (Q35, Q48) has its fields but isn't built.
 
 ## Phase 7, Stage 2: built and verified (28 December 2026, approved 28 December 2026)

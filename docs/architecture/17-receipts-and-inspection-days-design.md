@@ -2,7 +2,7 @@
 
 # 17. Buyer receipts, statements and group inspection days (Phase 7b)
 
-Written 28 December 2026, before the build. **Waiting for the owner's review.** No code before the owner writes `APPROVED: BUILD PHASE 7B`.
+Written 28 December 2026, before the build. **Approved by the owner the same day, with fifteen corrections,** written in below and marked (correction 1) to (correction 15). C7 has the answers to the two questions.
 
 Spec: §7 Stage 1 items 16 and 17, §13 row 7b. Ledger: `04`. Buyers' own receipts: `11`. Messages: `15`. Figures: `16`. Decisions: Q22, Q23, Q24, Q28, Q35, Q48.
 
@@ -34,7 +34,7 @@ A receipt is made **when a person asks for it**, not when the payment is confirm
 | Refunded, partly or fully | The old one is no longer true. The new one shows the amount received **and** the amount paid back, with its date |
 | Sale cancelled | The money was still received, so the receipt stands. One made afterwards says "Sale cancelled on …" and has no "left to pay" |
 | Money moved between instalments (Q28) | Nothing changes: a receipt never says which instalment |
-| Payment for a buyer with no sale, later used for one | The first receipt was true and stays so. A new one that names the plot can be made |
+| Payment for a buyer with no sale, later used for one | The first receipt was true and stays so: the payment itself was never matched to another sale, its money was only put towards one (A2). A new one that names the plot can be made |
 | Buyer's personal data removed | A2 |
 
 **Two receipts, two names, everywhere.**
@@ -52,7 +52,14 @@ The payment page's "Receipt" heading becomes "Receipt from the buyer". The docum
 
 **The record can't be changed.** `issuedreceipts` is append-only: the database user can find and insert, nothing else. Names are kept apart in `issuedreceiptparties`, as `PaymentParty` does (Q48), because a deletion request must be able to overwrite them.
 
-**Is it still true?** Worked out each time from the payment, never stored. It is no longer true when the payment isn't confirmed any more, belongs to another buyer or another sale, or its reversed or refunded total has changed. This needs no change to any ledger operation, and it can't fall out of step with the ledger.
+**Is it still true?** Worked out each time from the payment, never stored. A receipt is no longer true when, and only when, one of these holds:
+1. the payment isn't confirmed any more;
+2. the payment's own **match** (`PaymentState.currentBuyerId`, `currentSaleId`) names another buyer, or another sale than the match named when the receipt was made;
+3. its reversed or refunded total isn't the one on the receipt.
+
+This needs no change to any ledger operation, and it can't fall out of step with the ledger.
+
+**The match, not where the money sits (correction 3).** Money held for a buyer and later put towards a plot changes the ledger lines, not the match: the payment was matched to the buyer with no sale, and still is. So P7's receipt R7b is still true on 10 June, after its 400,000 went to S3. The receipt keeps the match it was made under (`matchedSaleId`, or none) beside the sale it names, and only the match is compared.
 
 | | "No longer valid" mark alone | A new receipt that replaces it |
 | --- | --- | --- |
@@ -64,8 +71,15 @@ The payment page's "Receipt" heading becomes "Receipt from the buyer". The docum
 
 **Telling the person who shared it.** A receipt counts as shared when someone answered "Yes" (A6).
 - Straight after the reversal, refund, move or correction, the Owner sees: "Amaka holds receipt 482-930-716, which is no longer true", with **Make the new receipt**.
-- It shows on the payment and on the buyer until a new one is shared.
+- It shows on the payment and on the buyer until it is dealt with, below.
 - For 60 days it is also on **Today**, for the buyer's rep now (the Owner if there is none). Today finds these from the money corrections of the last 60 days, which are few, so it stays quick.
+
+**When the warning ends (correction 4).** Each way is recorded on the buyer's timeline, with who and when. The first of:
+- a new receipt that replaces it is shared and answered "Yes, I sent it";
+- the "no longer valid" message is answered "Yes, I sent it";
+- a person taps **"I've told them"**.
+
+After a full reversal, a rejection or a move to another buyer there is never a new receipt, so the last two are the only ways. If the message is later corrected as "I didn't send this", the warning is back.
 
 **A misspelt name:** an Owner/Admin can make a corrected receipt, reason "name corrected".
 
@@ -80,6 +94,7 @@ The payment page's "Receipt" heading becomes "Receipt from the buyer". The docum
 - **Asking twice** gives the same receipt and number. A new number comes only with a replacement.
 - **Gaps:** there is no sequence, so none can be missing or found missing. That suits a payment receipt. To check completeness, look at the payments: each receipt belongs to one.
 - **It tells a buyer nothing** about how many sales the company has made.
+- **Nothing may stand beside it (correction 1).** The filter reads digits split by a space or a dash as one number: "Receipt 482-930-716 15 June" is eleven digits to it, and the number goes. The filter isn't weakened. In every message a **full stop or a new line** follows the number, never a space and another digit. A test runs every message, in both languages, with real dates and amounts, through the filter and looks for the number. The timeline shows the number **from the linked receipt**, not from the words, so a person's own edit can't lose it.
 - **Nine digits on purpose:** Estapath removes 10- and 11-digit numbers from saved messages as possible account, BVN or NIN numbers (`11` §6). A 10-digit receipt number would be removed too.
 
 ## A4. What it says (d)
@@ -91,7 +106,7 @@ The payment page's "Receipt" heading becomes "Receipt from the buyer". The docum
 | "Payment receipt", number, date made | Always | |
 | Received from | Always | The name only: no phone, no address |
 | Amount, in figures and in words | Always | |
-| Paid on, how, payment reference | Always; the reference if there is one | The reference goes through the same mask as messages, so an account or card number typed there never shows |
+| Paid on, how, payment reference | Always; the reference if there is one | **If the filter would change the reference, the whole line is left out** (correction 2), here and on the statement: an account or card number typed there never shows, and a buyer never reads "[number removed]" |
 | For | Estate and plot, or "Held for you…" | |
 | Paid ahead, paid back | If any | |
 | Left to pay on *the day it was made* | If there is an active sale | Dated, so it can't be read as today's figure later |
@@ -101,6 +116,12 @@ The payment page's "Receipt" heading becomes "Receipt from the buyer". The docum
 **Left out:** the bank and sender's name (not needed, and the sender may be someone else), the rep's name, which instalments, the internal reason for a correction, and any account, card, BVN or NIN number.
 
 **The words are never "tax invoice", "proof of ownership" or "title document"** as a name for it; the last line only says what it isn't.
+
+**The same file, byte for byte, years later (correction 7).**
+- PDFKit is pinned to one exact version, with no `^`.
+- Each layout is its own file (`layouts/v1.ts`), and each receipt holds its layout's number. A new design is a new file; an old one is never edited or removed.
+- `tests/issuedReceipts/approved/` keeps one approved file for each layout, and a test compares the bytes. An upgrade that would change old receipts fails there.
+- A company's old logo is kept while any receipt uses it. Each receipt holds the id of the logo it was made with, a new logo is a new file, and no clean-up may remove a `company_logo`. Test: change the logo, then make an old receipt again.
 
 **New company details**, all optional, in Settings → Company, typed by an Owner/Admin: logo (JPEG, PNG or WebP, up to 5 MB, made smaller by the server and stored privately), address, registration number (for example an RC number). Without them, the company's name is set large at the top. Nothing looks missing.
 
@@ -122,8 +143,10 @@ For one buyer, on a chosen day (today or earlier). It says when it was made.
 | Payments we are still checking | Apart, at the end, never added in |
 
 - **"Next payment due"** is the first unpaid instalment due on that day or later. The ledger's own `nextDueDate` is the first unpaid one, which may be overdue, so it isn't used under this name.
-- **Reversal:** "Payment of ₦5,500,000 on 10 July, corrected to ₦4,500,000". Fully reversed: "Payment of ₦200,000 on 8 August did not reach us." **Refund:** "We paid back ₦600,000 on 12 August." The internal reason is never printed: it may say "fake receipt".
-- **Payments still being checked: yes, a buyer should see them,** in their own section: "We have your payment of ₦750,000 dated 19 August and are checking it. It is not counted above." It answers the commonest question, "I've paid". Rejected ones aren't shown.
+- **Reversal:** "Payment of ₦5,500,000 on 10 July was corrected to ₦4,500,000 on 5 August. Please ask us if you have a question." Fully reversed: "Payment of ₦200,000 on 8 August was taken off your account on 14 August. Please ask us if you have a question." **Refund:** "We paid back ₦600,000 on 12 August." The internal reason is never printed: it may say "fake receipt".
+- **Never more than the record proves (correction 5).** A payment is also reversed because it was typed twice, or for the wrong buyer, so "did not reach us" may be untrue. Every sentence was checked the same way: "We have your payment of…" became "A payment of… is recorded", because a payment being checked may not have arrived.
+- **A receipt they hold that is no longer valid is named (correction 6).** When a receipt was shared with this buyer, isn't true any more, has no newer one in its place and isn't explained by a line above it: "Payment receipt 482-930-716 is no longer valid." It never says where the money went, and names nobody. It stands at the date of its payment, on a statement of that day or later. Alone, it doesn't make a statement.
+- **Payments still being checked: yes, a buyer should see them,** in their own section: "A payment of ₦750,000 dated 19 August is recorded and is being checked. It is not counted above." It answers the commonest question, "I've paid". Rejected ones aren't shown.
 - **Two sales:** one section each, and one total. **A cancelled sale:** what was paid, paid back and is still held; no "left to pay". **Money and no sale:** only "Held for you". **All paid:** "Paid in full". **Nothing at all:** no statement is offered.
 - **Long ones** (60 instalments, 100 payments): one column, 10-point text, headings repeated on each page, "Page 2 of 5". On screen, paid instalments are folded behind "Show 48 paid instalments"; the file lists them all.
 
@@ -169,7 +192,7 @@ A picture is larger, blurs on A4, and a screen reader can't read it. A PDF needs
 
 | Buyer's setting | Receipt or statement |
 | --- | --- |
-| Asked not to be contacted | Can be made and downloaded. Sharing and text only after ticking **"The buyer asked me for this"**, which is recorded (question 2) |
+| Asked not to be contacted | Can always be made and downloaded. Sharing and text only after ticking **"The buyer asked me for this"**, each time, recorded with who and when (the owner's answer 2). Receipts, statements and the "no longer valid" message only: every other message to them stays refused |
 | Outside normal hours | The same note as Phase 6; not refused |
 | Payment reminders off or paused | No effect: it doesn't ask for money |
 | Landline or no phone | Share or download; no text |
@@ -233,10 +256,13 @@ A day has one estate, a date and start time (the estate's time), a meeting point
 
 **Seats** count buyers and those with them. **When full, adding is refused,** for everyone; an Owner/Admin can raise the number. A warning would be passed over, and a bus has a fixed number of seats. The last seat is safe: the count is on the day's own record and changes only if there is room, so of two reps at the same moment one gets it and the other is told "Full: 40 of 40".
 
-**Arriving without a booking** is never refused for seats: they are standing there. The page then says "41 came for 40 seats".
+**Arriving without a booking** is never refused for seats: they are standing there. The page then says "41 came for 40 seats". (Correction 11.)
 1. Tap **Someone else came** and type the phone number.
-2. Known buyer: one tap adds them as Came.
-3. New: name, and source set to Walk-in. Saved as a buyer, on the list, and Came, in one transaction.
+2. Known buyer of their own (any buyer, for an Owner/Admin): one tap adds them as Came.
+3. Another rep's buyer, asked by a rep **without** the gate list: the answer of Q34, as when adding a buyer: the number is taken, and who has the buyer. Never the buyer's name. **With** the gate list: they can mark that buyer as Came.
+4. New: name, and **"How did they hear about us?"**, with Walk-in already chosen and one tap to change it. Fixing it to Walk-in would hide the advert that brought them, and Phase 7's figures by source would be wrong.
+5. A new buyer belongs to the rep who adds them. An Owner/Admin chooses a rep, or none.
+6. Saved as a buyer, on the list, and Came, in one transaction.
 
 ## B3. Who sees what (n)
 
@@ -245,9 +271,12 @@ A day has one estate, a date and start time (the estate's time), a meeting point
 | Own buyers on the day | Everyone | Theirs, in full | Theirs, in full |
 | Other reps' buyers | Everyone | Not shown; only the number of seats taken | Name, how many with them, last 3 digits of the phone, and their mark |
 | Mark | Everyone | Theirs | Everyone |
+| Make, change, cancel or open again a day; turn the gate list on or off (correction 8) | Yes | No | No |
+| Close it | Yes | Only the person in charge | Only the person in charge |
+| Add and take off buyers | Everyone | Their own | Their own |
 | Open another rep's buyer, message them, record their outcome | Yes | No | No |
 
-**The gate list is a product choice: question 1.** I recommend that an Owner/Admin turns on **"Can mark everyone"** for one person on one day. It is off by default, even for the person in charge. It ends when the day is closed, at the end of the following day, or when the Owner turns it off, whichever is first. Turning it on and off is in the activity log. The last 3 digits tell two people of one name apart, without giving a number away.
+**The gate list (the owner's answer 1).** An Owner/Admin turns on **"Can mark everyone"** for one person on one day. It is off by default, even for the person in charge. It ends when the day is closed, at the end of the following day, or when the Owner turns it off, whichever is first. Turning it on and off is in the activity log. The last 3 digits tell two people of one name apart, without giving a number away.
 
 Another company sees nothing.
 
@@ -259,13 +288,29 @@ One screen: counts at the top, search, and a list. Each line has the name, how m
 - **Undo** is on the line until the day is closed. It puts the inspection back to scheduled, and the stage back **only if nothing else has changed it since**. Both are written on the timeline as a correction. This is new: today a finished inspection can't be reopened, and outside a group day it still can't.
 - **No network:** the tap is kept on the phone, and the line says **"Waiting to be saved"**, with a count at the top. It is sent again when the signal returns or the page is opened. It says "Saved" only after the server's answer. Signing out with marks waiting asks first. The time kept is when it was tapped.
 - **Limit, said plainly:** the page must have been opened while there was signal. If the phone closes it, the marks are safe but the list needs signal to open again. A page that opens with no signal is a larger piece of work, not in this phase.
+- **A mark that arrives late (correction 10).** A tap kept on the phone may reach the server after the day was closed, or after that person's gate list ended.
+  - Tapped while they were still allowed, and nobody has marked that buyer since: saved with the time of the tap, and the timeline says it arrived late.
+  - Otherwise refused. The phone then shows who wasn't saved, and why, until the person has read it. Never dropped in silence. The phone holds no name, so it is read from the list, or "A buyer you can't open now".
+  - **The phone's clock isn't trusted.** The phone never sends a time. It sends **how long ago** the tap was, measured on its own clock at both ends, so a clock that is simply wrong changes nothing. The server takes that from its own time and allows a late mark only when all hold: not in the future; not before marking opened (midnight at the start of the day's date, at the estate), or before that person was given the gate list; at most **48 hours** ago. A person who changes the clock on purpose can gain at most that, only for a buyer nobody has marked, and the timeline shows both times and their name.
+  - **What is kept:** ids, the mark and the time; no name, no phone number. Removed at sign-out, after the warning.
 - **Two people at once:** each mark says what the person saw. The same mark twice is one mark. Opposite marks: the second person is told "Bayo marked Kola as Came at 10:42. Change it?" Nothing is overwritten in silence.
 
-**Afterwards,** "How did it go?" opens the existing form for each person who came, one by one. It must be able to add an outcome to a completed inspection that has none (once; changing one that is there stays a later item). Until then the buyer is on their rep's Today for 7 days: "Came on 15 August. How did it go?"
+**Afterwards,** "How did it go?" opens the existing form for each person who came, one by one. It must be able to add an outcome to a completed inspection that has none (once; changing one that is there stays a later item). Until then the buyer is on their rep's Today for 7 days: "Came on 15 August. How did it go?" After 7 days it leaves Today, and stays on the buyer's page and on the day's page, with a count of those still without an outcome (correction 15).
+
+**What undo does (correction 12).**
+
+| Case | Undo |
+| --- | --- |
+| A booked buyer, marked by mistake | Back to Coming; the stage back only if nothing else has changed it since |
+| An arrival added by mistake | They leave the day, because there is no booking to go back to. The visit is removed (`isDeleted`), so it counts in no figure, "Inspections booked" included, and the stage move it caused counts in none either. A new buyer stays a buyer, and the screen says so |
+| An outcome has been written | Refused: "How it went has been written down, so this can't be undone." |
+| The buyer has bought since | The mark changes; the stage never does |
 
 **Closing the day** (person in charge, or Owner/Admin). If some aren't marked, the app names how many and asks:
 - **Mark these 4 as "Didn't come"**, or
 - **Leave them for their reps**: they stay on Today, as any unrecorded visit does now.
+
+**Closing never goes round the gate rule (correction 9).** The person in charge without the gate list can close the day and mark only **their own** buyers as "Didn't come". The others are left to their reps, and the screen says how many, without names: "3 buyers of other reps aren't marked. Their reps will be asked." The server decides whose they are; it never trusts the list the screen sends.
 
 Nobody is ever marked by a clock. A day nobody closes stays open and is listed under "Still to close". An Owner/Admin can open a closed day again.
 
@@ -280,7 +325,9 @@ Nobody is ever marked by a clock. A day nobody closes stays open and is listed u
 | One person's visit moved on their own page | Leaves the day after a warning; seat freed | Unchanged | Follows | As now |
 
 - A day with anyone already marked can't be moved. The estate can't change: cancel and make a new day.
-- **To be told again** is worked out, not guessed: people whose last logged message about this day is older than its last change. Each has a message ready. A person never told of the day isn't on that list.
+- **To be told again** is worked out, not guessed (correction 13). When the date, the time or the meeting point changes, or the day is cancelled, everyone who was **Coming** or **Asked** at that moment is on it, whether or not a message about the day was ever logged: a buyer who said yes on the phone has none, and would arrive on the old date. Each leaves it when, after the change, a message about the day is answered "Yes, I sent it", or a person taps **"I've told them"**, recorded with who and when. Each has a message ready.
+- **Nobody is left out in silence.** A buyer who asked not to be contacted, or has no number we can message, is on the list too, marked "Asked not to be contacted" or "No number to message", so a person can decide.
+- Someone put on the day after the change was told the new details, so isn't on it. Changing the seats, the note or the person in charge puts nobody on it.
 - **Each change is one transaction,** all or nothing: the day, every inspection, every timeline and log line. Writes are sent in groups, so 200 people take about the same number of trips as 5. **Largest: 200 people,** proved by a test that moves and cancels a full day, and one that fails halfway and finds nothing changed.
 - Two people changing the day at once: the second is told to look again (version check).
 
@@ -332,13 +379,15 @@ Targets 48 px, "e.g." in every field, words in `src/resources/`, nothing under t
 
 | Collection | Main fields | Changed? | Indexes |
 | --- | --- | --- | --- |
-| **`issuedreceipts`** (new) | `paymentId`, `buyerId`, `saleId?`, `number`, `version`, `replacesReceiptId?`, `reason`, the copied facts and company details, `layout`, `madeByUserId`, `createdAt` | Never (append-only) | `{organizationId, number}` unique; `{paymentId, version}` unique; `{organizationId, buyerId, createdAt}` |
+| **`issuedreceipts`** (new) | `paymentId`, `buyerId`, `saleId?`, `matchedSaleId?`, `number`, `version`, `replacesReceiptId?`, `reason`, the copied facts and company details, `layout`, `madeByUserId`, `createdAt` | Never (append-only) | `{organizationId, number}` unique; `{paymentId, version}` unique; `{organizationId, buyerId, createdAt}` |
 | **`issuedreceiptparties`** (new) | `receiptId`, `buyerId`, `buyerName`, `confirmedByName`, `anonymisedAt?` | Only to remove names | `{receiptId}` unique; `{organizationId, buyerId}` |
-| **`inspectiondays`** (new) | `estateId`, `startsAt`, `timezone`, `meetingPoint`, `inChargeUserId`, `seats?`, `seatsTaken`, `note?`, `status` (open, closed, cancelled), `cancelReason?`, `gateUserId?`, `gateEndsAt?`, `changedAt`, `version` | Yes; never removed | `{organizationId, status, startsAt}`; `{organizationId, estateId, startsAt}` |
-| `inspections` | + `inspectionDayId`, `isOnDay`, `guests`, `arrivedUnbooked`, `mark` (when, who, the stage before) | As now | + `{organizationId, inspectionDayId, status}` (partial); `{organizationId, inspectionDayId, buyerId}` unique while `isOnDay` |
+| **`inspectiondays`** (new) | `estateId`, `startsAt`, `timezone`, `meetingPoint`, `inChargeUserId`, `seats?`, `seatsTaken`, `note?`, `status` (open, closed, cancelled), `cancelReason?`, `gateUserId?`, `gateFrom?`, `gateEndsAt?`, `openedAt`, `closedAt?`, `changedAt`, `version` | Yes; never removed | `{organizationId, status, startsAt}`; `{organizationId, estateId, startsAt}` |
+| `inspections` | + `inspectionDayId`, `isOnDay`, `onDaySince`, `guests`, `arrivedUnbooked`, `mark` (which, when, who, when it arrived if late, the stage before) | As now | + `{organizationId, inspectionDayId, status}` (partial); `{organizationId, inspectionDayId, buyerId}` unique while `isOnDay` |
 | `timelineevents` | + `inspectionDayId`, `issuedReceiptId`, `statementOn`; channel `shared` | Never | + `{organizationId, inspectionDayId, occurredAt}` and `{organizationId, issuedReceiptId}` (both partial) |
 | `organizations` | + `settings.address`, `registrationNumber`, `logoFileId` | As now | None |
 | `storedfiles` | + purpose `company_logo` | As now | None |
+
+**"I've told them"**, about a receipt or a day, is a line on the buyer's timeline (`told_receipt_invalid`, `told_day_changed`) with the id it is about: no new collection. **The corrections change no collection, no index and no database action in this list.**
 
 **Old records** simply lack the new fields: an inspection without `inspectionDayId` is an ordinary visit; a company without the details gets the plain receipt. No migration. Each new collection gets the tenant plugin, `entities.ts`, the walkthrough reset, two-company tests and its `APP_ROLE` row.
 
@@ -378,7 +427,7 @@ FIND@estapath-test.issuedreceipts,INSERT@estapath-test.issuedreceipts,FIND@estap
 | `POST /inspection-days/:id/arrivals` | 18 |
 | `POST /inspection-days/:id/close`, `/cancel` | 14 |
 
-`GET /daily-list` needs up to 2 more trips, for receipts no longer true (A2). That raises an existing budget; the reason will be beside it.
+`GET /daily-list` needs up to 2 more trips, for receipts no longer true (A2). Accepted by the owner, at most two (rep 10 to 12, Owner 12 to 14), with the reason beside the budget. The first asks only for the money corrections of the last 60 days, through the index on `paymentevents` that exists (`organizationId, type, createdAt`), beside the other reads. The second runs only when the first finds something.
 
 ## C4. The hand-calculated dataset (s)
 
@@ -443,6 +492,8 @@ R7b was true and has been replaced: it is shown as "replaced", not as wrong.
 
 **In words:** 1,500,000 "One million, five hundred thousand naira"; 4,500,000 "Four million, five hundred thousand naira"; 12,345,678,900 "Twelve billion, three hundred and forty-five million, six hundred and seventy-eight thousand, nine hundred naira"; 500,000.50 "Five hundred thousand naira, fifty kobo".
 
+**Which receipt is true, step by step (correction 3).** On 10 June, after P7's 400,000 went to S3 and before R7c is made: **R7b is still true.** After R7c: R7b is replaced.
+
 ### C4.4 Expected statements
 
 **Amaka**
@@ -471,7 +522,19 @@ On 31 July, P2 already reads 4,500,000: a correction counts from the day of the 
 | **Chike:** paid | 2 + 2 = **4,000,000** (P10 in, P11 out) | **4,500,000** | 4,500,000 |
 | S4 left; overdue | 2,000,000; 0 | 1,500,000; 0 | 1,500,000; 0 |
 | Next due | 2,000,000 on 10 Sep | 1,500,000 on 10 Sep | 1,500,000 on 10 Sep |
-| **Dami:** paid; held | Nothing: no statement | Nothing | 300,000; 300,000. P13: "did not reach us" |
+| **Dami:** paid; held | Nothing: no statement | Nothing | 300,000; 300,000 |
+
+**Corrections lines, 20 August** (a line about a payment also ends "Please ask us if you have a question."):
+
+| Buyer | Lines, in order |
+| --- | --- |
+| Amaka | "Payment of ₦5,500,000 on 10 July was corrected to ₦4,500,000 on 5 August." "We paid back ₦600,000 on 12 August." |
+| Ṣadé | "We paid back ₦100,000 on 5 June." |
+| Chike | None. P10 came to him by a move, which is never mentioned |
+| Dami, R10 and R14 **shared** | "Payment receipt *R10's number* is no longer valid." "Payment of ₦200,000 on 8 August was taken off your account on 14 August." "Payment receipt *R14's number* is no longer valid." |
+| Dami, **neither shared** | "Payment of ₦200,000 on 8 August was taken off your account on 14 August." |
+
+R13 isn't named, shared or not: the line about P13 explains it. Dami's figures are the same either way.
 
 **Cross-check:** for each sale, the receipts in force, less money paid back, equal paid + paid ahead.
 
@@ -493,7 +556,7 @@ A company of its own. Reps Ada and Bayo. **Day: Saturday 15 August 2026, 10:00, 
 | Moji | Ada | 11 Aug | 0 | Didn't come |
 | Sani | Ada | 12 Aug | 0 | **Nobody marked them** |
 | Nura | Bayo | 11 Aug | 2 | Came. Bought 19 Aug, 4,000,000; **cancelled 20 Aug** |
-| Rotimi | Bayo | **3 Aug**, for 14 Aug; moved to the day on 12 Aug | 0 | Came |
+| Rotimi | Bayo | **3 Aug**, for 14 Aug 16:00; refused on 12 Aug (full); moved to the day on **14 Aug, after Ola cancels** | 0 | Came |
 | Ola | Bayo | 12 Aug | 0 | Cancelled 14 Aug |
 | Peju | Bayo | 15 Aug 10:20, **unbooked, new** | 0 | Came |
 | Tobi (not on the day) | Ada | 5 Aug, for 13 Aug | — | An ordinary visit, completed |
@@ -515,6 +578,21 @@ A company of its own. Reps Ada and Bayo. **Day: Saturday 15 August 2026, 10:00, 
 | Not marked | **1** | 1 | 0 |
 | Cancelled | **1** | 0 | 1 |
 | Of those who came, bought since | **1 of 5** Kola | 1 of 2 | 0 of 3 |
+
+**Seats, step by step (correction 14):**
+
+| When | What | Taken, of 9 |
+| --- | --- | --- |
+| 10 Aug | Kola and one with them | 2 |
+| 10 Aug | Lami | 3 |
+| 11 Aug | Moji | 4 |
+| 11 Aug | Nura and two with them | 7 |
+| 12 Aug | Sani | 8 |
+| 12 Aug | Ola | **9, full** |
+| 12 Aug | Rotimi | **Refused**; still 9 |
+| 14 Aug | Ola cancels | 8 |
+| 14 Aug | Rotimi | **9, full** |
+| 15 Aug 10:20 | Peju arrives, never refused | 10 for 9 |
 
 Check: 6 + 1 = 5 + 1 + 1. **Seats** before the day: 2 + 1 + 1 + 1 + 3 + 1 = **9 of 9, full**. After Peju: 10 for 9. People who came: 2 + 1 + 3 + 1 + 1 = **8**.
 
@@ -552,6 +630,21 @@ Check: 6 + 1 = 5 + 1 + 1. **Seats** before the day: 2 + 1 + 1 + 1 + 3 + 1 = **9 
 | Nobody learns who else is coming (B6) | Every template, both languages |
 | Gate list (B3) | What it shows, what it doesn't, and all three ways it ends |
 | Two companies; no scan; budgets | Every route; `explain`; `queryBudgets.test.ts` |
+| The number survives the filter (1) | Every message, both languages, real dates and amounts; an edited message still shows the number on the timeline |
+| A reference the filter changes is left off (2) | Receipt and statement, read back from the file: no line, no "[number removed]" |
+| The match, not the money (3) | P7 on 10 June: R7b still true; after R7c, replaced |
+| When the warning ends (4) | Each of the three ways; it returns when the message wasn't sent |
+| Only what is proved (5) | The exact sentences of C4.4 |
+| An invalid receipt they hold (6) | Dami on 20 August, R10 and R14 shared, and neither |
+| Byte for byte (7) | The approved file of each layout; an old receipt after a new logo; nothing in the code removes a `company_logo` |
+| Who may make, change, cancel, close (8) | Every route, as Owner, person in charge, rep, rep with the gate list, support, another company |
+| Closing and the gate rule (9) | The person in charge without the gate list closes: only their own marked, a count and no names, even when the request names others |
+| A late mark (10) | After closing and after the gate list ended: saved, refused as already marked, refused as never allowed, older than 48 hours, in the future; nothing but ids on the phone; read before it goes |
+| Someone who arrives (11) | The source asked and kept; whose buyer a new one is; Q34's answer; the gate list |
+| Undo (12) | An arrival, new and known, and every Phase 7 figure before and after; after an outcome; after a sale |
+| To be told again (13) | Agreed by phone, asked, opted out, no number, added after the change; each way off the list |
+| Seats after each step (14) | The table in C4.5; Rotimi refused on 12 August |
+| After 7 days (15) | Off Today on the 8th day; on the buyer's page and the day's, with the count |
 | Existing screens don't grow (C3) | Size of first-visit JavaScript, before and after |
 
 **Not provable here:** that a file arrives in WhatsApp itself. Tests use a stand-in for the share sheet; the owner's five-minute phone check covers the rest.
@@ -574,10 +667,12 @@ Each slice is API and tests, then the screen, then end to end, pushed when it pa
 | 7b.9 | Outcomes afterwards, the day's figures, the gate list |
 | 7b.10 | Speed, design shots, the Phase 7b walkthrough, then verification |
 
-## C7. Questions for the owner
+## C7. The owner's answers (28 December 2026)
 
-1. **May one person at the gate mark everyone?** *Recommended: yes, when an Owner/Admin turns it on for one person and one day. They see names, how many are with each, and the last 3 digits of the phone; it ends by itself (B3).* The other choices: every rep marks only their own (someone must be there for each rep), or the person in charge always can (simpler, but shows names without an Owner deciding).
-2. **A buyer who asked not to be contacted, and has paid.** *Recommended: the receipt can be made and downloaded, and shared only after ticking "The buyer asked me for this", which is recorded (A6).* The stricter choice is never to share: then a buyer who asks for a receipt on WhatsApp can't have one from Estapath.
+1. **One person marking everyone at the gate: yes.** Off by default. An Owner/Admin turns it on for one person and one day; they see names, how many are with each, and the last 3 digits of the phone; it ends by itself (B3, corrections 8 to 11).
+2. **A receipt for a buyer who asked not to be contacted: yes.** It can always be made and downloaded. Sharing it, or sending it as text, needs the tick "The buyer asked me for this", recorded with who and when, each time. The same for statements. It opens nothing else (A6).
+
+Also accepted: the nine-digit number, a PDF made on the server with PDFKit, nothing kept, no web link, a new receipt that replaces the old one, a full day refusing new bookings but never someone who turns up, and up to two more database trips for Today (C3).
 
 ## C8. The owner's rules
 
