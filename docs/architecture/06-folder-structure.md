@@ -110,6 +110,12 @@ estapath-backend/
     │                              ("Did you send it?" and "I didn't send this"); routes are under /buyers/:id
     ├── reminder/             (P6) eligibility.ts: whether an instalment may be reminded about (pure); P9 adds sending
     │                              buyer/contactGate.ts answers "may we contact this buyer?" for all of them
+    ├── issuedReceipt/        (P7b, design in 17-receipts-and-inspection-days-design.md) the receipt we give a buyer:
+    │                              number.ts, truth.ts (is it still true), layouts/v1.ts (the approved file),
+    │                              words.ts (as text), telling.ts (told it is no longer valid)
+    ├── buyerStatement/       (P7b) a buyer's statement as at a day, worked out live; no collection of its own
+    ├── inspectionDay/        (P7b) a group day: marks.ts (Came, Didn't come, undo, closing), telling.ts (who must
+    │                              be told), messages.ts; the visits themselves stay in inspection/
     ├── dashboard/  metrics/  baseline/                                      (P7, one aggregation module)
     ├── channel/              (P9) messaging adapter interface
     │   ├── whatsapp/  simulator/                                            (P9)

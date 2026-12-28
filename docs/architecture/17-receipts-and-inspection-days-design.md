@@ -383,7 +383,7 @@ Targets 48 px, "e.g." in every field, words in `src/resources/`, nothing under t
 | --- | --- | --- | --- |
 | **`issuedreceipts`** (new) | `paymentId`, `buyerId`, `saleId?`, `matchedSaleId?`, `number`, `version`, `replacesReceiptId?`, `reason`, the copied facts and company details, `layout`, `madeByUserId`, `createdAt` | Never (append-only) | `{organizationId, number}` unique; `{paymentId, version}` unique; `{organizationId, buyerId, createdAt}` |
 | **`issuedreceiptparties`** (new) | `receiptId`, `buyerId`, `buyerName`, `confirmedByName`, `anonymisedAt?` | Only to remove names | `{receiptId}` unique; `{organizationId, buyerId}` |
-| **`inspectiondays`** (new) | `estateId`, `startsAt`, `timezone`, `meetingPoint`, `inChargeUserId`, `seats?`, `seatsTaken`, `note?`, `status` (open, closed, cancelled), `cancelReason?`, `gateUserId?`, `gateFrom?`, `gateEndsAt?`, `openedAt`, `closedAt?`, `changedAt`, `version` | Yes; never removed | `{organizationId, status, startsAt}`; `{organizationId, estateId, startsAt}` |
+| **`inspectiondays`** (new) | `estateId`, `startsAt`, `timezone`, `meetingPoint`, `inChargeUserId`, `seats?`, `seatsTaken`, `note?`, `status` (open, closed, cancelled), `cancelReason?`, `gates` (who could mark everyone, from when, until when; C9), `detailsVersion` (C9), `openedAt`, `closedAt?`, `changedAt`, `version` | Yes; never removed | `{organizationId, status, startsAt}`; `{organizationId, estateId, startsAt}` |
 | `inspections` | + `inspectionDayId`, `isOnDay`, `onDaySince`, `guests`, `arrivedUnbooked`, `mark` (which, when, who, when it arrived if late, the stage before) | As now | + `{organizationId, inspectionDayId, status}` (partial); `{organizationId, inspectionDayId, buyerId}` unique while `isOnDay` |
 | `timelineevents` | + `inspectionDayId`, `issuedReceiptId`, `statementOn`; channel `shared` | Never | + `{organizationId, inspectionDayId, occurredAt}` and `{organizationId, issuedReceiptId}` (both partial) |
 | `organizations` | + `settings.address`, `registrationNumber`, `logoFileId` | As now | None |
@@ -696,3 +696,39 @@ None was found wrong. Four needed a detail:
 - **"A linked inspection"** begins when the buyer says yes, not when they are asked (B2).
 - **"One tap, with undo"** needs a finished inspection to be reopened, which nothing allows today; it is allowed only on an open group day (B4).
 - **"A person at a gate with poor signal"** is covered once the page is open, not from a cold start (B4).
+
+## C9. Decided while building (28 December 2026)
+
+None of these changes the product, a collection, an index or the database role list of C2.
+
+**Receipts and statements**
+- **An instalment due on the statement's own day** reads "Due this day": not yet late, and not "not due yet".
+- **A statement for an earlier day says "Corrections made after this day are already counted."** when there are any, so that a reader who remembers the older figure isn't surprised.
+- **A receipt sent as text has its own limit, 1,500 characters.** The longest real one is 1,140; the limit for ordinary messages would have refused it.
+- **The words that will be sent can be read and copied, not changed.** A receipt with edited words is not a receipt.
+- **A made statement has no collection.** It is an entry in the activity log (the day, the totals, who), and its file is drawn again from the account; if the account has changed since, the file is refused (409) and the page offers to make it again.
+- **A buyer's reply about a receipt never clears a row on Today** or moves the follow-up (A6): the first version would have, and a test holds it.
+- **Known edge:** money moved from buyer A to B and back to A makes A's first receipt true again, although A may have been told otherwise in between. Its amount and buyer are right, so it is left.
+
+**At the gate**
+- **`gates` is a list, not three fields.** A mark that arrives late is judged by who held the gate list when it was tapped (correction 10), so an earlier holder must stay on record.
+- **Someone who arrives needs signal.** Looking up a number can't be done without the server; only marks are kept on the phone.
+- **`POST /inspection-days/:id/arrivals/find`** reads and changes nothing. It is a POST so that the phone number is never in an address or a log.
+- **A similar name isn't asked about at the gate.** The number decides; the ordinary warning would hold up a queue.
+- **Somebody who arrives and already has another visit there keeps it.** Only adding buyers beforehand asks "Move" or "Keep both".
+- **Undo works while the day is open,** and needs signal unless the mark is still waiting on the phone. **An undo tapped while the mark is on its way** takes it back at the server too; at first it was lost, found in 7b.9 and fixed with a test.
+- **A tap that waited, on a buyer whose mark somebody undid later,** is asked about, not applied.
+
+**Changes and messages**
+- **"To be told again" is judged by version, not by clock.** `detailsVersion` is the day's version when its date, time or meeting point last changed; each message or "I've told them" records the version it spoke of (`dayVersion`). Two phones with different clocks can't disagree.
+- **Telling ends when the day starts;** for a cancelled day, at the end of its own date.
+- **A visit reminder for the same visit counts as telling,** because it states the new time and place.
+- **Messages about a day leave the buyer's next follow-up alone.** The day keeps its own lists.
+- **A rep has no Today row for "to be told again".** The list of group days says "Check who must be told", and Today stays within its two extra database trips.
+- **A buyer who was asked, came onto the list, then moved their visit off the day** shows as Asked again.
+
+**How it went (correction 15)**
+- **Asked only where a mark was made with no form.** A form saved empty is an answer: the person was asked, and had nothing to add.
+- **The day itself is the first of the seven days** on Today.
+- **It is saved once,** by `PATCH /inspections/:id/outcome`, and moves no stage: the mark already did.
+- It needed no further database trip: Today reads those visits with the inspections it already reads. So Today grew by one trip, not two (rep 11, Owner 13).

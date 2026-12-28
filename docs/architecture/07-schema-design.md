@@ -21,6 +21,7 @@ The whole design is fixed now; each phase creates only its own models, and later
 | 5d Chat AI and inspection notes | `ChatImport`; `TimelineEvent` kind `imported_message` | `Buyer.aiSummary`, `Buyer.optedOutBy`; `AiSuggestion.chat`, `.editedChat`, `.inspection`, `.editedInspection`; `Inspection.outcome.repNote` (all optional, no migration needed) |
 | 6 Daily list | `TimelineEvent` kind `conversation_message` (outbound, `logged_by_rep`) | `Buyer.nextActionSetAt`, `.nextActionMoves`, `.openMessages`, `.messageDrafts`; `AiSuggestion.draft`; `TimelineEvent` event `message_marked_not_sent`, `purpose` on a call. The list itself is worked out live and kept nowhere |
 | 7 Dashboard | `MetricBaseline` | — |
+| 7b Receipts and group days | `IssuedReceipt`, `IssuedReceiptParty`, `InspectionDay` | `Inspection.inspectionDayId`, `.isOnDay`, `.guests`, `.arrivedUnbooked`, `.mark`; `TimelineEvent.issuedReceiptId`, `.inspectionDayId`, `.dayVersion`; `Organization.settings.address`, `.registrationNumber`, `.logoFileId` |
 | 9 WhatsApp & Meta Lead Ads | `ChannelConnection`, `LeadSourceConnection`, `WebhookEvent`, `MessageTemplate`, `OutboundMessage`, `MessageRate`, `MessageCostEntry`, `ConsentEvent`; `TimelineEvent` kind `lead_submission` | `BuyerContact.lastInboundAt` |
 | 10 Mode B | `Handover`, `QualificationRuleSet` | `Estate.modeB`, `Campaign.modeB`, `Buyer.qualification` |
 | 11 More channels | `ContactMergeSuggestion`, `BuyerMerge` | `Buyer.mergedIntoBuyerId`, `Buyer.mergedBuyerIds` |
@@ -33,7 +34,7 @@ The whole design is fixed now; each phase creates only its own models, and later
 | Plugin | Applied to | Behaviour |
 | --- | --- | --- |
 | `tenant` | Every collection except platform-level ones (marked **platform** below) | Adds `organizationId: ObjectId, ref Organization, required, immutable` and enforces the organisation from the **request context** (below). Details in §1a |
-| `appendOnly` | `Payment`, `PaymentEvent`, `LedgerEntry`, `ScheduleVersion`, `Instalment`, `AuditEvent`, `BuyerAttribution`, `ConsentEvent`, `MessageCostEntry`, `AiRun`, `BuyerMerge`, `EstateShare`, `EstatePageVisit` (5a: `AiSpendAlert` is only ever inserted, and the app role gets `find` + `insert` on it too) | Every update/delete/replace hook throws; `save()` on an existing document throws. Production DB user gets `find` + `insert` only on these collections |
+| `appendOnly` | `Payment`, `PaymentEvent`, `LedgerEntry`, `ScheduleVersion`, `Instalment`, `AuditEvent`, `BuyerAttribution`, `ConsentEvent`, `MessageCostEntry`, `AiRun`, `BuyerMerge`, `EstateShare`, `EstatePageVisit`, `IssuedReceipt` (7b) (5a: `AiSpendAlert` is only ever inserted, and the app role gets `find` + `insert` on it too) | Every update/delete/replace hook throws; `save()` on an existing document throws. Production DB user gets `find` + `insert` only on these collections |
 | `softDelete` | `Estate`, `Unit`, `PaymentPlan`, `Buyer`, `Campaign`, `Inspection`, `Sale` (only if it has no ledger entries) | `isDeleted: Boolean (default false)`, `deletedAt`, `deletedBy`; default filter `isDeleted: false`; partial unique indexes use `isDeleted: false` |
 
 ### 1a. Tenant isolation: request context, the plugin, and its limits
@@ -548,6 +549,28 @@ Indexes: `{ organizationId: 1, buyerId: 1, createdAt: -1 }`; `{ organizationId: 
 
 ---
 
+## 7b. Phase 7b — receipts for buyers, and group inspection days
+
+The full design is [17-receipts-and-inspection-days-design.md](17-receipts-and-inspection-days-design.md) (C2). A statement has no collection: it is worked out from the ledger each time, and making one is an `AuditEvent`.
+
+### IssuedReceipt — append-only
+
+What the receipt said when it was made: the payment, its version, the number (nine digits, drawn at random, unique in the organisation), the layout, the amount, dates, method, plot, what was left or held, and the company's details and logo at that moment. **Whether it is still true is worked out from the payment, never stored.** Indexes: `{organizationId, number}` unique; `{paymentId, version}` unique; `{organizationId, buyerId, createdAt}`.
+
+### IssuedReceiptParty — anonymisable
+
+The buyer's name on a receipt, apart from it (as `PaymentParty` is, Q48), so that a deletion request can overwrite it. Indexes: `{receiptId}` unique; `{organizationId, buyerId}`.
+
+### InspectionDay — never removed
+
+`estateId`, `startsAt`, `timezone`, `meetingPoint`, `inChargeUserId`, `seats?`, `seatsTaken`, `note?`, `status`, `cancelReason?`, `gates` (who could mark everyone, from when, until when), `detailsVersion` (the version at which the date, time or place last changed), `openedAt`, `closedAt?`, `changedAt`, `version`. Indexes: `{organizationId, status, startsAt}`; `{organizationId, estateId, startsAt}`.
+
+### Fields added to other collections
+
+- `Inspection`: `inspectionDayId`, `isOnDay`, `guests`, `arrivedUnbooked`, `mark`. A visit on a group day is an ordinary inspection: one visit, counted once. Indexes: `{organizationId, inspectionDayId, status}`; `{organizationId, inspectionDayId, buyerId}` unique while on the day.
+- `TimelineEvent`: `issuedReceiptId`, `inspectionDayId`, `dayVersion`, each with a partial index.
+- `Organization.settings`: `address`, `registrationNumber`, `logoFileId`.
+
 ## 8. Phase 9 — WhatsApp, Lead Ads, reminders
 
 ### ChannelConnection
@@ -623,7 +646,8 @@ Each line is one `transactionUtil.run` call; every one also writes its `AuditEve
 
 | Policy | Collections |
 | --- | --- |
-| Never deleted or edited | Payment, PaymentEvent, LedgerEntry, ScheduleVersion, Instalment, AuditEvent, BuyerAttribution, ConsentEvent, MessageCostEntry, BuyerMerge, approved PropertyInfoVersion, EstateShare, EstatePhoto |
+| Never deleted or edited | Payment, PaymentEvent, LedgerEntry, ScheduleVersion, Instalment, AuditEvent, BuyerAttribution, ConsentEvent, MessageCostEntry, BuyerMerge, approved PropertyInfoVersion, EstateShare, EstatePhoto, IssuedReceipt |
+| Never deleted; only its own fields change (7b) | IssuedReceiptParty (whose buyer it is, moved by a merge), InspectionDay (changed, closed or cancelled) |
 | Never deleted; cache rebuilt from history | SaleAccount, PaymentState |
 | Soft delete | Estate, Unit, PaymentPlan, Buyer, Campaign, Inspection, Sale (only without ledger entries) |
 | Deactivate / status | Organization, User, PlatformAdmin, Invitation, SupportAccessGrant, ChannelConnection, LeadSourceConnection, MessageTemplate, TrackedLink |
