@@ -477,6 +477,7 @@ A new timeline kind, `conversation_message`, in the existing append-only collect
 **As built (slice 3):**
 - `channel` also has `copied`: the words were copied and sent some other way. `after` is kept beside `before`, so an undo can tell whether anything changed since.
 - After an undo the last contact is worked out again and not just copied back: a call logged since for an earlier time counts, and an earlier message that was also taken back doesn't.
+- **Only our own messages count as our contact** (28 December 2026). A message the buyer sent, which Phase 9 will put on the timeline, never rests a debt, takes a visit's reminder off the list, counts as a reminder sent, or becomes the last contact.
 - The person who logged a message, or an Owner/Admin, can correct it.
 - Each open question holds the words masked, like the timeline. No answer from these routes holds the words, the number or a link.
 - If the reason for a message goes between the check and the tap (a payment arrives), "Yes" still logs it: it says what the rep did.

@@ -12,7 +12,7 @@ import { metricsService } from "../../src/metrics/service";
 import { rangeOf } from "../../src/metrics/period";
 import { Sale } from "../../src/sale/entity";
 import { SaleAccount } from "../../src/saleAccount/entity";
-import { MessagePurpose } from "../../src/timeline/enum";
+import { MessageDirection, MessagePurpose } from "../../src/timeline/enum";
 import { IUser } from "../../src/user/interface";
 import { buildDataset, buildMoved, Dataset, World } from "./dataset";
 import { AUGUST, AUGUST_AGAINST_JULY, EARLY_JULY, IExpected, IRange, JULY, JUNE, LATE_JULY, MOVED, NOW, WAITING_NOW, Who } from "./expected";
@@ -278,13 +278,16 @@ describe("overdue buyers who paid after a reminder (16 §6.5)", () => {
     const pays = (who: { buyer: Types.ObjectId; sale: Types.ObjectId }, on: string, amount = 100_000, confirmed = true) => w.pay(who.buyer, who.sale, `${on} 15:00`, on, amount, confirmed);
 
     const everyone = new Map<string, Awaited<ReturnType<typeof person>>>();
-    for (const name of ["Same day", "Next day", "Day 14", "Day 15", "Twice", "Reversed", "Partly reversed", "Pending", "Not sent", "Due soon"]) everyone.set(name, await person(name));
+    for (const name of ["Same day", "Next day", "Day 14", "Day 15", "Twice", "Reversed", "Partly reversed", "Pending", "Not sent", "Due soon", "Wrote to us"]) everyone.set(name, await person(name));
     everyone.set("Not overdue", await person("Not overdue", true));
     const of = (name: string) => everyone.get(name)!;
     for (const name of ["Same day", "Next day", "Day 14", "Day 15", "Twice", "Reversed", "Partly reversed", "Pending", "Not overdue"]) await remind(of(name));
     const unsent = await remind(of("Not sent"));
     await w.notSent(of("Not sent").buyer, unsent, "2026-06-10 10:05");
     await remind(of("Due soon"), "2026-06-10 10:00", rep, MessagePurpose.InstalmentDueSoon);
+    // Their message, not ours, and they paid: we reminded nobody.
+    await w.message(of("Wrote to us").buyer, rep, "2026-06-10 10:00", MessagePurpose.InstalmentOverdue, of("Wrote to us").sale, MessageDirection.Inbound);
+    await pays(of("Wrote to us"), "2026-06-13");
     await pays(of("Same day"), "2026-06-10");
     await pays(of("Next day"), "2026-06-11");
     await remind(of("Twice"), "2026-06-12 10:00", other);

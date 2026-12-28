@@ -11,7 +11,7 @@ import { Sale } from "../sale/entity";
 import { SaleAccount } from "../saleAccount/entity";
 import { ISaleAccount } from "../saleAccount/interface";
 import { TimelineEvent } from "../timeline/entity";
-import { MessagePurpose, SystemEventType, TimelineKind } from "../timeline/enum";
+import { MessageDirection, MessagePurpose, SystemEventType, TimelineKind } from "../timeline/enum";
 import { zonedTime } from "../utils/zonedTime";
 import { METRIC_LIMITS } from "./constants";
 import { MetricKey } from "./enum";
@@ -187,7 +187,7 @@ const standing = async (ranges: IRange[], context: IContext, shared: Shared): Pr
  */
 const reminders = async (ranges: IRange[], context: IContext, shared: Shared): Promise<IFact[]> => {
   const { timeZone } = context;
-  const sent = await TimelineEvent.find({ kind: TimelineKind.ConversationMessage, purpose: MessagePurpose.InstalmentOverdue, $or: ranges.map((range) => ({ occurredAt: { $gte: range.start, $lt: range.end } })) })
+  const sent = await TimelineEvent.find({ kind: TimelineKind.ConversationMessage, direction: MessageDirection.Outbound, purpose: MessagePurpose.InstalmentOverdue, $or: ranges.map((range) => ({ occurredAt: { $gte: range.start, $lt: range.end } })) })
     .sort({ occurredAt: 1, _id: 1 })
     .select("buyerId occurredAt authorUserId")
     .lean<IReminder[]>();

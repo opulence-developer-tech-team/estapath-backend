@@ -1,6 +1,6 @@
 import { ClientSession, Types } from "mongoose";
 import { CallLog, ConversationMessage, InternalNote, SystemEvent, TimelineEvent } from "./entity";
-import { CallOutcome, MAIN_TIMELINE_KINDS, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
+import { CallOutcome, MAIN_TIMELINE_KINDS, MessageDirection, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
 import { ICallInput, ICallLog, IConversationMessage, IInternalNote, IPublicTimelineEvent, ISystemEvent, ISystemEventInput, ITimelineEvent, ITimelinePage } from "./interface";
 import { requestContext } from "../utils/requestContext";
 import { ActorType } from "../utils/enum";
@@ -58,14 +58,14 @@ class TimelineService {
 
   // The last time anything reached the buyer once this message is taken out:
   // what stood before it, or a call or message logged since for an earlier
-  // time. Messages already corrected never count.
+  // time. Messages already corrected never count, nor any the buyer sent.
   public async lastContactWithout(buyerId: Types.ObjectId, message: IConversationMessage, session: ClientSession): Promise<Date | undefined> {
     const corrected = await SystemEvent.find({ buyerId, kind: TimelineKind.SystemEvent, eventType: SystemEventType.MessageMarkedNotSent }).select("relatedEntityId").session(session).lean<ISystemEvent[]>();
     const outIds = [message._id, ...corrected.map((event) => event.relatedEntityId!)];
     const [out, calls, sent] = [
       await ConversationMessage.find({ buyerId, _id: { $in: outIds } }).select("occurredAt before").session(session).lean<IConversationMessage[]>(),
       await CallLog.find({ buyerId, kind: TimelineKind.Call, outcome: CallOutcome.Answered }).sort({ occurredAt: -1 }).limit(1).select("occurredAt").session(session).lean<ICallLog[]>(),
-      await ConversationMessage.find({ buyerId, kind: TimelineKind.ConversationMessage, _id: { $nin: outIds } }).sort({ occurredAt: -1 }).limit(1).select("occurredAt").session(session).lean<IConversationMessage[]>(),
+      await ConversationMessage.find({ buyerId, kind: TimelineKind.ConversationMessage, direction: MessageDirection.Outbound, _id: { $nin: outIds } }).sort({ occurredAt: -1 }).limit(1).select("occurredAt").session(session).lean<IConversationMessage[]>(),
     ];
     // Before it may be another message that wasn't sent either: go further back.
     const taken = new Map(out.map((row) => [row.occurredAt.getTime(), row.before.lastContactAt]));

@@ -13,7 +13,7 @@ import { VerificationStatus } from "../paymentState/enum";
 import { Unit } from "../unit/entity";
 import { Estate } from "../estate/entity";
 import { TimelineEvent } from "../timeline/entity";
-import { CallOutcome, MessagePurpose, SystemEventType, TimelineKind } from "../timeline/enum";
+import { CallOutcome, MessageDirection, MessagePurpose, SystemEventType, TimelineKind } from "../timeline/enum";
 import { ICallLog, IConversationMessage, ISystemEvent } from "../timeline/interface";
 import { IOrganization } from "../organization/interface";
 import { IUser } from "../user/interface";
@@ -133,7 +133,9 @@ class DailyListService {
     const since = { buyerId: { $in: buyerIds }, occurredAt: { $gte: new Date(now.getTime() - DAILY_LIMITS.contactDays * DAY_MS) } };
     const found = await TimelineEvent.find({
       $or: [
-        { ...since, kind: { $in: [TimelineKind.Call, TimelineKind.ConversationMessage] } },
+        { ...since, kind: TimelineKind.Call },
+        // Ours only: a message the buyer sent is not us reaching them.
+        { ...since, kind: TimelineKind.ConversationMessage, direction: MessageDirection.Outbound },
         { ...since, kind: TimelineKind.SystemEvent, eventType: SystemEventType.MessageMarkedNotSent },
       ],
     })
