@@ -31,6 +31,7 @@ import { PaymentState } from "../paymentState/entity";
 import { PaymentParty } from "../paymentParty/entity";
 import { LedgerEntry } from "../ledgerEntry/entity";
 import { StoredFile } from "../storedFile/entity";
+import { IssuedReceipt, IssuedReceiptParty } from "../issuedReceipt/entity";
 import { EstatePhoto } from "../estatePhoto/entity";
 import { EstatePageVisit, EstateShare } from "../estatePage/entity";
 import { StoredFilePurpose } from "../storedFile/enum";
@@ -145,7 +146,12 @@ const removeWalkthroughMoney = async (
     .find({ ...inOrgs, purpose: StoredFilePurpose.Receipt, _id: { $nin: keptReceipts } }, { projection: { _id: 1, storageKey: 1 } })
     .toArray()) as { _id: Types.ObjectId; storageKey: string }[];
 
+  // Phase 7b: the receipts made for buyers from these payments.
+  const issued = await find(IssuedReceipt, { ...inOrgs, $or: [{ paymentId: { $in: payments } }, { buyerId: { $in: buyers } }] });
+
   const counts = {
+    issuedReceipts: await remove(IssuedReceipt, { _id: { $in: issued } }),
+    issuedReceiptParties: await remove(IssuedReceiptParty, { ...inOrgs, receiptId: { $in: issued } }),
     sales: sales.length,
     payments: payments.length,
     ledgerEntries: await remove(LedgerEntry, { ...inOrgs, ...lost }),
@@ -170,7 +176,7 @@ const removeWalkthroughMoney = async (
     const payment = (await native(Payment).findOne({ _id: paymentId }, { projection: { organizationId: 1 } })) as { organizationId: Types.ObjectId } | null;
     if (payment) await requestContext.runInOrganization(payment.organizationId, () => ledgerService.rebuildPaymentState(paymentId));
   }
-  return { counts: { ...counts, storedFiles }, removedIds: [...sales, ...payments] };
+  return { counts: { ...counts, storedFiles }, removedIds: [...sales, ...payments, ...issued] };
 };
 
 // Removes the walkthrough records of these organisations; returns what went.

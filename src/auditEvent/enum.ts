@@ -33,6 +33,8 @@ export enum AuditEntity {
   ChatImport = "chat_import",
   // Phase 7: figures typed for the months before Estapath
   MetricBaseline = "metric_baseline",
+  // Phase 7b: a receipt made for a buyer
+  IssuedReceipt = "issued_receipt",
 }
 
 // entity.verb, one value per action recorded (Phase 1; later phases add theirs).
@@ -174,4 +176,6 @@ export enum AuditAction {
   InspectionOutcomeDrafted = "inspection.outcome_drafted",
   // Phase 7: with the old and the new values (16 §9.1).
   MetricBaselineSaved = "metric_baseline.saved",
+  // Phase 7b: ids, the number and the amount; never the buyer's name.
+  IssuedReceiptMade = "issued_receipt.made",
 }

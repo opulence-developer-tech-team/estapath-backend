@@ -16,6 +16,19 @@ class MoneyUtil {
   public exponent(currency: string) {
     return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
   }
+
+  // "₦", "$"; the code itself for a currency with no sign.
+  public symbol(currency: string) {
+    return new Intl.NumberFormat("en", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).formatToParts(0).find((part) => part.type === "currency")!.value;
+  }
+
+  // "₦4,500,000", "₦500,000.50": the parts after the point only when there are any.
+  public display(amountMinor: number, symbol: string, digits: number) {
+    const unit = 10 ** digits;
+    const rest = amountMinor % unit;
+    const whole = String((amountMinor - rest) / unit).replace(/\B(?=(\d{3})+$)/g, ",");
+    return `${symbol}${/[A-Za-z]$/.test(symbol) ? " " : ""}${whole}${rest ? `.${String(rest).padStart(digits, "0")}` : ""}`;
+  }
 }
 
 export const moneyUtil = new MoneyUtil();

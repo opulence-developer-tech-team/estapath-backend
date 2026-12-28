@@ -277,11 +277,17 @@ describe("the walkthrough reset: sales and payments", () => {
     );
     await run(() => ledgerService.confirm(owner, { paymentId: String(qaPayment._id) }));
 
+    // Phase 7b: a receipt made for each buyer; the QA one goes, the seed's stays.
+    const issue = (paymentId: Types.ObjectId) => demo.post(`/api/v1/payments/${paymentId}/issued-receipts`).send({});
+    const [seededIssued, qaIssued] = [await issue(seededPayment._id), await issue(qaPayment._id)];
+    expect([seededIssued.status, qaIssued.status]).toEqual([201, 201]);
+
     const removedKeys = (await run(() => StoredFile.find({ _id: { $in: [qaReceipt.id, orphanReceipt.id] } }).lean())).map((row) => row.storageKey);
     expect(removedKeys).toHaveLength(2);
     for (const key of removedKeys) expect(await storageUtil.get(key)).not.toBeNull();
     const counts = await removeWalkthroughRecords(await demoOrganizationIds());
-    expect(counts).toMatchObject({ buyers: 1, sales: 1, payments: 2, paymentStates: 2, paymentParties: 2, saleAccounts: 1, scheduleVersions: 1, unitsReleased: 1, storedFiles: 2 });
+    expect(counts).toMatchObject({ buyers: 1, sales: 1, payments: 2, paymentStates: 2, paymentParties: 2, saleAccounts: 1, scheduleVersions: 1, unitsReleased: 1, storedFiles: 2, issuedReceipts: 1, issuedReceiptParties: 1 });
+    expect((await demo.get(`/api/v1/issued-receipts/${seededIssued.body.data.receipt.id}`)).status).toBe(200);
     const storedIds = async () => (await run(() => StoredFile.find({}).select("_id").lean())).map((row) => String(row._id));
     expect(await storedIds()).toContain(seededReceipt.id);
     expect(await storedIds()).not.toContain(qaReceipt.id);

@@ -21,6 +21,11 @@ class PhoneUtil {
     return parseWithTypes(e164)?.getType() === "FIXED_LINE";
   }
 
+  // As people read it: "+234 803 555 0142".
+  public display(e164: string) {
+    return parsePhoneNumberFromString(e164)?.formatInternational() ?? e164;
+  }
+
   // Digits only, for searching by part of a number.
   public digits(input: string) {
     return input.replace(/\D/g, "");

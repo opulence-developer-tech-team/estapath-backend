@@ -31,6 +31,8 @@ export const APP_ROLE: Record<string, DbAction[]> = {
   aispendalerts: READ_ADD,
   estateshares: READ_ADD,
   estatepagevisits: READ_ADD,
+  // Phase 7b: what a receipt for a buyer said when it was made (17 §A2).
+  issuedreceipts: READ_ADD,
 
   // Updated, never removed.
   platformadmins: READ_ADD_CHANGE,
@@ -54,6 +56,8 @@ export const APP_ROLE: Record<string, DbAction[]> = {
   importbatches: READ_ADD_CHANGE,
   chatimports: READ_ADD_CHANGE,
   metricbaselines: READ_ADD_CHANGE,
+  // The names on those receipts, changed only to remove one (Q48).
+  issuedreceiptparties: READ_ADD_CHANGE,
 
   // Removed by the app:
   // an unverified sign-up taken over or cleaned up after 7 days (its

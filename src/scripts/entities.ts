@@ -45,3 +45,5 @@ import "../chatImport/entity";
 import "../importRow/entity";
 // Phase 7: figures typed for the months before Estapath.
 import "../metricBaseline/entity";
+// Phase 7b: receipts for buyers.
+import "../issuedReceipt/entity";

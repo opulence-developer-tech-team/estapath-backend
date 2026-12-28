@@ -2,6 +2,7 @@
   "country": "NG",
   "name": "Nigeria",
   "currency": "NGN",
+  "currencyWords": { "major": "naira", "minor": "kobo" },
   "timezone": "Africa/Lagos",
   "locale": "en-NG",
   "phoneCountryCode": "234",

@@ -72,6 +72,11 @@ const BUDGET: Record<string, number> = {
   // Each lookup is one $in query for the whole page, not one per row.
   "GET /payments?list": 10,
   "GET /payments/:id": 9,
+  // Phase 7b (17 §C3): first measured counts; the design allowed 14, 6 and 6.
+  "POST /payments/:id/issued-receipts": 11,
+  "GET /payments/:id/issued-receipts": 6,
+  "GET /issued-receipts/:id": 6,
+  "GET /issued-receipts/:id/file": 3,
   "GET /collections": 3,
   "GET /estates": 7,
   "GET /estates/:id": 7,
@@ -350,6 +355,10 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /sales/:id/payments", "get", `/api/v1/sales/${sales[0]}/payments`);
     await call("GET /payments?list", "get", "/api/v1/payments?list=verification");
     await call("GET /payments/:id", "get", `/api/v1/payments/${first}`);
+    const issued = (await call("POST /payments/:id/issued-receipts", "post", `/api/v1/payments/${first}/issued-receipts`, {})).receipt;
+    await call("GET /payments/:id/issued-receipts", "get", `/api/v1/payments/${first}/issued-receipts`);
+    await call("GET /issued-receipts/:id", "get", `/api/v1/issued-receipts/${issued.id}`);
+    await call("GET /issued-receipts/:id/file", "get", `/api/v1/issued-receipts/${issued.id}/file`);
     await call("GET /collections", "get", "/api/v1/collections");
     await call("GET /estates", "get", "/api/v1/estates");
     await call("GET /estates/:id", "get", `/api/v1/estates/${estate.id}`);

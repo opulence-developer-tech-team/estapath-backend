@@ -24,10 +24,17 @@ export interface IMarketBuyerQuestion {
   question: string;
 }
 
+// "naira" and "kobo".
+export interface ICurrencyWords {
+  major: string;
+  minor: string;
+}
+
 export interface IMarket {
   country: string;
   name: string;
   currency: string;
+  currencyWords: ICurrencyWords;
   timezone: string;
   locale: string;
   phoneCountryCode: string;

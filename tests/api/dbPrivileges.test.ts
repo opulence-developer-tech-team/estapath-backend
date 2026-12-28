@@ -15,7 +15,7 @@ import Logging from "../../src/utils/loggin";
 // app role.
 
 const DATABASE = "estapath-test";
-const APPEND_ONLY = ["auditevents", "timelineevents", "buyerattributions", "linkclicks", "payments", "paymentevents", "ledgerentries", "instalments", "scheduleversions", "airuns", "estateshares", "estatepagevisits"];
+const APPEND_ONLY = ["auditevents", "timelineevents", "buyerattributions", "linkclicks", "payments", "paymentevents", "ledgerentries", "instalments", "scheduleversions", "airuns", "estateshares", "estatepagevisits", "issuedreceipts"];
 // 14 December 2026: the only collections the app removes from.
 const REMOVED_BY_APP = ["auththrottles", "idempotencyrecords", "importrows", "invitations", "organizations", "publicidempotencyrecords", "sessions", "users"];
 

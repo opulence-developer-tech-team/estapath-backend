@@ -18,6 +18,8 @@ const marketSchema = Joi.object<IMarket>({
     .uppercase()
     .custom((value, helpers) => (currencies.has(value) ? value : helpers.error("any.invalid")))
     .required(),
+  // The money's names, for an amount in words on a receipt (17 §A4).
+  currencyWords: Joi.object({ major: Joi.string().required(), minor: Joi.string().required() }).required(),
   timezone: Joi.string()
     .custom((value, helpers) => (timezones.has(value) ? value : helpers.error("any.invalid")))
     .required(),
@@ -76,6 +78,11 @@ class MarketConfig {
   // The questions the AI gate needs answered (none for an unknown market).
   public buyerQuestions(country: string) {
     return this.get(country)?.buyerQuestions ?? [];
+  }
+
+  // "naira" and "kobo", for a currency one of the markets uses.
+  public currencyWords(currency: string) {
+    return [...this.markets.values()].find((market) => market.currency === currency)?.currencyWords;
   }
 
   public countries(): string[] {
