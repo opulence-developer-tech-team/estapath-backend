@@ -50,8 +50,14 @@ const BUDGET: Record<string, number> = {
   "POST /payments (from a receipt read)": 24,
   "POST /payments/:id/confirm": 23,
   "POST /payments/:id/reject": 17,
-  "POST /payments/:id/reverse": 21,
-  "POST /payments/:id/refund": 21,
+  // 21 → 22, both, 28 December 2026 (7b.2, 17 §A2): the answer says at once
+  // who holds a receipt this has made untrue. One read, beside the others;
+  // only a corrected payment has it.
+  "POST /payments/:id/reverse": 22,
+  "POST /payments/:id/refund": 22,
+  // Money that takes the buyer's stage back: their record and a line on their
+  // timeline more. It was always so; it is measured from 7b.2 on.
+  "POST /payments/:id/reverse (the stage goes back)": 24,
   "POST /sales/:id/plan-change/preview": 3,
   "POST /sales/:id/plan-change": 20,
   "POST /sales/:id/cancel": 20,
@@ -61,7 +67,9 @@ const BUDGET: Record<string, number> = {
   "GET /organizations/current/market": 1,
   "GET /dashboard": 14,
   "GET /buyers": 4,
-  "GET /buyers/:id": 2,
+  // 2 → 3, 28 December 2026 (7b.2, 17 §A2): the receipts this buyer holds
+  // that are no longer true, read beside the names.
+  "GET /buyers/:id": 3,
   "GET /buyers/:id/timeline": 5,
   "GET /sales?buyerId": 7,
   "GET /sales/:id": 7,
@@ -72,9 +80,17 @@ const BUDGET: Record<string, number> = {
   // Each lookup is one $in query for the whole page, not one per row.
   "GET /payments?list": 10,
   "GET /payments/:id": 9,
+  // One more than any other payment: who holds a receipt no longer true.
+  "GET /payments/:id (corrected)": 10,
   // Phase 7b (17 §C3): first measured counts; the design allowed 14, 6 and 6.
   "POST /payments/:id/issued-receipts": 11,
   "GET /payments/:id/issued-receipts": 6,
+  "GET /payments/:id/issued-receipts (no longer true)": 7,
+  "POST /issued-receipts/:id/told": 8,
+  "POST /buyers/:id/messages/opened (a receipt)": 9,
+  "POST /buyers/:id/messages/answer (a receipt)": 10,
+  // The receipts named on the page: one read, only when there is one.
+  "GET /buyers/:id/timeline (with a receipt)": 6,
   "GET /issued-receipts/:id": 6,
   "GET /issued-receipts/:id/file": 3,
   "GET /collections": 3,
@@ -138,8 +154,12 @@ const BUDGET: Record<string, number> = {
   // covered by a pending payment, a call and a new buyer on it. Each read is
   // one $in for all the buyers, so none grows with the number of rows. The
   // Owner's has two more: the team, and how many buyers each person has.
-  "GET /daily-list (rep)": 10,
-  "GET /daily-list (Owner)": 12,
+  // 10 → 11 and 12 → 13, 28 December 2026 (7b.2; the owner allowed 12 and
+  // 14): the money corrections of the last 60 days, beside the other reads,
+  // and, only when there are some, who holds a receipt they made untrue.
+  // Both are measured here: this company has corrections.
+  "GET /daily-list (rep)": 11,
+  "GET /daily-list (Owner)": 13,
   // One buyer with a debt, a visit, an answered call today and an estate of
   // interest: sign-in, the buyer, inspections, sales, accounts, pending
   // payments, calls, plots, estates, names. Raised from 10 for slice 3: the
@@ -359,6 +379,16 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /payments/:id/issued-receipts", "get", `/api/v1/payments/${first}/issued-receipts`);
     await call("GET /issued-receipts/:id", "get", `/api/v1/issued-receipts/${issued.id}`);
     await call("GET /issued-receipts/:id/file", "get", `/api/v1/issued-receipts/${issued.id}/file`);
+    // Shared with the buyer, then no longer true.
+    const share = { key: key(), purpose: "payment_receipt", channel: "shared", words: `Payment receipt ${issued.number}.`, source: "template", edited: false, issuedReceiptId: issued.id };
+    await call("POST /buyers/:id/messages/opened (a receipt)", "post", `/api/v1/buyers/${buyers[0]}/messages/opened`, share);
+    await call("POST /buyers/:id/messages/answer (a receipt)", "post", `/api/v1/buyers/${buyers[0]}/messages/answer`, { key: share.key, answer: "sent", followUp: { choice: "keep" } });
+    await call("GET /buyers/:id/timeline (with a receipt)", "get", `/api/v1/buyers/${buyers[0]}/timeline`);
+    await call("POST /payments/:id/reverse (the stage goes back)", "post", `/api/v1/payments/${first}/reverse`, { amountMinor: 1 * M, reason: "Bank recall" }, 200);
+    expect((await call("GET /payments/:id (corrected)", "get", `/api/v1/payments/${first}`)).receiptsToTell).toHaveLength(1);
+    await call("GET /payments/:id/issued-receipts (no longer true)", "get", `/api/v1/payments/${first}/issued-receipts`);
+    expect((await call("GET /buyers/:id", "get", `/api/v1/buyers/${buyers[0]}`)).receiptsToTell).toHaveLength(1);
+    await call("POST /issued-receipts/:id/told", "post", `/api/v1/issued-receipts/${issued.id}/told`, {});
     await call("GET /collections", "get", "/api/v1/collections");
     await call("GET /estates", "get", "/api/v1/estates");
     await call("GET /estates/:id", "get", `/api/v1/estates/${estate.id}`);

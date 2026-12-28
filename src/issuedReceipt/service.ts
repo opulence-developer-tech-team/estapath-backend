@@ -14,6 +14,8 @@ import { IPaymentState } from "../paymentState/interface";
 import { Sale } from "../sale/entity";
 import { ISale } from "../sale/interface";
 import { SaleAccount } from "../saleAccount/entity";
+import { PaperPurpose, SystemEventType } from "../timeline/enum";
+import { timelineService } from "../timeline/service";
 import { Unit } from "../unit/entity";
 import { User } from "../user/entity";
 import { Role } from "../user/enum";
@@ -24,12 +26,14 @@ import { requestContext } from "../utils/requestContext";
 import { transactionUtil } from "../utils/transaction";
 import { ISSUED_RECEIPT, NO_RECEIPT_WORDS } from "./constants";
 import { IssuedReceipt, IssuedReceiptParty } from "./entity";
-import { ReceiptReason } from "./enum";
+import { ReceiptReason, ReceiptStanding } from "./enum";
 import { IReceiptSale, receiptFacts, whyNoReceipt } from "./facts";
-import { IIssuedReceipt, IIssuedReceiptParty, IMakeReceiptBody, IPaymentReceipts, IPublicIssuedReceipt, IReceiptNames } from "./interface";
+import { IIssuedReceipt, IIssuedReceiptParty, IListedReceipt, IMakeReceiptBody, IPaymentReceipts, IPublicIssuedReceipt, IReceiptNames } from "./interface";
 import { LAYOUTS } from "./layouts";
 import { receiptNumber } from "./number";
+import { receiptsToTell } from "./telling";
 import { isStillTrue, standingOf } from "./truth";
+import { PaperBuyer, paperMessage } from "./words";
 
 const PAYMENT_NOT_FOUND = "Payment not found.";
 const RECEIPT_NOT_FOUND = "Receipt not found.";
@@ -104,11 +108,11 @@ class IssuedReceiptService {
   }
 
   // Newest first in, newest first out: each with the same buyer's next one.
-  private async show(receipts: IIssuedReceipt[], all: IIssuedReceipt[], state: IPaymentState): Promise<{ shown: IPublicIssuedReceipt[]; parties: Pick<IIssuedReceiptParty, "receiptId" | "buyerName" | "anonymisedAt">[] }> {
-    if (!receipts.length) return { shown: [], parties: [] };
+  private async show(receipts: IIssuedReceipt[], all: IIssuedReceipt[], state: IPaymentState): Promise<{ shown: IPublicIssuedReceipt[]; parties: Pick<IIssuedReceiptParty, "receiptId" | "buyerName" | "anonymisedAt">[]; buyers: (PaperBuyer & { isDeleted: boolean })[] }> {
+    if (!receipts.length) return { shown: [], parties: [], buyers: [] };
     const [parties, buyers, makers] = await Promise.all([
       IssuedReceiptParty.find({ receiptId: { $in: receipts.map((receipt) => receipt._id) } }).lean(),
-      Buyer.find({ _id: { $in: receipts.map((receipt) => receipt.buyerId) } }).setOptions({ withDeleted: true }).select("name").lean(),
+      Buyer.find({ _id: { $in: receipts.map((receipt) => receipt.buyerId) } }).setOptions({ withDeleted: true }).select("name phoneE164 optedOut locationType timezone countryCode isDeleted").lean(),
       User.find({ _id: { $in: receipts.map((receipt) => receipt.madeByUserId) } }).select("firstName lastName").lean(),
     ]);
     const shown = receipts.map((receipt) => {
@@ -117,7 +121,7 @@ class IssuedReceiptService {
       if (!party) throw new Error("A receipt has no names.");
       return this.toPublic(receipt, state, newer, party, buyers.find((row) => same(row._id, receipt.buyerId))?.name ?? "", fullName(makers.find((row) => same(row._id, receipt.madeByUserId))));
     });
-    return { shown, parties };
+    return { shown, parties, buyers };
   }
 
   // Which of these buyers are this person's (null: every one).
@@ -127,7 +131,7 @@ class IssuedReceiptService {
     return new Set(rows.map((row) => String(row._id)));
   }
 
-  public async forPayment(user: IUser, paymentId: string): Promise<IPaymentReceipts> {
+  public async forPayment(user: IUser, organization: IOrganization, paymentId: string): Promise<IPaymentReceipts> {
     const { payment, state, receipts } = await this.book(paymentId);
     const current = state.currentBuyerId;
     const theirs = await this.theirs(user, [...receipts.map((receipt) => receipt.buyerId), ...(current ? [current] : [])]);
@@ -136,9 +140,11 @@ class IssuedReceiptService {
     const isTheirs = current ? may(current) : !theirs || same(payment.createdBy, user._id);
     // What isn't theirs to see looks the same as what doesn't exist.
     if (!isTheirs && !seen.length) throw new AppError(404, PAYMENT_NOT_FOUND);
-    const [{ shown, parties }, buyer] = await Promise.all([
+    const [{ shown, parties, buyers }, buyer, toTell] = await Promise.all([
       this.show(seen, receipts, state),
       current && isTheirs ? Buyer.findById(current).setOptions({ withDeleted: true }).select("name").lean() : null,
+      // Read only when one of them is no longer true.
+      seen.some((receipt) => !isStillTrue(receipt, state)) ? receiptsToTell.forPayment(user, payment._id) : [],
     ]);
     const refused = whyNoReceipt(state);
     const why = !isTheirs ? "This payment is no longer on this buyer's account, so no new receipt can be made here." : refused ? NO_RECEIPT_WORDS[refused] : undefined;
@@ -151,8 +157,45 @@ class IssuedReceiptService {
       canNamePlot: Boolean(stands && !stands.matchedSaleId && state.currentSaleId),
       canCorrectName: Boolean(user.role === Role.OwnerAdmin && buyer && nameOnIt && !nameOnIt.anonymisedAt && nameOnIt.buyerName !== buyer.name),
       buyer: buyer ? { id: String(buyer._id), name: buyer.name } : undefined,
-      receipts: shown,
+      receipts: shown.map((receipt): IListedReceipt => {
+        const needsTelling = toTell.some(({ id }) => id === receipt.id);
+        const holder = buyers.find((row) => same(row._id, receipt.buyer.id));
+        const purpose = needsTelling ? PaperPurpose.ReceiptNotValid : receipt.standing === ReceiptStanding.Valid ? PaperPurpose.PaymentReceipt : undefined;
+        return { ...receipt, needsTelling, ...(purpose && holder && !holder.isDeleted && { message: paperMessage(purpose, receipt.paper, holder, user, organization) }) };
+      }),
     };
+  }
+
+  /**
+   * The receipt a message to this buyer carries (17 §A6). `isOpening`: it is
+   * about to go out, so it must say what is true now. Once it has gone, it
+   * went, whatever happened to the payment since.
+   */
+  public async forMessage(buyerId: Types.ObjectId, purpose: PaperPurpose, receiptId: string, isOpening: boolean, session: ClientSession) {
+    const receipt = await IssuedReceipt.findOne({ _id: receiptId, buyerId }).session(session).lean<IIssuedReceipt>();
+    if (!receipt) throw new AppError(404, RECEIPT_NOT_FOUND);
+    if (!isOpening) return receipt;
+    const { state, receipts } = await this.book(String(receipt.paymentId), session);
+    const newer = receipts.find((other) => same(other.buyerId, buyerId) && other.version > receipt.version);
+    const standing = standingOf(receipt, state, newer);
+    if (purpose === PaperPurpose.PaymentReceipt && standing === ReceiptStanding.NotValid) throw refuse("This receipt is no longer true, so it can't be shared. Open the payment again.");
+    if (purpose === PaperPurpose.PaymentReceipt && standing === ReceiptStanding.Replaced) throw refuse(`Receipt ${newer!.number} has taken the place of this one. Share that one.`);
+    if (purpose === PaperPurpose.ReceiptNotValid && standing !== ReceiptStanding.NotValid) throw refuse("This receipt is still true, so there is nothing to tell the buyer.");
+    return receipt;
+  }
+
+  /** "I've told them", some other way: who and when, on the buyer's timeline. */
+  public async told(user: IUser, receiptId: string) {
+    const receipt = await this.visible(user, receiptId);
+    // Nothing to tell, or told a moment ago by somebody else: done already.
+    if (!(await receiptsToTell.forPayment(user, receipt.paymentId)).some(({ id }) => id === receiptId)) return;
+    await transactionUtil.run(async (session) => {
+      await timelineService.recordSystem([{ buyerId: receipt.buyerId, eventType: SystemEventType.ToldReceiptInvalid, issuedReceiptId: receipt._id }], session);
+      await auditEventService.record(
+        { action: AuditAction.IssuedReceiptTold, entity: AuditEntity.IssuedReceipt, entityId: receipt._id, details: { paymentId: String(receipt.paymentId), buyerId: String(receipt.buyerId), number: receipt.number } },
+        session
+      );
+    });
   }
 
   // The reason a new one is made, or null: the one there is still stands.

@@ -178,4 +178,7 @@ export enum AuditAction {
   MetricBaselineSaved = "metric_baseline.saved",
   // Phase 7b: ids, the number and the amount; never the buyer's name.
   IssuedReceiptMade = "issued_receipt.made",
+  IssuedReceiptShared = "issued_receipt.shared",
+  // The buyer was told theirs is no longer true.
+  IssuedReceiptTold = "issued_receipt.told",
 }

@@ -3,15 +3,17 @@ import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { contactGate } from "../buyer/contactGate";
 import { applyFollowUp } from "../buyer/followUp";
+import { FollowUpChoice } from "../buyer/enum";
 import { IBuyer, IOpenMessage } from "../buyer/interface";
 import { buyerService } from "../buyer/service";
 import { dailyListService } from "../dailyList/service";
 import { AiSuggestionStatus } from "../aiSuggestion/enum";
 import { aiSuggestionService } from "../aiSuggestion/service";
+import { issuedReceiptService } from "../issuedReceipt/service";
 import { IOrganization } from "../organization/interface";
 import { maskSensitive } from "../receipt/privacy";
-import { DeliveryStatus, DraftSource, MessageChannel, MessageDirection, SystemEventType, TimelineActorType } from "../timeline/enum";
-import { IContactState } from "../timeline/interface";
+import { DeliveryStatus, DraftSource, MessageChannel, MessageDirection, PaperPurpose, SystemEventType, TimelineActorType } from "../timeline/enum";
+import { IContactState, SentPurpose } from "../timeline/interface";
 import { timelineService } from "../timeline/service";
 import { Role } from "../user/enum";
 import { IUser } from "../user/interface";
@@ -25,7 +27,11 @@ const NOT_FOUND = "Buyer not found.";
 const JUST_MARKED = "This buyer has just been marked not to be contacted. Please don't send it.";
 const NO_LINK = "This buyer's number can't take messages.";
 const FORGOTTEN = "Estapath no longer has this message. Open the buyer and log it as a call or a note.";
+const NOT_ASKED = "This buyer asked not to be contacted. Tick \"The buyer asked me for this\" if they did.";
 const DAY_MS = 86_400_000;
+
+const PAPERS = Object.values(PaperPurpose) as SentPurpose[];
+const isPaper = (purpose: SentPurpose): purpose is PaperPurpose => PAPERS.includes(purpose);
 
 // Bank and identity numbers are never kept, even ones the person chose to
 // send (15 §6.8).
@@ -58,21 +64,24 @@ class BuyerMessageService {
 
   /** The link was opened: keep the question, so it is asked after the phone closes the app. */
   public async opened(user: IUser, organization: IOrganization, buyerId: string, input: IOpenedInput) {
-    const about = await dailyListService.about(user, organization, buyerId, input.purpose);
+    const { purpose } = input;
+    const about = isPaper(purpose) ? {} : await dailyListService.about(user, organization, buyerId, purpose);
     await transactionUtil.run(async (session) => {
       const buyer = await this.load(buyerId, user, session);
-      if (buyer.optedOut) throw new AppError(409, JUST_MARKED);
+      // The validator lets only a paper of ours say that the buyer asked.
+      if (buyer.optedOut && !input.buyerAsked) throw new AppError(409, isPaper(purpose) ? NOT_ASKED : JUST_MARKED);
       const linked = input.channel === MessageChannel.WhatsApp || input.channel === MessageChannel.Sms;
-      if (linked && !contactGate(buyer).canMessage) throw new AppError(409, NO_LINK);
+      if (linked && !contactGate(buyer, { buyerAsked: input.buyerAsked }).canMessage) throw new AppError(409, NO_LINK);
       // The answer got here first: nothing left to ask.
       if (await timelineService.findMessage({ buyerId: buyer._id, sendKey: input.key }, session)) return;
+      if (isPaper(purpose)) await issuedReceiptService.forMessage(buyer._id, purpose, input.issuedReceiptId!, true, session);
 
       const now = new Date();
       const others = (buyer.openMessages ?? [])
         .filter((open) => !this.isMine(open, user) && open.openedAt.getTime() > now.getTime() - MESSAGE_LIMITS.questionDays * DAY_MS)
         .sort((a, b) => b.openedAt.getTime() - a.openedAt.getTime())
         .slice(0, MESSAGE_LIMITS.openMessages - 1);
-      const mine: IOpenMessage = { ...input, words: masked(input.words), userId: user._id, openedAt: now, ...about };
+      const mine: IOpenMessage = { ...input, words: masked(input.words), userId: user._id, openedAt: now, ...about, buyerAsked: (buyer.optedOut && input.buyerAsked) || undefined };
       buyer.set({ openMessages: [mine, ...others] });
       // Opening a link isn't a change to the buyer: their place in the list of
       // buyers (recently changed first) stays.
@@ -98,8 +107,20 @@ class BuyerMessageService {
         return {};
       }
 
-      const message = open ?? (input.message && { ...input.message, words: masked(input.message.words), ...(await dailyListService.about(user, organization, buyerId, input.message.purpose)) });
+      const typed = input.message;
+      const message =
+        open ??
+        (typed && {
+          ...typed,
+          words: masked(typed.words),
+          ...(isPaper(typed.purpose) ? { buyerAsked: (buyer.optedOut && typed.buyerAsked) || undefined } : await dailyListService.about(user, organization, buyerId, typed.purpose)),
+        });
       if (!message) throw new AppError(409, FORGOTTEN);
+      const paper = isPaper(message.purpose) ? await issuedReceiptService.forMessage(buyer._id, message.purpose, String(message.issuedReceiptId), false, session) : null;
+      // A paper asks for nothing, so it leaves the next follow-up as it is.
+      if (paper && input.followUp!.choice !== FollowUpChoice.Keep) throw new AppError(400, "A receipt doesn't change the next follow-up.");
+      const hadOptedOut = buyer.optedOut && (!buyer.optedOutAt || buyer.optedOutAt <= message.openedAt);
+      if (paper && hadOptedOut && !message.buyerAsked) throw new AppError(409, NOT_ASKED);
 
       const now = new Date();
       // Never later than now, whatever the phone's clock says.
@@ -125,6 +146,8 @@ class BuyerMessageService {
           saleId: message.saleId,
           instalmentIds: message.instalmentIds?.length ? message.instalmentIds : undefined,
           inspectionId: message.inspectionId,
+          issuedReceiptId: paper?._id,
+          buyerAsked: message.buyerAsked,
           draftSource: message.source,
           edited: message.edited,
           sendKey: input.key,
@@ -138,8 +161,16 @@ class BuyerMessageService {
         const status = !asDrafted ? AiSuggestionStatus.Rejected : message.edited ? AiSuggestionStatus.Edited : AiSuggestionStatus.Accepted;
         await aiSuggestionService.decideDraft({ id: message.draftId, buyerId: buyer._id, status, decidedBy: user._id }, session);
       }
+      const details = { messageId: String(event._id), channel: message.channel, purpose: message.purpose };
       await auditEventService.record(
-        { action: AuditAction.BuyerMessageLogged, entity: AuditEntity.Buyer, entityId: buyer._id, details: { messageId: String(event._id), channel: message.channel, purpose: message.purpose } },
+        paper
+          ? {
+              action: message.purpose === PaperPurpose.ReceiptNotValid ? AuditAction.IssuedReceiptTold : AuditAction.IssuedReceiptShared,
+              entity: AuditEntity.IssuedReceipt,
+              entityId: paper._id,
+              details: { ...details, paymentId: String(paper.paymentId), buyerId: String(buyer._id), number: paper.number, ...(message.buyerAsked && { buyerAsked: true }) },
+            }
+          : { action: AuditAction.BuyerMessageLogged, entity: AuditEntity.Buyer, entityId: buyer._id, details },
         session
       );
       return { eventId: String(event._id) };

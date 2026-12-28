@@ -1,7 +1,7 @@
 import Joi from "joi";
 import { NextFunction, Request, Response } from "express";
 import { followUpSchema } from "../buyer/followUp";
-import { DraftSource, MessageChannel, MessagePurpose } from "../timeline/enum";
+import { DraftSource, MessageChannel, MessagePurpose, PaperPurpose } from "../timeline/enum";
 import { commonValidator } from "../utils/validator";
 import { MESSAGE_LIMITS } from "./constants";
 import { MessageAnswer, MessageLanguage } from "./enum";
@@ -9,14 +9,25 @@ import { IAnswerInput, IDraftInput, INotSentParams, IOpenedInput } from "./inter
 
 const DAY_MS = 86_400_000;
 const key = Joi.string().guid({ version: "uuidv4", separator: "-" }).lowercase().required().messages({ "any.required": "The message's key is missing.", "string.guid": "The message's key is not valid." });
-const message = {
-  purpose: Joi.string().valid(...Object.values(MessagePurpose)).required(),
-  channel: Joi.string().valid(...Object.values(MessageChannel)).required(),
-  words: Joi.string().trim().min(1).max(MESSAGE_LIMITS.text).required().messages({
+// Only a message that carries a paper may name one (17 §A6), and only a file
+// goes through the share sheet.
+const PAPERS = Object.values(PaperPurpose);
+const forPaper = <T extends Joi.Schema>(schema: T) => Joi.when("purpose", { is: Joi.valid(...PAPERS), then: schema, otherwise: Joi.forbidden() });
+const words = (longest: number) =>
+  Joi.string().trim().min(1).max(longest).required().messages({
     "any.required": "Please write the message.",
     "string.empty": "Please write the message.",
-    "string.max": `The message must be at most ${MESSAGE_LIMITS.text} characters.`,
-  }),
+    "string.max": `The message must be at most ${longest} characters.`,
+  });
+const message = {
+  purpose: Joi.string().valid(...Object.values(MessagePurpose), ...PAPERS).required(),
+  channel: Joi.string()
+    .valid(...Object.values(MessageChannel))
+    .when("purpose", { is: PaperPurpose.PaymentReceipt, otherwise: Joi.invalid(MessageChannel.Shared) })
+    .required(),
+  issuedReceiptId: forPaper(commonValidator.id("Receipt").required()),
+  buyerAsked: forPaper(Joi.boolean().strict()),
+  words: Joi.when("purpose", { is: Joi.valid(...PAPERS), then: words(MESSAGE_LIMITS.paperText), otherwise: words(MESSAGE_LIMITS.text) }),
   source: Joi.string().valid(...Object.values(DraftSource)).required(),
   edited: Joi.boolean().strict().required(),
   draftId: commonValidator.id("Draft"),

@@ -15,6 +15,16 @@ export enum MessageMarker {
   Fact = "fact",
 }
 
+// The same, for a message that carries a paper of ours (17 §A6).
+export enum PaperMarker {
+  Buyer = "buyer",
+  Rep = "rep",
+  Company = "company",
+  // The whole receipt in words, from the same words as the file.
+  Receipt = "receipt",
+  ReceiptNumber = "receipt_number",
+}
+
 export enum MessageAnswer {
   Sent = "sent",
   NotSent = "not_sent",

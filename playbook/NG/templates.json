@@ -59,5 +59,15 @@
       "en": { "text": "{{buyer}}, this is {{rep}} from {{company}}. Our records show {{amount}} for {{plot}} was due on {{due_date}}. Please pay with the payment details we have already given you, and send me the receipt. If you have paid, thank you, and please let me know so we can check it." },
       "pcm": { "text": "{{buyer}}, na {{rep}} from {{company}}. Our record show say {{amount}} for {{plot}} due since {{due_date}}. Abeg pay with the payment details wey we don give you before, and send me the receipt. If you don pay, thank you, abeg tell me make we check am." }
     }
+  },
+  "papers": {
+    "payment_receipt": {
+      "en": "{{buyer}}, this is {{rep}} from {{company}}. Here is the receipt for your payment.\n\n{{receipt}}",
+      "pcm": "{{buyer}}, na {{rep}} from {{company}}. Na the receipt for your payment be this.\n\n{{receipt}}"
+    },
+    "receipt_not_valid": {
+      "en": "{{buyer}}, this is {{rep}} from {{company}}. Payment receipt {{receipt_number}} is no longer valid. Please contact us.",
+      "pcm": "{{buyer}}, na {{rep}} from {{company}}. Payment receipt {{receipt_number}} no dey valid again. Abeg contact us."
+    }
   }
 }

@@ -4,6 +4,7 @@ import { IPublicFollowUp } from "../dailyList/interface";
 import { IInspection } from "../inspection/interface";
 import { IReminderEligibility } from "../reminder/interface";
 import { DraftSource, MessageChannel, MessagePurpose } from "../timeline/enum";
+import { SentPurpose } from "../timeline/interface";
 import { DraftState, MessageAnswer, MessageLanguage, MessageMarker } from "./enum";
 
 export type MessageVisit = Pick<IInspection, "_id" | "estateId" | "unitId" | "scheduledAt" | "status" | "statusChangedAt">;
@@ -110,7 +111,7 @@ export interface IPublicMessage {
 export interface IPublicQuestion {
   buyer: { id: string; name: string };
   key: string;
-  purpose: MessagePurpose;
+  purpose: SentPurpose;
   channel: MessageChannel;
   openedAt: Date;
   followUp: IPublicFollowUp;
@@ -118,13 +119,17 @@ export interface IPublicQuestion {
 
 export interface IOpenedInput {
   key: string;
-  purpose: MessagePurpose;
+  purpose: SentPurpose;
   channel: MessageChannel;
   words: string;
   source: DraftSource;
   edited: boolean;
   // The AI's draft they were shown, if there was one.
   draftId?: string;
+  // Only with a paper of ours: which receipt, and "The buyer asked me for
+  // this", ticked for a buyer who asked not to be contacted.
+  issuedReceiptId?: string;
+  buyerAsked?: boolean;
 }
 
 export interface IAnswerInput {

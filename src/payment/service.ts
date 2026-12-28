@@ -19,6 +19,7 @@ import { Unit } from "../unit/entity";
 import { User } from "../user/entity";
 import { ImportBatch } from "../importBatch/entity";
 import { IUser } from "../user/interface";
+import { receiptsToTell } from "../issuedReceipt/telling";
 import { Permission, Role } from "../user/enum";
 import { userService } from "../user/service";
 import { AppError } from "../utils/error";
@@ -196,8 +197,12 @@ class PaymentService {
         ])
       : [null, null, []];
     if (!payment || !state || !(await this.canSee(user, payment, state))) throw new AppError(404, PAYMENT_NOT_FOUND);
-    const loaded = await this.lookUp([payment], { states: [state], events }, user);
-    return { payment: loaded.payments[0], events: loaded.events };
+    // A receipt can only have stopped being true if the payment was corrected:
+    // for every other payment nothing more is read.
+    const { Reversed, Refunded } = PaymentEventType;
+    const isCorrected = events.some((event) => event.supersedesEventId || event.type === Reversed || event.type === Refunded);
+    const [loaded, toTell] = await Promise.all([this.lookUp([payment], { states: [state], events }, user), isCorrected ? receiptsToTell.forPayment(user, payment._id) : []]);
+    return { payment: loaded.payments[0], events: loaded.events, receiptsToTell: toTell };
   }
 
   // The verification queue (oldest payment first) or the unmatched queue

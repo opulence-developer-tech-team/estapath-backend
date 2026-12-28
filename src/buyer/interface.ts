@@ -2,6 +2,7 @@ import { ClientSession, Document, Types } from "mongoose";
 import { BuyerLocationType, BuyerSource, BuyerStage, FollowUpChoice, LostReason, PreferredChannel } from "./enum";
 import { UnitType } from "../unit/enum";
 import { CallDirection, CallOutcome, DraftSource, MessageChannel, MessagePurpose } from "../timeline/enum";
+import { SentPurpose } from "../timeline/interface";
 import { IMessageDraftRow } from "../buyerMessage/interface";
 import { CapturedVia } from "../buyerAttribution/enum";
 
@@ -30,7 +31,7 @@ export interface IBuyerAiSummary {
 export interface IOpenMessage {
   userId: Types.ObjectId;
   key: string;
-  purpose: MessagePurpose;
+  purpose: SentPurpose;
   channel: MessageChannel;
   openedAt: Date;
   words: string;
@@ -39,6 +40,10 @@ export interface IOpenMessage {
   saleId?: Types.ObjectId;
   instalmentIds?: Types.ObjectId[];
   inspectionId?: Types.ObjectId;
+  // Phase 7b: the receipt sent, and that a buyer who asked not to be
+  // contacted asked for it.
+  issuedReceiptId?: Types.ObjectId | string;
+  buyerAsked?: boolean;
   // The AI's draft they were shown (a string from the phone, an id once kept).
   draftId?: Types.ObjectId | string;
 }

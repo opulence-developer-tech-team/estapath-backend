@@ -1,6 +1,9 @@
 import { Document, Types } from "mongoose";
-import { CallDirection, CallOutcome, CallSource, DeliveryStatus, DraftSource, MessageChannel, MessageDirection, MessagePurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
+import { CallDirection, CallOutcome, CallSource, DeliveryStatus, DraftSource, MessageChannel, MessageDirection, MessagePurpose, PaperPurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
 import { ChatMarker, ChatSenderRole } from "../chatImport/enum";
+
+// What a message a person sent was about.
+export type SentPurpose = MessagePurpose | PaperPurpose;
 
 export interface ITimelineEvent extends Document {
   _id: Types.ObjectId;
@@ -10,6 +13,8 @@ export interface ITimelineEvent extends Document {
   occurredAt: Date;
   actorType: TimelineActorType;
   actorUserId?: Types.ObjectId;
+  // The receipt of ours it is about (17 §C2).
+  issuedReceiptId?: Types.ObjectId;
   createdAt: Date;
 }
 
@@ -67,12 +72,15 @@ export interface IConversationMessage extends ITimelineEvent {
   // As drafted when the app opened; the rep may have changed it there. Masked.
   body: string;
   deliveryStatus: DeliveryStatus;
-  purpose: MessagePurpose;
+  purpose: SentPurpose;
   saleId?: Types.ObjectId;
   instalmentIds?: Types.ObjectId[];
   inspectionId?: Types.ObjectId;
   draftSource: DraftSource;
   edited: boolean;
+  // The buyer had asked not to be contacted, and asked for this paper: ticked
+  // by the person who sent it.
+  buyerAsked?: boolean;
   // One per message: two taps, or two devices, make one record.
   sendKey: string;
   before: IContactState;
@@ -85,6 +93,7 @@ export interface ISystemEventInput {
   data?: Record<string, unknown>;
   relatedEntity?: string;
   relatedEntityId?: Types.ObjectId;
+  issuedReceiptId?: Types.ObjectId;
   occurredAt?: Date;
 }
 
@@ -104,6 +113,9 @@ export interface IPublicTimelineEvent {
   data?: Record<string, unknown>;
   relatedEntity?: string;
   relatedEntityId?: string;
+  // The number comes from the receipt itself, never from the words, which a
+  // person can edit (17 §A3).
+  receipt?: { id: string; number: string; paymentId: string };
   body?: string;
   call?: {
     direction: CallDirection;
@@ -114,11 +126,12 @@ export interface IPublicTimelineEvent {
   };
   message?: {
     channel: MessageChannel;
-    purpose: MessagePurpose;
+    purpose: SentPurpose;
     body: string;
     status: DeliveryStatus;
     draftSource: DraftSource;
     edited: boolean;
+    buyerAsked?: boolean;
     // Said later not to have been sent, by whom and when.
     notSent?: { at: Date; by?: string };
   };

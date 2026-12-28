@@ -39,3 +39,10 @@ IssuedReceiptRouter.get("/:id", [isAuth, isVerified, issuedReceiptValidator.rece
  * @access Owner/Admin; the rep of the buyer it was made for
  */
 IssuedReceiptRouter.get("/:id/file", [isAuth, isVerified, issuedReceiptValidator.receiptId], handle(issuedReceiptController.file));
+
+/**
+ * @route POST /api/v1/issued-receipts/:id/told
+ * @desc The buyer has been told this one is no longer true (Idempotency-Key header)
+ * @access Owner/Admin; the rep of the buyer it was made for
+ */
+IssuedReceiptRouter.post("/:id/told", [isAuth, isVerified, issuedReceiptValidator.receiptId, idempotencyKey], handle(issuedReceiptController.told));

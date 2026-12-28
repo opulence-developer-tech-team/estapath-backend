@@ -1,5 +1,7 @@
 import { Document, Types } from "mongoose";
 import { PaymentMethod } from "../payment/enum";
+import { MessageLanguage } from "../buyerMessage/enum";
+import { PaperPurpose } from "../timeline/enum";
 import { ReceiptReason, ReceiptStanding } from "./enum";
 
 export interface IReceiptCompany {
@@ -124,6 +126,35 @@ export interface IPublicIssuedReceipt {
   paper: IReceiptPaper;
 }
 
+// A buyer holds this one, it is no longer true, and nobody has told them.
+export interface IReceiptToTell {
+  id: string;
+  paymentId: string;
+  number: string;
+  buyer: { id: string; name: string };
+  canReplace: boolean;
+}
+
+// What a person needs to send a paper from their own phone (17 §A6).
+export interface IPaperMessage {
+  purpose: PaperPurpose;
+  optedOut: boolean;
+  // Ready to send, in each language of the market.
+  texts: { code: MessageLanguage; label: string; text: string }[];
+  // Whose chat to choose. No links for a landline.
+  phoneE164?: string;
+  whatsapp?: string;
+  sms?: string;
+  quietUntil?: string;
+}
+
+export interface IListedReceipt extends IPublicIssuedReceipt {
+  needsTelling: boolean;
+  // The receipt itself while it stands; that it is no longer valid, while
+  // the buyer hasn't been told. None for the rest.
+  message?: IPaperMessage;
+}
+
 export interface IPaymentReceipts {
   // Whether one can be made now, and in words why not.
   canMake: boolean;
@@ -133,5 +164,5 @@ export interface IPaymentReceipts {
   // The buyer's name was put right since: an Owner/Admin may make it again.
   canCorrectName: boolean;
   buyer?: { id: string; name: string };
-  receipts: IPublicIssuedReceipt[];
+  receipts: IListedReceipt[];
 }

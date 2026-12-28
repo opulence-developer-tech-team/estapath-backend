@@ -49,6 +49,8 @@ export enum SystemEventType {
   OptOutUndone = "opt_out_undone",
   // Phase 6 (15 §8.3): a logged message that wasn't sent after all.
   MessageMarkedNotSent = "message_marked_not_sent",
+  // Phase 7b (17 §A2): a person told the buyer their receipt is no longer true.
+  ToldReceiptInvalid = "told_receipt_invalid",
 }
 
 export enum CallDirection {
@@ -82,6 +84,14 @@ export enum MessagePurpose {
   InstalmentOverdue = "instalment_overdue",
 }
 
+// Phase 7b (17 §A6): messages that carry a paper of ours. Kept apart from
+// the kinds above: no AI words them, they ask for nothing, they never rest a
+// row or count as a reminder, and they leave the next follow-up alone.
+export enum PaperPurpose {
+  PaymentReceipt = "payment_receipt",
+  ReceiptNotValid = "receipt_not_valid",
+}
+
 export enum MessageDirection {
   Inbound = "inbound",
   Outbound = "outbound",
@@ -94,6 +104,8 @@ export enum MessageChannel {
   Instagram = "instagram",
   // The words were copied and sent some other way.
   Copied = "copied",
+  // A file handed to the phone's share sheet, which doesn't say where it went.
+  Shared = "shared",
 }
 
 // Phase 9 adds what WhatsApp and SMS report. A person's word is never shown

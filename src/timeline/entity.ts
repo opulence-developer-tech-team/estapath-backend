@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import { ICallLog, IContactState, IConversationMessage, IImportedMessage, IInternalNote, ISystemEvent, ITimelineEvent } from "./interface";
-import { CallDirection, CallOutcome, CallSource, DeliveryStatus, DraftSource, MessageChannel, MessageDirection, MessagePurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
+import { CallDirection, CallOutcome, CallSource, DeliveryStatus, DraftSource, MessageChannel, MessageDirection, MessagePurpose, PaperPurpose, SystemEventType, TimelineActorType, TimelineKind } from "./enum";
 import { ChatMarker, ChatSenderRole } from "../chatImport/enum";
 import { tenantPlugin } from "../plugins/tenant";
 import { appendOnlyPlugin } from "../plugins/appendOnly";
@@ -15,6 +15,7 @@ const timelineSchema = new Schema<ITimelineEvent>(
     occurredAt: { type: Date, required: true },
     actorType: { type: String, enum: Object.values(TimelineActorType), required: true },
     actorUserId: { type: Schema.Types.ObjectId, ref: "User" },
+    issuedReceiptId: { type: Schema.Types.ObjectId, ref: "IssuedReceipt" },
   },
   { discriminatorKey: "kind", timestamps: { createdAt: true, updatedAt: false } }
 );
@@ -39,6 +40,9 @@ timelineSchema.index({ organizationId: 1, chatImportId: 1, occurredAt: -1, _id: 
 // per message.
 timelineSchema.index({ organizationId: 1, sendKey: 1 }, { unique: true, partialFilterExpression: { kind: TimelineKind.ConversationMessage }, name: "conversation_message_send_key" });
 timelineSchema.index({ organizationId: 1, relatedEntityId: 1 }, { unique: true, partialFilterExpression: { eventType: SystemEventType.MessageMarkedNotSent }, name: "message_marked_not_sent_once" });
+
+// Phase 7b (17 §C2): who was sent which receipt.
+timelineSchema.index({ organizationId: 1, issuedReceiptId: 1 }, { partialFilterExpression: { issuedReceiptId: { $exists: true } }, name: "issued_receipt" });
 
 export const TimelineEvent = mongoose.model<ITimelineEvent>("TimelineEvent", timelineSchema);
 
@@ -121,7 +125,8 @@ export const ConversationMessage = TimelineEvent.discriminator<IConversationMess
     // number.
     body: { type: String, required: true, maxlength: 2000 },
     deliveryStatus: { type: String, enum: Object.values(DeliveryStatus), required: true },
-    purpose: { type: String, enum: Object.values(MessagePurpose), required: true },
+    purpose: { type: String, enum: [...Object.values(MessagePurpose), ...Object.values(PaperPurpose)], required: true },
+    buyerAsked: { type: Boolean },
     saleId: { type: Schema.Types.ObjectId, ref: "Sale" },
     instalmentIds: { type: [{ type: Schema.Types.ObjectId }], default: undefined },
     inspectionId: { type: Schema.Types.ObjectId, ref: "Inspection" },

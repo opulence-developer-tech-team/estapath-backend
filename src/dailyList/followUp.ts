@@ -1,6 +1,7 @@
 import { isLaterFollowUp } from "../buyer/followUp";
 import { FollowUpChoice } from "../buyer/enum";
 import { MessagePurpose } from "../timeline/enum";
+import { SentPurpose } from "../timeline/interface";
 import { zonedTime } from "../utils/zonedTime";
 import { DAILY_LIMITS } from "./constants";
 import { DailyReason, FollowUpWhen } from "./enum";
@@ -19,7 +20,7 @@ export const REASON_PURPOSE: Partial<Record<DailyReason, MessagePurpose>> = {
 
 // The next follow-up code suggests after each (15 §4.2). None after an
 // inspection reminder or confirmation: the inspection is the next step.
-const SUGGESTED: Partial<Record<MessagePurpose, { days: number; nextAction: string }>> = {
+const SUGGESTED: Partial<Record<SentPurpose, { days: number; nextAction: string }>> = {
   [MessagePurpose.FirstContact]: { days: 1, nextAction: "Check if they replied" },
   [MessagePurpose.FollowUp]: { days: 3, nextAction: "Follow up again" },
   [MessagePurpose.AfterInspection]: { days: 2, nextAction: "Ask what they decided after the inspection" },
@@ -38,13 +39,13 @@ export const followUpDate = (days: number, now: Date, timeZone: string): IFollow
   return { date, at: zonedTime.localInstant(date, DAILY_LIMITS.followUpHour, 0, 0, timeZone) };
 };
 
-export const suggestFollowUp = (purpose: MessagePurpose | undefined, now: Date, timeZone: string): ISuggestedFollowUp | null => {
+export const suggestFollowUp = (purpose: SentPurpose | undefined, now: Date, timeZone: string): ISuggestedFollowUp | null => {
   const suggestion = purpose && SUGGESTED[purpose];
   return suggestion ? { nextAction: suggestion.nextAction, ...followUpDate(suggestion.days, now, timeZone) } : null;
 };
 
 /** The follow-up now, the one suggested, which is chosen already, and the other days. */
-export const followUpFor = (buyer: Pick<DailyBuyer, "nextAction" | "nextActionAt">, purpose: MessagePurpose | undefined, now: Date, timeZone: string): IPublicFollowUp => {
+export const followUpFor = (buyer: Pick<DailyBuyer, "nextAction" | "nextActionAt">, purpose: SentPurpose | undefined, now: Date, timeZone: string): IPublicFollowUp => {
   const suggested = suggestFollowUp(purpose, now, timeZone);
   return {
     current: buyer.nextAction ? { nextAction: buyer.nextAction, nextActionAt: buyer.nextActionAt ?? null } : null,

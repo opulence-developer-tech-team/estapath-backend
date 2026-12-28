@@ -74,7 +74,8 @@ beforeAll(async () => {
       // After the 400,000 went to the plot, before R7c (correction 3).
       "2026-06-10 12:00": async (now) => {
         const user = await owner(now);
-        const { receipts } = await now.world.inOrg(() => issuedReceiptService.forPayment(user, String(now.payments.P7)));
+        const organization = (await Organization.findById(now.world.organizationId))!;
+        const { receipts } = await now.world.inOrg(() => issuedReceiptService.forPayment(user, organization, String(now.payments.P7)));
         onTenJune = receipts.find((receipt) => receipt.id === made.R7b.id)!.standing;
       },
     }

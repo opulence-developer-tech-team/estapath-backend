@@ -6,6 +6,8 @@ import { ISale } from "../sale/interface";
 import { IReminderEligibility } from "../reminder/interface";
 import { IOverdueRow } from "../collections/overdue";
 import { MessagePurpose } from "../timeline/enum";
+import { SentPurpose } from "../timeline/interface";
+import { IReceiptToTell } from "../issuedReceipt/interface";
 import { IPublicMessage, IPublicQuestion } from "../buyerMessage/interface";
 import { MessageLanguage } from "../buyerMessage/enum";
 import { BriefLine, ContactKind, DailyAction, DailyReason, DailySection, FollowUpWhen } from "./enum";
@@ -55,7 +57,7 @@ export interface IDailyContact {
   kind: ContactKind;
   at: Date;
   byUserId?: Types.ObjectId;
-  purpose?: MessagePurpose;
+  purpose?: SentPurpose;
   instalmentIds?: Types.ObjectId[];
   inspectionId?: Types.ObjectId;
 }
@@ -145,6 +147,9 @@ export interface IPublicDailyList {
   noNextStep: { count: number; rows: IPublicDailyRow[] };
   // Messages the caller opened and hasn't said "Yes" or "Not sent" to (15 §8.2).
   questions: IPublicQuestion[];
+  // Buyers holding a receipt that is no longer true, who haven't been told
+  // (17 §A2). First page only.
+  receiptsToTell: IReceiptToTell[];
   // How many buyers the list was made from (0: the first day).
   buyers: number;
   // Owner/Admin only (15 §3).

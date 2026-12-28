@@ -5,6 +5,8 @@ export const ISSUED_RECEIPT = {
   layout: 1,
   // Draws of a number, or tries when two people ask at once.
   attempts: 5,
+  // Today speaks of a receipt no longer true for this long (17 §A2).
+  tellDays: 60,
   name: 200,
   text: 300,
 } as const;

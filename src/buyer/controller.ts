@@ -4,6 +4,7 @@ import { CustomRequest, IQueryId } from "../utils/interface";
 import { MessageResponse, RequestSource } from "../utils/enum";
 import { AppError, duplicateAs409 } from "../utils/error";
 import { utils } from "../utils";
+import { receiptsToTell } from "../issuedReceipt/telling";
 import { transactionUtil } from "../utils/transaction";
 import { phoneUtil } from "../utils/phone";
 import { auditEventService } from "../auditEvent/service";
@@ -254,13 +255,14 @@ class BuyerController {
   public async get(req: CustomRequest, res: Response) {
     const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     const buyer = await loadBuyer(req, id);
+    const [names, toTell] = await Promise.all([namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy), receiptsToTell.forBuyer(buyer._id)]);
 
     return utils.customResponse({
       status: 200,
       res,
       message: MessageResponse.Success,
       description: "Buyer fetched successfully.",
-      data: { buyer: buyerService.toPublic(buyer, await namesFor(buyer.assignedUserId, buyer.optedOutBy, buyer.aiSummary?.keptBy)) },
+      data: { buyer: buyerService.toPublic(buyer, names), receiptsToTell: toTell },
     });
   }
 

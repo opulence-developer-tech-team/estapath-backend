@@ -2,6 +2,7 @@ import { Document, Types } from "mongoose";
 import { PaymentList, PaymentMethod, PaymentSource, PaymentStatus } from "./enum";
 import { VerificationStatus } from "../paymentState/enum";
 import { PaymentEventType } from "../paymentEvent/enum";
+import { IReceiptToTell } from "../issuedReceipt/interface";
 import { IPublicStoredFile } from "../storedFile/interface";
 
 // Money someone says they sent (07 §5). Written once, never changed: its
@@ -138,4 +139,6 @@ export interface IPublicPayment {
 export interface IPaymentDetail {
   payment: IPublicPayment;
   events: IPublicPaymentEvent[];
+  // Receipts for it that a buyer holds and that are no longer true (17 §A2).
+  receiptsToTell: IReceiptToTell[];
 }

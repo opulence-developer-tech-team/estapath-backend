@@ -39,6 +39,7 @@ import { IMessageAbout, IMessageContext, IMessageSale, IPublicQuestion, MessageV
 import { chooseFacts, kindsFor, messageFor } from "../buyerMessage/message";
 import { MessageLanguage } from "../buyerMessage/enum";
 import { languageFrom } from "../buyerMessage/text";
+import { receiptsToTell } from "../issuedReceipt/telling";
 import { buyerService } from "../buyer/service";
 import { contactGate } from "../buyer/contactGate";
 import { buyerTimeZone } from "../buyer/timeZone";
@@ -49,7 +50,7 @@ const OPEN_FIELDS = `${BUYER_FIELDS} budgetMinMinor budgetMaxMinor interests aiS
 
 const DAY_MS = 86_400_000;
 
-type ContactRow = Pick<ICallLog, "_id" | "kind" | "buyerId" | "occurredAt" | "purpose" | "actorUserId"> & Partial<Pick<ICallLog, "outcome"> & Pick<IConversationMessage, "instalmentIds" | "inspectionId"> & Pick<ISystemEvent, "relatedEntityId">>;
+type ContactRow = Pick<ICallLog, "_id" | "kind" | "buyerId" | "occurredAt" | "actorUserId"> & Partial<Pick<IConversationMessage, "purpose">> & Partial<Pick<ICallLog, "outcome"> & Pick<IConversationMessage, "instalmentIds" | "inspectionId"> & Pick<ISystemEvent, "relatedEntityId">>;
 type SaleRow = Pick<ISale, "_id" | "buyerId" | "unitId" | "estateId">;
 
 const group = <T>(rows: T[], keyOf: (row: T) => string) => {
@@ -204,13 +205,14 @@ class DailyListService {
     const buyers = found.filter((buyer) => !buyer.assignedUserId || String(buyer.assignedUserId) === String(listUserId));
     const buyerIds = buyers.map((buyer) => buyer._id);
 
-    const [inspections, { debts }, team, assigned] = await Promise.all([
+    const [inspections, { debts }, team, assigned, toTell] = await Promise.all([
       buyerIds.length
         ? Inspection.find({ buyerId: { $in: buyerIds }, status: InspectionStatus.Scheduled }).select("buyerId estateId unitId scheduledAt").lean<DailyInspection[]>()
         : Promise.resolve([] as DailyInspection[]),
       this.money(buyers, now, timeZone),
       isOwner ? userService.listTeam() : Promise.resolve([]),
       isOwner ? Buyer.aggregate<{ _id: Types.ObjectId | null; count: number }>([{ $match: {} }, { $group: { _id: "$assignedUserId", count: { $sum: 1 } } }]) : Promise.resolve([]),
+      query.after ? [] : receiptsToTell.lately(now),
     ]);
     const inspectionsByBuyer = group(inspections, (inspection) => String(inspection.buyerId));
     const factsOf = (contacts: Map<string, IDailyContact[]>, list = buyers): IDailyFacts[] =>
@@ -232,6 +234,8 @@ class DailyListService {
     const context: ILineContext = { now, timeZone, currency, locale, ...(await this.places([...page, ...resting])) };
     const show = (list: IDailyRow[]) => list.map((row) => this.toPublic(row, context, organization));
 
+    // This list's own buyers: the rep's, or for an Owner also nobody's.
+    const own = new Set(buyers.map((buyer) => String(buyer._id)));
     const counts: IPublicDailyList["counts"] = {};
     for (const row of rows) counts[row.reasons[0].reason] = (counts[row.reasons[0].reason] ?? 0) + 1;
 
@@ -245,6 +249,7 @@ class DailyListService {
       laterToday: show(resting),
       noNextStep: { count: noNextStep.length, rows: show(planned) },
       questions: person || query.after ? [] : found.flatMap((buyer) => this.questionOf(buyer, user, now, timeZone) ?? []),
+      receiptsToTell: toTell.filter((receipt) => own.has(receipt.buyerId)).map((receipt) => receiptsToTell.toPublic(receipt)),
       buyers: buyers.filter((buyer) => buyer.assignedUserId).length,
       ...(isOwner && { team: this.team(team, assigned, ownList ? buyers : [], debts, currency, String(user._id)) }),
     };
@@ -383,7 +388,7 @@ class DailyListService {
       currency: organization.currency,
       locale: organization.locale,
       visits,
-      answeredVisits: new Set(contacts.filter((contact) => contact.inspectionId && contact.purpose && after.includes(contact.purpose)).map((contact) => String(contact.inspectionId))),
+      answeredVisits: new Set(contacts.filter((contact) => contact.inspectionId && contact.purpose && after.includes(contact.purpose as MessagePurpose)).map((contact) => String(contact.inspectionId))),
       sales,
       units,
       estates,

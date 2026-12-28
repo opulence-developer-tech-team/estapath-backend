@@ -11,7 +11,7 @@ const ok = (res: Response, status: number, description: string, data: unknown) =
 class IssuedReceiptController {
   public async forPayment(req: CustomRequest, res: Response) {
     const { id } = utils.input<IQueryId>(res, RequestSource.Params);
-    return ok(res, 200, "Receipts fetched successfully.", await issuedReceiptService.forPayment(req.user!, id));
+    return ok(res, 200, "Receipts fetched successfully.", await issuedReceiptService.forPayment(req.user!, req.organization!, id));
   }
 
   public async make(req: CustomRequest, res: Response) {
@@ -23,6 +23,12 @@ class IssuedReceiptController {
   public async get(req: CustomRequest, res: Response) {
     const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     return ok(res, 200, "Receipt fetched successfully.", { receipt: await issuedReceiptService.get(req.user!, id) });
+  }
+
+  public async told(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    await issuedReceiptService.told(req.user!, id);
+    return ok(res, 201, "Saved. The buyer has been told.", null);
   }
 
   public async file(req: CustomRequest, res: Response) {

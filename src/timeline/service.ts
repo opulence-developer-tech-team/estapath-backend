@@ -4,11 +4,15 @@ import { CallOutcome, MAIN_TIMELINE_KINDS, MessageDirection, SystemEventType, Ti
 import { ICallInput, ICallLog, IConversationMessage, IInternalNote, IPublicTimelineEvent, ISystemEvent, ISystemEventInput, ITimelineEvent, ITimelinePage } from "./interface";
 import { requestContext } from "../utils/requestContext";
 import { ActorType } from "../utils/enum";
+import { IssuedReceipt } from "../issuedReceipt/entity";
+import { IIssuedReceipt } from "../issuedReceipt/interface";
 import { cursorUtil } from "../utils/cursor";
 import { userService } from "../user/service";
 import { transactionUtil } from "../utils/transaction";
 
 type AnyTimelineEvent = ITimelineEvent & Partial<ISystemEvent> & Partial<Omit<IInternalNote, "kind">> & Partial<Omit<ICallLog, "direction">> & Partial<Omit<IConversationMessage, "direction">> & { direction?: ICallLog["direction"] | IConversationMessage["direction"] };
+
+type Receipt = Pick<IIssuedReceipt, "_id" | "number" | "paymentId">;
 
 // Who did it, from the request: a signed-in person, or the system.
 const actor = () => {
@@ -115,9 +119,9 @@ class TimelineService {
         if (typeof value === "string" && Types.ObjectId.isValid(value)) userIds.add(value);
       }
     }
-    const names = await userService.namesByIds([...userIds].map((id) => new Types.ObjectId(id)));
+    const [names, receipts] = await Promise.all([userService.namesByIds([...userIds].map((id) => new Types.ObjectId(id))), this.receiptsOn(visible)]);
     return {
-      events: visible.map((row) => this.toPublic(row, names, notSent.get(String(row._id)))),
+      events: visible.map((row) => this.toPublic(row, names, notSent.get(String(row._id)), receipts)),
       nextCursor: rows.length > limit && last ? cursorUtil.encode(last.occurredAt, last._id) : null,
     };
   }
@@ -127,6 +131,13 @@ class TimelineService {
     const row = event.toObject() as AnyTimelineEvent;
     const names = await userService.namesByIds(row.actorUserId ? [row.actorUserId] : []);
     return this.toPublic(row, names);
+  }
+
+  // The receipts these events are about: read only when there is one.
+  private async receiptsOn(rows: Pick<ITimelineEvent, "issuedReceiptId">[]) {
+    const ids = [...new Set(rows.filter((row) => row.issuedReceiptId).map((row) => String(row.issuedReceiptId)))];
+    const found = ids.length ? await IssuedReceipt.find({ _id: { $in: ids } }).select("number paymentId").lean<Receipt[]>() : [];
+    return new Map(found.map((receipt) => [String(receipt._id), receipt]));
   }
 
   // Ids of people in an event's data get their names next to them.
@@ -140,8 +151,9 @@ class TimelineService {
     return named;
   }
 
-  public toPublic(row: AnyTimelineEvent, names: Map<string, string>, notSent?: Pick<ISystemEvent, "occurredAt" | "actorUserId">): IPublicTimelineEvent {
+  public toPublic(row: AnyTimelineEvent, names: Map<string, string>, notSent?: Pick<ISystemEvent, "occurredAt" | "actorUserId">, receipts?: Map<string, Receipt>): IPublicTimelineEvent {
     const actorUserId = row.actorUserId ? String(row.actorUserId) : undefined;
+    const receipt = row.issuedReceiptId && receipts?.get(String(row.issuedReceiptId));
     return {
       id: String(row._id),
       kind: row.kind,
@@ -149,6 +161,7 @@ class TimelineService {
       actorType: row.actorType,
       actorUserId,
       actorName: actorUserId ? names.get(actorUserId) : undefined,
+      ...(receipt && { receipt: { id: String(receipt._id), number: receipt.number, paymentId: String(receipt.paymentId) } }),
       ...(row.kind === TimelineKind.SystemEvent && {
         eventType: row.eventType,
         data: this.withNames(row.data, names),
@@ -167,6 +180,7 @@ class TimelineService {
           status: row.deliveryStatus!,
           draftSource: row.draftSource!,
           edited: Boolean(row.edited),
+          ...(row.buyerAsked && { buyerAsked: true }),
           ...(notSent && { notSent: { at: notSent.occurredAt, by: notSent.actorUserId && names.get(String(notSent.actorUserId)) } }),
         },
       }),

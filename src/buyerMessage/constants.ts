@@ -3,6 +3,8 @@ import { MessagePurpose } from "../timeline/enum";
 export const MESSAGE_LIMITS = {
   // A safe length of our own, not WhatsApp's (15 §7.2).
   text: 1000,
+  // A receipt in words with the longest names there can be is 1,140 (17 §A6).
+  paperText: 1500,
   nameLength: 30,
   // Open questions kept on a buyer: one per person, five in all (15 §8.2).
   openMessages: 5,

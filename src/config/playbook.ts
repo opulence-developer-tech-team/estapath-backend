@@ -1,9 +1,9 @@
 import fs from "fs";
 import path from "path";
 import Joi from "joi";
-import { MessageLanguage, MessageMarker } from "../buyerMessage/enum";
+import { MessageLanguage, MessageMarker, PaperMarker } from "../buyerMessage/enum";
 import { MESSAGE_LIMITS } from "../buyerMessage/constants";
-import { MessagePurpose } from "../timeline/enum";
+import { MessagePurpose, PaperPurpose } from "../timeline/enum";
 
 // The playbook: /playbook/<COUNTRY>/ (15 §6.4, §6.5, §6.9), edited without code
 // and read once at startup. A bad file stops the server, like a bad market
@@ -56,6 +56,8 @@ export interface IPlaybook {
   titles: string[];
   otherLanguage: { code: MessageLanguage; atLeast: number; words: string[] };
   templates: Record<MessagePurpose, Record<MessageLanguage, ITemplate>>;
+  // Messages that carry a paper of ours (17 §A6): never worded by the AI.
+  papers: Record<PaperPurpose, Record<MessageLanguage, string>>;
   refused: IRefusedPhrases;
   // How to write each sort of message, for the AI.
   followUps: string;
@@ -76,6 +78,21 @@ const templateText = Joi.string()
     return value;
   });
 
+// A paper's message holds its own few markers, each known, and no digits.
+const paperText = Joi.object(
+  Object.fromEntries(
+    Object.values(MessageLanguage).map((language) => [
+      language,
+      Joi.string()
+        .max(MESSAGE_LIMITS.text)
+        .pattern(/^\{\{buyer\}\}, /)
+        .pattern(/\d/, { invert: true })
+        .custom((value: string, helpers) => (markersIn(value).every((marker) => (Object.values(PaperMarker) as string[]).includes(marker)) ? value : helpers.error("any.invalid")))
+        .required(),
+    ])
+  )
+);
+
 const template = Joi.object<ITemplate>({ text: templateText.required(), noEstate: templateText });
 const everyLanguage = Joi.object(Object.fromEntries(Object.values(MessageLanguage).map((language) => [language, template.required()])));
 
@@ -92,6 +109,7 @@ const schema = Joi.object<ITemplatesFile>({
     words: Joi.array().items(Joi.string().lowercase()).min(1).required(),
   }).required(),
   templates: Joi.object(Object.fromEntries(Object.values(MessagePurpose).map((purpose) => [purpose, everyLanguage.required()]))).required(),
+  papers: Joi.object(Object.fromEntries(Object.values(PaperPurpose).map((purpose) => [purpose, paperText.required()]))).required(),
 });
 
 const phraseList = Joi.array().items(Joi.string().min(3).pattern(/\p{L}/u)).min(1).required();
