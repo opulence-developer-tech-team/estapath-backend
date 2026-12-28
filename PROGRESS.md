@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (28 December 2026: Phase 6 approved; Phase 7 built and verified, waiting for review; details below)
+## Current state (28 December 2026: Phase 7 approved; Phase 7b in design, no code before the owner's `APPROVED: BUILD PHASE 7B`; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -651,7 +651,11 @@ It reads code only. It does not look for denial of service, missing rate limits,
 
 **Tests on the final code** (backend `c2946ac`, frontend `f56388e`): backend 2,206; frontend 193 unit and 236 browser tests; lint and both typechecks clean.
 
-## Phase 7, Stage 2: built and verified (28 December 2026, waiting for review)
+## Phase 7, Stage 2: built and verified (28 December 2026, approved 28 December 2026)
+
+**Approved by the owner on 28 December 2026.** App code: backend `2dd4461`, frontend `e6dd883`. Last commits: backend `51f049a`, frontend `77611c0`.
+
+**The seven new screens' "usable" limit** on a phone's first visit is **7,500 ms** each: Performance, Performance: Collections, Performance: Reps, Performance: Sources, Performance: AI, Behind a figure, My figures (`USABLE_LIMIT_MS` in the frontend's `e2e/perf/limits.ts`; doc 10 §8.17). It is a limit against getting worse, not the goal.
 
 **What was built:**
 1. One tested module for every figure (`src/metrics/`), checked against a dataset worked out by hand before any code (doc 16 §13). Every figure matched on the first run.
@@ -674,11 +678,11 @@ It reads code only. It does not look for denial of service, missing rate limits,
 - Collections for a year took 2.7 s at a large company (`e143929`);
 - the Reps table was wider than its card with long names (`245283f`).
 
-**Not proved:**
+**Not proved** (recorded at the approval):
 - the figures against a real company's own books: every check used the hand-worked dataset, the demo companies or made-up records;
 - how useful the AI section is with the real AI: every test used the fake provider;
 - a real person on a real phone;
-- what else the Mac was doing in the speed checks that failed (doc 10 §8.17), and one `POST /buyers` query-count failure in the backend tests, seen once and never again.
+- the causes of the unexplained speed misses in doc 10 §8.17 (what else the Mac was doing), and one `POST /buyers` query-count failure in the backend tests, seen once and never again.
 
 **Seen, not changed** (older than this phase): the activity log shows some raw names, such as `payment.recorded`.
 
@@ -1205,7 +1209,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. Phase 7 (dashboard and metrics) is built and verified, and waits for the owner's review. With it: a "usable" limit for the seven new screens on a phone's first visit (proposed 7,500 ms each, doc 10 §8.17). Phase 8 does not start before the owner says so.
+1. Phase 7b (buyer receipts, statements and group inspection days): the design is [17-receipts-and-inspection-days-design.md](docs/architecture/17-receipts-and-inspection-days-design.md) and waits for the owner's review. No code before the owner writes `APPROVED: BUILD PHASE 7B`. Phase 8 does not start before the owner says so.
 2. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
 3. Phase 8: load the receipt-reading card on the buyer's page when it is tapped (22 KB, doc 10 §8.16).
 4. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8, now with `chatimports`), cut the first visit's JavaScript, CI, staging, a load test on staging, live error alerts to the owner, and the independent human security review before any pilot (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").

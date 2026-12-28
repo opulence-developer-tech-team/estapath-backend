@@ -464,7 +464,7 @@ No other speed work was started; the owner decides at the Stage 1 review.
 
 ### 8.14 How a speed check is judged: three phone runs, the median (owner, 25 December 2026)
 
-**The rule.** A speed check is **three phone runs**. Each screen's **median** "usable" time, over the three runs, is held to its limit: 7,300 ms (dashboard, collections, buyers list, payments, a sale), 7,600 ms (a buyer) and, since 27 December 2026, 7,500 ms (the daily list, §8.16). The other limits are unchanged. Every run is reported, not only the median. Content within 2.5 s on a first visit is still checked **on every run**: one run over it fails the check.
+**The rule.** A speed check is **three phone runs**. Each screen's **median** "usable" time, over the three runs, is held to its limit: 7,300 ms (dashboard, collections, buyers list, payments, a sale), 7,600 ms (a buyer), 7,500 ms (the daily list, since 27 December 2026, §8.16) and 7,500 ms (each of the seven Phase 7 screens, since 28 December 2026, §8.17). The other limits are unchanged. **These are limits against getting worse, not the goal.** Every run is reported, not only the median. Content within 2.5 s on a first visit is still checked **on every run**: one run over it fails the check.
 
 **Why.** On this machine a single run moves by about ±0.2 s in "usable". In the closing-fix runs (25 December 2026) each of three runs had one or two screens just over a limit, a different screen each time, while no screen's median was over. One run judged alone fails on noise and says nothing about the code. The median of three is not moved by one slow run, but a screen that really got slower moves it.
 
@@ -545,13 +545,13 @@ Production, phone, slow 3G, first visit, in ms: three runs' content, and the med
 | A sale | 2,347 · 2,340 · 2,362 | 6,859 | 2,405 · 2,339 · 2,351 | 6,942 | 2,333 · 2,380 · 2,432 | 6,921 | 7,300 |
 | A buyer | 1,894 · 1,890 · 2,356 | 7,502 | 2,364 · 2,384 · 2,320 | 7,451 | 2,460 · 1,904 · 1,879 | 7,456 | 7,600 |
 | Daily list | 2,347 · 1,973 · 2,360 | 7,183 | 2,335 · 1,767 · 2,340 | 7,249 | 2,345 · 2,307 · 2,358 | 7,154 | 7,500 |
-| Performance | 2,340 · 3,484 · 2,345 | 7,115 | 2,663 · 2,340 · 2,348 | 7,154 | 2,318 · 2,345 · 2,344 | 7,163 | none yet |
-| Performance: Collections | 2,372 · 1,844 · 1,838 | 7,182 | 2,357 · 2,347 · 2,336 | 7,143 | 2,331 · 2,320 · 2,319 | 7,097 | none yet |
-| Performance: Reps | 2,295 · 1,900 · 1,835 | 7,085 | 2,338 · 2,333 · 2,334 | 7,043 | 2,336 · 2,324 · 1,832 | 7,042 | none yet |
-| Performance: Sources | 2,358 · 2,334 · 2,415 | 7,214 | 2,374 · 2,324 · 2,340 | 7,116 | 2,319 · 2,412 · 2,327 | 7,084 | none yet |
-| Performance: AI | 2,333 · 2,430 · 2,495 | 7,123 | 2,348 · 2,058 · 2,348 | 7,068 | 2,338 · 2,354 · 1,848 | 7,013 | none yet |
-| Behind a figure | 2,366 · 2,355 · 1,878 | 7,071 | 2,457 · 1,938 · 1,987 | 7,012 | 2,368 · 2,335 · 2,341 | 6,910 | none yet |
-| My figures | 1,893 · 2,369 · 1,935 | 7,144 | 2,364 · 2,347 · 2,378 | 7,172 | 2,336 · 1,826 · 2,319 | 7,130 | none yet |
+| Performance | 2,340 · 3,484 · 2,345 | 7,115 | 2,663 · 2,340 · 2,348 | 7,154 | 2,318 · 2,345 · 2,344 | 7,163 | 7,500 * |
+| Performance: Collections | 2,372 · 1,844 · 1,838 | 7,182 | 2,357 · 2,347 · 2,336 | 7,143 | 2,331 · 2,320 · 2,319 | 7,097 | 7,500 * |
+| Performance: Reps | 2,295 · 1,900 · 1,835 | 7,085 | 2,338 · 2,333 · 2,334 | 7,043 | 2,336 · 2,324 · 1,832 | 7,042 | 7,500 * |
+| Performance: Sources | 2,358 · 2,334 · 2,415 | 7,214 | 2,374 · 2,324 · 2,340 | 7,116 | 2,319 · 2,412 · 2,327 | 7,084 | 7,500 * |
+| Performance: AI | 2,333 · 2,430 · 2,495 | 7,123 | 2,348 · 2,058 · 2,348 | 7,068 | 2,338 · 2,354 · 1,848 | 7,013 | 7,500 * |
+| Behind a figure | 2,366 · 2,355 · 1,878 | 7,071 | 2,457 · 1,938 · 1,987 | 7,012 | 2,368 · 2,335 · 2,341 | 6,910 | 7,500 * |
+| My figures | 1,893 · 2,369 · 1,935 | 7,144 | 2,364 · 2,347 · 2,378 | 7,172 | 2,336 · 1,826 · 2,319 | 7,130 | 7,500 * |
 
 - **`p7-a` failed** (before the change of whose an enquiry is, 16 §7.3): content, Performance 3,484 and Collections 2,518, both in run 2. Its power mode wasn't recorded.
 - **`p7-b` failed** (final code): content, Performance 2,663 in run 1. The Mac was in Low Power Mode when it started and out of it when the phone runs ended. Desktop passed.
@@ -568,13 +568,13 @@ Production, phone, slow 3G, first visit, in ms: three runs' content, and the med
 | A sale | 2,327 · 2,314 · **2,573** | 6,937 | 2,309 · 2,337 · 2,340 | 6,957 | 7,300 |
 | A buyer | 2,370 · **2,748** · 2,341 | **7,616** | 2,338 · 2,317 · 2,356 | 7,447 | 7,600 |
 | Daily list | 1,818 · 2,305 · 2,369 | 7,081 | 2,321 · 1,828 · 2,336 | 7,146 | 7,500 |
-| Performance | 2,351 · 2,337 · 1,794 | 7,137 | 2,344 · 2,338 · 2,344 | 7,132 | none yet |
-| Performance: Collections | 1,917 · 2,336 · 1,806 | 7,096 | 2,349 · 2,357 · 2,344 | 6,990 | none yet |
-| Performance: Reps | 2,129 · 2,328 · 2,337 | 7,135 | 2,334 · 2,346 · 2,331 | 7,105 | none yet |
-| Performance: Sources | 2,360 · 2,333 · 2,382 | 7,084 | 2,335 · 2,366 · 2,351 | 7,142 | none yet |
-| Performance: AI | 2,338 · 2,331 · 2,311 | 7,015 | 2,344 · 2,355 · 2,330 | 7,054 | none yet |
-| Behind a figure | 2,375 · 1,821 · 2,346 | 6,935 | 2,350 · 2,331 · 2,350 | 6,822 | none yet |
-| My figures | 2,434 · 2,306 · 1,858 | 7,076 | 2,361 · 2,361 · 2,331 | 7,010 | none yet |
+| Performance | 2,351 · 2,337 · 1,794 | 7,137 | 2,344 · 2,338 · 2,344 | 7,132 | 7,500 * |
+| Performance: Collections | 1,917 · 2,336 · 1,806 | 7,096 | 2,349 · 2,357 · 2,344 | 6,990 | 7,500 * |
+| Performance: Reps | 2,129 · 2,328 · 2,337 | 7,135 | 2,334 · 2,346 · 2,331 | 7,105 | 7,500 * |
+| Performance: Sources | 2,360 · 2,333 · 2,382 | 7,084 | 2,335 · 2,366 · 2,351 | 7,142 | 7,500 * |
+| Performance: AI | 2,338 · 2,331 · 2,311 | 7,015 | 2,344 · 2,355 · 2,330 | 7,054 | 7,500 * |
+| Behind a figure | 2,375 · 1,821 · 2,346 | 6,935 | 2,350 · 2,331 · 2,350 | 6,822 | 7,500 * |
+| My figures | 2,434 · 2,306 · 1,858 | 7,076 | 2,361 · 2,361 · 2,331 | 7,010 | 7,500 * |
 
 - **`p7-e` failed:** the three figures in bold. The Mac's load was 9.4 and 10.0 at the two content misses, against about 2 to 5 in most runs. Another project's database on the same Mac became very busy a minute before the sale's miss. When the buyer's happened it was at its usual level, so **the cause of that one is not proved**. The scripts weighed the same as in `p7-c` (269 KB for a buyer, 217 KB for a sale).
 - **`p7-f` passed**, the one full recheck, started after three quiet minutes; the load was 1.9 to 4.3 throughout.
@@ -590,4 +590,6 @@ Production, phone, slow 3G, first visit, in ms: three runs' content, and the med
 
 **The figure is higher than what a person sees.** The check looks at the page at growing intervals, so "content" was up to about 0.6 s after the first text was drawn in those visits. That leaves little room under 2,500 for a stall. The way of measuring and the limit are unchanged.
 
-**Seven new screens have no usable limit yet.** Their medians in the five checks were 6,822 to 7,214 ms. Proposed to the owner: 7,500 ms for each, as the daily list has. It would be a limit against getting worse, not the goal.
+**\* The seven new screens' usable limit is 7,500 ms each** (owner, 28 December 2026, with the approval of Phase 7): Performance, Performance: Collections, Performance: Reps, Performance: Sources, Performance: AI, Behind a figure, and My figures. It was set after these checks, whose medians were 6,822 to 7,214 ms, so all five are inside it. It is a limit against getting worse, not the goal: Phase 8 cuts the first visit's JavaScript.
+
+**"A buyer" has no room left.** Its medians in the five checks were 7,447 to 7,616 ms against 7,600. The limit is not raised; it is the first screen to fix in Phase 8 (PROJECT_SPEC §15, "Cut the JavaScript of a first visit").
