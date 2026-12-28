@@ -647,7 +647,7 @@ Each line is one `transactionUtil.run` call; every one also writes its `AuditEve
 | Policy | Collections |
 | --- | --- |
 | Never deleted or edited | Payment, PaymentEvent, LedgerEntry, ScheduleVersion, Instalment, AuditEvent, BuyerAttribution, ConsentEvent, MessageCostEntry, BuyerMerge, approved PropertyInfoVersion, EstateShare, EstatePhoto, IssuedReceipt |
-| Never deleted; only its own fields change (7b) | IssuedReceiptParty (whose buyer it is, moved by a merge), InspectionDay (changed, closed or cancelled) |
+| Never deleted; only its own fields change (7b) | IssuedReceiptParty (the names, only by a deletion request, Q48), InspectionDay (changed, closed or cancelled) |
 | Never deleted; cache rebuilt from history | SaleAccount, PaymentState |
 | Soft delete | Estate, Unit, PaymentPlan, Buyer, Campaign, Inspection, Sale (only without ledger entries) |
 | Deactivate / status | Organization, User, PlatformAdmin, Invitation, SupportAccessGrant, ChannelConnection, LeadSourceConnection, MessageTemplate, TrackedLink |
