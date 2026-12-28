@@ -618,6 +618,7 @@ The rules are in [docs/architecture/15-daily-list-design.md](docs/architecture/1
 
 **Checks:**
 - `DESIGN_SET=6 DESIGN_SHOTS=after npm run design:shots` takes the 31 states on phone, tablet and desktop. Run `walkthrough:reset` first: left-over QA buyers make the Owner's list too tall for one picture.
+- `DESIGN_SET=7/today-row DESIGN_SHOTS=after npm run design:shots` takes the row after a no-show (waiting, not come, ready) and the moment a message's words change, on the three sizes (28 December 2026). Against the production stack, add `WALKTHROUGH_MODE=production`, or the emails are looked for in the wrong log.
 - `PERF_LABEL=<new label> npm run perf:pages -- --project=daily-api` times `GET /daily-list` from the API's request log for a rep with 500 buyers: 60 rows (budget 300 ms at the 95th percentile), then 200 (reported only).
 - `perf:pages`, `perf:phone` and `perf:4g` open Today as a sales rep with at least 10 rows.
 - The walkthrough's scenarios 82 to 89 are in `e2e/walkthrough/phase-6.spec.ts`. They never open WhatsApp: the link is stopped in the browser and read.
