@@ -34,6 +34,7 @@ import { CollectionsRouter } from "./collections/router";
 import { SaleRouter } from "./sale/router";
 import { PaymentRouter } from "./payment/router";
 import { StoredFileRouter } from "./storedFile/router";
+import { BuyerStatementRouter } from "./buyerStatement/router";
 import { IssuedReceiptRouter, PaymentReceiptsRouter } from "./issuedReceipt/router";
 import { ReceiptRouter } from "./receipt/router";
 import { AiRouter } from "./ai/router";
@@ -128,6 +129,8 @@ app.use("/api/v1/imports", ImportRouter);
 app.use("/api/v1/chat-imports", ChatImportRouter);
 app.use("/api/v1/payment-plans", PaymentPlanRouter);
 app.use("/api/v1/property-info", PropertyInfoRouter);
+// Before the buyers' own routes, which would read the session a second time.
+app.use("/api/v1/buyers", BuyerStatementRouter);
 app.use("/api/v1/buyers", BuyerRouter);
 app.use("/api/v1/campaigns", CampaignRouter);
 app.use("/api/v1/inspections", InspectionRouter);

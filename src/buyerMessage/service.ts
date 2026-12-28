@@ -9,6 +9,7 @@ import { buyerService } from "../buyer/service";
 import { dailyListService } from "../dailyList/service";
 import { AiSuggestionStatus } from "../aiSuggestion/enum";
 import { aiSuggestionService } from "../aiSuggestion/service";
+import { buyerStatementService } from "../buyerStatement/service";
 import { issuedReceiptService } from "../issuedReceipt/service";
 import { IOrganization } from "../organization/interface";
 import { maskSensitive } from "../receipt/privacy";
@@ -65,6 +66,8 @@ class BuyerMessageService {
   /** The link was opened: keep the question, so it is asked after the phone closes the app. */
   public async opened(user: IUser, organization: IOrganization, buyerId: string, input: IOpenedInput) {
     const { purpose } = input;
+    // Worked out before the transaction: it only reads.
+    if (purpose === PaperPurpose.BuyerStatement) await buyerStatementService.checkBeforeSending(user, organization, buyerId, input.statementId!);
     const about = isPaper(purpose) ? {} : await dailyListService.about(user, organization, buyerId, purpose);
     await transactionUtil.run(async (session) => {
       const buyer = await this.load(buyerId, user, session);
@@ -74,7 +77,7 @@ class BuyerMessageService {
       if (linked && !contactGate(buyer, { buyerAsked: input.buyerAsked }).canMessage) throw new AppError(409, NO_LINK);
       // The answer got here first: nothing left to ask.
       if (await timelineService.findMessage({ buyerId: buyer._id, sendKey: input.key }, session)) return;
-      if (isPaper(purpose)) await issuedReceiptService.forMessage(buyer._id, purpose, input.issuedReceiptId!, true, session);
+      if (input.issuedReceiptId && isPaper(purpose)) await issuedReceiptService.forMessage(buyer._id, purpose, input.issuedReceiptId, true, session);
 
       const now = new Date();
       const others = (buyer.openMessages ?? [])
@@ -116,9 +119,12 @@ class BuyerMessageService {
           ...(isPaper(typed.purpose) ? { buyerAsked: (buyer.optedOut && typed.buyerAsked) || undefined } : await dailyListService.about(user, organization, buyerId, typed.purpose)),
         });
       if (!message) throw new AppError(409, FORGOTTEN);
-      const paper = isPaper(message.purpose) ? await issuedReceiptService.forMessage(buyer._id, message.purpose, String(message.issuedReceiptId), false, session) : null;
+      const isStatement = message.purpose === PaperPurpose.BuyerStatement;
+      const receipt = isPaper(message.purpose) && !isStatement ? await issuedReceiptService.forMessage(buyer._id, message.purpose, String(message.issuedReceiptId), false, session) : null;
+      const statement = isStatement ? await buyerStatementService.forMessage(buyer._id, String(message.statementId), session) : null;
+      const paper = receipt ?? statement;
       // A paper asks for nothing, so it leaves the next follow-up as it is.
-      if (paper && input.followUp!.choice !== FollowUpChoice.Keep) throw new AppError(400, "A receipt doesn't change the next follow-up.");
+      if (paper && input.followUp!.choice !== FollowUpChoice.Keep) throw new AppError(400, `A ${statement ? "statement" : "receipt"} doesn't change the next follow-up.`);
       const hadOptedOut = buyer.optedOut && (!buyer.optedOutAt || buyer.optedOutAt <= message.openedAt);
       if (paper && hadOptedOut && !message.buyerAsked) throw new AppError(409, NOT_ASKED);
 
@@ -146,7 +152,8 @@ class BuyerMessageService {
           saleId: message.saleId,
           instalmentIds: message.instalmentIds?.length ? message.instalmentIds : undefined,
           inspectionId: message.inspectionId,
-          issuedReceiptId: paper?._id,
+          issuedReceiptId: receipt?._id,
+          statementOn: statement?.asOf,
           buyerAsked: message.buyerAsked,
           draftSource: message.source,
           edited: message.edited,
@@ -163,12 +170,14 @@ class BuyerMessageService {
       }
       const details = { messageId: String(event._id), channel: message.channel, purpose: message.purpose };
       await auditEventService.record(
-        paper
+        statement
+          ? { action: AuditAction.StatementShared, entity: AuditEntity.Buyer, entityId: buyer._id, details: { ...details, statementId: String(statement._id), asOf: statement.asOf, ...(message.buyerAsked && { buyerAsked: true }) } }
+          : receipt
           ? {
               action: message.purpose === PaperPurpose.ReceiptNotValid ? AuditAction.IssuedReceiptTold : AuditAction.IssuedReceiptShared,
               entity: AuditEntity.IssuedReceipt,
-              entityId: paper._id,
-              details: { ...details, paymentId: String(paper.paymentId), buyerId: String(buyer._id), number: paper.number, ...(message.buyerAsked && { buyerAsked: true }) },
+              entityId: receipt._id,
+              details: { ...details, paymentId: String(receipt.paymentId), buyerId: String(buyer._id), number: receipt.number, ...(message.buyerAsked && { buyerAsked: true }) },
             }
           : { action: AuditAction.BuyerMessageLogged, entity: AuditEntity.Buyer, entityId: buyer._id, details },
         session

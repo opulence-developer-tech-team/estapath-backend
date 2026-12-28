@@ -15,6 +15,7 @@ import { ISSUED_RECEIPT } from "./constants";
 import { IssuedReceipt } from "./entity";
 import { whyNoReceipt } from "./facts";
 import { IIssuedReceipt, IReceiptToTell } from "./interface";
+import { IStatementReceipt } from "../buyerStatement/interface";
 import { isStillTrue } from "./truth";
 
 const DAY_MS = 86_400_000;
@@ -22,6 +23,9 @@ const same = (a?: unknown, b?: unknown) => String(a ?? "") === String(b ?? "");
 
 type Said = Pick<IConversationMessage, "_id"> & Partial<Pick<IConversationMessage, "purpose">> & Partial<Pick<ISystemEvent, "eventType">>;
 type Row = IIssuedReceipt & { states: IPaymentState[]; said: Said[]; notSent: { relatedEntityId: Types.ObjectId }[]; buyers: Pick<IBuyer, "name" | "assignedUserId" | "isDeleted">[] };
+// Shared, and not marked "not sent" since.
+const wasSent = (row: Row, purpose: PaperPurpose) => row.said.some((event) => event.purpose === purpose && !row.notSent.some((correction) => same(correction.relatedEntityId, event._id)));
+
 export interface IToTell extends IReceiptToTell {
   buyerId: string;
   assignedUserId?: Types.ObjectId;
@@ -36,17 +40,20 @@ export interface IToTell extends IReceiptToTell {
 class ReceiptsToTell {
   // One round trip, however many receipts: each with its payment's state, the
   // messages and lines about it, those marked not sent, and its buyer.
-  private async find(match: Record<string, unknown>): Promise<IToTell[]> {
+  private async rows(match: Record<string, unknown>) {
     const organizationId = requestContext.getOrganizationId();
     const events = TimelineEvent.collection.name;
-    const rows = await IssuedReceipt.aggregate<Row>([
+    return IssuedReceipt.aggregate<Row>([
       { $match: match },
       { $lookup: { from: PaymentState.collection.name, localField: "paymentId", foreignField: "paymentId", pipeline: [{ $match: { organizationId } }], as: "states" } },
       { $lookup: { from: events, localField: "_id", foreignField: "issuedReceiptId", pipeline: [{ $match: { organizationId } }, { $project: { purpose: 1, eventType: 1 } }], as: "said" } },
       { $lookup: { from: events, localField: "said._id", foreignField: "relatedEntityId", pipeline: [{ $match: { organizationId, eventType: SystemEventType.MessageMarkedNotSent } }, { $project: { relatedEntityId: 1 } }], as: "notSent" } },
       { $lookup: { from: Buyer.collection.name, localField: "buyerId", foreignField: "_id", pipeline: [{ $match: { organizationId } }, { $project: { name: 1, assignedUserId: 1, isDeleted: 1 } }], as: "buyers" } },
     ]);
-    const wasSent = (row: Row, purpose: PaperPurpose) => row.said.some((event) => event.purpose === purpose && !row.notSent.some((correction) => same(correction.relatedEntityId, event._id)));
+  }
+
+  private async find(match: Record<string, unknown>): Promise<IToTell[]> {
+    const rows = await this.rows(match);
     return rows.flatMap((row): IToTell[] => {
       const [state] = row.states;
       const [buyer] = row.buyers;
@@ -67,6 +74,20 @@ class ReceiptsToTell {
         },
       ];
     });
+  }
+
+  /** Every receipt made for this buyer, for their statement (correction 6). */
+  public async heldBy(buyerId: Types.ObjectId): Promise<IStatementReceipt[]> {
+    const rows = await this.rows({ buyerId });
+    const stands = (row: Row) => Boolean(row.states[0]) && isStillTrue(row, row.states[0]);
+    return rows.map((row) => ({
+      paymentId: String(row.paymentId),
+      number: row.number,
+      paidOn: row.facts.paidOn,
+      isStillTrue: stands(row),
+      isReplaced: rows.some((other) => same(other.paymentId, row.paymentId) && other.version > row.version && stands(other)),
+      wasShared: wasSent(row, PaperPurpose.PaymentReceipt),
+    }));
   }
 
   public toPublic({ id, paymentId, number, buyer, canReplace }: IToTell): IReceiptToTell {

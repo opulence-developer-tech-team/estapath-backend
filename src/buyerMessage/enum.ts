@@ -23,6 +23,8 @@ export enum PaperMarker {
   // The whole receipt in words, from the same words as the file.
   Receipt = "receipt",
   ReceiptNumber = "receipt_number",
+  // The statement in words, from the same words as the file.
+  Statement = "statement",
 }
 
 export enum MessageAnswer {

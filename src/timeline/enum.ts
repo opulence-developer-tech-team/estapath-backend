@@ -90,6 +90,7 @@ export enum MessagePurpose {
 export enum PaperPurpose {
   PaymentReceipt = "payment_receipt",
   ReceiptNotValid = "receipt_not_valid",
+  BuyerStatement = "buyer_statement",
 }
 
 export enum MessageDirection {

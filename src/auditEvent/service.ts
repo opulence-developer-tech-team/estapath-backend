@@ -1,6 +1,6 @@
 import { ClientSession, Types } from "mongoose";
 import { AuditEvent } from "./entity";
-import { AuditEntity, AuditScope } from "./enum";
+import { AuditAction, AuditEntity, AuditScope } from "./enum";
 import {
   IAuditActorNames,
   IAuditCursor,
@@ -53,6 +53,11 @@ class AuditEventService {
       details: input.details,
       requestId: context?.requestId,
     };
+  }
+
+  // One entry of this organisation's, or null.
+  public async findOne(match: { _id: string; action: AuditAction; entityId: Types.ObjectId }, session?: ClientSession) {
+    return AuditEvent.findOne(match).session(session ?? null).lean<IAuditEvent>();
   }
 
   // Organisation requests only: the scope plugin adds the organisation.

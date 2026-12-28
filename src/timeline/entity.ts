@@ -5,6 +5,7 @@ import { ChatMarker, ChatSenderRole } from "../chatImport/enum";
 import { tenantPlugin } from "../plugins/tenant";
 import { appendOnlyPlugin } from "../plugins/appendOnly";
 import { E164_REGEX } from "../utils/phone";
+import { CALENDAR_DATE } from "../ledger/constants";
 
 // A buyer's timeline (07 §4): one collection, the kind in `kind`, each kind
 // with its own required fields. Written once: hiding a note is a new
@@ -127,6 +128,8 @@ export const ConversationMessage = TimelineEvent.discriminator<IConversationMess
     deliveryStatus: { type: String, enum: Object.values(DeliveryStatus), required: true },
     purpose: { type: String, enum: [...Object.values(MessagePurpose), ...Object.values(PaperPurpose)], required: true },
     buyerAsked: { type: Boolean },
+    // The day of the statement it carried (17 §C2).
+    statementOn: { type: String, match: CALENDAR_DATE },
     saleId: { type: Schema.Types.ObjectId, ref: "Sale" },
     instalmentIds: { type: [{ type: Schema.Types.ObjectId }], default: undefined },
     inspectionId: { type: Schema.Types.ObjectId, ref: "Inspection" },

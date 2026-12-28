@@ -43,6 +43,7 @@ export interface IOpenMessage {
   // Phase 7b: the receipt sent, and that a buyer who asked not to be
   // contacted asked for it.
   issuedReceiptId?: Types.ObjectId | string;
+  statementId?: Types.ObjectId | string;
   buyerAsked?: boolean;
   // The AI's draft they were shown (a string from the phone, an id once kept).
   draftId?: Types.ObjectId | string;

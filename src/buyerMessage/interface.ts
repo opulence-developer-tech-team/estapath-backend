@@ -129,6 +129,8 @@ export interface IOpenedInput {
   // Only with a paper of ours: which receipt, and "The buyer asked me for
   // this", ticked for a buyer who asked not to be contacted.
   issuedReceiptId?: string;
+  // With a statement: which one was made (its activity entry).
+  statementId?: string;
   buyerAsked?: boolean;
 }
 

@@ -12,6 +12,7 @@ const key = Joi.string().guid({ version: "uuidv4", separator: "-" }).lowercase()
 // Only a message that carries a paper may name one (17 §A6), and only a file
 // goes through the share sheet.
 const PAPERS = Object.values(PaperPurpose);
+const RECEIPTS = [PaperPurpose.PaymentReceipt, PaperPurpose.ReceiptNotValid];
 const forPaper = <T extends Joi.Schema>(schema: T) => Joi.when("purpose", { is: Joi.valid(...PAPERS), then: schema, otherwise: Joi.forbidden() });
 const words = (longest: number) =>
   Joi.string().trim().min(1).max(longest).required().messages({
@@ -23,9 +24,10 @@ const message = {
   purpose: Joi.string().valid(...Object.values(MessagePurpose), ...PAPERS).required(),
   channel: Joi.string()
     .valid(...Object.values(MessageChannel))
-    .when("purpose", { is: PaperPurpose.PaymentReceipt, otherwise: Joi.invalid(MessageChannel.Shared) })
+    .when("purpose", { is: Joi.valid(PaperPurpose.PaymentReceipt, PaperPurpose.BuyerStatement), otherwise: Joi.invalid(MessageChannel.Shared) })
     .required(),
-  issuedReceiptId: forPaper(commonValidator.id("Receipt").required()),
+  issuedReceiptId: Joi.when("purpose", { is: Joi.valid(...RECEIPTS), then: commonValidator.id("Receipt").required(), otherwise: Joi.forbidden() }),
+  statementId: Joi.when("purpose", { is: PaperPurpose.BuyerStatement, then: commonValidator.id("Statement").required(), otherwise: Joi.forbidden() }),
   buyerAsked: forPaper(Joi.boolean().strict()),
   words: Joi.when("purpose", { is: Joi.valid(...PAPERS), then: words(MESSAGE_LIMITS.paperText), otherwise: words(MESSAGE_LIMITS.text) }),
   source: Joi.string().valid(...Object.values(DraftSource)).required(),

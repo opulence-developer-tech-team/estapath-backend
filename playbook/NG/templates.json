@@ -68,6 +68,10 @@
     "receipt_not_valid": {
       "en": "{{buyer}}, this is {{rep}} from {{company}}. Payment receipt {{receipt_number}} is no longer valid. Please contact us.",
       "pcm": "{{buyer}}, na {{rep}} from {{company}}. Payment receipt {{receipt_number}} no dey valid again. Abeg contact us."
+    },
+    "buyer_statement": {
+      "en": "{{buyer}}, this is {{rep}} from {{company}}. Here is your statement.\n\n{{statement}}",
+      "pcm": "{{buyer}}, na {{rep}} from {{company}}. Na your statement be this.\n\n{{statement}}"
     }
   }
 }

@@ -1,6 +1,7 @@
 import { contactGate } from "../buyer/contactGate";
 import { IBuyer } from "../buyer/interface";
 import { buyerTimeZone } from "../buyer/timeZone";
+import { MESSAGE_LIMITS } from "../buyerMessage/constants";
 import { MessageLanguage, PaperMarker } from "../buyerMessage/enum";
 import { buyerCalled } from "../buyerMessage/facts";
 import { quietUntil } from "../buyerMessage/message";
@@ -19,8 +20,13 @@ export const receiptInWords = (paper: IReceiptPaper) =>
 
 export type PaperBuyer = Pick<IBuyer, "_id" | "name" | "phoneE164" | "optedOut" | "locationType" | "timezone" | "countryCode">;
 
-/** Everything the screen needs to send a receipt, or to say it is no longer valid. */
-export const paperMessage = (purpose: PaperPurpose, paper: IReceiptPaper, buyer: PaperBuyer, user: IUser, organization: IOrganization, now = new Date()): IPaperMessage => {
+// A statement is as long as the room the rest of the message leaves it.
+interface IStatementWords {
+  statement: (longest: number) => string;
+}
+
+/** Everything the screen needs to send a paper, or to say a receipt is no longer valid. */
+export const paperMessage = (purpose: PaperPurpose, paper: IReceiptPaper | IStatementWords, buyer: PaperBuyer, user: IUser, organization: IOrganization, now = new Date()): IPaperMessage => {
   const playbook = playbookConfig.get(organization.country);
   const market = marketConfig.get(organization.country);
   // The buyer may have asked for it: the screen asks that first.
@@ -31,10 +37,12 @@ export const paperMessage = (purpose: PaperPurpose, paper: IReceiptPaper, buyer:
     [PaperMarker.Buyer]: called ? `${playbook.greeting} ${called}` : (playbook?.greeting ?? ""),
     [PaperMarker.Rep]: user.firstName,
     [PaperMarker.Company]: organization.name,
-    [PaperMarker.Receipt]: receiptInWords(paper),
-    [PaperMarker.ReceiptNumber]: paper.number,
+    [PaperMarker.Receipt]: "statement" in paper ? "" : receiptInWords(paper),
+    [PaperMarker.ReceiptNumber]: "statement" in paper ? "" : paper.number,
+    [PaperMarker.Statement]: "",
   };
-  const fill = (language: MessageLanguage) => playbook!.papers[purpose][language].replace(/\{\{(.*?)\}\}/g, (_, marker: PaperMarker) => values[marker]);
+  const put = (language: MessageLanguage, filled: Record<PaperMarker, string>) => playbook!.papers[purpose][language].replace(/\{\{(.*?)\}\}/g, (_, marker: PaperMarker) => filled[marker]);
+  const fill = (language: MessageLanguage) => put(language, "statement" in paper ? { ...values, [PaperMarker.Statement]: paper.statement(MESSAGE_LIMITS.paperText - put(language, values).length) } : values);
   return {
     purpose,
     optedOut: buyer.optedOut,

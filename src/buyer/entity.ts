@@ -71,6 +71,7 @@ const buyerSchema = new Schema<IBuyer>(
             inspectionId: { type: Schema.Types.ObjectId, ref: "Inspection" },
             draftId: { type: Schema.Types.ObjectId, ref: "AiSuggestion" },
             issuedReceiptId: { type: Schema.Types.ObjectId, ref: "IssuedReceipt" },
+            statementId: { type: Schema.Types.ObjectId, ref: "AuditEvent" },
             buyerAsked: { type: Boolean },
           },
           { _id: false }

@@ -10,6 +10,8 @@ import { Permission, Role } from "../user/enum";
 import { VerificationStatus } from "../paymentState/enum";
 import { LedgerEntryType } from "../ledgerEntry/enum";
 import { PaymentEventType } from "../paymentEvent/enum";
+import { IPayment } from "../payment/interface";
+import { IPaymentEvent } from "../paymentEvent/interface";
 
 // One line of a generated schedule, before it is saved.
 export interface IScheduleLine {
@@ -209,6 +211,13 @@ export interface IBuyerStatement {
   sales: ISalePosition[];
   payments: IPaymentPosition[];
   lines: IStatementLine[];
+}
+
+// The statement, and the records it was worked out from.
+export interface IStatementRecords {
+  statement: IBuyerStatement;
+  payments: IPayment[];
+  events: IPaymentEvent[];
 }
 
 // The fields of a ledger entry the arithmetic reads (a saved entry, or one

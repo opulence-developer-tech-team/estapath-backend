@@ -96,6 +96,12 @@ const BUDGET: Record<string, number> = {
   "GET /issued-receipts/:id/file": 3,
   // One more than without a logo: the record of the logo it was made with.
   "GET /issued-receipts/:id/file (with a logo)": 4,
+  // Phase 7b.5: however many payments the buyer has; the design allowed 12, 14 and 13.
+  "GET /buyers/:id/statement": 10,
+  "POST /buyers/:id/statements": 14,
+  "GET /buyers/:id/statements/:id/file": 11,
+  "POST /buyers/:id/messages/opened (a statement)": 17,
+  "POST /buyers/:id/messages/answer (a statement)": 10,
   "POST /organizations/current/logo": 7,
   "GET /organizations/current/logo": 2,
   "DELETE /organizations/current/logo": 4,
@@ -386,6 +392,13 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /payments/:id/issued-receipts", "get", `/api/v1/payments/${first}/issued-receipts`);
     await call("GET /issued-receipts/:id", "get", `/api/v1/issued-receipts/${issued.id}`);
     await call("GET /issued-receipts/:id/file", "get", `/api/v1/issued-receipts/${issued.id}/file`);
+    // The buyer's statement (7b.5).
+    await call("GET /buyers/:id/statement", "get", `/api/v1/buyers/${buyers[0]}/statement`);
+    const { statement } = await call("POST /buyers/:id/statements", "post", `/api/v1/buyers/${buyers[0]}/statements`, {});
+    await call("GET /buyers/:id/statements/:id/file", "get", `/api/v1/buyers/${buyers[0]}/statements/${statement.id}/file`);
+    const given = { key: key(), purpose: "buyer_statement", channel: "shared", words: "Statement.", source: "template", edited: false, statementId: statement.id };
+    await call("POST /buyers/:id/messages/opened (a statement)", "post", `/api/v1/buyers/${buyers[0]}/messages/opened`, given);
+    await call("POST /buyers/:id/messages/answer (a statement)", "post", `/api/v1/buyers/${buyers[0]}/messages/answer`, { key: given.key, answer: "sent", followUp: { choice: "keep" } });
     // The company's logo (7b.4), and the file of a receipt that has one.
     const logo = await sharp({ create: { width: 600, height: 200, channels: 3, background: "#1a5c48" } }).png().toBuffer();
     await call("POST /organizations/current/logo", "post", "/api/v1/organizations/current/logo", logo);

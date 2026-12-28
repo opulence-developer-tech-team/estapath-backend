@@ -81,6 +81,7 @@ export interface IConversationMessage extends ITimelineEvent {
   // The buyer had asked not to be contacted, and asked for this paper: ticked
   // by the person who sent it.
   buyerAsked?: boolean;
+  statementOn?: string;
   // One per message: two taps, or two devices, make one record.
   sendKey: string;
   before: IContactState;
@@ -132,6 +133,7 @@ export interface IPublicTimelineEvent {
     draftSource: DraftSource;
     edited: boolean;
     buyerAsked?: boolean;
+    statementOn?: string;
     // Said later not to have been sent, by whom and when.
     notSent?: { at: Date; by?: string };
   };

@@ -14,7 +14,7 @@ import { phoneUtil } from "../utils/phone";
 import { zonedTime } from "../utils/zonedTime";
 import { ISSUED_RECEIPT } from "./constants";
 import { NoReceipt } from "./enum";
-import { IReceiptFacts } from "./interface";
+import { IReceiptCompany, IReceiptFacts } from "./interface";
 
 type State = Pick<IPaymentState, "verificationStatus" | "currentBuyerId" | "amountMinor" | "reversedMinor">;
 
@@ -33,6 +33,15 @@ export const safeReference = (reference?: string) => {
   const text = reference?.trim();
   return text && maskSensitive(text).removed === 0 ? text : undefined;
 };
+
+// The company, as its papers show it today.
+export const receiptCompany = ({ name, settings }: IOrganization): IReceiptCompany => ({
+  name,
+  phone: settings.salesPhoneE164 && phoneUtil.display(settings.salesPhoneE164),
+  address: settings.address,
+  registrationNumber: settings.registrationNumber,
+  logoFileId: settings.logoFileId,
+});
 
 export interface IReceiptSale extends Pick<ISale, "_id" | "isActive" | "cancelledAt"> {
   unitLabel: string;
@@ -72,12 +81,6 @@ export const receiptFacts = ({ payment, state, events, sale, organization, now }
     paidBack: events
       .filter((event) => event.type === PaymentEventType.Refunded)
       .map((event) => ({ amountMinor: event.amountMinor!, on: on(event.refund?.paidOutAt ?? event.effectiveAt) })),
-    company: {
-      name: organization.name,
-      phone: organization.settings.salesPhoneE164 && phoneUtil.display(organization.settings.salesPhoneE164),
-      address: organization.settings.address,
-      registrationNumber: organization.settings.registrationNumber,
-      logoFileId: organization.settings.logoFileId,
-    },
+    company: receiptCompany(organization),
   };
 };

@@ -181,6 +181,7 @@ class TimelineService {
           draftSource: row.draftSource!,
           edited: Boolean(row.edited),
           ...(row.buyerAsked && { buyerAsked: true }),
+          ...(row.statementOn && { statementOn: row.statementOn }),
           ...(notSent && { notSent: { at: notSent.occurredAt, by: notSent.actorUserId && names.get(String(notSent.actorUserId)) } }),
         },
       }),
