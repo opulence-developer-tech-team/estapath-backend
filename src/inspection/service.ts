@@ -31,6 +31,8 @@ class InspectionService {
       const mine = await Buyer.find({ assignedUserId: user._id, ...(query.buyerId && { _id: query.buyerId }) }).distinct("_id");
       filter.buyerId = { $in: mine };
     }
+    // A group day is one line of its own there (17 §C1), not a hundred here.
+    if (!query.buyerId) filter.isOnDay = { $ne: true };
     if (query.status) filter.status = query.status;
     if (query.from || query.to) filter.scheduledAt = { ...(query.from && { $gte: query.from }), ...(query.to && { $lt: query.to }) };
     // Upcoming lists read soonest first; a buyer's history newest first.
@@ -85,6 +87,7 @@ class InspectionService {
           }
         : undefined,
       handledBy: handledBy ? { id: handledBy, name: names.users.get(handledBy) ?? "" } : undefined,
+      ...(inspection.isOnDay && { day: { id: String(inspection.inspectionDayId), guests: inspection.guests ?? 0 } }),
       createdAt: inspection.createdAt,
     };
   }

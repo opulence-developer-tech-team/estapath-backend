@@ -17,10 +17,11 @@ import { Unit } from "../unit/entity";
 import { buyerService } from "../buyer/service";
 import { BuyerStage } from "../buyer/enum";
 import { IBuyer } from "../buyer/interface";
-import { advanceStage } from "../buyer/stage";
+import { advanceStage, stageMove } from "../buyer/stage";
 import { applyFollowUp } from "../buyer/followUp";
 import { timelineService } from "../timeline/service";
 import { SystemEventType } from "../timeline/enum";
+import { inspectionDayService } from "../inspectionDay/service";
 import { inspectionService } from "./service";
 import { InspectionStatus } from "./enum";
 import { IInspection, IInspectionStatusInput, IListInspectionsQuery, IOutcomeDraftInput, IRescheduleInput, IScheduleInspectionInput } from "./interface";
@@ -29,6 +30,7 @@ import { maskSensitive } from "../receipt/privacy";
 
 const NOT_FOUND = "Inspection not found.";
 const BUYER_NOT_FOUND = "Buyer not found.";
+const ON_GROUP_DAY = "This visit is part of a group day. Moving it takes the buyer off that day.";
 const NOT_SCHEDULED = "This inspection has already happened or was cancelled.";
 
 const STATUS_SAVED: Record<InspectionStatus, string> = {
@@ -173,6 +175,13 @@ class InspectionController {
       inspection.set({ estateId: place.estate._id, unitId: place.unitId, type: input.type, scheduledAt: input.scheduledAt, handledByUserId: place.handledByUserId });
       const changed = inspection.modifiedPaths();
       if (changed.length === 0) return inspection;
+      // Another time, place or kind of visit is not the group day's any more
+      // (17 §B5): said first, then their seats are free.
+      if (inspection.isOnDay && ["scheduledAt", "estateId", "type"].some((field) => changed.includes(field))) {
+        if (!input.leaveDay) throw new AppError(409, ON_GROUP_DAY, MessageResponse.OnGroupDay);
+        await inspectionDayService.freeSeats(inspection, session);
+        inspection.set({ inspectionDayId: undefined, isOnDay: undefined, onDaySince: undefined, guests: undefined });
+      }
       await inspection.save({ session });
       const data = { inspectionId: String(inspection._id), type: input.type, scheduledAt: input.scheduledAt.toISOString(), estateName: place.estate.name, rescheduled: true };
       await timelineService.recordSystem(
@@ -197,7 +206,9 @@ class InspectionController {
       const { inspection, buyer } = await loadInspection(req, id, session);
       if (inspection.status !== InspectionStatus.Scheduled) throw new AppError(409, NOT_SCHEDULED);
 
+      const now = new Date();
       const completed = input.status === InspectionStatus.Completed;
+      const leavesDay = Boolean(inspection.isOnDay) && input.status === InspectionStatus.Cancelled;
       const outcome = completed ? input.outcome ?? {} : undefined;
       const unitIds = (outcome?.unitIdsOfInterest ?? []).map((unitId) => new Types.ObjectId(unitId));
       // Units of interest are in this inspection's estate (13 §8).
@@ -215,7 +226,9 @@ class InspectionController {
 
       inspection.set({
         status: input.status,
-        statusChangedAt: new Date(),
+        statusChangedAt: now,
+        // On a group day, the same as marking them there, or taking them off.
+        ...(inspection.isOnDay && (input.status === InspectionStatus.Cancelled ? { isOnDay: false } : { mark: { at: now, byUserId: req.user!._id, ...(completed && stageMove(buyer, BuyerStage.InspectionCompleted, now)) } })),
         cancelReason: input.status === InspectionStatus.Cancelled ? blank(input.cancelReason) : undefined,
         outcome: outcome
           ? {
@@ -230,6 +243,7 @@ class InspectionController {
             }
           : undefined,
       });
+      if (leavesDay) await inspectionDayService.freeSeats(inspection, session);
       await inspection.save({ session });
       const decided = suggestion ? await inspectionOutcomeService.decide(suggestion, inspection, req.user!._id, session) : null;
 
@@ -248,7 +262,7 @@ class InspectionController {
       );
 
       if (completed) {
-        await advanceStage(buyer, BuyerStage.InspectionCompleted, "inspection", session);
+        await advanceStage(buyer, BuyerStage.InspectionCompleted, "inspection", session, now);
         if (nextAction) {
           // They met: the count of moved follow-ups starts again (15 §4.4).
           buyer.set({ nextAction, nextActionAt: outcome?.nextActionAt, nextActionSetAt: new Date(), nextActionMoves: 0 });

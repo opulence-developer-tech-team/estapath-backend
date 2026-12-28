@@ -35,6 +35,8 @@ export enum AuditEntity {
   MetricBaseline = "metric_baseline",
   // Phase 7b: a receipt made for a buyer
   IssuedReceipt = "issued_receipt",
+  // Phase 7b: a group inspection day
+  InspectionDay = "inspection_day",
 }
 
 // entity.verb, one value per action recorded (Phase 1; later phases add theirs).
@@ -183,4 +185,7 @@ export enum AuditAction {
   IssuedReceiptShared = "issued_receipt.shared",
   // The buyer was told theirs is no longer true.
   IssuedReceiptTold = "issued_receipt.told",
+  InspectionDayMade = "inspection_day.made",
+  InspectionDayChanged = "inspection_day.changed",
+  InspectionDayCancelled = "inspection_day.cancelled",
 }

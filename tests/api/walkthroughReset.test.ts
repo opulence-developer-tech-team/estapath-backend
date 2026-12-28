@@ -116,7 +116,16 @@ describe("the walkthrough reset", () => {
       await demo.post("/api/v1/campaigns").send({ name: "QA TikTok desktop abc", platform: "tiktok", destinationChannel: "whatsapp", destinationPhone: "0803 100 2000", leadCaptureMethod: "tracked_link" })
     ).body.data.campaign;
     expect((await demo.post(`/api/v1/campaigns/${campaign.id}/links`).send({ label: "Flyer" })).status).toBe(201);
-    expect((await demo.post("/api/v1/estates").send({ ...ESTATE, name: "QA Estate desktop abc" })).status).toBe(201);
+    const qaEstate = await demo.post("/api/v1/estates").send({ ...ESTATE, name: "QA Estate desktop abc" });
+    expect(qaEstate.status).toBe(201);
+    // 7b.6: a group day there, one at a seeded estate that a walkthrough made
+    // ("QA …" meeting point), and one a person made.
+    const inChargeUserId = (await demo.get("/api/v1/auth/me")).body.data.user.id;
+    const seededEstate = (await demo.get("/api/v1/estates")).body.data.estates.find((estate: { name: string; status: string }) => !estate.name.startsWith("QA") && estate.status === "active");
+    for (const [estateId, meetingPoint] of [[qaEstate.body.data.estate.id, "Gate"], [seededEstate.id, "QA Gate"], [seededEstate.id, "Main gate"]]) {
+      const day = await demo.post("/api/v1/inspection-days").send({ estateId, meetingPoint, inChargeUserId, startsAt: new Date(Date.now() + 86_400_000).toISOString() });
+      expect(day.status, day.body.description).toBe(201);
+    }
     expect((await addBuyer(demo, "Quadri Adewale")).status).toBe(201);
     expect((await addBuyer(outsider, "QA Elsewhere")).status).toBe(201);
     // A seeded buyer renamed "QA …" by hand is still a seeded buyer.
@@ -125,7 +134,8 @@ describe("the walkthrough reset", () => {
     expect(renamed.status, renamed.body.description).toBe(200);
 
     const counts = await removeWalkthroughRecords(await demoOrganizationIds());
-    expect(counts).toMatchObject({ buyers: 1, campaigns: 1, estates: 1, trackedLinks: 1 });
+    expect(counts).toMatchObject({ buyers: 1, campaigns: 1, estates: 1, trackedLinks: 1, inspectionDays: 2 });
+    expect((await demo.get("/api/v1/inspection-days")).body.data.days.map((day: { meetingPoint: string }) => day.meetingPoint)).toEqual(["Main gate"]);
     expect(counts.timelineEvents).toBeGreaterThanOrEqual(2);
     expect(counts.auditEvents).toBeGreaterThanOrEqual(3);
 

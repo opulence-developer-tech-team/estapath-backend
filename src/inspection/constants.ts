@@ -6,6 +6,8 @@ export const INSPECTION_LIMITS = {
   objection: 120,
   objections: 10,
   unitsOfInterest: 5,
+  // How many come with one buyer on a group day (17 §B2).
+  guests: 10,
   nextAction: 280,
   pageSize: 50,
   maxPageSize: 100,

@@ -1,4 +1,5 @@
 import { ClientSession, Document, Types } from "mongoose";
+import { BuyerStage, LostReason } from "../buyer/enum";
 import { IFollowUpInput } from "../buyer/interface";
 import { InspectionStatus, InspectionType, InterestLevel, OutcomeField } from "./enum";
 
@@ -13,6 +14,19 @@ export interface IInspectionOutcome {
   repNote?: string;
   // The suggestion that filled the form, when the rep used Fill in with AI.
   aiSuggestionId?: Types.ObjectId;
+}
+
+// "Came" or "Didn't come", marked on a group day (17 §B4).
+export interface IMark {
+  // When it was tapped.
+  at: Date;
+  byUserId: Types.ObjectId;
+  // When it reached Estapath, for one that arrived late.
+  lateAt?: Date;
+  // The stage the mark moved the buyer from, and when it did: undone only if
+  // nothing has changed the stage since.
+  stageBefore?: { stage: BuyerStage; changedAt: Date; lostReason?: LostReason; lostNote?: string };
+  stageMovedAt?: Date;
 }
 
 export interface IInspection extends Document {
@@ -30,6 +44,16 @@ export interface IInspection extends Document {
   outcome?: IInspectionOutcome;
   handledByUserId?: Types.ObjectId;
   createdBy: Types.ObjectId;
+  // Phase 7b (17 §B1): the group day it is part of. Someone taken off keeps
+  // the link, with `isOnDay` off; someone who moved their visit has neither.
+  inspectionDayId?: Types.ObjectId;
+  isOnDay?: boolean;
+  onDaySince?: Date;
+  // How many come with the buyer.
+  guests?: number;
+  // Came without a booking.
+  arrivedUnbooked?: boolean;
+  mark?: IMark;
   isDeleted: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -46,6 +70,8 @@ export interface IScheduleInspectionInput {
 }
 
 export interface IRescheduleInput {
+  // The person has read that this takes the buyer off the group day.
+  leaveDay?: boolean;
   estateId: string;
   unitId?: string | null;
   type: InspectionType;
@@ -137,5 +163,7 @@ export interface IPublicInspection {
     aiSuggestionId?: string;
   };
   handledBy?: { id: string; name: string };
+  // The group day it is on.
+  day?: { id: string; guests: number };
   createdAt: Date;
 }

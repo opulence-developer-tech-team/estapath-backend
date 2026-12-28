@@ -22,6 +22,11 @@ export enum MessageResponse {
   // The buyer's next follow-up isn't the one the person saw (15 §4.5):
   // data has it as it is now.
   FollowUpChanged = "follow_up_changed",
+  // The group day is full (17 §B2).
+  NoSeat = "no_seat",
+  // This visit is on a group day: moving it takes the buyer off the day.
+  // data.day has when; send again with leaveDay to go on (17 §B5).
+  OnGroupDay = "on_group_day",
 }
 
 export enum ErrorName {

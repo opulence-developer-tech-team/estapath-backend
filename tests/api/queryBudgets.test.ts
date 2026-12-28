@@ -105,6 +105,15 @@ const BUDGET: Record<string, number> = {
   "POST /organizations/current/logo": 7,
   "GET /organizations/current/logo": 2,
   "DELETE /organizations/current/logo": 4,
+  // Phase 7b (17 §C3): a group day, however many buyers are on it.
+  "POST /inspection-days": 8,
+  "POST /inspection-days/:id/buyers (50)": 14,
+  "PATCH /inspection-days/:id/buyers/:buyerId": 8,
+  "POST /inspection-days/:id/buyers/:buyerId/take-off": 11,
+  "GET /inspection-days": 5,
+  "GET /inspection-days/:id": 6,
+  "PATCH /inspection-days/:id": 11,
+  "POST /inspection-days/:id/cancel": 12,
   "GET /collections": 3,
   "GET /estates": 7,
   "GET /estates/:id": 7,
@@ -568,6 +577,22 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("PUT /metrics/baselines/:month", "put", `/api/v1/metrics/baselines/${lastMonth}`, { version: 0, metrics: { enquiries: 5 } });
     await call("GET /metrics/rows (collected)", "get", "/api/v1/metrics/rows?metric=collected");
     await call("GET /metrics/rows (overdue)", "get", "/api/v1/metrics/rows?metric=overdue");
+
+    // Last, so its 50 buyers make no list above longer.
+    // A group day (7b.6): made, filled, changed, one buyer off, called off.
+    const dayBody = { startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), meetingPoint: "Main gate", inChargeUserId: (await owner.get("/api/v1/auth/me")).body.data.user.id, seats: 90 };
+    const { day: groupDay } = await call("POST /inspection-days", "post", "/api/v1/inspection-days", { estateId: estate.id, ...dayBody });
+    const visitors: string[] = [];
+    for (let index = 0; index < 50; index++) visitors.push((await owner.post("/api/v1/buyers").send({ name: `Budget Visitor ${index}`, phone: `0806${String(1_000_000 + index)}`, source: "referral" })).body.data.buyer.id);
+    // The first already has a visit there that week, so it is moved.
+    expect((await owner.post("/api/v1/inspections").send({ buyerId: visitors[0], estateId: estate.id, type: "physical", scheduledAt: new Date(Date.now() + 4 * 86_400_000).toISOString() })).status).toBe(201);
+    await call("POST /inspection-days/:id/buyers (50)", "post", `/api/v1/inspection-days/${groupDay.id}/buyers`, { buyers: visitors.map((buyerId, index) => ({ buyerId, ...(!index && { earlierVisit: "move" }) })) });
+    await call("PATCH /inspection-days/:id/buyers/:buyerId", "patch", `/api/v1/inspection-days/${groupDay.id}/buyers/${visitors[1]}`, { guests: 2 });
+    await call("POST /inspection-days/:id/buyers/:buyerId/take-off", "post", `/api/v1/inspection-days/${groupDay.id}/buyers/${visitors[2]}/take-off`, {});
+    await call("GET /inspection-days", "get", "/api/v1/inspection-days");
+    await call("GET /inspection-days/:id", "get", `/api/v1/inspection-days/${groupDay.id}`);
+    await call("PATCH /inspection-days/:id", "patch", `/api/v1/inspection-days/${groupDay.id}`, { ...dayBody, startsAt: new Date(Date.now() + 6 * 86_400_000).toISOString(), version: 1 });
+    await call("POST /inspection-days/:id/cancel", "post", `/api/v1/inspection-days/${groupDay.id}/cancel`, { reason: "Rain" });
 
     expect(overBudget(BUDGET)).toEqual([]);
     expect(Object.keys(BUDGET).filter((name) => !counts.some(([counted]) => counted === name))).toEqual([]);

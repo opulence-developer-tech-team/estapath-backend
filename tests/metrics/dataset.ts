@@ -65,7 +65,7 @@ export class World {
   public ownerEmail = uniqueEmail("owner");
   public emails = new Map<string, string>();
   public actor!: ILedgerActor;
-  private estateId!: Types.ObjectId;
+  public estateId!: Types.ObjectId;
   private counter = 0;
 
   public inOrg = <T>(fn: () => PromiseLike<T>) => asOrganization(this.organizationId, fn);

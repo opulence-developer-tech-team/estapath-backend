@@ -1,5 +1,6 @@
 import mongoose, { Schema } from "mongoose";
-import { IInspection } from "./interface";
+import { BuyerStage, LostReason } from "../buyer/enum";
+import { IInspection, IMark } from "./interface";
 import { InspectionStatus, InspectionType, InterestLevel } from "./enum";
 import { INSPECTION_LIMITS, MASKED_GROWTH } from "./constants";
 import { tenantPlugin } from "../plugins/tenant";
@@ -29,6 +30,22 @@ const outcomeSchema = new Schema(
   { _id: false }
 );
 
+const markSchema = new Schema<IMark>(
+  {
+    at: { type: Date, required: true },
+    byUserId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    lateAt: { type: Date },
+    stageBefore: {
+      type: new Schema(
+        { stage: { type: String, enum: Object.values(BuyerStage), required: true }, changedAt: { type: Date, required: true }, lostReason: { type: String, enum: Object.values(LostReason) }, lostNote: { type: String } },
+        { _id: false }
+      ),
+    },
+    stageMovedAt: { type: Date },
+  },
+  { _id: false }
+);
+
 // A site visit or video tour with a buyer (07 §4, Q37: Phase 3).
 const inspectionSchema = new Schema<IInspection>(
   {
@@ -44,6 +61,12 @@ const inspectionSchema = new Schema<IInspection>(
     outcome: { type: outcomeSchema },
     handledByUserId: { type: Schema.Types.ObjectId, ref: "User" },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    inspectionDayId: { type: Schema.Types.ObjectId, ref: "InspectionDay" },
+    isOnDay: { type: Boolean },
+    onDaySince: { type: Date },
+    guests: { type: Number, min: 0, max: INSPECTION_LIMITS.guests, validate: Number.isInteger },
+    arrivedUnbooked: { type: Boolean },
+    mark: { type: markSchema },
   },
   { timestamps: true }
 );
@@ -63,5 +86,8 @@ inspectionSchema.index({ organizationId: 1, buyerId: 1, scheduledAt: -1 });
 inspectionSchema.index({ organizationId: 1, status: 1, scheduledAt: 1 });
 // Phase 7 (16 §12.2): visits booked in a period.
 inspectionSchema.index({ organizationId: 1, createdAt: 1 });
+// Phase 7b (17 §C2): a group day's buyers, and each buyer once on a day.
+inspectionSchema.index({ organizationId: 1, inspectionDayId: 1, status: 1 }, { partialFilterExpression: { inspectionDayId: { $exists: true } }, name: "group_day" });
+inspectionSchema.index({ organizationId: 1, inspectionDayId: 1, buyerId: 1 }, { unique: true, partialFilterExpression: { isOnDay: true }, name: "group_day_buyer_once" });
 
 export const Inspection = mongoose.model<IInspection>("Inspection", inspectionSchema);

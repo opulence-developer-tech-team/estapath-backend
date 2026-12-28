@@ -21,6 +21,7 @@ import { Campaign } from "../campaign/entity";
 import { LinkClick, TrackedLink } from "../trackedLink/entity";
 import { BuyerAttribution } from "../buyerAttribution/entity";
 import { Inspection } from "../inspection/entity";
+import { InspectionDay } from "../inspectionDay/entity";
 import { Sale } from "../sale/entity";
 import { SaleAccount } from "../saleAccount/entity";
 import { ScheduleVersion } from "../scheduleVersion/entity";
@@ -203,6 +204,9 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
   const users = await find(User, { ...inOrgs, email: { $regex: WALKTHROUGH_RESET.emailPrefix, $nin: keys.emails } });
   const links = await find(TrackedLink, { ...inOrgs, campaignId: { $in: campaigns } });
   const inspections = await find(Inspection, { ...inOrgs, $or: [{ buyerId: { $in: buyers } }, { estateId: { $in: estates } }] });
+  // Phase 7b: a group day of a QA estate, or one whose meeting point is a
+  // walkthrough's ("QA …").
+  const groupDays = await find(InspectionDay, { ...inOrgs, $or: [{ estateId: { $in: estates } }, { meetingPoint: startsWithQa }] });
   // 5d: a QA buyer's chat imports, their stored chats and the buyer's
   // Estapath AI suggestions. Imported messages go with the timeline.
   const chatImports = (await native(ChatImport)
@@ -220,7 +224,7 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
     .toArray()) as { _id: Types.ObjectId; variants: { storageKey: string }[] }[];
   const shares = await find(EstateShare, { ...inOrgs, $or: [{ estateIds: { $in: estates } }, { sharedBy: { $in: users } }] });
   const money = await removeWalkthroughMoney(inOrgs, buyers, estates, users);
-  const removedIds = [...buyers, ...campaigns, ...estates, ...users, ...links, ...inspections, ...suggestions, ...ids(photos), ...money.removedIds, ...batchIds, ...ids(chatImports)];
+  const removedIds = [...buyers, ...campaigns, ...estates, ...users, ...links, ...inspections, ...groupDays, ...suggestions, ...ids(photos), ...money.removedIds, ...batchIds, ...ids(chatImports)];
   for (const file of importFiles) await storageUtil.remove(file.storageKey);
   for (const file of chatFiles) if (!file.purgedAt) await storageUtil.remove(file.storageKey);
   for (const photo of photos) for (const variant of photo.variants) await storageUtil.remove(variant.storageKey);
@@ -238,6 +242,7 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
     buyerContacts: await remove(BuyerContact, { ...inOrgs, buyerId: { $in: buyers } }),
     attributions: await remove(BuyerAttribution, { ...inOrgs, $or: [{ buyerId: { $in: buyers } }, { campaignId: { $in: campaigns } }] }),
     inspections: await remove(Inspection, { _id: { $in: inspections } }),
+    inspectionDays: await remove(InspectionDay, { _id: { $in: groupDays } }),
     linkClicks: await remove(LinkClick, { ...inOrgs, campaignId: { $in: campaigns } }),
     trackedLinks: await remove(TrackedLink, { _id: { $in: links } }),
     units: await remove(Unit, { ...inOrgs, estateId: { $in: estates } }),

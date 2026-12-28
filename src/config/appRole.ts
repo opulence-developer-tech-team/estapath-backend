@@ -58,6 +58,8 @@ export const APP_ROLE: Record<string, DbAction[]> = {
   metricbaselines: READ_ADD_CHANGE,
   // The names on those receipts, changed only to remove one (Q48).
   issuedreceiptparties: READ_ADD_CHANGE,
+  // Phase 7b: a group day is closed or cancelled, never removed (17 §B1).
+  inspectiondays: READ_ADD_CHANGE,
 
   // Removed by the app:
   // an unverified sign-up taken over or cleaned up after 7 days (its

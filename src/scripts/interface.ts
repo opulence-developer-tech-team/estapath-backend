@@ -129,6 +129,7 @@ export interface IResetCounts {
   // Phase 7: earlier months' figures typed by hand, whoever's.
   metricBaselines: number;
   // Phase 7b: receipts made for buyers, and the names on them.
+  inspectionDays: number;
   issuedReceipts: number;
   issuedReceiptParties: number;
 }

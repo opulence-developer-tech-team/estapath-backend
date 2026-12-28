@@ -20,12 +20,12 @@ export const refuseBulkDeletes = (schema: Schema, message: string) => {
  * (SaleAccount, PaymentState, rebuilt from history instead) and a payment's
  * sender details (anonymised instead, Q48). Every delete path is refused.
  */
-export function neverDeletedPlugin(schema: Schema) {
+export function neverDeletedPlugin(schema: Schema, { message = "Financial records are never deleted." }: { message?: string } = {}) {
   schema.pre(DELETE_OPERATIONS, function () {
-    throw new AppError(500, "Financial records are never deleted.");
+    throw new AppError(500, message);
   });
   schema.pre(QueryOperation.DeleteOne, { document: true, query: false }, function () {
-    throw new AppError(500, "Financial records are never deleted.");
+    throw new AppError(500, message);
   });
-  refuseBulkDeletes(schema, "Financial records are never deleted.");
+  refuseBulkDeletes(schema, message);
 }

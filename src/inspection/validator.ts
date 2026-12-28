@@ -74,7 +74,7 @@ class InspectionValidator {
   }
 
   public reschedule(req: Request, res: Response, next: NextFunction) {
-    return commonValidator.validate({ body: Joi.object<IRescheduleInput>(placeFields), params }, req, res, next);
+    return commonValidator.validate({ body: Joi.object<IRescheduleInput>({ ...placeFields, leaveDay: Joi.boolean() }), params }, req, res, next);
   }
 
   public status(req: Request, res: Response, next: NextFunction) {
