@@ -110,6 +110,8 @@ WALKTHROUGH_RESET_MONGODB_URI="mongodb://127.0.0.1:27018/estapath-test?directCon
    Development mode on a phone was dropped on 27 December 2026 (the owner), to save about an hour a run. Reports up to Phase 6 have four passes.
 
    Each pass starts from the reset. No failure is accepted.
+
+   **Don't let a pass run across midnight in Lagos.** The scripts make sales dated "today", with a deposit due the same day; after midnight that deposit is a day late, and the app rightly says so. On 28 December 2026 step 46.4 failed this way at 00:00:13. The three passes take about two hours in all.
 4. **A short Atlas check, 20 to 30 minutes.**
    - **Setup:** production mode, phone, the normal stack (`docker compose --profile production …` without the override, so `.env`'s Atlas users are used), from the reset with the Atlas reset user, and `DB_PRIVILEGE_CHECK=true`.
    - **It covers:** sign-in, add a buyer, a sale, recording and confirming a payment, a receipt read (5c), a small import, AI suggestions (fake provider), and the public estate page.
