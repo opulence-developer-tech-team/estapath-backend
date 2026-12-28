@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { BuyerStage } from "../buyer/enum";
 import { TimelineEvent } from "../timeline/entity";
-import { CallOutcome, SystemEventType, TimelineKind } from "../timeline/enum";
+import { CallOutcome, MessageDirection, SystemEventType, TimelineKind } from "../timeline/enum";
 import { zonedTime } from "../utils/zonedTime";
 import { BEFORE_QUALIFIED, MET_AT_ONCE, QUALIFIED_ON } from "./constants";
 import { IBuyerStory, IMetricBuyer, IStageStep, WasRep } from "./interface";
@@ -58,12 +58,13 @@ export const readStories = async (buyerIds: Types.ObjectId[]): Promise<Map<strin
 export const readNotSent = async () =>
   (await TimelineEvent.find({ kind: TimelineKind.SystemEvent, eventType: SystemEventType.MessageMarkedNotSent }).select("relatedEntityId").lean<{ relatedEntityId: Types.ObjectId }[]>()).map((event) => event.relatedEntityId);
 
-// The first answered call or sent message of each buyer. The database finds
-// it: a buyer can have hundreds, and only the first is asked about.
+// The first answered call, or message of ours, of each buyer: a message the
+// buyer sent is not us reaching them. The database finds it: a buyer can have
+// hundreds, and only the first is asked about.
 export const readFirstContacts = async (buyerIds: Types.ObjectId[], notSent: Types.ObjectId[]): Promise<Map<string, Date>> => {
   if (!buyerIds.length) return new Map();
   const rows = await TimelineEvent.aggregate<{ _id: Types.ObjectId; at: Date }>([
-    { $match: { buyerId: { $in: buyerIds }, kind: { $in: [TimelineKind.Call, TimelineKind.ConversationMessage] }, $or: [{ outcome: CallOutcome.Answered }, { kind: TimelineKind.ConversationMessage, _id: { $nin: notSent } }] } },
+    { $match: { buyerId: { $in: buyerIds }, kind: { $in: [TimelineKind.Call, TimelineKind.ConversationMessage] }, $or: [{ outcome: CallOutcome.Answered }, { kind: TimelineKind.ConversationMessage, direction: MessageDirection.Outbound, _id: { $nin: notSent } }] } },
     { $group: { _id: "$buyerId", at: { $min: "$occurredAt" } } },
   ]);
   return new Map(rows.map((row) => [String(row._id), row.at]));

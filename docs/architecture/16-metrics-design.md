@@ -144,7 +144,7 @@ It stays in the month it was made and appears under "Sales cancelled" in the mon
 - a message the rep confirmed sending, unless it was later marked not sent;
 - an inspection the buyer came to.
 
-**It is not stopped by** a call with no answer, an unanswered "Did you send it?", a note, or a message inside an imported chat.
+**It is not stopped by** a call with no answer, an unanswered "Did you send it?", a note, a message inside an imported chat, or a message the buyer sent us: first contact is ours (28 December 2026; `tests/metrics/firstContact.test.ts`).
 
 **Not timed, but still counted as enquiries:**
 - walk-ins and phone calls, because the enquiry was itself the contact;

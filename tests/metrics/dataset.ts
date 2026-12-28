@@ -167,11 +167,11 @@ export class World {
     );
   }
 
-  public async message(buyerId: Types.ObjectId, by: Types.ObjectId, on: string, purpose = MessagePurpose.FirstContact, saleId?: Types.ObjectId) {
+  public async message(buyerId: Types.ObjectId, by: Types.ObjectId, on: string, purpose = MessagePurpose.FirstContact, saleId?: Types.ObjectId, direction = MessageDirection.Outbound) {
     const sent = await this.tx(on, (session) =>
       timelineService.addMessage(
         {
-          buyerId, actorType: TimelineActorType.User, actorUserId: by, authorUserId: by, occurredAt: new Date(), direction: MessageDirection.Outbound, channel: MessageChannel.WhatsApp,
+          buyerId, actorType: TimelineActorType.User, actorUserId: by, authorUserId: by, occurredAt: new Date(), direction, channel: MessageChannel.WhatsApp,
           body: "Hello", deliveryStatus: DeliveryStatus.LoggedByRep, purpose, saleId, draftSource: DraftSource.Template, edited: false, sendKey: crypto.randomUUID(), before: {}, after: {},
         },
         session
