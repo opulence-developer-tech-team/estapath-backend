@@ -99,6 +99,12 @@ export interface IInspectionStatusInput {
   followUp?: IFollowUpInput;
 }
 
+// How it went, for a visit marked completed before (17 §B4).
+export interface IAddOutcomeInput {
+  outcome: IOutcomeInput;
+  outcomeSuggestionId?: string;
+}
+
 export interface IOutcomeDraftInput {
   note: string;
 }
@@ -152,6 +158,8 @@ export interface IPublicInspection {
   status: InspectionStatus;
   statusChangedAt: Date;
   cancelReason?: string;
+  // They came, and nobody has written how it went: it can be added, once.
+  needsOutcome: boolean;
   outcome?: {
     interestLevel?: InterestLevel;
     objections: string[];

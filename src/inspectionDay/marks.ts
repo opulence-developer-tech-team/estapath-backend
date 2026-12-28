@@ -25,7 +25,8 @@ import { INSPECTION_DAY } from "./constants";
 import { InspectionDay } from "./entity";
 import { DayMark, GateFound, InspectionDayStatus } from "./enum";
 import { DayVisit, IArriveInput, IFoundAtGate, IInspectionDay, IMarkInput } from "./interface";
-import { inspectionDayService, isWrittenDown, opensAt, peopleIn } from "./service";
+import { isWrittenDown } from "../inspection/written";
+import { inspectionDayService, opensAt, peopleIn } from "./service";
 
 const NOT_COME_YET = "This group day hasn't come yet.";
 const NOT_OPEN = "This group day is closed or was cancelled.";

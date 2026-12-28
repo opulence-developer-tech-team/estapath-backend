@@ -175,6 +175,8 @@ export enum AuditAction {
   BuyerOptedOut = "buyer.opted_out",
   BuyerOptOutUndone = "buyer.opt_out_undone",
   BuyerSummaryKept = "buyer.summary_kept",
+  // Phase 7b (17 §B4): how it went, written after a mark at a group day.
+  InspectionOutcomeAdded = "inspection.outcome_added",
   InspectionOutcomeDrafted = "inspection.outcome_drafted",
   // Phase 7: with the old and the new values (16 §9.1).
   MetricBaselineSaved = "metric_baseline.saved",

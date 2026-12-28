@@ -24,7 +24,8 @@ import { SystemEventType } from "../timeline/enum";
 import { inspectionDayService } from "../inspectionDay/service";
 import { inspectionService } from "./service";
 import { InspectionStatus } from "./enum";
-import { IInspection, IInspectionStatusInput, IListInspectionsQuery, IOutcomeDraftInput, IRescheduleInput, IScheduleInspectionInput } from "./interface";
+import { isWrittenDown, needsOutcome } from "./written";
+import { IAddOutcomeInput, IInspection, IInspectionStatusInput, IListInspectionsQuery, IOutcomeDraftInput, IOutcomeInput, IRescheduleInput, IScheduleInspectionInput } from "./interface";
 import { inspectionOutcomeService } from "./outcome";
 import { maskSensitive } from "../receipt/privacy";
 
@@ -79,6 +80,41 @@ const audit = (action: AuditAction, inspection: Pick<IInspection, "_id" | "buyer
   entityId: inspection._id,
   details: { buyerId: String(inspection.buyerId), ...details },
 });
+
+// What the person wrote about the visit, as it is kept.
+const readOutcome = async (outcome: IOutcomeInput, inspection: IInspection, session: ClientSession) => {
+  const unitIds = (outcome.unitIdsOfInterest ?? []).map((unitId) => new Types.ObjectId(unitId));
+  // Units of interest are in this inspection's estate (13 §8).
+  if (unitIds.length && (await Unit.countDocuments({ _id: { $in: unitIds }, estateId: inspection.estateId }).session(session)) !== unitIds.length) {
+    throw new AppError(400, "Please choose units in this estate.");
+  }
+  const notes = blank(outcome.notes);
+  const nextAction = blank(outcome.nextAction);
+  return {
+    interestLevel: outcome.interestLevel,
+    objections: (outcome.objections ?? []).map((objection) => objection.trim()).filter(Boolean).map(masked),
+    notes: notes && masked(notes),
+    unitIdsOfInterest: unitIds,
+    nextAction: nextAction && masked(nextAction),
+    nextActionAt: nextAction ? outcome.nextActionAt : undefined,
+    // The rep's note as typed (correction 2.7), only without account, card,
+    // BVN and NIN numbers (decision 2.1); only blank is none.
+    repNote: outcome.repNote && outcome.repNote.trim() ? masked(outcome.repNote) : undefined,
+  };
+};
+
+// The outcome's follow-up becomes the buyer's next action.
+const followOutcome = async (buyer: IBuyer, outcome: Pick<IOutcomeInput, "nextAction" | "nextActionAt"> | undefined, session: ClientSession) => {
+  if (!outcome?.nextAction) return;
+  const { nextAction, nextActionAt } = outcome;
+  // They met: the count of moved follow-ups starts again (15 §4.4).
+  buyer.set({ nextAction, nextActionAt, nextActionSetAt: new Date(), nextActionMoves: 0 });
+  await buyer.save({ session });
+  await auditEventService.record(
+    { action: AuditAction.BuyerNextActionSet, entity: AuditEntity.Buyer, entityId: buyer._id, details: { cleared: false, via: "inspection", ...(nextActionAt && { nextActionAt: nextActionAt.toISOString() }) } },
+    session
+  );
+};
 
 // An inspection with the buyer the person may see, or 404.
 const loadInspection = async (req: CustomRequest, id: string, session?: ClientSession) => {
@@ -210,38 +246,16 @@ class InspectionController {
       const completed = input.status === InspectionStatus.Completed;
       const leavesDay = Boolean(inspection.isOnDay) && input.status === InspectionStatus.Cancelled;
       const outcome = completed ? input.outcome ?? {} : undefined;
-      const unitIds = (outcome?.unitIdsOfInterest ?? []).map((unitId) => new Types.ObjectId(unitId));
-      // Units of interest are in this inspection's estate (13 §8).
-      if (unitIds.length && (await Unit.countDocuments({ _id: { $in: unitIds }, estateId: inspection.estateId }).session(session)) !== unitIds.length) {
-        throw new AppError(400, "Please choose units in this estate.");
-      }
-      const typedNextAction = blank(outcome?.nextAction);
-      const nextAction = typedNextAction && masked(typedNextAction);
+      const saved = outcome && (await readOutcome(outcome, inspection, session));
       // 5d (13 §8): the Fill in with AI draft this outcome came from.
       const suggestion = completed && input.outcomeSuggestionId ? await inspectionOutcomeService.loadFor(inspection, input.outcomeSuggestionId, session) : null;
-      // The rep's note as typed (correction 2.7), only without account, card,
-      // BVN and NIN numbers (decision 2.1); only blank is none.
-      const repNote = outcome?.repNote && outcome.repNote.trim() ? masked(outcome.repNote) : undefined;
-      const notes = blank(outcome?.notes);
-
       inspection.set({
         status: input.status,
         statusChangedAt: now,
         // On a group day, the same as marking them there, or taking them off.
         ...(inspection.isOnDay && (input.status === InspectionStatus.Cancelled ? { isOnDay: false } : { mark: { at: now, byUserId: req.user!._id, ...(completed && stageMove(buyer, BuyerStage.InspectionCompleted, now)) } })),
         cancelReason: input.status === InspectionStatus.Cancelled ? blank(input.cancelReason) : undefined,
-        outcome: outcome
-          ? {
-              interestLevel: outcome.interestLevel,
-              objections: (outcome.objections ?? []).map((objection) => objection.trim()).filter(Boolean).map(masked),
-              notes: notes && masked(notes),
-              unitIdsOfInterest: unitIds,
-              nextAction,
-              nextActionAt: nextAction ? outcome.nextActionAt : undefined,
-              repNote,
-              aiSuggestionId: suggestion?._id,
-            }
-          : undefined,
+        outcome: saved && { ...saved, aiSuggestionId: suggestion?._id },
       });
       if (leavesDay) await inspectionDayService.freeSeats(inspection, session);
       await inspection.save({ session });
@@ -263,26 +277,42 @@ class InspectionController {
 
       if (completed) {
         await advanceStage(buyer, BuyerStage.InspectionCompleted, "inspection", session, now);
-        if (nextAction) {
-          // They met: the count of moved follow-ups starts again (15 §4.4).
-          buyer.set({ nextAction, nextActionAt: outcome?.nextActionAt, nextActionSetAt: new Date(), nextActionMoves: 0 });
-          await buyer.save({ session });
-          await auditEventService.record(
-            {
-              action: AuditAction.BuyerNextActionSet,
-              entity: AuditEntity.Buyer,
-              entityId: buyer._id,
-              details: { cleared: false, via: "inspection", ...(outcome?.nextActionAt && { nextActionAt: outcome.nextActionAt.toISOString() }) },
-            },
-            session
-          );
-        }
+        await followOutcome(buyer, saved, session);
       }
       if (input.followUp) await applyFollowUp(buyer, input.followUp, { now: new Date(), timeZone: req.organization!.timezone, afterContact: false }, session);
       return { inspection, buyer };
     });
 
     return respond(res, 200, STATUS_SAVED[input.status], inspection, buyer);
+  }
+
+  // "How did it go?" for somebody marked as Came before anything was written
+  // (17 §B4). Once: changing one that is there is another matter. The visit
+  // is completed already, so no stage and no figure of it moves.
+  public async addOutcome(req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const input: IAddOutcomeInput = req.body;
+
+    const { inspection, buyer } = await transactionUtil.run(async (session) => {
+      const { inspection, buyer } = await loadInspection(req, id, session);
+      if (inspection.status !== InspectionStatus.Completed) throw new AppError(409, "Only a completed inspection has an outcome.");
+      if (!needsOutcome(inspection)) throw new AppError(409, "How it went is written down already.");
+      const suggestion = input.outcomeSuggestionId ? await inspectionOutcomeService.loadFor(inspection, input.outcomeSuggestionId, session) : null;
+      inspection.set({ outcome: { ...(await readOutcome(input.outcome, inspection, session)), aiSuggestionId: suggestion?._id } });
+      if (!isWrittenDown(inspection)) throw new AppError(400, "Please write how it went, or choose how interested they are.");
+      await inspection.save({ session });
+      const decided = suggestion ? await inspectionOutcomeService.decide(suggestion, inspection, req.user!._id, session) : null;
+      const interestLevel = inspection.outcome!.interestLevel;
+      await timelineService.recordSystem(
+        [{ buyerId: buyer._id, eventType: SystemEventType.InspectionOutcomeAdded, data: { inspectionId: String(inspection._id), ...(interestLevel && { interestLevel }) }, relatedEntity: "Inspection", relatedEntityId: inspection._id }],
+        session
+      );
+      await auditEventService.record(audit(AuditAction.InspectionOutcomeAdded, inspection, { ...(decided && { aiSuggestionId: String(decided._id), suggestion: decided.status }) }), session);
+      await followOutcome(buyer, inspection.outcome, session);
+      return { inspection, buyer };
+    });
+
+    return respond(res, 200, "Saved how it went.", inspection, buyer);
   }
 
   // 5d (13 §8): Estapath AI fills in the outcome form from the rep's note.

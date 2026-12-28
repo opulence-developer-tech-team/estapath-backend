@@ -52,6 +52,8 @@ export enum SystemEventType {
   // Phase 7b (17 §A2): a person told the buyer their receipt is no longer true.
   ToldReceiptInvalid = "told_receipt_invalid",
   // Phase 7b (17 §B5): a person told the buyer the group day changed, or is off.
+  // Phase 7b (17 §B4): how a visit went, written after it was marked.
+  InspectionOutcomeAdded = "inspection_outcome_added",
   ToldDayChanged = "told_day_changed",
 }
 

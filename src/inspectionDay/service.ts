@@ -15,6 +15,7 @@ import { INSPECTION_LIMITS } from "../inspection/constants";
 import { Inspection } from "../inspection/entity";
 import { InspectionStatus, InspectionType } from "../inspection/enum";
 import { IInspection } from "../inspection/interface";
+import { isWrittenDown, needsOutcome } from "../inspection/written";
 import { IOrganization } from "../organization/interface";
 import { SystemEventType } from "../timeline/enum";
 import { timelineService } from "../timeline/service";
@@ -43,9 +44,6 @@ export const VISIT = "inspectionDayId isOnDay onDaySince statusChangedAt buyerId
 
 const blank = (value?: string) => (value && value.trim() ? value.trim() : undefined);
 const same = (a: unknown, b: unknown) => String(a) === String(b);
-// Somebody has written how it went: more than an empty form.
-export const isWrittenDown = ({ outcome }: Pick<IInspection, "outcome">) =>
-  Boolean(outcome && (outcome.interestLevel || outcome.objections?.length || outcome.notes || outcome.unitIdsOfInterest?.length || outcome.nextAction || outcome.repNote));
 // Marking opens at midnight on the day's own date, at the estate.
 export const opensAt = (day: Pick<IInspectionDay, "startsAt" | "timezone">) => zonedTime.startOfDay(day.startsAt, day.timezone);
 // A buyer and those with them.
@@ -436,6 +434,7 @@ class InspectionDayService {
           arrivedUnbooked: Boolean(visit.arrivedUnbooked),
           mark: visit.mark && { at: visit.mark.at, by: nameOf(visit.mark.byUserId) },
           isWrittenDown: isOwn && isWrittenDown(visit),
+          needsOutcome: isOwn && Boolean(visit.isOnDay) && needsOutcome(visit),
         },
       ];
     });
@@ -479,7 +478,7 @@ class InspectionDayService {
       notMarked: here.filter((visit) => visit.status === InspectionStatus.Scheduled).length,
       cancelled: visits.length - here.length,
       boughtSince: came.filter((visit) => bought.has(String(visit.buyerId))).length,
-      withoutOutcome: came.filter((visit) => !isWrittenDown(visit)).length,
+      withoutOutcome: came.filter(needsOutcome).length,
     };
   }
 

@@ -55,7 +55,7 @@ const debtLine = (row: IDailyRow, context: ILineContext) => {
 };
 
 /** The reason in one line, written by code from the records (15 §2.5). */
-export const lineFor = (row: IDailyRow, { reason, inspection }: IDailyReason, context: ILineContext): string => {
+export const lineFor = (row: IDailyRow, { reason, inspection, hasCame }: IDailyReason, context: ILineContext): string => {
   const { buyer } = row;
   switch (reason) {
     case DailyReason.InspectionToday:
@@ -63,7 +63,7 @@ export const lineFor = (row: IDailyRow, { reason, inspection }: IDailyReason, co
     case DailyReason.InspectionTomorrow:
       return withPlace(`Inspection tomorrow at ${words.time(inspection!.scheduledAt, context.timeZone)}`, inspection!, context);
     case DailyReason.InspectionOutcome:
-      return `Inspection was on ${words.dayOf(inspection!.scheduledAt, context.now, context.timeZone)}. How did it go?`;
+      return `${hasCame ? "Came" : "Inspection was"} on ${words.dayOf(inspection!.scheduledAt, context.now, context.timeZone)}. How did it go?`;
     case DailyReason.NewBuyer: {
       const day = relativeDay(buyer.enquiredAt, context);
       const when = day === "today" ? `today at ${words.time(buyer.enquiredAt, context.timeZone)}` : day === "yesterday" ? day : `on ${day}`;

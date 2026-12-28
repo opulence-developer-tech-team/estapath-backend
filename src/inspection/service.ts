@@ -1,4 +1,5 @@
 import { ClientSession, Types } from "mongoose";
+import { needsOutcome } from "./written";
 import { Inspection } from "./entity";
 import { IInspection, IListInspectionsQuery, IPublicInspection } from "./interface";
 import { Buyer } from "../buyer/entity";
@@ -74,6 +75,7 @@ class InspectionService {
       status: inspection.status,
       statusChangedAt: inspection.statusChangedAt,
       cancelReason: inspection.cancelReason,
+      needsOutcome: needsOutcome(inspection),
       outcome: outcome
         ? {
             interestLevel: outcome.interestLevel,

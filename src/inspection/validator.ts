@@ -4,7 +4,7 @@ import { commonValidator } from "../utils/validator";
 import { followUpSchema } from "../buyer/followUp";
 import { InspectionStatus, InspectionType, InterestLevel } from "./enum";
 import { INSPECTION_LIMITS } from "./constants";
-import { IInspectionStatusInput, IListInspectionsQuery, IOutcomeDraftInput, IOutcomeInput, IRescheduleInput, IScheduleInspectionInput } from "./interface";
+import { IAddOutcomeInput, IInspectionStatusInput, IListInspectionsQuery, IOutcomeDraftInput, IOutcomeInput, IRescheduleInput, IScheduleInspectionInput } from "./interface";
 
 const params = commonValidator.idParams("Inspection");
 
@@ -109,6 +109,11 @@ class InspectionValidator {
       }),
     });
     return commonValidator.validate({ body: schema, params }, req, res, next);
+  }
+
+  public addOutcome(req: Request, res: Response, next: NextFunction) {
+    const body = Joi.object<IAddOutcomeInput>({ outcome: outcome.required(), outcomeSuggestionId: commonValidator.id("Suggestion") });
+    return commonValidator.validate({ body, params }, req, res, next);
   }
 
   // 5d (13 §8): the rep's note for Fill in with AI.

@@ -188,6 +188,8 @@ export interface IPublicDayBuyer {
   mark?: { at: Date; by?: string };
   // How it went has been written down.
   isWrittenDown: boolean;
+  // Came, and nobody was asked how it went yet.
+  needsOutcome: boolean;
 }
 
 // Asked, and not on the list (§B2). Only this person's own buyers.

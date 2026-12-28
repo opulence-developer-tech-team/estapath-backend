@@ -66,6 +66,8 @@ export interface IDailyFacts {
   buyer: DailyBuyer;
   // Still scheduled, whatever their day.
   inspections: DailyInspection[];
+  // Came to a group day, and nobody has written how it went (17 §B4).
+  came?: DailyInspection[];
   debts: IDailyDebt[];
   contacts: IDailyContact[];
 }
@@ -75,6 +77,8 @@ export interface IDailyReason {
   reason: DailyReason;
   order: [number, number];
   inspection?: DailyInspection;
+  // The visit is marked as Came: only how it went is missing.
+  hasCame?: boolean;
 }
 
 // Where a row stands: reason, two order keys, then the buyer's id, so the
@@ -124,6 +128,8 @@ export interface IPublicDailyRow {
   timezone?: string;
   movedTimes?: number;
   inspectionId?: string;
+  // Marked as Came already: only "How did it go?" is asked.
+  hasCame?: boolean;
   saleId?: string;
 }
 

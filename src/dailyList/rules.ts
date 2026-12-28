@@ -55,7 +55,7 @@ const isNewBuyer = (buyer: DailyBuyer, day: IDay) => {
 
 // Every reason this buyer has today, most urgent first, and whether a visit
 // later today is waiting with nothing left to do before it.
-const reasonsFor = ({ buyer, inspections, debts, contacts }: IDailyFacts, day: IDay) => {
+const reasonsFor = ({ buyer, inspections, came = [], debts, contacts }: IDailyFacts, day: IDay) => {
   const dateOf = (at: Date) => zonedTime.calendarDate(at, day.timeZone);
   const contactedToday = contacts.some((contact) => reached(contact) && dateOf(contact.at) === day.today);
   const calledToday = contacts.some((contact) => contact.kind === ContactKind.AnsweredCall && dateOf(contact.at) === day.today);
@@ -79,6 +79,10 @@ const reasonsFor = ({ buyer, inspections, debts, contacts }: IDailyFacts, day: I
       const reminded = contacts.some((contact) => contact.purpose === MessagePurpose.InspectionReminder && String(contact.inspectionId) === String(inspection._id));
       if (!reminded && !calledToday) reasons.push({ reason: DailyReason.InspectionTomorrow, order, inspection });
     }
+  }
+
+  for (const inspection of came) {
+    if (zonedTime.addCalendarDays(dateOf(inspection.scheduledAt), DAILY_LIMITS.cameDays) > day.today) reasons.push({ reason: DailyReason.InspectionOutcome, order: [inspection.scheduledAt.getTime(), 0], inspection, hasCame: true });
   }
 
   if (isNewBuyer(buyer, day)) reasons.push({ reason: DailyReason.NewBuyer, order: [buyer.enquiredAt.getTime(), 0] });

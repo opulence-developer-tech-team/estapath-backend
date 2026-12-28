@@ -4,6 +4,7 @@ import { BuyerStage } from "../buyer/enum";
 import { Inspection } from "../inspection/entity";
 import { InspectionStatus } from "../inspection/enum";
 import { IInspection } from "../inspection/interface";
+import { needsOutcome } from "../inspection/written";
 import { InspectionDay } from "../inspectionDay/entity";
 import { IInspectionDay } from "../inspectionDay/interface";
 import { Sale } from "../sale/entity";
@@ -52,6 +53,11 @@ const BUYER_FIELDS =
 const OPEN_FIELDS = `${BUYER_FIELDS} budgetMinMinor budgetMaxMinor interests aiSummary messageDrafts`;
 
 const DAY_MS = 86_400_000;
+
+type OpenVisit = DailyInspection & MessageVisit & Pick<IInspection, "inspectionDayId" | "isOnDay" | "outcome">;
+type ListVisit = DailyInspection & Pick<IInspection, "status" | "outcome">;
+// A day more than the rule needs: the rule counts in the estate's own days.
+const cameSince = (now: Date) => new Date(now.getTime() - (DAILY_LIMITS.cameDays + 1) * DAY_MS);
 
 type ContactRow = Pick<ICallLog, "_id" | "kind" | "buyerId" | "occurredAt" | "actorUserId"> & Partial<Pick<IConversationMessage, "purpose">> & Partial<Pick<ICallLog, "outcome"> & Pick<IConversationMessage, "instalmentIds" | "inspectionId"> & Pick<ISystemEvent, "relatedEntityId">>;
 type SaleRow = Pick<ISale, "_id" | "buyerId" | "unitId" | "estateId">;
@@ -190,6 +196,7 @@ class DailyListService {
       ...(zone && { timezone: zone }),
       ...((buyer.nextActionMoves ?? 0) >= DAILY_LIMITS.movesShown && { movedTimes: buyer.nextActionMoves }),
       ...(inspection && { inspectionId: String(inspection._id) }),
+      ...(first.hasCame && { hasCame: true }),
       ...(first.reason === DailyReason.InstalmentOverdue && { saleId: String(row.debts[0].saleId) }),
     };
   }
@@ -210,18 +217,22 @@ class DailyListService {
 
     const [inspections, { debts }, team, assigned, toTell] = await Promise.all([
       buyerIds.length
-        ? Inspection.find({ buyerId: { $in: buyerIds }, status: InspectionStatus.Scheduled }).select("buyerId estateId unitId scheduledAt").lean<DailyInspection[]>()
-        : Promise.resolve([] as DailyInspection[]),
+        ? Inspection.find({ buyerId: { $in: buyerIds }, $or: [{ status: InspectionStatus.Scheduled }, { status: InspectionStatus.Completed, isOnDay: true, scheduledAt: { $gte: cameSince(now) } }] })
+            .select("buyerId estateId unitId scheduledAt status outcome")
+            .lean<ListVisit[]>()
+        : Promise.resolve([] as ListVisit[]),
       this.money(buyers, now, timeZone),
       isOwner ? userService.listTeam() : Promise.resolve([]),
       isOwner ? Buyer.aggregate<{ _id: Types.ObjectId | null; count: number }>([{ $match: {} }, { $group: { _id: "$assignedUserId", count: { $sum: 1 } } }]) : Promise.resolve([]),
       query.after ? [] : receiptsToTell.lately(now),
     ]);
-    const inspectionsByBuyer = group(inspections, (inspection) => String(inspection.buyerId));
+    const byStatus = (wanted: (visit: ListVisit) => boolean) => group(inspections.filter(wanted), (inspection) => String(inspection.buyerId));
+    const scheduled = byStatus((visit) => visit.status === InspectionStatus.Scheduled);
+    const came = byStatus(needsOutcome);
     const factsOf = (contacts: Map<string, IDailyContact[]>, list = buyers): IDailyFacts[] =>
       list.map((buyer) => {
         const id = String(buyer._id);
-        return { buyer, inspections: inspectionsByBuyer.get(id) ?? [], debts: debts.get(id) ?? [], contacts: contacts.get(id) ?? [] };
+        return { buyer, inspections: scheduled.get(id) ?? [], came: came.get(id), debts: debts.get(id) ?? [], contacts: contacts.get(id) ?? [] };
       });
 
     // First without calls and messages, to learn whose to read: only the
@@ -284,7 +295,8 @@ class DailyListService {
       playbook && !query.language ? chatImportService.buyersOwnWords(buyer._id, MESSAGE_LIMITS.languageMessages) : [],
     ]);
     const inspections = visits.filter((visit) => visit.status === InspectionStatus.Scheduled);
-    const facts: IDailyFacts = { buyer, inspections, debts: debts.get(id) ?? [], contacts: contacts.get(id) ?? [] };
+    const came = visits.filter((visit) => visit.isOnDay && needsOutcome(visit));
+    const facts: IDailyFacts = { buyer, inspections, came, debts: debts.get(id) ?? [], contacts: contacts.get(id) ?? [] };
     const { rows, laterToday, noNextStep } = buildDailyList([facts], now, timeZone);
     const row = rows[0] ?? laterToday[0] ?? noNextStep[0] ?? null;
     const section = rows.length ? DailySection.Due : laterToday.length ? DailySection.LaterToday : noNextStep.length ? DailySection.NoNextStep : DailySection.None;
@@ -355,14 +367,14 @@ class DailyListService {
   // Their visits still to come or to record, and those that ended lately: a
   // message after one is offered for a week (15 §6.1).
   // `openedAt`: when the message left the page, if not now.
-  private async visits(buyerId: Types.ObjectId, now: Date, openedAt = now): Promise<(DailyInspection & MessageVisit)[]> {
+  private async visits(buyerId: Types.ObjectId, now: Date, openedAt = now): Promise<OpenVisit[]> {
     const since = new Date(now.getTime() - MESSAGE_LIMITS.afterVisitDays * DAY_MS);
     const visits = await Inspection.find({
       buyerId,
       $or: [{ status: InspectionStatus.Scheduled }, { status: { $in: [InspectionStatus.Completed, InspectionStatus.NoShow] }, statusChangedAt: { $gte: since } }],
     })
-      .select("buyerId estateId unitId scheduledAt status statusChangedAt inspectionDayId isOnDay")
-      .lean<(DailyInspection & MessageVisit & Pick<IInspection, "inspectionDayId" | "isOnDay">)[]>();
+      .select("buyerId estateId unitId scheduledAt status statusChangedAt inspectionDayId isOnDay outcome")
+      .lean<OpenVisit[]>();
     // Where they meet, for one still to come on a group day (17 §B6).
     const onDays = visits.filter((visit) => visit.isOnDay && visit.status === InspectionStatus.Scheduled);
     if (!onDays.length) return visits;

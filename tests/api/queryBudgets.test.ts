@@ -134,6 +134,8 @@ const BUDGET: Record<string, number> = {
   "PATCH /inspection-days/:id/gate": 7,
   "POST /inspection-days/:id/close": 12,
   "POST /inspection-days/:id/reopen": 9,
+  // 7b.9.
+  "PATCH /inspections/:id/outcome": 11,
   "GET /collections": 3,
   "GET /estates": 7,
   "GET /estates/:id": 7,
@@ -636,6 +638,8 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("POST /inspection-days/:id/arrivals", "post", `${gateUrl}/arrivals`, { phone: "08069000001", name: "Budget Arrival", source: "walk_in", guests: 1 });
     await call("POST /inspection-days/:id/close", "post", `${gateUrl}/close`, { markRest: true });
     await call("POST /inspection-days/:id/reopen", "post", `${gateUrl}/reopen`, {});
+    const arrived = (await owner.get(gateUrl)).body.data.buyers.find((row: { status: string }) => row.status === "completed");
+    await call("PATCH /inspections/:id/outcome", "patch", `/api/v1/inspections/${arrived.inspectionId}/outcome`, { outcome: { notes: "Liked it" } });
 
     expect(overBudget(BUDGET)).toEqual([]);
     expect(Object.keys(BUDGET).filter((name) => !counts.some(([counted]) => counted === name))).toEqual([]);

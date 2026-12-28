@@ -19,6 +19,7 @@ import { zonedTime } from "../utils/zonedTime";
 import { INSPECTION_LIMITS } from "./constants";
 import { Inspection } from "./entity";
 import { InspectionStatus, InterestLevel, OutcomeField } from "./enum";
+import { needsOutcome } from "./written";
 import { IInspection, IInspectionProposal, IInspectionSuggestion, IPublicOutcomeDraft } from "./interface";
 
 // 5d (13 §8): Fill in with AI. The rep's note (masked first, correction 2.7)
@@ -124,7 +125,7 @@ class InspectionOutcomeService {
     const inspection = await Inspection.findById(inspectionId);
     if (!inspection) throw new AppError(404, NOT_FOUND);
     if (!(await buyerService.findForUser(inspection.buyerId, user))) throw new AppError(404, NOT_FOUND);
-    if (inspection.status !== InspectionStatus.Scheduled) throw new AppError(409, NOT_SCHEDULED);
+    if (inspection.status !== InspectionStatus.Scheduled && !needsOutcome(inspection)) throw new AppError(409, NOT_SCHEDULED);
 
     // Only the masked copy is ever sent (correction 2.7); the note as typed
     // stays in the rep's form and is saved with the outcome.
