@@ -651,6 +651,26 @@ It reads code only. It does not look for denial of service, missing rate limits,
 
 **Tests on the final code** (backend `c2946ac`, frontend `f56388e`): backend 2,206; frontend 193 unit and 236 browser tests; lint and both typechecks clean.
 
+## Phase 7b, Stage 1 (28 December 2026, waiting for review)
+
+Buyer receipts, statements and group inspection days. **Design only:** [17-receipts-and-inspection-days-design.md](docs/architecture/17-receipts-and-inspection-days-design.md). No Phase 7b code is written. The spec has it as §7 Stage 1 items 16 and 17, and §13 row 7b.
+
+**Small items, each fix after a test that failed first:**
+- **The activity log showed raw names for money** (frontend `3c0ab4a`). 21 actions had no words. Every action now has a plain sentence, with the amount where the event holds one, and there are Sales and Payments filters. A test goes through every action the API knows, so a new one without words fails.
+- **First contact must be ours** (`0119c2a`). A message the buyer sent no longer stops the clock. No hand-calculated answer of doc 16 §13 changed.
+- **The tap that did nothing** (frontend `bf6d031`). For 0.6 s after a message's words change, Send and Copy are off and look it, and a screen reader hears "The words have changed." A browser test replays walkthrough step 83.13.
+- **The `POST /buyers` query count** (one failure in Phase 7, never explained): its file passed 20 of 20 runs alone and 20 of 20 beside the full suite. The cause is not known. The budget is unchanged.
+- **Today's row after a no-show,** photographed again on the final code (`docs/design/7/today-row/after`): waiting, not come, ready, and the moment the words change. 12 pictures, 0 problems on every check.
+- **The usable limit of the seven Phase 7 screens** (frontend `708f223`).
+
+**Tests:** backend 2,531 of 2,531 (102 files, run twice) and typecheck clean; frontend 356 unit tests and 275 of 275 browser tests; lint and typecheck clean.
+
+**Seen, not changed:**
+- An event of a payment confirmed, rejected or corrected holds no amount, so the log can't show one there. Audit content is never changed.
+- Today counts any message as our contact, whichever way it went (`contacts()` in `src/dailyList/service.ts`). It is right while every message is one we sent. **Phase 9 brings the buyer's own messages, and must put this right first.**
+- When the message after a no-show doesn't come, the row shows both "Try again" and "Check again", which do the same.
+- Removing a buyer's personal data on request (Q35, Q48) has its fields but isn't built.
+
 ## Phase 7, Stage 2: built and verified (28 December 2026, approved 28 December 2026)
 
 **Approved by the owner on 28 December 2026.** App code: backend `2dd4461`, frontend `e6dd883`. Last commits: backend `51f049a`, frontend `77611c0`.
@@ -684,7 +704,7 @@ It reads code only. It does not look for denial of service, missing rate limits,
 - a real person on a real phone;
 - the causes of the unexplained speed misses in doc 10 §8.17 (what else the Mac was doing), and one `POST /buyers` query-count failure in the backend tests, seen once and never again.
 
-**Seen, not changed** (older than this phase): the activity log shows some raw names, such as `payment.recorded`.
+**Seen, not changed** (older than this phase): the activity log shows some raw names, such as `payment.recorded`. Fixed in Phase 7b, Stage 1 (frontend `3c0ab4a`).
 
 ## Phase 6, Stage 2: built and verified (27 December 2026, approved 27 December 2026)
 
