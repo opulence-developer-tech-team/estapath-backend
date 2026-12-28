@@ -23,6 +23,7 @@ Read in this order. Approved on 3 December 2026 with corrections (applied). Phas
 | [14-product-principles.md](14-product-principles.md) | Product principles and the passages they are drawn from (design, waiting for approval; never in the product) |
 | [15-daily-list-design.md](15-daily-list-design.md) | Phase 6: daily action list and drafted messages (approved 26 December 2026) |
 | [16-metrics-design.md](16-metrics-design.md) | Phase 7: dashboard and metrics (approved 27 December 2026) |
+| [17-receipts-and-inspection-days-design.md](17-receipts-and-inspection-days-design.md) | Phase 7b: buyer receipts, statements and group inspection days (design, waiting for approval) |
 
 ## Phase 1 plan once approved
 
