@@ -185,6 +185,10 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
   const inOrgs = { organizationId: { $in: organizationIds } };
   const keys = seededKeys();
 
+  // Phase 7b: what a walkthrough put at the top of a demo company's receipts.
+  // The logo's file stays: an old receipt may still show it (17 §A4).
+  await native(Organization).updateMany({ _id: { $in: organizationIds } }, { $unset: { "settings.address": "", "settings.registrationNumber": "", "settings.logoFileId": "" } });
+
   const campaigns = await find(Campaign, { ...inOrgs, name: startsWithQa, refCode: { $nin: keys.refCodes } });
   const estates = await find(Estate, { ...inOrgs, name: { ...startsWithQa, $nin: keys.estates } });
   // 5b: imports into a QA estate. The buyers they made are named as in the

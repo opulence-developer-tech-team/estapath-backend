@@ -19,6 +19,7 @@ import { Buyer } from "../../src/buyer/entity";
 import { TimelineEvent } from "../../src/timeline/entity";
 import { TrackedLink } from "../../src/trackedLink/entity";
 import { AuditEvent } from "../../src/auditEvent/entity";
+import { Organization } from "../../src/organization/entity";
 import { User } from "../../src/user/entity";
 import { Unit } from "../../src/unit/entity";
 import { UnitStatus } from "../../src/unit/enum";
@@ -407,6 +408,22 @@ describe("the walkthrough reset: chat imports", () => {
     await chatImportJobs.drain();
     return inOrg(demoOrgId, async () => (await ChatImport.findById(chatImport.id).lean())!);
   };
+
+  it("takes a demo company's logo, address and number off its receipts, and leaves another company's and every logo file", async () => {
+    const png = await sharp({ create: { width: 900, height: 300, channels: 3, background: "#1a5c48" } }).png().toBuffer();
+    for (const agent of [demo, outsider]) {
+      expect((await agent.post("/api/v1/organizations/current/logo").set("Content-Type", "application/octet-stream").send(png)).status).toBe(201);
+      expect((await agent.patch("/api/v1/organizations/current/settings").send({ address: "12 Admiralty Way", registrationNumber: "RC 1234567" })).status).toBe(200);
+    }
+    const before = await Organization.findById(demoOrgId).lean();
+    await removeWalkthroughRecords(await demoOrganizationIds());
+    const [ours, theirs] = [await Organization.findById(demoOrgId).lean(), await Organization.findById(outsiderOrgId).lean()];
+    expect([ours!.settings.address, ours!.settings.registrationNumber, ours!.settings.logoFileId]).toEqual([undefined, undefined, undefined]);
+    expect(ours!.settings.salesPhoneE164).toBe(before!.settings.salesPhoneE164);
+    expect([theirs!.settings.address, theirs!.settings.registrationNumber]).toEqual(["12 Admiralty Way", "RC 1234567"]);
+    // An old receipt may still show it: the file stays.
+    expect(await inOrg(demoOrgId, () => StoredFile.countDocuments({ _id: before!.settings.logoFileId }))).toBe(1);
+  });
 
   it("removes a QA person's typed earlier figures and an emptied month; a company's own stay", async () => {
     const { lastMonth } = (await demo.get("/api/v1/metrics/baselines")).body.data;
