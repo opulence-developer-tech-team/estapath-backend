@@ -218,13 +218,18 @@ export class World {
     });
   }
 
+  public async unit(label: string, price: number) {
+    const unit = await this.inOrg(() =>
+      Unit.create({ estateId: this.estateId, label, type: UnitType.Plot, size: { value: 450, unit: "sqm" }, priceMinor: naira(price), currency: "NGN", createdBy: this.actor._id })
+    );
+    return unit._id;
+  }
+
   public async sale(input: INewSale) {
     at(lagos(input.on).toISOString());
-    const unit = await this.inOrg(() =>
-      Unit.create({ estateId: this.estateId, label: `Plot ${++this.counter}`, type: UnitType.Plot, size: { value: 450, unit: "sqm" }, priceMinor: naira(input.price), currency: "NGN", createdBy: this.actor._id })
-    );
+    const unitId = await this.unit(`Plot ${++this.counter}`, input.price);
     const { sale } = await this.inOrg(() =>
-      ledgerService.createSale(this.actor, { buyerId: String(input.buyer), unitId: String(unit._id), saleDate: input.saleDate, firstDueDate: input.firstDue, terms: equalTerms(naira(input.deposit), input.instalments) })
+      ledgerService.createSale(this.actor, { buyerId: String(input.buyer), unitId: String(unitId), saleDate: input.saleDate, firstDueDate: input.firstDue, terms: equalTerms(naira(input.deposit), input.instalments) })
     );
     return sale._id;
   }

@@ -34,7 +34,7 @@ A receipt is made **when a person asks for it**, not when the payment is confirm
 | Refunded, partly or fully | The old one is no longer true. The new one shows the amount received **and** the amount paid back, with its date |
 | Sale cancelled | The money was still received, so the receipt stands. One made afterwards says "Sale cancelled on …" and has no "left to pay" |
 | Money moved between instalments (Q28) | Nothing changes: a receipt never says which instalment |
-| Payment for a buyer with no sale, later used for one | The first receipt was true and stays so: the payment itself was never matched to another sale, its money was only put towards one (A2). A new one that names the plot can be made |
+| Payment for a buyer with no sale, later used for one | The first receipt was true and stays so: it said the money was held, and it was (A2). A new one that names the plot can be made |
 | Buyer's personal data removed | A2 |
 
 **Two receipts, two names, everywhere.**
@@ -54,12 +54,14 @@ The payment page's "Receipt" heading becomes "Receipt from the buyer". The docum
 
 **Is it still true?** Worked out each time from the payment, never stored. A receipt is no longer true when, and only when, one of these holds:
 1. the payment isn't confirmed any more;
-2. the payment's own **match** (`PaymentState.currentBuyerId`, `currentSaleId`) names another buyer, or another sale than the match named when the receipt was made;
+2. the payment's own **match** (`PaymentState.currentBuyerId`, `currentSaleId`) names **another buyer**; or the match named **a sale** when the receipt was made, and now names another sale or none;
 3. its reversed or refunded total isn't the one on the receipt.
 
 This needs no change to any ledger operation, and it can't fall out of step with the ledger.
 
-**The match, not where the money sits (correction 3).** Money held for a buyer and later put towards a plot changes the ledger lines, not the match: the payment was matched to the buyer with no sale, and still is. So P7's receipt R7b is still true on 10 June, after its 400,000 went to S3. The receipt keeps the match it was made under (`matchedSaleId`, or none) beside the sale it names, and only the match is compared.
+**The match, not where the money sits (correction 3).** Which instalment, credit or plot the money lies on is never compared. A receipt made when the match named **no sale** ("Held for you") stays true when the same buyer's money is later put towards a plot. So P7's receipt R7b is still true on 10 June, after its 400,000 went to S3. The receipt keeps the match it was made under (`matchedSaleId`, or none).
+
+*Found while building (28 December 2026):* putting held money towards a plot does change the payment's match: the ledger writes a new "matched" event that names the sale (`applyUnappliedToSale`). "The match is unchanged" would have been false, and comparing the match alone would have called R7b untrue. That is why rule 2 is written as it is: from no sale to a sale is not a change; from a sale to anything else is.
 
 | | "No longer valid" mark alone | A new receipt that replaces it |
 | --- | --- | --- |
@@ -442,9 +444,11 @@ Palm Homes Ltd, Africa/Lagos, naira. **Now is Thursday 20 August 2026, 12:00.** 
 | S1 | Amaka Obi, Plot 4 | 15 Jun | 10,000,000 | 4,000,000 on 15 Jun; 2,000,000 on 15 Jul, 15 Aug, 15 Sep |
 | S2 | Amaka Obi, Plot 9 | 20 Jul | 3,000,000 | 1,000,000 on 20 Jul; 2,000,000 on 20 Aug. **Cancelled 10 Aug** |
 | S3 | Ṣadé Adéọlá, Plot 2 | 10 Jun | 3,000,000 | 600,000 on 10 Jun; 2,400,000 on 10 Dec |
-| S4 | Chike Eze, Plot 7 | 10 May (imported) | 6,000,000 | 2,000,000 on 10 May, 10 Jul, 10 Sep |
+| S4 | Chike Eze, Plot 7 | 10 May (imported) | 6,000,000 | 2,000,000 on 10 May, **10 Aug**, 10 Sep |
 
 Dami Ojo has no sale.
+
+*Changed while building (28 December 2026):* S4's second instalment was written as 10 July. Estapath's plans are monthly, so 10 July then 10 September can't be made in it. With 10 August every answer below stays as it was, but one that was wrong for another reason (Chike's next payment on 30 June, C4.4): on 31 July and 20 August 4,500,000 covers 10 May, 10 August and 500,000 of 10 September, so 1,500,000 is left on it, and nothing is overdue.
 
 ### C4.2 The payments
 
@@ -521,7 +525,7 @@ On 31 July, P2 already reads 4,500,000: a correction counts from the day of the 
 | Paid ahead | 0 | 3,500,000 − 100,000 − 3,000,000 = **400,000** | 400,000 |
 | **Chike:** paid | 2 + 2 = **4,000,000** (P10 in, P11 out) | **4,500,000** | 4,500,000 |
 | S4 left; overdue | 2,000,000; 0 | 1,500,000; 0 | 1,500,000; 0 |
-| Next due | 2,000,000 on 10 Sep | 1,500,000 on 10 Sep | 1,500,000 on 10 Sep |
+| Next due | **500,000 on 10 Aug** | 1,500,000 on 10 Sep | 1,500,000 on 10 Sep |
 | **Dami:** paid; held | Nothing: no statement | Nothing | 300,000; 300,000 |
 
 **Corrections lines, 20 August** (a line about a payment also ends "Please ask us if you have a question."):
@@ -535,6 +539,17 @@ On 31 July, P2 already reads 4,500,000: a correction counts from the day of the 
 | Dami, **neither shared** | "Payment of ₦200,000 on 8 August was taken off your account on 14 August." |
 
 R13 isn't named, shared or not: the line about P13 explains it. Dami's figures are the same either way.
+
+*One figure corrected by hand (28 December 2026).* Chike's next payment on 30 June was written as 2,000,000 on 10 September. The ledger said otherwise, so it was worked again, step by step:
+
+| When | What | 10 May | 10 Aug | 10 Sep |
+| --- | --- | --- | --- | --- |
+| 10 May | P9, 2,000,000 | 2,000,000 | 0 | 0 |
+| 2 Jul | P11, 500,000, confirmed first | 2,000,000 | 500,000 | 0 |
+| 3 Jul | P10, 2,000,000, moved to Chike | 2,000,000 | 500,000 + 1,500,000 | 500,000 |
+| **30 June,** without P11 (paid 1 Jul) | | 2,000,000 | **1,500,000** | 500,000 |
+
+So on 30 June 500,000 was still owed on 10 August and 1,500,000 on 10 September: 2,000,000 left, as written, but the next payment is **500,000 on 10 August**. The hand figure was wrong: it took the money in the order it was paid, not the order it was confirmed. The sale page says the same as the ledger. No other figure is touched by it.
 
 **Cross-check:** for each sale, the receipts in force, less money paid back, equal paid + paid ahead.
 
