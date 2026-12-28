@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (27 December 2026: Phase 6 approved; Phase 7 approved to build, Stage 2 in progress; details below)
+## Current state (28 December 2026: Phase 6 approved; Phase 7 built and verified, waiting for review; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -71,6 +71,8 @@
 **Phase 5d was approved on 26 December 2026** on backend `fab858b` and frontend `2dba2b8`, after the closing fixes and the final fixes (the sections "5d closing fixes" and "5d final fixes" below).
 
 **Phase 6 (the daily list and drafted messages) was approved on 27 December 2026.** The app code is backend `ba356d2` and frontend `1e8850b`; the last documents commit is backend `b40e45d`. The design is [15-daily-list-design.md](docs/architecture/15-daily-list-design.md). See the section "Phase 6, Stage 2" below for what is not proved. No Phase 7 code is written until the owner writes "APPROVED: BUILD PHASE 7".
+
+**28 December: Phase 7 (dashboard and metrics) is built and verified, waiting for review.** The app code is backend `2dd4461` and frontend `e6dd883`. See the section "Phase 7, Stage 2" below, with what is not proved.
 
 **27 December: Phase 7, Stage 2 (the build) started** on the owner's "APPROVED: BUILD PHASE 7". The design is [16-metrics-design.md](docs/architecture/16-metrics-design.md), with the owner's answers (§15) and corrections (§17). Done first, each with a test that failed first (backend `472e97d`, `43352fd`; frontend `f8066bf`):
 - **The platform's `support` role reads only.** Before, it could create, suspend and reactivate organisations and change their AI allowance. Now it gets 403 and nothing is written; the console doesn't show it the buttons (07, PlatformAdmin).
@@ -578,6 +580,7 @@ How I read 04 and 07 where they leave room (please check):
 | Phase 4: a hand-calculated dataset covering every allocation, refund and reversal case (including the worked examples) matches exactly, including balances as of past dates | ✅ (P4-S1, engine level) `tests/ledger/handCalculatedDataset.test.ts` with its fixture (every figure worked out by hand in the comments; all 11 entry types), and the nine worked examples in `tests/ledger/workedExamples.test.ts` (example 8's two tables cell by cell). Through the screens (P4-S5): every money case, its figures checked against hand calculations, including the "as of" view on three past dates in both views, phone and desktop ([docs/qa/phase-4-walkthrough.md](docs/qa/phase-4-walkthrough.md), scenarios 34–36 and 41). |
 | Phase 4: no financial record is ever hard-deleted (tested) | ✅ `tests/ledger/models.test.ts`: every delete path (`deleteOne`, `deleteMany`, `findOneAndDelete`, `bulkWrite`, `document.deleteOne()`) is refused on all nine Phase 4 collections; no source file calls one. |
 | Phase 6: a rep can clear their daily list from a phone in minutes | ✅ Walkthrough 89.2: ten mixed rows on a phone on slow 3G in 62.5 s with 21 taps (production; 5 s of reading set for each message). 82 to 88 clear a row of every kind. No real person or real phone has been timed yet. |
+| Phase 7: the metrics match a hand-calculated test dataset exactly | ✅ `tests/metrics/`: every figure of doc 16 §13, for the company and each rep, over June, July and 1–20 August, worked out by hand before the code. Collections' figures are also compared with the ledger and the sales' own accounts. |
 | `docker compose up` runs everything | ✅ Run on 3 and 4 December 2026. The api, worker and web containers start healthy. MongoDB and Redis are hosted, not containers: an Atlas test cluster (`estapath-test`) and Redis Cloud, from `.env`, as in onaaga. Health reports database and Redis up, index sync ran on Atlas, and the demo seed ran. The full user walkthrough passed on this stack (P1-QA). |
 
 **Test totals:**
@@ -621,9 +624,9 @@ How I read 04 and 07 where they leave room (please check):
 **Later items (not in 5d):**
 - Editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3), so the AI helper works there too.
 
-## Phase 7, Stage 1 (27 December 2026, waiting for review)
+## Phase 7, Stage 1 (27 December 2026, approved 27 December 2026)
 
-The design is [16-metrics-design.md](docs/architecture/16-metrics-design.md). No Phase 7 code is written.
+The design is [16-metrics-design.md](docs/architecture/16-metrics-design.md). No Phase 7 code was written in this stage.
 
 **Small items,** each with a test that failed first:
 - AI drafts are refused by topic as well as by phrase (`97f0d05`). A hint with no topic word can still pass (doc 15 §6.5); the rep reads every message before sending.
@@ -647,6 +650,37 @@ It reads code only. It does not look for denial of service, missing rate limits,
 **Found while designing:** the dashboard's "enquired this month" counts imported buyers, against Q36. Slice 7.1 fixes it, with a failing test first.
 
 **Tests on the final code** (backend `c2946ac`, frontend `f56388e`): backend 2,206; frontend 193 unit and 236 browser tests; lint and both typechecks clean.
+
+## Phase 7, Stage 2: built and verified (28 December 2026, waiting for review)
+
+**What was built:**
+1. One tested module for every figure (`src/metrics/`), checked against a dataset worked out by hand before any code (doc 16 §13). Every figure matched on the first run.
+2. **Performance** for the Owner: Sales, Collections, Reps, Sources and AI, for any dates, with the change from the earlier period and the list behind each figure.
+3. **My figures** for a rep: only their own.
+4. Figures typed for the months before Estapath, compared with the measured ones.
+5. The dashboard's enquiries by the same rule: imported buyers no longer count (Q36).
+6. **The owner's answer on 27 December:** an enquiry counts for the first sales rep given the buyer, even if an Owner had them first (doc 16 §7.3). The role used is the person's role when they were given the buyer, read from the activity log's role changes.
+
+**Verification** (figures, failed steps and causes in [docs/qa/phase-7-walkthrough.md](docs/qa/phase-7-walkthrough.md)), on backend `2dd4461` and frontend `e6dd883`:
+- **Tests:** backend 2,529; frontend 222 unit and 274 browser tests; lint and both typechecks clean.
+- **Three local passes from the reset, zero failed steps:** production phone 747, production desktop 750, development desktop 750. It took three tries.
+- **Seeded money,** local: `a6c4e9a6156a368c`, unchanged.
+- **Atlas check** (production, phone, `DB_PRIVILEGE_CHECK=true`): 163 of 163 steps passed, rule B not needed, no permission error. Seeded money `4f4ee5b03eb35ee1`, unchanged. The owner added `metricbaselines` to the role and synced its indexes.
+- **Speed:** the first phone check on the final code (`p7-e`) failed: a buyer, 7,616 ms against 7,600, and two content misses while the Mac was busy. The one full recheck (`p7-f`) passed, and so did the desktop check (doc 10 §8.17).
+
+**Faults found by the tests and by looking, each fixed after a test that failed first:**
+- after a visit was recorded from the daily list, the row still showed the message from before it, with a working send button, until the right one arrived (from Phase 6; `e6dd883`);
+- money typed for an earlier month in another currency was offered as this one (`1b09870`);
+- Collections for a year took 2.7 s at a large company (`e143929`);
+- the Reps table was wider than its card with long names (`245283f`).
+
+**Not proved:**
+- the figures against a real company's own books: every check used the hand-worked dataset, the demo companies or made-up records;
+- how useful the AI section is with the real AI: every test used the fake provider;
+- a real person on a real phone;
+- what else the Mac was doing in the speed checks that failed (doc 10 §8.17), and one `POST /buyers` query-count failure in the backend tests, seen once and never again.
+
+**Seen, not changed** (older than this phase): the activity log shows some raw names, such as `payment.recorded`.
 
 ## Phase 6, Stage 2: built and verified (27 December 2026, approved 27 December 2026)
 
@@ -1171,7 +1205,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. Phase 7 (dashboard and metrics): Stage 1 is done and waits for the owner's review, with the questions in doc 16 §15. The build starts only after the owner writes "APPROVED: BUILD PHASE 7".
+1. Phase 7 (dashboard and metrics) is built and verified, and waits for the owner's review. With it: a "usable" limit for the seven new screens on a phone's first visit (proposed 7,500 ms each, doc 10 §8.17). Phase 8 does not start before the owner says so.
 2. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
 3. Phase 8: load the receipt-reading card on the buyer's page when it is tapped (22 KB, doc 10 §8.16).
 4. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8, now with `chatimports`), cut the first visit's JavaScript, CI, staging, a load test on staging, live error alerts to the owner, and the independent human security review before any pilot (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").

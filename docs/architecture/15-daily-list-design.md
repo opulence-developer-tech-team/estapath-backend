@@ -179,7 +179,7 @@ A date that falls on a Sunday moves to Monday. The other choices are "Tomorrow",
 
 ### 4.2a After the inspection is recorded (correction 3.3)
 
-Saving "No-show" or "Completed" clears the row, so the message about it is offered in the same place, at once:
+Saving "No-show" or "Completed" clears the row, so the message about it is offered in the same place, at once. Until that message has arrived the row shows none, so the words from before the visit can't be sent (28 December 2026; e2e "after a no-show the words from before the visit can't be sent…"):
 - **No-show:** the next follow-up is already chosen, tomorrow ("Agree a new inspection day"). **Save** is the second tap. "No follow-up" is one of the choices. The no-show message appears straight after, ready to send.
 - **Completed:** after the outcome is saved, the after-inspection message appears in the same way.
 

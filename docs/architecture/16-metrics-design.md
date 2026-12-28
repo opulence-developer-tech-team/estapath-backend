@@ -642,7 +642,7 @@ Sales value by source: June, Facebook 10,000,000 and Imported 8,000,000. July, I
 
 | Rule | Test |
 | --- | --- |
-| Every figure in §13 | `tests/metrics/dataset.test.ts`: the company and each rep, three ranges, exact |
+| Every figure in §13 | `tests/metrics/` `sales`, `collections`, `reps`, `sources`, `ai` and `baseline.test.ts`: the company and each rep, three ranges, exact. `datasetItself.test.ts` checks the made-up company itself |
 | Rows add up to totals (§7) | Reps, platforms and campaigns against the company, every range |
 | Equal to Collections and the sale pages (§6.1) | Each money figure against `GET /collections`; each sale against `salePosition`, on four dates |
 | Two halves add up | 1–20 July + 21–31 July = July, for everything in §2.2 except averages, rates and reminders (a buyer reminded in both halves counts once) |
@@ -657,7 +657,7 @@ Sales value by source: June, Facebook 10,000,000 and Imported 8,000,000. July, I
 | One currency (§6.6) | A record in another currency is an error |
 | Cost (§7.2) | A zero count gives no cost |
 | Whose an enquiry is (§7.3) | `tests/metrics/enquiryCredit.test.ts`: added then handed over, kept, Owner to A to B, no rep then an Owner then a rep, handed over in a later month, roles changed since |
-| The money moves with the buyer (§13.6, correction 3.3) | `tests/metrics/moved.test.ts`: both reps and the company, before and after, exact |
+| The money moves with the buyer (§13.6, correction 3.3) | `tests/metrics/collections.test.ts` "the money moves with the buyer…": both reps and the company, before and after, exact |
 | A sale before its date (§6.1, correction 3.4) | S2 and S3 count as nothing on 30 June; the rest equal `salePosition` |
 | Reminders still inside 14 days (§6.5, correction 3.5) | 1–20 August is not compared; the same period read on 2 September is |
 | Undone the same day (§4.2, correction 3.6) | Lost the same day counts; back that day and qualified again later counts on the later day |

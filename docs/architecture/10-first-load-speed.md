@@ -532,7 +532,7 @@ The extra time was therefore in the browser, on this Mac. **What kept it busy is
 
 **For Phase 8.** The largest script a buyer's page still loads without needing it is the receipt-reading card (22 KB, Phase 5c). Loading it on the first tap, as here, is the next step for that screen.
 
-### 8.17 Phase 7's speed checks (27 December 2026)
+### 8.17 Phase 7's speed checks (27–28 December 2026)
 
 Production, phone, slow 3G, first visit, in ms: three runs' content, and the median "usable". Content is held to 2,500 in every run.
 
@@ -557,6 +557,31 @@ Production, phone, slow 3G, first visit, in ms: three runs' content, and the med
 - **`p7-b` failed** (final code): content, Performance 2,663 in run 1. The Mac was in Low Power Mode when it started and out of it when the phone runs ended. Desktop passed.
 - **`p7-c` passed**, the one full recheck of `p7-b`, on the same code with Low Power Mode off. Desktop passed.
 
+**Measured again on 28 December,** because the daily list's code changed after `p7-c` (frontend `e6dd883`):
+
+| Screen | `p7-e` content | usable | `p7-f` content | usable | Usable limit |
+| --- | --- | --- | --- | --- | --- |
+| Dashboard | 2,352 · 2,330 · 2,296 | 6,978 | 2,333 · 2,363 · 1,856 | 6,979 | 7,300 |
+| Collections | 2,345 · 2,361 · 2,473 | 6,876 | 2,314 · 2,363 · 2,342 | 6,808 | 7,300 |
+| Buyers list | 1,838 · 2,352 · 2,320 | 7,037 | 1,824 · 2,335 · 2,337 | 7,030 | 7,300 |
+| Payments | 2,346 · 1,854 · 2,439 | 6,904 | 2,322 · 2,368 · 2,339 | 6,794 | 7,300 |
+| A sale | 2,327 · 2,314 · **2,573** | 6,937 | 2,309 · 2,337 · 2,340 | 6,957 | 7,300 |
+| A buyer | 2,370 · **2,748** · 2,341 | **7,616** | 2,338 · 2,317 · 2,356 | 7,447 | 7,600 |
+| Daily list | 1,818 · 2,305 · 2,369 | 7,081 | 2,321 · 1,828 · 2,336 | 7,146 | 7,500 |
+| Performance | 2,351 · 2,337 · 1,794 | 7,137 | 2,344 · 2,338 · 2,344 | 7,132 | none yet |
+| Performance: Collections | 1,917 · 2,336 · 1,806 | 7,096 | 2,349 · 2,357 · 2,344 | 6,990 | none yet |
+| Performance: Reps | 2,129 · 2,328 · 2,337 | 7,135 | 2,334 · 2,346 · 2,331 | 7,105 | none yet |
+| Performance: Sources | 2,360 · 2,333 · 2,382 | 7,084 | 2,335 · 2,366 · 2,351 | 7,142 | none yet |
+| Performance: AI | 2,338 · 2,331 · 2,311 | 7,015 | 2,344 · 2,355 · 2,330 | 7,054 | none yet |
+| Behind a figure | 2,375 · 1,821 · 2,346 | 6,935 | 2,350 · 2,331 · 2,350 | 6,822 | none yet |
+| My figures | 2,434 · 2,306 · 1,858 | 7,076 | 2,361 · 2,361 · 2,331 | 7,010 | none yet |
+
+- **`p7-e` failed:** the three figures in bold. The Mac's load was 9.4 and 10.0 at the two content misses, against about 2 to 5 in most runs. Another project's database on the same Mac became very busy a minute before the sale's miss. When the buyer's happened it was at its usual level, so **the cause of that one is not proved**. The scripts weighed the same as in `p7-c` (269 KB for a buyer, 217 KB for a sale).
+- **`p7-f` passed**, the one full recheck, started after three quiet minutes; the load was 1.9 to 4.3 throughout.
+- **Desktop passed** (`p7-try-e`).
+- `p7-d` measured nothing: it was started without `WALKTHROUGH_MODE=production`.
+- Still slow, causes not looked into: coming back to Chat review (1,902 ms) and Imported messages (1,892 ms); the first in-app tap on Chat review (about 2,100 ms), My figures (about 2,150 ms) and the daily list (about 1,770 ms). The second tap takes about 800 ms.
+
 **Performance missed twice, so the cause was looked for** (RUNBOOK §14).
 - The kept visits show that the browser asked for the style sheet at 1,842 ms (`p7-a`) and 1,085 ms (`p7-b`). Nothing is drawn before it arrives.
 - In 12 ordinary visits each to Performance, Reps, Collections and the Dashboard, it was asked for between 456 and 521 ms, and the first text was drawn between 1,628 and 1,960 ms (missing for two visits of the 48). Performance was no later than the others, and none of the 48 went over 2,500.
@@ -565,4 +590,4 @@ Production, phone, slow 3G, first visit, in ms: three runs' content, and the med
 
 **The figure is higher than what a person sees.** The check looks at the page at growing intervals, so "content" was up to about 0.6 s after the first text was drawn in those visits. That leaves little room under 2,500 for a stall. The way of measuring and the limit are unchanged.
 
-**Seven new screens have no usable limit yet.** Their medians in the three checks were 6,910 to 7,214 ms. Proposed to the owner: 7,500 ms for each, as the daily list has. It would be a limit against getting worse, not the goal.
+**Seven new screens have no usable limit yet.** Their medians in the five checks were 6,822 to 7,214 ms. Proposed to the owner: 7,500 ms for each, as the daily list has. It would be a limit against getting worse, not the goal.
