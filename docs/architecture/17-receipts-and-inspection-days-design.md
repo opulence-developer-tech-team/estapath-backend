@@ -708,6 +708,8 @@ None of these changes the product, a collection, an index or the database role l
 - **The words that will be sent can be read and copied, not changed.** A receipt with edited words is not a receipt.
 - **A made statement has no collection.** It is an entry in the activity log (the day, the totals, who), and its file is drawn again from the account; if the account has changed since, the file is refused (409) and the page offers to make it again.
 - **A buyer's reply about a receipt never clears a row on Today** or moves the follow-up (A6): the first version would have, and a test holds it.
+- **A statement's file is compressed; a receipt's is not.** A receipt must be the same file, byte for byte, years later, and two versions of Node may compress differently. A statement is drawn again from the account each time and can be long: not compressed, the largest was 347 KB and took 7.4 seconds on slow 3G; compressed, it is ready within C3's 4 seconds. A test holds its size.
+- **The closing line of a statement is never alone on a page.**
 - **Known edge:** money moved from buyer A to B and back to A makes A's first receipt true again, although A may have been told otherwise in between. Its amount and buyer are right, so it is left.
 
 **At the gate**
@@ -718,6 +720,9 @@ None of these changes the product, a collection, an index or the database role l
 - **Somebody who arrives and already has another visit there keeps it.** Only adding buyers beforehand asks "Move" or "Keep both".
 - **Undo works while the day is open,** and needs signal unless the mark is still waiting on the phone. **An undo tapped while the mark is on its way** takes it back at the server too; at first it was lost, found in 7b.9 and fixed with a test.
 - **A tap that waited, on a buyer whose mark somebody undid later,** is asked about, not applied.
+
+- **On the day itself the badge says "Today", in a calm colour.** "Still to close", in red, waits until the date has passed at the estate.
+- **The day's five sheets are fetched as soon as the page has opened,** before anybody taps. They are not part of the page itself, so that it opens fast; at first they were fetched on the tap, and with no network nothing opened.
 
 **Changes and messages**
 - **"To be told again" is judged by version, not by clock.** `detailsVersion` is the day's version when its date, time or meeting point last changed; each message or "I've told them" records the version it spoke of (`dayVersion`). Two phones with different clocks can't disagree.
@@ -732,3 +737,6 @@ None of these changes the product, a collection, an index or the database role l
 - **The day itself is the first of the seven days** on Today.
 - **It is saved once,** by `PATCH /inspections/:id/outcome`, and moves no stage: the mark already did.
 - It needed no further database trip: Today reads those visits with the inspections it already reads. So Today grew by one trip, not two (rep 11, Owner 13).
+
+**On existing screens**
+- **No existing screen's first visit carries more JavaScript than before the phase** (C3). To make room, the forms for a visit's outcome, for booking a visit, for giving a buyer to a rep and the "no longer true" warnings are fetched when they are first needed. If one doesn't come, the page stays and offers "Try again".
