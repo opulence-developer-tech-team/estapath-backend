@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (29 December 2026: Phase 7b approved; Phase 8, Stage 1 in progress; details below)
+## Current state (29 December 2026: Phase 7b approved; Phase 8, Stage 1 done and waiting for review; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -652,6 +652,30 @@ It reads code only. It does not look for denial of service, missing rate limits,
 **Found while designing:** the dashboard's "enquired this month" counts imported buyers, against Q36. Slice 7.1 fixes it, with a failing test first.
 
 **Tests on the final code** (backend `c2946ac`, frontend `f56388e`): backend 2,206; frontend 193 unit and 236 browser tests; lint and both typechecks clean.
+
+## Phase 8, Stage 1 (29 December 2026, waiting for the owner's review)
+
+Phase 8 is in three parts (spec §13): 8.1 the app itself, 8.2 a new company's first hour, 8.3 running it for real. **No Phase 8 app code is written until the owner writes "APPROVED: BUILD PHASE 8.1".**
+
+**The design:** [18-ready-for-real-companies-design.md](docs/architecture/18-ready-for-real-companies-design.md). 8.1 in full, 8.2 and 8.3 in outline, what the owner must arrange (M), five questions (N).
+
+| Done | Backend | Frontend |
+| --- | --- | --- |
+| Phase 7b approved; usable limit of its four screens 7,500 ms | `0ae5422` | `2755270` |
+| Spec: every phase is built before any developer is invited; row 8 split | `dff5104` | |
+| Search finds a receipt by its number | `63f9161` | `3b4cf0a` |
+| At the gate the list comes first (on a phone "Came" ended at 1,440 px, under the menu bar) | | `6bdc3e7` |
+| Phase reports print only the current passes, each with its own time | `5896126` | `d02edb1` |
+| The write-deadline test runs on a clock it moves itself | `25c3d83` | |
+| Browser tests drop unfinished reads and name their fields exactly | | `6bdc3e7`, `666dc0b` |
+| "No next step" names the visit a buyer came to | `96ed8d6` | |
+| Speed tools: where a visit's time goes; ten statement files at once | | `ded433f`, `398926b`, `6676466` |
+
+**Tests, from the runner's output:** backend 2,737 of 2,737 in 116 files; frontend unit 376; browser 309 of 309; typecheck and lint clean. New query budgets, first measured, none raised: `GET /search` 12, `GET /search` with a receipt's number 7. Design shots: 48 screens on each of three sizes, nothing found; only the gate page's pictures were replaced.
+
+**Found while designing, not fixed yet (planned for 8.1):** an import's original files and the names in its trial run are never cleared (D11 says 90 days); an unused receipt photo has no end date; search by a sender's name reads every sender; 07 §11 and §12 disagree about a timeline's words; `js-size` counts 38.7 KB that phones never download.
+
+**Not proved:** the real Cloudflare R2 (needs an account, 8.3); the law's 5-year rule as it applies here (a lawyer); hosting distance from a Nigerian phone network (measured from one computer in Lagos only).
 
 ## Phase 7b, Stage 2: built and verified (29 December 2026, approved 29 December 2026)
 

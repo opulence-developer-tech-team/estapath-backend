@@ -555,6 +555,10 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
   - `--project=papers-api`: the API's time for a receipt's file, the largest statement and its file, and a day of 200 people. It fails when a 95th percentile is over its limit.
   - `--project=phone-papers`: on slow 3G, how long until a receipt (3 s) and the largest statement (4 s) can be shared.
   - `--project=js-size`: the JavaScript of each screen's first visit. With `PERF_BEFORE_URL=<an older build>` it prints the difference.
+- **Where the time goes (29 December 2026, doc 18 §A–D).** Two more, on QA records only:
+  - `--project=phone-time-split`: each screen's first visit, return and first tap on slow 3G, split into waiting, download and running, from the browser's own record. `PERF_ROUNDS` (3), `PERF_CPU=4` for a slower phone, `PERF_AT_ONCE=1` to tap while the phone still fetches ahead, `PERF_ONLY="A buyer,Chat review"`.
+  - `--project=papers-at-once`: the largest statement's file, one at a time and ten at once, with ordinary requests beside them.
+  - Both need the stack started with the raised rate limits, `AUTH_RATE_LIMIT_PER_15_MINUTES=5000 RATE_LIMIT_PER_MINUTE=5000`, or they stop with 429.
 - **The web server's log** has one line per screen read, with no cookie, token or personal data: `[server data] server data used - screen: [dashboard] - status: [200]`, or `[server data] fallback - reason: [timeout|network|status|no-cookie|…] - screen: [...] - path: [/api/v1/…/:id] - status: [n|none]`. Read it with `docker compose logs web` (or `web-production`).
 
 **Optimistic screens.** Notes, stage moves, settings switches, AI suggestion decisions and import review choices show at once and are put back with the reason if the server refuses. Money never is: a payment, sale or refund shows only once the server has saved it.
