@@ -443,6 +443,8 @@ describe("the handwritten page (09 §11.3)", () => {
     const crop = await org.owner.get(`/api/v1/imports/${batchId}/rows/${crossed.id}/crop`).buffer(true);
     expect(crop.status).toBe(200);
     expect(crop.headers["content-type"]).toBe("image/jpeg");
+    // It shows a buyer's name and number (18 §F2; the browser kept it for ten minutes).
+    expect(crop.headers["cache-control"]).toBe("private, no-store");
   });
 
   it("totals as 09 §11.3 once a person keeps the Low row", async () => {

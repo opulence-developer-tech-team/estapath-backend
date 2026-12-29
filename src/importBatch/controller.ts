@@ -160,7 +160,9 @@ class ImportBatchController {
   }
 
   private image(res: Response, bytes: Buffer) {
-    res.setHeader("Cache-Control", "private, max-age=600");
+    // It can show a buyer's name and number: never kept by the browser
+    // (18 §F2, correction 9; it was kept for ten minutes).
+    res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
     return res.status(200).type("image/jpeg").send(bytes);
   }

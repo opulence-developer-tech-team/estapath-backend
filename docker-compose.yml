@@ -6,6 +6,15 @@
 # The web app is built from the frontend repo at FRONTEND_PATH
 # (default ../estapath-frontend). Settings come from .env (see .env.example).
 
+# Files in production mode: the S3 store below, until 8.3 brings R2.
+x-cloud-files: &cloud-files
+  STORAGE_DRIVER: s3
+  STORAGE_S3_ENDPOINT: http://files:8333
+  STORAGE_S3_REGION: auto
+  STORAGE_S3_BUCKET: estapath-files
+  STORAGE_S3_ACCESS_KEY_ID: estapath-local
+  STORAGE_S3_SECRET_ACCESS_KEY: only-on-this-computer
+
 x-backend-env: &backend-env
   NODE_ENV: development
   PORT: 4000
@@ -86,6 +95,34 @@ services:
       api:
         condition: service_healthy
 
+  # ── Files in production mode ──
+  # Production refuses a folder on the server (18 §F3), so the production
+  # stack keeps files in an S3 store of its own: SeaweedFS (Apache-2.0),
+  # instead of Cloudflare R2. This computer only; its key is not a secret.
+  files:
+    profiles: [production]
+    image: chrislusf/seaweedfs:4.59
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        weed server -dir=/data -ip=files -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=256 -volume.max=20 -filer -s3 -s3.config=/etc/estapath/s3.json &
+        for bucket in estapath-files estapath-removals; do
+          until echo "s3.bucket.list" | weed shell -master=files:9333 2>/dev/null | grep -q "$$bucket"; do
+            echo "s3.bucket.create -name $$bucket" | weed shell -master=files:9333 >/dev/null 2>&1; sleep 1
+          done
+        done
+        touch /tmp/ready; wait
+    volumes:
+      - ./config/localfiles/s3.json:/etc/estapath/s3.json:ro
+      - estapath-files:/data
+    ports:
+      - "127.0.0.1:8333:8333"
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
   # ── Production mode (profile "production", RUNBOOK.md §3) ──
   # The same stack with NODE_ENV=production: production build, Secure
   # cookies, production startup checks, autoIndex off (indexes synced first),
@@ -111,7 +148,7 @@ services:
     profiles: [production]
     build: .
     environment:
-      <<: *backend-env
+      <<: [*backend-env, *cloud-files]
       NODE_ENV: production
       SEED_PASSWORD: ""
       ENABLE_TEST_OUTBOX: "false"
@@ -121,8 +158,6 @@ services:
     # codes; config refuses the log transport in production unless APP_URL
     # is on localhost.
     command: ["sh", "-c", "node dist/scripts/sync_indexes.js && node dist/server.js"]
-    volumes:
-      - ./.data/uploads:/app/.data/uploads
     ports:
       - "4000:4000"
     healthcheck:
@@ -132,6 +167,8 @@ services:
       retries: 12
       start_period: 20s
     depends_on:
+      files:
+        condition: service_healthy
       seed-test-accounts:
         condition: service_completed_successfully
 
@@ -139,15 +176,14 @@ services:
     profiles: [production]
     build: .
     environment:
-      <<: *backend-env
+      <<: [*backend-env, *cloud-files]
       NODE_ENV: production
       SEED_PASSWORD: ""
       ENABLE_TEST_OUTBOX: "false"
     command: ["node", "dist/worker.js"]
-    # Import jobs read the files the API stored (5b): the same folder.
-    volumes:
-      - ./.data/uploads:/app/.data/uploads
     depends_on:
+      files:
+        condition: service_healthy
       api-production:
         condition: service_healthy
 
@@ -165,3 +201,6 @@ services:
     depends_on:
       api-production:
         condition: service_healthy
+
+volumes:
+  estapath-files:

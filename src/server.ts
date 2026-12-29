@@ -11,6 +11,7 @@ import { importJobs } from "./importBatch/jobs";
 import { chatImportJobs } from "./chatImport/jobs";
 import { withoutAddresses } from "./utils/redact";
 import { paperService } from "./papers/service";
+import { storageUtil } from "./utils/storage";
 
 const startServer = async () => {
   await connectDB();
@@ -25,6 +26,7 @@ const startServer = async () => {
     chatImportJobs.start();
   }
 
+  await storageUtil.checkPrivate();
   paperService.start();
 
   const server: HttpServer = app.listen(config.app.port, () => {

@@ -160,10 +160,20 @@ const config = {
     lockMinutes: 15,
   },
   storage: {
-    // Files are private (02 D7): kept on the API's own disk and served only
-    // through the API. No cloud bucket yet (Phase 4).
+    // Files are private (02 D7) and served only through the API. "s3" is
+    // Cloudflare R2 or any store that speaks S3 (18 §F); "local", a folder on
+    // the API's own disk, is refused in production below.
     driver: getEnv("STORAGE_DRIVER", StorageDriver.Local) as StorageDriver,
     localDir: path.resolve(process.cwd(), getEnv("STORAGE_LOCAL_DIR", ".data/uploads")),
+    s3: {
+      endpoint: getOptionalEnv("STORAGE_S3_ENDPOINT"),
+      region: getEnv("STORAGE_S3_REGION", "auto"),
+      bucket: getOptionalEnv("STORAGE_S3_BUCKET"),
+      accessKeyId: getOptionalEnv("STORAGE_S3_ACCESS_KEY_ID"),
+      secretAccessKey: getOptionalEnv("STORAGE_S3_SECRET_ACCESS_KEY"),
+      // One try, from asking to the last byte; a read is tried twice.
+      timeoutMs: Number(getEnv("STORAGE_TIMEOUT_MS", "10000")),
+    },
     // A receipt photo; larger uploads are refused (413).
     receiptMaxBytes: Number(getEnv("RECEIPT_MAX_BYTES", String(5 * 1024 * 1024))),
     // An estate photo as uploaded (phones take 3-8 MB); larger is refused (413).
@@ -317,6 +327,17 @@ for (const [name, value] of [
 
 if (!Object.values(StorageDriver).includes(config.storage.driver)) {
   throw new Error(`STORAGE_DRIVER must be one of: ${Object.values(StorageDriver).join(", ")}.`);
+}
+
+if (isProduction && config.storage.driver === StorageDriver.Local) {
+  throw new Error("STORAGE_DRIVER=local is refused in production: a server's own disk is lost with the server. Set STORAGE_DRIVER=s3 and the STORAGE_S3_ settings (RUNBOOK §19).");
+}
+
+if (config.storage.driver === StorageDriver.S3) {
+  const { endpoint, bucket, accessKeyId, secretAccessKey } = config.storage.s3;
+  // The settings are named, never their values.
+  const missing = Object.entries({ STORAGE_S3_ENDPOINT: endpoint, STORAGE_S3_BUCKET: bucket, STORAGE_S3_ACCESS_KEY_ID: accessKeyId, STORAGE_S3_SECRET_ACCESS_KEY: secretAccessKey }).filter(([, value]) => !value).map(([name]) => name);
+  if (missing.length) throw new Error(`STORAGE_DRIVER=s3 needs ${missing.join(", ")}.`);
 }
 
 if (isProduction && config.mail.transport === MailTransport.Memory) {

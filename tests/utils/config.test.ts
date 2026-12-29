@@ -18,6 +18,12 @@ const loadProduction = async (overrides: Record<string, string | undefined> = {}
     // A real domain needs the real AI provider (test-only placeholder).
     ANTHROPIC_API_KEY: "test-only-anthropic-key",
     AI_PROVIDER: undefined,
+    // Files are in the cloud: the folder is refused (18 §F3).
+    STORAGE_DRIVER: "s3",
+    STORAGE_S3_ENDPOINT: "https://files.example",
+    STORAGE_S3_BUCKET: "files",
+    STORAGE_S3_ACCESS_KEY_ID: "test-only",
+    STORAGE_S3_SECRET_ACCESS_KEY: "test-only",
     ...overrides,
   };
   for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
@@ -49,6 +55,9 @@ describe("production startup", () => {
     ["the fake AI provider on a real domain", { ANTHROPIC_API_KEY: undefined }, "The fake AI provider is refused in production except on http://localhost."],
     ["the fake AI provider asked for by name", { AI_PROVIDER: "fake" }, "The fake AI provider is refused in production except on http://localhost."],
     ["the Anthropic provider without a key", { AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "" }, "AI_PROVIDER=anthropic needs ANTHROPIC_API_KEY."],
+    ["files on the server's own disk", { STORAGE_DRIVER: "local" }, "STORAGE_DRIVER=local is refused in production"],
+    ["no storage named at all", { STORAGE_DRIVER: undefined }, "STORAGE_DRIVER=local is refused in production"],
+    ["cloud files without their settings", { STORAGE_S3_BUCKET: "", STORAGE_S3_SECRET_ACCESS_KEY: undefined }, "STORAGE_DRIVER=s3 needs STORAGE_S3_BUCKET, STORAGE_S3_SECRET_ACCESS_KEY."],
     ["an unknown AI provider", { AI_PROVIDER: "openai" }, "AI_PROVIDER must be one of: anthropic, fake."],
     ["a negative platform cap", { AI_PLATFORM_MONTHLY_CAP_USD: "-5" }, "AI_PLATFORM_MONTHLY_CAP_USD must be a number of US dollars, 0 or more."],
   ])("refuses %s", async (_, overrides, message) => {

@@ -87,6 +87,8 @@ export enum UnscopedReason {
   PlatformAiSpend = "platform_ai_spend",
   // The public estate page: found by its address before any organisation is known.
   EstatePage = "estate_page",
+  // Copying every company's files to another store (npm run storage:copy).
+  FileCopy = "file_copy",
 }
 
 export enum CookieName {
@@ -134,6 +136,8 @@ export enum MailTransport {
 // adapter comes later.
 export enum StorageDriver {
   Local = "local",
+  // Cloudflare R2, or any store that speaks S3.
+  S3 = "s3",
 }
 
 // How a transaction ends: saved, or rolled back after running (a dry run).

@@ -654,3 +654,27 @@ The rules are in [docs/architecture/17-receipts-and-inspection-days-design.md](d
 - **Keep a Mac awake during a long run:** start it with `caffeinate -i -s`, plugged in and with the lid open. A Mac that sleeps makes tests time out (28 December 2026).
 - The walkthrough's scenarios 98 to 105 are in `e2e/walkthrough/phase-7b.spec.ts`. A stand-in takes the place of the phone's share sheet, so they don't prove that a file arrives in WhatsApp.
 - The walkthrough reset also removes QA receipts and group days, and takes a demo company's logo, address and number off its receipts.
+
+## 19. Files in the cloud (Part 8.1, 29 December 2026)
+
+Design: doc 18 §F. Files are private and have no links: only the API and the worker read them.
+
+**Settings** (`.env` locally, the server's own settings in production):
+
+| Name | What it is |
+| --- | --- |
+| `STORAGE_DRIVER` | `local`, a folder (development and tests), or `s3`. **Production refuses `local`** |
+| `STORAGE_S3_ENDPOINT` | The store's address. For R2 in the EU: `https://<account>.eu.r2.cloudflarestorage.com` |
+| `STORAGE_S3_REGION` | `auto` for R2 (the default) |
+| `STORAGE_S3_BUCKET` | The bucket's name |
+| `STORAGE_S3_ACCESS_KEY_ID`, `STORAGE_S3_SECRET_ACCESS_KEY` | A key for this bucket only, allowed to read, write and delete objects |
+| `STORAGE_TIMEOUT_MS` | One try, from asking to the last byte (10,000) |
+| `PAPER_THREADS` | Threads that draw receipts and statements (1) |
+
+- **Locally,** the production stack keeps its files in SeaweedFS (service `files`, `http://127.0.0.1:8333`, this computer only). The development stack uses the folder.
+- **At start-up** the API asks for a file and a list without signing in. If it gets either, it refuses to start: the bucket is public.
+- **If the store is down,** the app runs and files answer "The files can't be reached right now. Try again in a moment."
+
+**Tests:** `npm test` runs the folder and a store that misbehaves. `npm run test:storage` starts `files` and runs the same tests on it.
+
+**Moving files:** `npm run storage:copy`, with the `STORAGE_S3_` settings set, copies every file that has a record from `STORAGE_LOCAL_DIR` to the bucket, reads each back and prints the counts. It can be run again, never overwrites and never deletes. It ends with an error if a file is missing or different.

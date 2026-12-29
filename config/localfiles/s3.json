@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "estapath-local",
+      "credentials": [{ "accessKey": "estapath-local", "secretKey": "only-on-this-computer" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}
