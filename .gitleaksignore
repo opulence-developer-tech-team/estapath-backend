@@ -1,0 +1,3 @@
+# Findings that were read and are not secrets, one exact fingerprint each.
+# 29 December 2026: a sentence about file storage in doc 02, not a key.
+4894ebfd0b44e3036afdec5909cce39e6cc881c3:docs/architecture/02-conventions.md:generic-api-key:123
