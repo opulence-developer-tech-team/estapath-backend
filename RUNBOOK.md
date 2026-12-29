@@ -302,7 +302,7 @@ Production uses two MongoDB users on the database `estapath`. The test Atlas acc
 - `npm run db:print-roles -- estapath` prints both roles for Atlas, from the code's table. It reads nothing from `.env` and connects to nothing.
 - **The reset's login is never set on a production server, not even empty.** The walkthrough reset's user and `WALKTHROUGH_RESET_MONGODB_URI` exist only for the test database (§8a). Production start-up refuses to run if `WALKTHROUGH_RESET_MONGODB_URI` is present at all, just as it refuses `SEED_PASSWORD`. The refusal names the variable, never its value. Remove the line from that server's environment and start again.
 - **A phase that adds a collection** adds it to `APP_ROLE`: a test fails until it does. It then updates `estapathApp` in both Atlas projects.
-- **Anonymisation** (Phase 9) runs as `estapath_app`. It only updates collections that user can already update, so it has no user of its own.
+- **Removing a buyer's details** (Part 8.1, doc 18 §E) runs as `estapath_app`, with no user of its own. It needs one right that user didn't have: `update` on `timelineevents` (18 §E7).
 - **The start-up check** (`DB_PRIVILEGE_CHECK`, on outside production by default) logs a `Database privileges:` warning for each way the app user differs from the role:
   - remove on history;
   - an action the app needs but lacks;

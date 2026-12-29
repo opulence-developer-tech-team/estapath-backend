@@ -165,7 +165,7 @@ Only after Mode A works and the developer opts in per estate/campaign:
 - Pass untrusted content to the LLM in clearly delimited data sections; the system prompt states it is data only. Never let model output directly execute actions: every AI output goes through Zod validation and server-side permission checks, and any effect on records goes through the `AiSuggestion` accept flow (except Mode B replies, which are still limited to approved information and allowed actions).
 - **Organisation isolation in AI context:** every AI call is built only from the requesting organisation's data. No cross-organisation retrieval, caching, examples or memory. Tests must prove one organisation's data never appears in another's prompts.
 - **Permission checks on every AI operation:** the AI can only do what the requesting user is allowed to do.
-- Uploaded files are private, scanned for type/size, and served only via signed, short-lived URLs to the owning organisation.
+- Uploaded files are private, scanned for type/size, and served only through the API, after an organisation check, never by a link to storage (Q9, changed 29 December 2026).
 - Include prompt-injection cases in the AI test suites (malicious chat exports, receipts with injected text, spreadsheets with formula/instruction text).
 
 ---

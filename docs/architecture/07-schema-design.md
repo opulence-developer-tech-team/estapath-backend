@@ -300,7 +300,7 @@ Implemented in P2-S4 (4 December 2026): infrastructure `status` is `done`, `in_p
 | aiSummary | { text (max 600), keptAt, keptBy, aiRunId, chatImportId, chatImportIds, readFrom, readTo, readMessages, ofMessages } | (5d) the chat summary a person kept, with the dates read (13 §4.5, correction 2.9); cleared when its import is removed |
 | qualification | { score, breakdown: [{ rule, points }] (max 20), ruleSetVersion, computedAt } | (P10) |
 | mergedIntoBuyerId, mergedBuyerIds | | (P11), max 20 |
-| anonymisedAt | Date | |
+| removedAt | Date | the day the buyer's personal details were removed (8.1, 18 §E). Not `isDeleted`: past figures still count them. It replaces the planned `anonymisedAt` |
 
 Indexes: `{ organizationId: 1, phoneE164: 1 }` unique partial `{ phoneE164: { $exists: true } }`; `{ organizationId: 1, assignedUserId: 1, nextActionAt: 1 }` (daily list); `{ organizationId: 1, stage: 1, updatedAt: -1 }`; `{ organizationId: 1, enquiredAt: -1 }`; `{ organizationId: 1, campaignId: 1, enquiredAt: -1 }`; `{ organizationId: 1, source: 1, enquiredAt: -1 }`; `{ organizationId: 1, nameLower: 1 }`. Every change to stage, assignment or a switch writes a `system_event` and an `AuditEvent` in the same transaction. There is no other AI on/off field.
 
@@ -663,4 +663,4 @@ Production has three MongoDB users; details and commands in `RUNBOOK.md`.
 | --- | --- | --- |
 | `estapath_app` | API and workers | `find` + `insert` only on append-only collections (§1); `find`, `insert`, `update`, `remove` on the others; no index or collection management |
 | `estapath_migrate` | `migrate-mongo` and the index sync script only | `readWrite` + `dbAdmin` on the database |
-| Anonymisation | runs as `estapath_app` | updates only `PaymentParty` and the anonymisable collections (`User`, `Buyer`, `BuyerContact`), which the app user can already update; it never needs rights on append-only collections |
+| Anonymisation | runs as `estapath_app` | updates `PaymentParty`, `IssuedReceiptParty`, `Buyer`, `BuyerContact` and the other places of doc 18 §E5. **Corrected 29 December 2026:** this line said it never needs rights on append-only collections; a timeline's words are personal, so the app's user may also update `timelineevents` (18 §E7), and the model refuses every change except the removal's. The money record stays `find` + `insert` only |

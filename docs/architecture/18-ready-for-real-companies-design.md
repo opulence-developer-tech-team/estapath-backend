@@ -2,7 +2,7 @@
 
 # 18. Ready for real companies (Phase 8)
 
-Written 29 December 2026, before the build. **Waiting for the owner's approval.** Part 8.1 is settled in full (A to J). Parts 8.2 (K) and 8.3 (L) are outlines. M lists what the owner must arrange, for Phase 8 and Phase 9.
+Written 29 December 2026, before the build. **Approved by the owner on 29 December 2026 (`APPROVED: BUILD PHASE 8.1`), with answers to the five questions (N) and fourteen corrections, marked "correction 1" to "correction 14" where they apply.** Part 8.1 is settled in full (A to J). Parts 8.2 (K) and 8.3 (L) are outlines. M lists what the owner must arrange, for Phase 8 and Phase 9.
 
 Spec: §13 rows 8.1 to 8.3, §13 "Phase 8 notes", §15 items 1, 8, 13 and 14. Speed: `10`. Database users: `12`. Receipts and statements: `17`. Decisions: Q9, Q35, Q48, Q49.
 
@@ -15,14 +15,14 @@ Spec: §13 rows 8.1 to 8.3, §13 "Phase 8 notes", §15 items 1, 8, 13 and 14. Sp
 5. **A long statement can hold everyone up for 1.7 s** when ten people ask at once. Drawing it in a worker thread fixes that, and keeping the fonts open halves the work. Files stay the same, byte for byte.
 6. **Removing a buyer's details** overwrites their name, number, words and pictures in 12 collections and in the stored files, and keeps the money exactly as it is.
 7. Only an Owner/Admin can do it, by typing the name, and never while money is unsettled. It can't be undone.
-8. **The law may require keeping a paying customer's identity for 5 years.** So for a buyer who paid, a small locked record is kept, then erases itself. A lawyer must confirm.
+8. **The law may ask the developer to keep a paying customer's identity for 5 years.** So in production a buyer who paid can't be removed until a lawyer has answered (correction 1). Then a small locked record is kept for that many years, or none.
 9. Two tests make sure no place is forgotten, today or when someone adds a new field.
 10. The timeline must become changeable by the app's database user: **one role change, for you to make after the build.**
 11. **Files go to Cloudflare R2, in the EU,** always read through our API, never by a link.
 12. The activity log shows the amounts it is missing, read from the payment itself.
 13. Two gaps found: an import's original files, and the names in its trial run, are never cleared.
-14. **Hosting (8.3): AWS Lightsail in Frankfurt with Atlas, about $56–78 a month at launch.** From Lagos, Cape Town measured further away than Europe.
-15. **Start now: company papers, a domain, a lawyer, and Meta's business verification.**
+14. **Hosting (8.3): AWS Lightsail in Frankfurt with Atlas, about $64–108 a month at launch,** staging included. From Lagos, Cape Town measured further away than Europe.
+15. **Start now: company papers, a domain, a lawyer, and the details for a one-page website.** Meta's verification comes after it.
 
 # Part 8.1. The app itself
 
@@ -96,7 +96,12 @@ Saved on "A buyer", at 50 KB a second. Steps 1, 5 and 6 come from exact sizes; t
 
 **Not planned:** Redux (10 KB; it holds the session everywhere, and it is your reference project's way), and a smaller font (35 KB; to be tried, not promised).
 
-**Steps 5 and 6 leave your reference project's libraries,** though not its shape. That is question 2.
+**Steps 5 and 6 leave your reference project's libraries,** though not its shape. Approved (question 2), with conditions:
+
+- **axios (correction 6).** First, one set of tests for everything `src/lib/axios.ts` promises, passed on axios: cookies sent; the 15 s and 30 s limits, with the body's download included; one refresh for many 401s; 409 on refresh; one repeat of a GET after 503, a timeout or no connection; never a repeat of a write; a cancelled request; a file as the answer; a photo, a receipt and a chat as the body; an answer that isn't JSON. The same tests then pass, unchanged, on the replacement.
+- **tailwind-merge (correction 7)** stays as a development dependency only. A test fails when plain joining gives a different result from merging, anywhere a component's classes are joined. No page may download it, and a test on the built files checks that.
+- **The proxy, Caddy (correction 8),** joins the local production stack in front of both the web server and the API, so every production pass and speed check goes through it. Tested: a server-first page still arrives in pieces (the first content before the slow part); each visitor is counted by their own address on both servers (`trust proxy 1`, the last `X-Forwarded-For` entry), two visitors don't share a sign-in limit, and a made-up header changes nothing; security headers, cookies, upload size limits and time limits are as before.
+- **The speed is reported in three steps:** before, with the proxy alone, and with everything. If 6.0 s isn't reached after steps 1 to 7, nothing a person uses is removed and the goal isn't changed: what is left, and why, is reported.
 
 ### A4. The goal
 
@@ -181,6 +186,7 @@ So drawing is what blocks. Reading and working out a statement is not a problem.
 - **The files are the same, byte for byte:** the largest statement, 60 random statements and 40 random receipts, in both ways, 0 different. The approved receipt files stay the test.
 - **One thread, not two:** the server at launch has two processors, and the API needs one. The number is a setting; the load test may raise it.
 - **At most 20 wait.** After that the answer is "Many files are being made. Try again in a moment". If the thread dies, it is started again and the file is drawn once more.
+- **Proved in the built Docker image, not only in the tests (correction 10):** ten of the largest statements at once in production mode, the thread killed halfway, and the server stopped while a file is being drawn.
 - **The limit stays 300 ms** for one file, and gets a second line: an ordinary request while ten files are made, 300 ms.
 
 ## E. Removing a buyer's personal details (e)
@@ -195,29 +201,45 @@ Read on 29 December 2026. **This is a reading, not legal advice; E9 lists what a
 | A person may have their data erased "without undue delay" when it is no longer needed and there is no other lawful ground | the Act, s.34(1)(d) and (2) | The feature itself. No fixed number of days was found in the Act or the GAID |
 | Erasure may be refused for a legal duty or a legal claim, and others who were given the data must erase it too | GAID 2025, Art. 38 ([the directive](https://ndpc.gov.ng/wp-content/uploads/2025/07/NDP-ACT-GAID-2025-MARCH-20TH.pdf)) | We refuse while money is unsettled (E3), and tell the company about its own copies (E4) |
 | The company decides; we act for it | the Act, s.29 | A written agreement with each company (table M) |
-| **"Dealers in real estate, estate developers, estate agents and brokers" must keep customers' identification records "for at least five years following the termination of the business relationship", and transaction records five years after the transaction** | Money Laundering (Prevention and Prohibition) Act 2022, s.8 and s.30 ([a law firm's copy](https://lawpadi.com/money-laundering-prevention-and-prohibition-act-2022/), not the official gazette) | **See below** |
+| The developer's duty, not ours (correction 3): **"Dealers in real estate, estate developers, estate agents and brokers" must keep customers' identification records "for at least five years following the termination of the business relationship", and transaction records five years after the transaction** | Money Laundering (Prevention and Prohibition) Act 2022, s.8 and s.30 ([a law firm's copy](https://lawpadi.com/money-laundering-prevention-and-prohibition-act-2022/), not the official gazette) | **See below** |
 
 **The rule that may be wrong.** The plan was to remove a paid-in-full buyer's name and phone completely, at once. If the last row applies, the company would break the law by doing so. A person who only enquired and never paid is not affected.
 
-**What I recommend: two endings, chosen by the record, not by the person tapping.**
+**Whose duty it is (correction 3).** The Act names the developer, not Estapath. Our record holds a name, a phone number and receipt photos. It isn't an identity document, so it may not be enough for the developer's own duty. **We never tell a customer that Estapath meets it for them.**
+
+**A buyer who paid can't be removed in production until a lawyer has answered (correction 1).** The Act's section 8 speaks of identification records, account files and "business correspondence". Removing messages can't be undone, so we don't guess. `identityRecordYears` therefore has three states:
+
+| `identityRecordYears` | A buyer with confirmed money | Where |
+| --- | --- | --- |
+| **Not set** | Refused, with a plain sentence | Production, Nigeria, until the owner gives the lawyer's answer |
+| **0** | Everything goes at once | If the lawyer says nothing need be kept |
+| **A number** | The locked record is kept for that many years | 5 in tests, the walkthrough and staging |
+
+- The value lives in the market file (`config/markets/NG.json`), where it is not set. A server can be given its own with `IDENTITY_RECORD_YEARS=NG=5`; the test settings, the local stacks and staging do. When the lawyer answers, the number goes into the market file.
+- **A buyer who never had money confirmed can be removed from the first day,** in all three states.
+- "Had money confirmed" means: any payment of theirs was ever confirmed, even one reversed or refunded later.
+- What the locked record keeps is **one list in one place** (`IDENTITY_RECORD_KEEPS`), so the lawyer's answer changes one list.
+
+**Two endings, chosen by the record, not by the person tapping.**
 
 | The buyer | At once | Later |
 | --- | --- | --- |
 | **Never had money confirmed** | Everything is removed, for good | Nothing is left to do |
 | **Had money confirmed** | The same removal from every screen, search, download, message, chat, note and receipt. **A small locked record keeps only** the name, the phone number, the names on their payments, and the photos of their receipts | The locked record is erased by itself 5 years after the last payment, or the end of the last sale if that is later |
 
-- The number of years comes from the country's market file (`identityRecordYears`, Nigeria: 5). **If the lawyer says the law doesn't apply, it becomes 0 and everything goes at once, with no change to the code.**
 - Only an Owner/Admin can open a locked record, one at a time, by giving a reason. Each opening is written in the activity log. It never appears in a search or a download.
 
-This is question 1 for you.
+This was question 1. Approved with corrections 1 to 3.
 
 ### E2. How it works
 
-1. **One short transaction** marks the buyer removed and does everything that makes them disappear: the buyer's own record is overwritten ("Removed buyer"), the phone number is freed, open messages and follow-ups go, the locked record is written if there is one, and the activity log gets an entry (who, when, which buyer's id; never the name).
+1. **One short transaction** marks the buyer removed and does everything that makes them disappear: the buyer's own record is overwritten ("Removed buyer") and gets `removedAt`, the phone number is freed, open messages and follow-ups go, the locked record is written if there is one, and the activity log gets an entry (who, when, which buyer's id; never the name).
 2. From that moment **every read hides the rest**, even if it is not yet overwritten: one function, used by the timeline, receipts, statements, search, downloads and files, answers "removed" for that buyer.
 3. **The worker overwrites the rest** in small steps, each safe to repeat. A stopped worker's job is taken over after five minutes, as imports and chats are today.
 4. **A last step looks for anything left,** then looks again five minutes later. A save that began just before the removal can finish up to 27 seconds after it, so one look isn't enough.
-5. **A list kept outside the database** (one tiny file for each removal, ids only, in private storage). After a restore from a backup, the list is applied again **before** the app opens to anyone.
+5. **A list kept outside the database** (one tiny file for each removal, ids only, in private storage). After a restore from a backup, the list is applied again **before** the app opens to anyone. (Correction 5.)
+   - A removal isn't called finished until its file is written. If storage is down, the worker tries again.
+   - The list is kept apart from the bucket it protects against losing: its own bucket or folder, with its own settings (`REMOVAL_LIST_…`). In production the API refuses to start if both are the same place.
 
 The buyer's record itself stays, with no personal details: its stage, source, dates, budget range and sales rep. That is what keeps every figure the same.
 
@@ -228,6 +250,7 @@ The buyer's record itself stays, with no personal details: its stage, source, da
 - **Refused, with the reason in words, while any of these is true:** the buyer still owes on a sale; we hold money of theirs; a payment is waiting to be checked; a refund is due; an inspection or group day is still ahead; an import or chat with them is being worked on. The screen lists each with a link to settle it.
 - **A buyer who owes** and asks for removal: the company may refuse while the debt stands (the contract and a legal claim). "Asked not to be contacted" is offered instead.
 - **Afterwards, money can still be corrected.** If a bank later takes back a payment, the Owner reverses it as usual, on "Removed buyer". The confirmation screen says that they could then no longer call the person.
+- **If a reversal makes a removed buyer owe money (correction 5),** Collections shows the debt under "Removed buyer", nothing offers to message or call them, and the Owner is pointed to the locked record if there is one.
 - **The same person enquiring later is a new buyer.** Their number is free, and nothing joins the two records.
 - **A buyer already hidden with today's "Remove buyer"** still has every detail in the database: that button only hides. Settings → "Removed buyers" lists them, so their details can be removed too.
 
@@ -236,9 +259,27 @@ The buyer's record itself stays, with no personal details: its stage, source, da
 > **Remove Amaka Obi's personal details?**
 > Their name, phone number, notes, messages, chats and calls will be removed for good. We can't bring them back.
 > Their sales and payments stay, as "Removed buyer". No balance or figure changes.
-> *(if money was confirmed)* The law asks you to keep a customer's identity for 5 years. We keep the name, number and receipt photos locked until 14 March 2031, then erase them.
+> *(if money was confirmed)* We keep the name, number and receipt photos locked until 14 March 2031, because the law may ask you for them. Then we erase them.
+> If you import an old spreadsheet or chat again, their details come back. Notes about other buyers that mention them aren't changed.
 > Not reached by this: files you downloaded, receipts and messages already on somebody's phone, and WhatsApp itself. Delete those yourself.
 > Type **Amaka Obi** to confirm.
+
+(Corrections 2 and 5: the law is never stated as a fact on the screen, and the two limits are said.)
+
+### E4a. A removed buyer isn't a deleted buyer (correction 4)
+
+The metrics leave out every buyer with `isDeleted` (`src/metrics/salesFacts.ts`, `src/metrics/sources.ts`), so setting it would lower Enquiries and other past figures. **Removal sets `removedAt` alone and never changes `isDeleted`.** The soft-delete filter therefore doesn't hide a removed buyer, and each read says what it does. Each line has its test:
+
+| Read | What a removed buyer is there |
+| --- | --- |
+| Buyers, and its counts of people to work on; the buyers download | Not shown |
+| Today; reminders; drafted messages; AI reads | Not shown, never offered |
+| Search; every buyer picker; group day invitations | Not found, not offered |
+| A buyer's own page, notes, calls, chats, inspections | "Not found", for everyone |
+| Sales, payments, Collections; the sales and payments downloads | "Removed buyer", with no link to contact them |
+| Past group days; the activity log | "Removed buyer" |
+| Receipts and statements | "Name removed at the buyer's request" |
+| Every Phase 7 figure about the past | Still counted |
 
 ### E5. Every place a buyer's details are kept
 
@@ -287,6 +328,8 @@ Other tests: every balance, sale, statement total and Phase 7 figure is the same
 
 **One figure will change, and should.** "Overdue follow-ups" counts follow-ups waiting now, so a removed buyer's follow-up leaves it. Figures about the past don't change.
 
+**Files are opened, not searched as bytes (correction 5).** A word inside a compressed file can't be found by looking at its bytes, so spreadsheets, zips and PDFs are opened and their text is read. For photos, the test checks that the file itself is gone or locked. The test is shown to fail when one file is left behind on purpose, and when a new text field isn't in the list.
+
 ### E7. Why the timeline must allow a change
 
 Today the app's database user can only read and add to the timeline. Notes, calls and chats are personal words, so they must be overwritten. (Our own documents disagree: 07 §11 says a timeline's words are removed on request, 07 §12 says that never needs a new right. §12 is wrong and is corrected in this part.)
@@ -303,6 +346,8 @@ Today the app's database user can only read and add to the timeline. Notes, call
 Both are in today's app and belong to this part:
 - **An import's original files are never erased,** and the trial run keeps every name and phone. Decision D11 (doc 09) says only the created records and totals stay after 90 days. Fix: files erased 30 days after the import ends (when undo ends too), the trial run's names cleared with the rows at 90 days.
 - **A receipt photo uploaded but never used** has no end date. Fix: erased after 30 days.
+- **Both limits also apply to files that are already stored (correction 5):** the daily job finds them by their own dates, not by a date written on upload.
+- **The import screen says** that the originals are erased 30 days after the import ends, so the company should keep its own copy.
 
 ### E9. For the lawyer
 
@@ -311,6 +356,8 @@ Both are in today's app and belong to this part:
 3. May the money record keep a bank reference or a typed reason that happens to hold a name?
 4. How soon must a request be finished, and what must the buyer be told?
 5. The agreement between us and each company, the privacy notice, and data stored in Europe (the Act, s.41–43).
+6. **Does the developer need its customers' identity documents, and a registration with SCUML** (the EFCC's money-laundering unit)? (Correction 3.)
+7. **Does Estapath have any duty of its own** under the Money Laundering Act? (Correction 3.)
 
 ## F. Private files in the cloud (f)
 
@@ -320,7 +367,7 @@ Prices read 29 December 2026: [R2](https://developers.cloudflare.com/r2/pricing/
 
 | | Cloudflare R2 | S3, Ireland | S3, Cape Town |
 | --- | --- | --- | --- |
-| Storage, a GB a month | $0.015 ($0.0185 for accounts opened from 1 January 2027) | $0.023 | $0.0274 |
+| Storage, a GB a month | $0.015 until 15 March 2027, then $0.0185 (correction 12) | $0.023 | $0.0274 |
 | Reading out, a GB | **free** | charged | $0.154 after the first 100 GB |
 | 1,000 saves / 1,000 reads | $0.0045 / $0.00036 | $0.005 / $0.0004 | $0.006 / $0.0004 |
 | Free each month | 10 GB, 1 million saves, 10 million reads | – | – |
@@ -329,11 +376,11 @@ Prices read 29 December 2026: [R2](https://developers.cloudflare.com/r2/pricing/
 
 **R2, in its EU jurisdiction. The reviewer's recommendation is right.** It is cheaper, and distance from Nigeria doesn't matter here because a phone never talks to it: the API does (F2). What matters is the distance from the API, and both are in Europe (L1). At 50 companies with 200 photos a month each (about 3 GB a month), a year of files costs under $1 a month.
 
-**Open it before 1 January 2027** to get the lower storage price. At our size the difference is cents, so don't hurry for it.
+**The date it is opened doesn't matter (correction 12).** Cloudflare's page: a subscription started before 1 January 2027 also moves to $0.0185 on 15 March 2027. At our size the difference is cents.
 
 ### F2. How a file is read
 
-**Through the API, as today. No links to storage at all.** This changes Q9 and D7, which said links that last 5 minutes.
+**Through the API, as today. No links to storage at all.** Approved (question 3). Q9, D7, the spec (§5) and doc 06, which spoke of links that last 5 minutes, are changed to say so.
 
 | | Through the API (chosen) | A link of 5 minutes |
 | --- | --- | --- |
@@ -342,7 +389,12 @@ Prices read 29 December 2026: [R2](https://developers.cloudflare.com/r2/pricing/
 | Storage's address | Never seen by a browser | Seen |
 | Cost | The file passes through our server; the largest is a few MB | Lighter on our server |
 
-So: how long does a link last? There is none. Files are answered with `no-store`, as now. The published estate page's photos also go through the API, as now.
+So: how long does a link last? There is none. The published estate page's photos also go through the API, as now.
+
+**Correction 9.**
+- **This section first said that every file is answered with `no-store`. That wasn't so:** the picture of an imported row (`src/importBatch/controller.ts`) was kept by the browser for 10 minutes. Anything that can show a buyer's details becomes `no-store`. The estate's own photos keep their short caching.
+- **Reading files must not slow the rest.** Measured on the cloud adapter: a receipt photo and the largest allowed file, one at a time and ten at once, with ordinary requests beside them. An ordinary request stays within 300 ms for 95 of 100. If a whole file held in memory is the problem, it is sent in pieces.
+- **Tested:** a store that is slow, one that is down, and one that stops halfway through a file.
 
 ### F3. The adapter
 
@@ -374,7 +426,7 @@ So: how long does a link last? There is none. Files are answered with `no-store`
 
 **One new collection, `buyerremovals`:** the buyer's id, who asked and when, the step reached, a heartbeat for the worker, when it finished, and (E1) the locked name, number, senders and photo ids with the day they are erased.
 
-**New fields:** `buyers.removedAt`; `buyers.anonymisedAt` was planned in 07 and is not needed beside it. Market file: `identityRecordYears`. No old record needs changing.
+**New fields:** `buyers.removedAt`; `buyers.anonymisedAt` was planned in 07 and is not needed beside it. Market file: `identityRecordYears`, not set for Nigeria (correction 1). No old record needs changing.
 
 | New index | Why |
 | --- | --- |
@@ -411,7 +463,9 @@ So: how long does a link last? There is none. Files are answered with `no-store`
 | A file is never public | An unsigned read is refused, on both adapters; another company's rep gets "not found" |
 | Production never uses the folder | Start-up refuses |
 | The log shows the amount and its content is untouched | The page's words; the stored event compared before and after |
-| Every new read uses an index | The query budgets; `KNOWN_SCANS` becomes empty |
+| Every new read uses an index | The query budgets; `KNOWN_SCANS` is empty at the end of 8.1 (correction 11). Search's budgets of 12 and 7 are accepted as first measurements |
+| Each read treats a removed buyer as E4a says | One test for each line of E4a |
+| Three states of `identityRecordYears` | Not set: refused in words. 0: nothing kept. 5: the locked record |
 
 ## J. The slices, in build order (j)
 
@@ -476,12 +530,13 @@ Monthly prices for one production server and one staging server, with the databa
 | | A. AWS Lightsail, Frankfurt (recommended) | B. Render, Frankfurt | C. AWS EC2, Cape Town |
 | --- | --- | --- | --- |
 | What it is | A plain server running the same Docker files as today | A service that runs containers for you | As A, in South Africa |
-| At launch | 2 × $24 (2 processors, 4 GB) + Atlas Flex $8–30 = **$56–78** | 2 × $85 + Flex = **$178–200** | 2 × $32 + Flex = **$71–93**, plus disks |
-| At 50 companies | $44 + $24 + staging $24 + Atlas M10 $57 + alerts $26 + email $20 = **about $195** | about **$360** | about **$230**, plus $0.154 a GB sent after 100 GB |
+| At launch, with a database for staging too (correction 13) | 2 × $24 (2 processors, 4 GB) + 2 × Atlas Flex $8–30 = **$64–108** | 2 × $85 + 2 × Flex = **$186–230** | 2 × $32 + 2 × Flex = **$80–124**, plus disks |
+| At 50 companies | $44 + $24 + staging $24 + Atlas M10 $57 + staging's Flex $8–30 + alerts $26 + email $20 = **about $205–225** | about **$370–390** | about **$240–260**, plus $0.154 a GB sent after 100 GB |
 | Same region as the database | Yes | Yes (Frankfurt) | Yes |
 | Looking after it | Ours: updates, certificates | Theirs | Ours |
 
 - **A is recommended:** the lowest price that keeps the server and database in one place, and the same files already tested here. **The size at 50 companies is a guess until the load test, so every total in that row is an estimate.** Prices are read again on the day you open the account.
+- **Atlas (correction 13).** $57 for M10 is MongoDB's price in Virginia; the Frankfurt price is read in 8.3. **Flex stops at 500 operations a second and 5 GB** ([its limits](https://www.mongodb.com/docs/atlas/reference/flex-limitations/)). The load test (L5) runs on the same Atlas tier that we launch on.
 - **Not chosen:** Hetzner (cheapest, but about 80 ms further from here, and not in Atlas's own data centre), Fly.io (its Johannesburg site is closing), Railway and DigitalOcean (dearer or no nearer).
 - Sources: [Lightsail](https://aws.amazon.com/lightsail/pricing/), [Render](https://render.com/pricing), [EC2](https://aws.amazon.com/ec2/pricing/on-demand/), [Atlas](https://www.mongodb.com/pricing).
 
@@ -510,7 +565,7 @@ Monthly prices for one production server and one staging server, with the databa
 
 ## L5. The load test
 
-On staging only. Set now, before the test:
+On staging only, on the same Atlas tier that we launch on (correction 13). Set now, before the test:
 
 | | |
 | --- | --- |
@@ -541,12 +596,13 @@ The second is the plan. **Making them private is worth deciding before launch:**
 
 | | What | Cost | How long | Needed by | Start |
 | --- | --- | --- | --- | --- | --- |
-| 1 | **A registered company (CAC)**, if there isn't one. Meta, the bank and the lawyer all ask for it | CAC's fees | Not checked | 9 | **Now** |
+| 1 | **A registered company (CAC)**, if there isn't one. Meta, the bank and the lawyer all ask for it | About ₦20,000 to ₦24,000 in fees for ₦1 million share capital, without an agent (Legit.ng's 2026 guide, given by the owner; confirm with CAC) | Not checked | 9 | **Now** |
 | 2 | **A domain** (.com.ng about ₦6,000–7,000 a year, .ng about ₦13,000–15,000; 2026 listings, confirm with the registrar) | as shown | Same day | 8.2, 8.3, 9 | **Now** |
 | 3 | **A lawyer** who knows data protection: E9's questions, the privacy notice, terms, the agreement with each company | Ask for a quote | Weeks | 8.1's E1 answer; the rest before launch | **Now** |
-| 4 | **Meta Business account and business verification** (company papers, the domain, a phone) | Free | Meta gives no time; others report up to 14 working days | 9 | **Now**, when 1 and 2 are ready |
-| 5 | A one-page website on the domain, with a privacy page. Meta and Google both look for it | Hosting only | We build it in 8.2 | 8.2, 9 | After 2 |
-| 6 | Meta permissions, after 4: WhatsApp (`whatsapp_business_messaging`, `whatsapp_business_management`) and Lead Ads (`leads_retrieval`, `ads_management`, `pages_show_list`, `pages_read_engagement`, `pages_manage_ads`, `pages_manage_metadata`). Each needs a video of the working app | Free to ask. WhatsApp is paid per message delivered | Meta gives no time | 9 | When Phase 9 works in test |
+| 4 | **A live one-page website on the domain, with a privacy page (correction 14: before Meta).** Reviewers look for the same name, address and phone as on the company papers. Its words are written: [one-page-website.md](../launch/one-page-website.md), with your company's details left blank | Hosting only | Fill in the blanks after 1 and 2 | 9, 8.2 | **Now**: your details |
+| 5 | **Meta Business account and business verification** (company papers, the domain, the website, a phone) | Free | Meta gives no time; others report up to 14 working days | 9 | When 1, 2 and 4 are ready |
+| 5a | **Access verification as a Tech Provider: no longer asked for.** The owner listed it (correction 14). [Meta's page](https://developers.facebook.com/docs/development/release/access-verification), read 29 December 2026, now opens with "Access Verification is no longer required" and points to a notice of 9 October 2026. It used to take about 5 days. Read it again when Phase 9 starts | – | – | 9 | Nothing to do |
+| 6 | Meta permissions (app review), after 5: WhatsApp (`whatsapp_business_messaging`, `whatsapp_business_management`) and Lead Ads (`leads_retrieval`, `ads_management`, `pages_show_list`, `pages_read_engagement`, `pages_manage_ads`, `pages_manage_metadata`). Each needs a video of the working app. For WhatsApp, [Meta asks for two](https://developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/get-started-for-tech-providers): a message sent from our app and received in WhatsApp, and a message template being created (correction 14). **Each developer adds their own payment card for WhatsApp** | Free to ask. WhatsApp is paid per message delivered | Meta gives no time | 9 | When Phase 9 works in test |
 | 7 | A phone number for WhatsApp that isn't used in the WhatsApp app | A SIM | Same day | 9 | Later |
 | 8 | Registering with the Data Protection Commission as an organisation of "major importance", and an audit filing if the numbers ask for it | ₦10,000 (200–1,000 people in 6 months), ₦100,000 (1,000–5,000), ₦250,000 (over 5,000) a year (GAID 2025) | Within 6 months of reaching it (the Act, s.44) | Launch | Ask the lawyer |
 | 9 | Hosting: an AWS account with two-factor sign-in | $48 a month at launch (L1) | Same day; a new account may wait for a check | 8.3 | At 8.3 |
@@ -554,25 +610,28 @@ The second is the plan. **Making them private is worth deciding before launch:**
 | 11 | Cloudflare account and an R2 bucket, EU jurisdiction (fixed when it is made) | Free to 10 GB | Same day; asks for a card | 8.3 | At 8.3 |
 | 12 | Email sending (Resend) and the domain's records | Free to 3,000 a month, 100 a day; then $20 ([Resend](https://resend.com/pricing)) | Hours after the domain | 8.3 | After 2 |
 | 13 | Sentry, EU region, and an outside uptime check | Free, then $26–29 a month | Same day | 8.3 | At 8.3 |
-| 14 | Google Cloud project and consent screen (Part 8.2) | Free | Minutes, or 2–3 working days | 8.2 | After 2 and 5 |
+| 14 | Google Cloud project and consent screen (Part 8.2) | Free | Minutes, or 2–3 working days | 8.2 | After 2 and 4 |
 | 15 | **A person or firm for the security review** | Ask for quotes from two or three | Weeks to book | 8.3 | Ask in 8.2 |
 | 16 | GitHub settings: private or public, a paid plan or not, required checks (L6) | L6 | Same day | 8.3 | At 8.3 |
 | 17 | Anthropic: the production key, a spending limit, and its data terms read by the lawyer | By use | Same day | Launch | At 8.3 |
 | 18 | A real iPhone, a real Android phone, an MTN and an Airtel line, for an hour | – | – | 8.3 | At 8.3 |
 | 19 | One real developer who will set up a company at a desk, timed | – | – | 8.2 | Ask in 8.2 |
 
-**So start four things now: the company papers, the domain, the lawyer, and Meta's business verification.** Everything else can wait for its part.
+**So start four things now: the company papers, the domain, the lawyer, and your details for the one-page website.** Meta's business verification follows as soon as the website is live. Everything else can wait for its part.
 
 Sources: Meta [business verification](https://developers.facebook.com/docs/development/release/business-verification/), [WhatsApp prices](https://developers.facebook.com/docs/whatsapp/pricing); domain prices from [Rio Times](https://www.riotimesonline.com/nira-cheaper-ng-domain-costs-trademark-alerts-2026/) and [MokoHost](https://mokohost.com/blog/cheapest-ng-com-ng-domain-registration-nigeria), which are not the registry's own.
 
-# N. Questions for you
+# N. The questions, answered by the owner (29 December 2026)
 
-Each has my recommendation. If you approve without answering, I build the recommendation.
+| | Question | Answer |
+| --- | --- | --- |
+| 1 | A buyer who paid: keep a small locked identity record (E1)? | **Yes, with correction 1:** refused in production until a lawyer has answered |
+| 2 | Replace axios and tailwind-merge (A3)? | **Yes, with corrections 6 and 7.** The goal stays 6.0 s |
+| 3 | Read private files through the API, with no links (F2)? | **Yes, with correction 9** |
+| 4 | Atlas Flex for the first companies, M10 before several are paying (L3)? | **Yes, for the plan.** Confirmed again in 8.3, after the load test |
+| 5 | Make both repositories private before launch (L6)? | **Yes, in 8.3.** No GitHub setting changes now: the reviewer's access is set up first |
 
-| | Question | I recommend | Needed for |
-| --- | --- | --- | --- |
-| 1 | **A buyer who paid: keep a small locked identity record for 5 years** (E1)? Your rule was to remove everything at once; the Money Laundering Act may forbid that | **Yes.** If the lawyer says the law doesn't apply, one number becomes 0 | 8.1 |
-| 2 | **Replace axios and tailwind-merge** (A3, steps 5 and 6)? They come from your reference project. Together they are 30 KB, about 0.6 s of every first visit on slow 3G | **Yes.** Without it "A buyer" lands near 6.4 s, and the goal becomes 6.6 s | 8.1 |
-| 3 | **Read private files through the API, with no links** (F2)? Q9 and D7 said links of 5 minutes | **Yes.** It closes at once after a removal | 8.1 |
-| 4 | **Atlas Flex at launch, which can lose up to a day's work in a disaster,** or M10 for about $30 to $50 a month more (L3)? | **Flex for the first companies,** M10 before several are paying | 8.3 |
-| 5 | **Make both repositories private** before launch (L6)? | **Yes** | 8.3 |
+# O. What the build changed in this design
+
+Written while building; each with its reason.
+

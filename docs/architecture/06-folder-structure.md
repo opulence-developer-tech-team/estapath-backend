@@ -65,7 +65,7 @@ estapath-backend/
     │   ├── date.ts                   # time zones, calendar due dates, quiet hours
     │   ├── email.ts  template.ts     # as onaaga
     │   ├── upload.ts                 # (P4) multer, MIME sniffing, size limits
-    │   ├── storage.ts                # (P4) S3-compatible / local adapters, presigned URLs
+    │   ├── storage.ts                # (P4) S3-compatible / local adapters, read only through the API
     │   └── secretBox.ts              # (P9) encrypt tokens at rest
     ├── scripts/
     │   ├── seed.ts                   # grows each phase (§11 seed complete from P4)

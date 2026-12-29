@@ -38,7 +38,7 @@ The three mandatory questions from Section 0:
 | Q6 | Staff email provider | Verification, invitations, password reset | Same as onaaga: Gmail SMTP in development, ZeptoMail in production, Resend fallback. Needs a sending domain |
 | Q7 | LLM provider and model | Cost and quality of every AI feature | Anthropic Claude behind the `llm` provider interface, chosen by env vars (`LLM_PROVIDER`, `LLM_MODEL`); default model `claude-opus-5-5` for every AI task, with structured outputs validated by Zod and image input for receipts and ledger photos. Using a cheaper model for bulk extraction is your call; the interface allows one model per task through config |
 | Q8 | Logging format | Spec: JSON logs, masked phones, no bodies at info level | Keep `Logging.info/warn/error`; JSON in production, coloured text in development; `mask()` for phones and emails; message bodies and receipt text only at debug level |
-| Q9 | File storage | Receipts and ledger photos are private | S3-compatible private bucket (Cloudflare R2 or AWS S3), presigned URLs valid 5 minutes, issued only after an organisation check; local folder in development. Not Cloudinary |
+| Q9 | File storage | Receipts and ledger photos are private | S3-compatible private bucket (Cloudflare R2, EU), read only through the API after an organisation check; no links to storage. Local folder in development. Not Cloudinary. (Changed by the owner on 29 December 2026, doc 18 §F2; it first said links that last a few minutes) |
 | Q10 ★ | Test tools (neither reference codebase has tests) | Every slice needs tests; transactions need a replica set | Backend: Vitest + Supertest + `mongodb-memory-server` replica set. Frontend: Playwright end-to-end tests at a 390 px phone viewport, plus Vitest for utilities |
 
 ## B. Accounts, roles and tenancy
@@ -79,7 +79,7 @@ The three mandatory questions from Section 0:
 | Q32 | Stage moves | Reps move buyers freely between the early stages (with a system event). `Purchased` is set when a sale is created; `Paying instalments` and `Fully paid` follow the ledger automatically; `Lost` requires a reason |
 | Q33 | "The right rep" for new leads | Campaign's assigned rep if set, otherwise round-robin among active reps, otherwise the owner. Configurable per organisation |
 | Q34 | Duplicates on manual entry | Same phone in the organisation: show the existing buyer and stop (unique index). Similar name without phone match: warn only. Cross-channel merge suggestions arrive in Phase 11 |
-| Q35 | Deleting buyers | Owner/Admin soft delete only; personal-data deletion requests anonymise the buyer and related personal fields, keep financial records |
+| Q35 | Deleting buyers | Owner/Admin soft delete only; personal-data deletion requests anonymise the buyer and related personal fields, keep financial records. (29 December 2026, doc 18 §E: how, and refused in production for a buyer who paid until a lawyer has answered) |
 | Q36 | What counts as an enquiry in metrics | A buyer's `enquiredAt` (first contact) when the source is not `import`; imported buyers count only if the import gives a past enquiry date, and never in the period they were imported |
 | Q37 | Inspections phase (review A7) | Phase 3 |
 | Q38 | Stage 1 reminder drafts (review A8) | Same eligibility rules as automated reminders |
