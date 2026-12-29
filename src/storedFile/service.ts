@@ -65,6 +65,17 @@ class StoredFileService {
     return payments.map((payment) => ({ ...(visible.has(String(payment._id)) && { paymentId: String(payment._id) }), amountMinor: payment.amountMinor, currency: payment.currency, paidAt: payment.paidAt }));
   }
 
+  // The bytes go and the record says so; a file already gone counts as gone,
+  // so this can be repeated (13 §4.6).
+  public async purge(fileId: Types.ObjectId) {
+    const file = await StoredFile.findById(fileId).select("storageKey purgedAt purpose").lean();
+    if (!file || file.purgedAt) return;
+    // Old receipts are made again with it (17 §A4).
+    if (file.purpose === StoredFilePurpose.CompanyLogo) throw new Error("A company's logo is never erased.");
+    await storageUtil.remove(file.storageKey);
+    await StoredFile.updateOne({ _id: fileId, purgedAt: { $exists: false } }, { $set: { purgedAt: new Date() } });
+  }
+
   // A receipt this user may see, or 404 (another organisation's id, or a
   // rep's look at a receipt that isn't theirs, answers the same).
   public async receiptFor(user: IUser, fileId: Types.ObjectId | string) {
@@ -94,6 +105,7 @@ class StoredFileService {
     const file = await StoredFile.findById(fileId).lean<IStoredFile>();
     const mine = file && (user.role === Role.OwnerAdmin || String(file.uploadedBy) === String(user._id));
     if (!file || file.purpose !== StoredFilePurpose.Receipt || !mine) throw new AppError(404, RECEIPT_NOT_FOUND);
+    if (file.purgedAt) throw new AppError(410, "This photo is no longer kept, because no payment was recorded with it for 30 days. Add it again.");
     return file;
   }
 }

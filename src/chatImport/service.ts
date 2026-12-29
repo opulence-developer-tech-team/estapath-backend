@@ -19,6 +19,7 @@ import { IOrganization } from "../organization/interface";
 import { marketConfig } from "../config/market";
 import { DateOrder } from "../importBatch/enum";
 import { StoredFile } from "../storedFile/entity";
+import { storedFileService } from "../storedFile/service";
 import { ScanStatus, StoredFilePurpose } from "../storedFile/enum";
 import { STORED_FILE_LIMITS } from "../storedFile/constants";
 import { storageUtil } from "../utils/storage";
@@ -112,13 +113,8 @@ class ChatImportService {
     return bytes ? (JSON.parse(bytes.toString("utf8")) as IStoredChat) : null;
   }
 
-  // The bytes go and the record says so; a missing object counts as gone
-  // (repeatable, 13 §4.6).
   public async purgeFile(fileId: Types.ObjectId) {
-    const file = await StoredFile.findById(fileId).select("storageKey purgedAt").lean();
-    if (!file || file.purgedAt) return;
-    await storageUtil.remove(file.storageKey);
-    await StoredFile.updateOne({ _id: fileId, purgedAt: { $exists: false } }, { $set: { purgedAt: new Date() } });
+    return storedFileService.purge(fileId);
   }
 
   // ---- loading, with the buyer's scope -----------------------------------------

@@ -48,6 +48,8 @@ import { aiLimitService } from "../ai/limits";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { storageUtil } from "../utils/storage";
+import { storedFileService } from "../storedFile/service";
+import Logging from "../utils/loggin";
 import { requestContext } from "../utils/requestContext";
 import { moneyUtil } from "../utils/money";
 import { AppError } from "../utils/error";
@@ -424,10 +426,25 @@ class ImportBatchService {
     if (FINISHED.includes(batch.status)) throw new AppError(409, "This import can't be abandoned now.");
     this.requireIdle(batch);
     batch.status = ImportBatchStatus.Abandoned;
+    // The names in its trial run; its rows go in 7 days (09 §7.2).
+    batch.dryRun = undefined;
+    batch.notice = undefined;
     await batch.save();
+    await this.purgeFiles(batch);
     await ImportRow.updateMany({ batchId: batch._id }, { $set: { purgeAt: new Date(Date.now() + config.import.abandonedDays * DAY_MS) } });
     await this.audit(AuditAction.ImportAbandoned, batch, {});
     return batch;
+  }
+
+  // Given up: its file goes at once, as the screen says. If the store is down,
+  // the clean-up does it (storedFile/retention.ts).
+  private async purgeFiles(batch: IImportBatch) {
+    try {
+      for (const { fileId } of batch.files) await storedFileService.purge(fileId);
+      await ImportBatch.updateOne({ _id: batch._id }, { $set: { filesPurgedAt: new Date() } });
+    } catch (error) {
+      Logging.error(`Import ${batch.code}: its file could not be erased yet; the clean-up will: ${(error as Error).message}`);
+    }
   }
 
   public async audit(action: AuditAction, batch: IImportBatch, details: Record<string, unknown>) {

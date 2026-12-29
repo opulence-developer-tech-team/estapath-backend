@@ -176,6 +176,8 @@ const config = {
     },
     // A receipt photo; larger uploads are refused (413).
     receiptMaxBytes: Number(getEnv("RECEIPT_MAX_BYTES", String(5 * 1024 * 1024))),
+    // A receipt photo no payment was recorded with (18 §E8).
+    unusedReceiptDays: 30,
     // An estate photo as uploaded (phones take 3-8 MB); larger is refused (413).
     photoMaxBytes: Number(getEnv("PHOTO_MAX_BYTES", String(12 * 1024 * 1024))),
   },
@@ -255,6 +257,7 @@ const config = {
     readerConcurrency: 4,
     photoConcurrency: 3,
     // Decisions D6 and D11; abandoned batches' rows after 7 days (09 §7.2).
+    // The original files go when undo ends too (18 §E8).
     undoDays: 30,
     rowsKeptDays: 90,
     abandonedDays: 7,

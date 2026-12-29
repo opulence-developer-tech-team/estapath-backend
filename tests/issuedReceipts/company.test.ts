@@ -146,11 +146,12 @@ describe("company details on receipts (17 §A4)", () => {
       "importBatch/service.ts", // its own upload that failed
       "organization/logo.ts", // its own upload that failed: no record was made
       "scripts/walkthroughReset.ts", // the walkthrough's receipts, imports, chats and photos, by purpose
-      "storedFile/service.ts", // its own upload that failed
+      "storedFile/service.ts", // its own upload that failed; purge(), which refuses a logo (retention.test.ts)
     ]);
     const reset = fs.readFileSync(path.join(root, "scripts/walkthroughReset.ts"), "utf8");
     expect(reset).not.toContain("CompanyLogo");
     const purging = files.filter((name) => /purgedAt: new Date/.test(fs.readFileSync(path.join(root, name), "utf8")));
-    expect(purging).toEqual(["chatImport/service.ts"]);
+    // One place marks a file erased, and it refuses a logo.
+    expect(purging).toEqual(["storedFile/service.ts"]);
   });
 });

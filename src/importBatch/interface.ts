@@ -190,6 +190,8 @@ export interface IImportBatch extends Document {
   undoneBy?: Types.ObjectId;
   undoneAt?: Date;
   undoReason?: string;
+  filesPurgedAt?: Date;
+  namesPurgedAt?: Date;
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;

@@ -108,6 +108,9 @@ const importBatchSchema = new Schema<IImportBatch>(
     undoneBy: { type: Schema.Types.ObjectId, ref: "User" },
     undoneAt: Date,
     undoReason: { type: String, maxlength: 300 },
+    // Kept for a time only (18 §E8): the original files, then the names in the trial run.
+    filesPurgedAt: Date,
+    namesPurgedAt: Date,
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true, immutable: true },
   },
   { timestamps: true, minimize: false }
