@@ -79,8 +79,12 @@ export const lineFor = (row: IDailyRow, { reason, inspection, hasCame }: IDailyR
       return debtLine(row, context);
     case DailyReason.NoNextStep: {
       if (buyer.nextAction) return `No date set for: ${buyer.nextAction}`;
-      const at = buyer.lastContactAt ?? buyer.enquiredAt;
+      // A visit they came to since the last contact is what happened last.
+      const { lastCameAt } = row;
+      const hasCome = lastCameAt && (!buyer.lastContactAt || lastCameAt > buyer.lastContactAt);
+      const at = hasCome ? lastCameAt : (buyer.lastContactAt ?? buyer.enquiredAt);
       const ago = daysAgo(at, context);
+      if (hasCome) return `No next step. Came on ${words.dayOf(at, context.now, context.timeZone)}${ago < 2 ? "" : ` (${words.days(ago)} ago)`}`;
       const day = ago < 2 ? relativeDay(at, context) : `${words.dayOf(at, context.now, context.timeZone)} (${words.days(ago)} ago)`;
       return buyer.lastContactAt ? `No next step. Last contact ${day}` : `No next step. Enquired ${day}, not contacted yet`;
     }

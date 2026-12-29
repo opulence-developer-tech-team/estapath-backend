@@ -68,6 +68,8 @@ export interface IDailyFacts {
   inspections: DailyInspection[];
   // Came to a group day, and nobody has written how it went (17 §B4).
   came?: DailyInspection[];
+  // The last visit they came to, for the words of "No next step".
+  lastCameAt?: Date;
   debts: IDailyDebt[];
   contacts: IDailyContact[];
 }
@@ -94,6 +96,7 @@ export interface IDailyRow {
   remindersSent: number;
   // The last call nobody answered, when nothing has reached the buyer since.
   missedCallAt?: Date;
+  lastCameAt?: Date;
 }
 
 export interface IDailyListResult {

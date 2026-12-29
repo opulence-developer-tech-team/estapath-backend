@@ -16,6 +16,8 @@ interface IDay {
 }
 
 const isOpenStage = (buyer: DailyBuyer) => OPEN_STAGES.includes(buyer.stage);
+// By their own record alone; a visit ahead is a next step too (15 §2.3).
+export const mayNeedNextStep = (buyer: DailyBuyer) => Boolean(buyer.assignedUserId) && isOpenStage(buyer) && !buyer.nextActionAt && !buyer.optedOut;
 const dateNumber = (date: string) => Number(date.replaceAll("-", ""));
 const reached = (contact: IDailyContact) => contact.kind !== ContactKind.MissedCall;
 
@@ -166,10 +168,11 @@ export const buildDailyList = (facts: IDailyFacts[], now: Date, timeZone: string
       debts: shownDebts,
       remindersSent,
       missedCallAt: lastMissedCall(contacts),
+      lastCameAt: fact.lastCameAt,
     });
     if (reasons.length) result.rows.push(rowOf(reasons));
     else if (waiting) result.laterToday.push(rowOf([waiting]));
-    else if (buyer.assignedUserId && isOpenStage(buyer) && !buyer.nextActionAt && !buyer.optedOut && !visitAhead) {
+    else if (mayNeedNextStep(buyer) && !visitAhead) {
       // Longest since the last contact, or since they enquired.
       result.noNextStep.push(rowOf([{ reason: DailyReason.NoNextStep, order: [(buyer.lastContactAt ?? buyer.enquiredAt).getTime(), 0] }]));
     }

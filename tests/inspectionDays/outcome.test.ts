@@ -12,6 +12,7 @@ import { IPublicInspection } from "../../src/inspection/interface";
 import { IPublicDayPage } from "../../src/inspectionDay/interface";
 import { SystemEvent } from "../../src/timeline/entity";
 import { SystemEventType } from "../../src/timeline/enum";
+import { words } from "../../src/utils/words";
 import { inviteSalesRep, newAgent, signedInPlatformAdmin, signUpVerified } from "../helpers/api";
 import { asOrganization } from "../helpers/context";
 import { at, id as fixtureId, ZONE } from "../dailyList/dataset";
@@ -126,6 +127,41 @@ describe("how it went, written after the mark (§B4)", () => {
     expect(await missing()).toBe(before);
     ok(await write(visit.id, { notes: "Three weeks later" }), 200);
     expect(await missing()).toBe(before - 1);
+  });
+});
+
+// 29 December 2026: the row said "Enquired today, not contacted yet" about a
+// buyer who had just been to the estate.
+describe("No next step names the visit they came to", () => {
+  const plannedFor = async (buyerId: string) => (ok(await ada.get("/api/v1/daily-list"), 200).noNextStep.rows as IPublicDailyRow[]).find((row) => row.buyer.id === buyerId)?.line;
+  const opened = async (buyerId: string) => ok(await ada.get(`/api/v1/daily-list/buyers/${buyerId}`), 200).row.line as string;
+  const day = (when: Date) => words.dayOf(when, new Date(), "Africa/Lagos");
+  const move = (visitId: string, ago: number) => {
+    const when = new Date(Date.now() - ago * DAY_MS);
+    return inOrg(() => Inspection.updateOne({ _id: visitId }, { $set: { scheduledAt: when, statusChangedAt: when } })).then(() => when);
+  };
+
+  it("on the list and in the opened row, today and long after; a later contact is named instead", async () => {
+    const { id, visit } = await came("Gozie Ani");
+    ok(await write(visit.id, { interestLevel: "medium" }), 200);
+    const today = `No next step. Came on ${day(new Date())}`;
+    expect([await plannedFor(id), await opened(id)]).toEqual([today, today]);
+    // Order, first contact and every figure are as they were: nothing is saved.
+    expect((await inOrg(() => Buyer.findById(id).lean()))!.lastContactAt).toBeUndefined();
+
+    const old = `No next step. Came on ${day(await move(visit.id, 40))} (40 days ago)`;
+    expect([await plannedFor(id), await opened(id)]).toEqual([old, old]);
+    ok(await ada.post(`/api/v1/buyers/${id}/calls`).send({ direction: "outbound", outcome: "answered", startedAt: new Date().toISOString() }));
+    expect([await plannedFor(id), await opened(id)]).toEqual(["No next step. Last contact today", "No next step. Last contact today"]);
+  });
+
+  it("not a visit they missed, nor one that was cancelled", async () => {
+    const { id } = await came("Hauwa Bello");
+    ok(await ada.post(`/api/v1/inspection-days/${dayId}/buyers/${id}/undo`).send({ seen: "completed" }));
+    ok(await ada.post(`/api/v1/inspection-days/${dayId}/marks`).send({ buyerId: id, mark: "did_not_come", seen: "scheduled", tappedAgoMs: 0 }));
+    // Past the 14 days in which a buyer is new.
+    await inOrg(() => Buyer.updateOne({ _id: id }, { $set: { enquiredAt: new Date(Date.now() - 20 * DAY_MS) } }));
+    expect(await plannedFor(id)).toMatch(/^No next step\. Enquired .+, not contacted yet$/);
   });
 });
 

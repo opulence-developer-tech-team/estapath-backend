@@ -89,6 +89,7 @@ Principle 2 of `14`: none is forgotten.
 | Outcome | "Inspection was on 10 Jan. How did it go?" |
 | Inspection tomorrow | "Inspection tomorrow at 10:00 am, Palm Grove" |
 | No next step | "No next step. Last contact 2 Jan (9 days ago)" |
+| No next step, and they came to a visit since the last contact | "No next step. Came on 2 Jan (9 days ago)" (29 December 2026; the order of the list still counts from the last contact or the enquiry) |
 
 A day in another year and more than 180 days away is written with its year
 ("Follow-up was due 2 Jan 2020 (2550 days ago)"); without it, the line reads
