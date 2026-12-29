@@ -126,6 +126,8 @@ export interface IResetCounts {
   importBatches: number;
   importRows: number;
   chatImports: number;
+  // Phase 8.1: the records of removed QA buyers.
+  buyerRemovals: number;
   // Phase 7: earlier months' figures typed by hand, whoever's.
   metricBaselines: number;
   // Phase 7b: receipts made for buyers, and the names on them.

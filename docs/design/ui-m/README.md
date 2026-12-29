@@ -113,7 +113,7 @@ Each placeholder is a `role="status"`, `aria-busy` region with a hidden "Loading
 
 ### Type scale (Inter)
 
-These are Material 3 roles set in Inter, defined as `text-*` tokens in `src/app/globals.css` and known to `cn()` (tailwind-merge), so a size never drops a colour.
+These are Material 3 roles set in Inter, defined as `text-*` tokens in `src/app/globals.css`. `cn()` joins classes and nothing else (Phase 8.1), so a size never drops a colour.
 
 - "Medium" roles use Inter 600 so they show clearly on low-end phone screens.
 - Body small and label small use 12 px, not M3's 11 px. 12 px is the app's existing floor.

@@ -84,6 +84,8 @@ services:
     # Import jobs read the files the API stored (5b): the same folder.
     volumes:
       - ./.data/uploads:/app/.data/uploads
+      # The list of removals outlives the container (18 §E2).
+      - ./.data/removals:/app/.data/removals
     depends_on:
       api:
         condition: service_healthy
@@ -137,7 +139,7 @@ services:
   # cookies, production startup checks, autoIndex off (indexes synced first),
   # JSON logs, and SEED_PASSWORD / ENABLE_TEST_OUTBOX refused. Stop the
   # development stack first (same ports), then:
-  #   docker compose --profile production up --build -d --wait api-production worker-production web-production
+  #   docker compose --profile production up --build -d --wait api-production worker-production web-production proxy-production
   #
   # Demo accounts for the walkthrough come from seed-test-accounts: a
   # one-off development-mode container that seeds the test database and
@@ -167,14 +169,13 @@ services:
     # codes; config refuses the log transport in production unless APP_URL
     # is on localhost.
     command: ["sh", "-c", "node dist/scripts/sync_indexes.js && node dist/server.js"]
-    ports:
-      - "4000:4000"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/v1/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 12
       start_period: 20s
+    # Reached only through the proxy, as in a real production.
     depends_on:
       files:
         condition: service_healthy
@@ -205,9 +206,41 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:4000}
       API_INTERNAL_URL: http://api-production:4000
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/sign-in').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    depends_on:
+      api-production:
+        condition: service_healthy
+
+  # The one door (18 Part A3, correction 8): both servers are behind it, on
+  # the same ports as in development. Nothing else of the stack is published.
+  proxy-production:
+    profiles: [production]
+    build:
+      context: ${FRONTEND_PATH:-../estapath-frontend}
+      target: proxy
+      args:
+        NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:4000}
+    environment:
+      WEB_SERVER: web-production:3000
+      API_SERVER: api-production:4000
+    volumes:
+      - ./config/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
     ports:
       - "3000:3000"
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:4000/api/v1/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
     depends_on:
+      web-production:
+        condition: service_healthy
       api-production:
         condition: service_healthy
 

@@ -53,7 +53,7 @@ The largest shared pieces, all needed on every signed-in page:
 - **Replacing axios with `fetch`:**
   - It would save about 24 KB gzipped.
   - But it means rewriting `useHttp`, its idempotency keys, its retries and its error handling.
-  - Not a "safe gain" for this part. It is noted for a later phase.
+  - Not a "safe gain" for this part. It is noted for a later phase (done in Phase 8.1, 18 §A3).
 - **Caching data that doesn't change** (organisation settings, estates):
   - It is small and comes in the same round trip as other data.
   - A cache would risk showing stale money or permission data.
@@ -97,7 +97,7 @@ After sign-in, a client navigation into the signed-in layout can send one extra 
 ## 7. Later, not in this part
 
 - Show each main screen's content before the JavaScript finishes: the design is §8 (not built).
-- Replace axios with a small `fetch` wrapper inside `useHttp` (about 24 KB gzipped).
+- Replace axios with a small `fetch` wrapper inside `useHttp` (about 24 KB gzipped). **Done in Phase 8.1** (18 §A3).
 - Measure again on staging with real phones (Phase 8).
 
 ## 8. Content on screen before the JavaScript finishes (design C approved 14 December 2026; built 24 December 2026)

@@ -657,3 +657,11 @@ Written while building; each with its reason.
 | 6 | The answer that holds a locked record is never kept for a save sent twice | It would keep the name for 48 hours outside the lock |
 | 6 | Cancelling a removed buyer's only sale doesn't ask where the buyer goes | There is nobody to follow up |
 | 6 | `GET /buyer-removals/gone` tells a phone which of its buyers are gone; asked only when the phone holds a name | No extra request for anyone else |
+| 8 | The stage form stays in the page (A3, step 2) | It is 1.1 KB. A person would pay a tap's wait for it |
+| 8 | Reading a receipt stays; only its words are its own file | Its scripts were 1.1 KB, its words 3 |
+| 8 | The search field stays; its results come at the first letter (A3, step 4) | A field that isn't there yet can't be typed in |
+| 8 | A shared part's own look that a screen may change (a button's height, an icon's size) is in the style sheet's components layer, not in its class list | Then the screen's class wins without merging, in every browser. The class test reads every joined list and found 238 clashes first |
+| 8 | Caddy serves the built scripts itself, from an image built with the web app; everything else goes to the web server | Brotli at its strongest is slow, so it is done once, at build time |
+| 8 | The proxy closes a quiet connection to a server after 3 seconds | Node closes its side after 5. A save sent just then would fail, and a save is never sent twice |
+| 9 | "The scripts are asked for at the tap" is done by fetching the menu's screens ahead, More's too, one at a time once the connection is free | Next.js has no list of a screen's scripts that a page could ask for. The chat screens aren't in the menu, but their data now comes with their page (C) |
+| 9 | A phone set to save data fetches ahead only what is on the screen; Settings' pages are never fetched ahead | Its owner pays for every KB, and Settings is opened seldom |

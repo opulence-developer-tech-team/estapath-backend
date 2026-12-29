@@ -161,7 +161,7 @@ estapath-frontend/
     │   ├── auth/  settings/  platform/                                       (P1)
     │   └── estates/  buyers/  sales/  payments/  suggestions/  actionList/  dashboard/  …  (later phases)
     ├── hooks/                        useHttp, useRequestError, useSession, useOrganization, feature hooks
-    ├── lib/                          axios.ts (baseURL NEXT_PUBLIC_API_URL, withCredentials), utils.ts (cn)
+    ├── lib/                          axios.ts (our own request layer over fetch: NEXT_PUBLIC_API_URL, cookies, time limits, one refresh), utils.ts (cn: clsx)
     ├── store/redux/                  index.ts (makeStore), session-slice, organization-slice, request-errors-slice, then one slice per feature
     ├── constants/                    auth.ts, organization.ts, user.ts … (API paths, routes, limits)
     ├── resources/

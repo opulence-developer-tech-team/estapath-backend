@@ -51,7 +51,7 @@ The same stack with `NODE_ENV=production`: the production build, Secure cookies,
 
 ```bash
 docker compose down
-docker compose --profile production up --build -d --wait api-production worker-production web-production
+docker compose --profile production up --build -d --wait api-production worker-production web-production proxy-production
 ```
 
 Demo accounts come from `seed-test-accounts`, a one-off development-mode container that seeds the test database and exits before the production API starts; the production API itself never gets `SEED_PASSWORD`. Emails are logged (`MAIL_TRANSPORT=log`) so the walkthrough can read codes; production start-up refuses that transport unless `APP_URL` is `http://localhost…`. HSTS is sent only over HTTPS, so this mode can't pin your browser to HTTPS for localhost.
@@ -87,7 +87,7 @@ AUTH_RATE_LIMIT_PER_15_MINUTES=5000 RATE_LIMIT_PER_MINUTE=5000 \
   docker compose -f docker-compose.yml -f docker-compose.localdb.yml up --build -d --wait
 # production mode (stop the development stack first; same ports)
 AUTH_RATE_LIMIT_PER_15_MINUTES=5000 RATE_LIMIT_PER_MINUTE=5000 \
-  docker compose -f docker-compose.yml -f docker-compose.localdb.yml --profile production up --build -d --wait api-production worker-production web-production
+  docker compose -f docker-compose.yml -f docker-compose.localdb.yml --profile production up --build -d --wait api-production worker-production web-production proxy-production
 
 # the walkthrough (in estapath-frontend): the reset gets the local database for this run only
 WALKTHROUGH_RESET_MONGODB_URI="mongodb://127.0.0.1:27018/estapath-test?directConnection=true" npm run walkthrough
@@ -139,10 +139,13 @@ What it does:
 
    - Phase 4: sales for a QA buyer or on a QA estate's unit, and payments ever matched to a QA buyer or sale, recorded by a QA person, or with a `QA …` sender name or reference. The seed's payments (references `SEED-…`) are never removed.
    - Phase 4 receipts: every receipt in the demo companies that no remaining payment carries (a QA payment's receipt, or one uploaded and never used), the record and the file in `.data/uploads` both. Receipts on the seed's payments stay.
+   - Phase 8.1: buyers whose personal details were removed (they have no "QA …" name left), with the removal's own record. One who has a seeded payment is left alone.
    - 10 December: a QA estate's photos (the record and every size's file in `.data/uploads`), and the estate-page shares and visits of QA estates or made by QA people.
 
    With them goes everything that hangs off them: a buyer's timeline, contacts, campaign touches and inspections; a campaign's tracked links and clicks; an estate's units, payment plans and property information; the people's sessions; a sale's schedule, instalments and cached figures; a payment's events, ledger lines, cached state and sender details; and the audit entries about any of these records. A unit a QA sale sold is available again. If a QA payment was recorded on a seeded sale, the seeded sale's cached figures are rebuilt from its remaining ledger lines, so they are exactly what they were before. **Seeded records are never removed**: anything whose key is in the seed data (the seed's emails, estate names, campaign codes and buyer phone numbers) is kept even if it was renamed `QA …`. Everything else stays as it is, including the Activity log's sign-in and export entries.
 3. **Reruns the idempotent seed** (§5), which adds back anything seeded that is missing.
+
+**Files on the production stack (Phase 8.1).** They are in the store on this computer, not in `.data/uploads`. `WALKTHROUGH_MODE=production npm run walkthrough` gives the reset that store by itself. A reset run on its own against the production stack still removes the records, but leaves their files in the store.
 
 **The rule for every walkthrough, end-to-end test and design shot (Phase 4).** The reset can only undo QA records, so:
 - **They may read** seeded sales and payments.

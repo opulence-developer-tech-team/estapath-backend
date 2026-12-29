@@ -1,0 +1,65 @@
+# estapath-backend/config/proxy/Caddyfile
+# The one door to the production stack (18 Part A3, correction 8): the web
+# app on 3000 and the API on 4000, both behind it. It sends the built files
+# itself, compressed as small as they go when they were built, and passes
+# everything else on untouched.
+#
+# What it must keep, held by estapath-frontend/e2e/perf/proxy.spec.ts:
+#  - A page that arrives in pieces still does (nothing is held back).
+#  - Each visitor's own address. Caddy replaces any X-Forwarded-For a visitor
+#    sends with the address they really come from; the API believes one hop
+#    (app.ts, "trust proxy"), the web server the last entry (serverRead.ts).
+#  - Cookies, security headers and upload limits: the servers' own.
+#
+# No time limit of its own: the API's are shorter than any here.
+{
+	admin off
+	auto_https off
+	log {
+		level WARN
+	}
+}
+
+(pass_on) {
+	# Sent on as it comes, not gathered first.
+	flush_interval -1
+	header_down -Via
+	transport http {
+		# Node closes a quiet connection after 5 s. Kept longer here, a save
+		# could be sent down a connection that is just closing, and be lost.
+		keepalive 3s
+		# No second compression: each server already does its own.
+		compression off
+	}
+}
+
+:3000 {
+	header -Server
+	@built {
+		path /_next/static/*
+		file {
+			root /srv
+		}
+	}
+	handle @built {
+		root * /srv
+		# As Next.js sends them itself (next.config.ts).
+		header Cache-Control "public, max-age=31536000, immutable"
+		header X-Content-Type-Options "nosniff"
+		file_server {
+			precompressed br gzip
+		}
+	}
+	handle {
+		reverse_proxy {$WEB_SERVER} {
+			import pass_on
+		}
+	}
+}
+
+:4000 {
+	header -Server
+	reverse_proxy {$API_SERVER} {
+		import pass_on
+	}
+}

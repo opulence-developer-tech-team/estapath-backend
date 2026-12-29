@@ -15,6 +15,7 @@ import { PaymentPlan } from "../paymentPlan/entity";
 import { PropertyInfoVersion } from "../propertyInfo/entity";
 import { AiSuggestion } from "../aiSuggestion/entity";
 import { Buyer } from "../buyer/entity";
+import { BuyerRemoval } from "../buyerRemoval/entity";
 import { BuyerContact } from "../buyerContact/entity";
 import { TimelineEvent } from "../timeline/entity";
 import { Campaign } from "../campaign/entity";
@@ -197,10 +198,17 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
     .find({ ...inOrgs, estateId: { $in: estates } }, { projection: { _id: 1, files: 1 } })
     .toArray()) as { _id: Types.ObjectId; files: { fileId: Types.ObjectId }[] }[];
   const batchIds = ids(importBatches);
+  // 18 §E: a removed buyer has no name or phone left to go by. Walkthroughs
+  // remove only their own, and one with seeded money is the seed's.
+  const seedPayments = await find(Payment, { ...inOrgs, reference: { $regex: WALKTHROUGH_RESET.seedPaymentReference } });
+  const seedPayers = [
+    ...(await distinctIds(Payment, "initialBuyerId", { _id: { $in: seedPayments } })),
+    ...(await distinctIds(PaymentEvent, "buyerId", { ...inOrgs, paymentId: { $in: seedPayments } })),
+  ];
   const buyers = await find(Buyer, {
     ...inOrgs,
     phoneE164: { $nin: keys.phones },
-    $or: [{ name: startsWithQa }, { importBatchId: { $in: batchIds } }],
+    $or: [{ name: startsWithQa }, { importBatchId: { $in: batchIds } }, { removedAt: { $exists: true }, _id: { $nin: seedPayers } }],
   });
   const importFiles = (await native(StoredFile)
     .find({ ...inOrgs, _id: { $in: importBatches.flatMap((batch) => batch.files.map((file) => file.fileId)) } }, { projection: { _id: 1, storageKey: 1 } })
@@ -268,6 +276,7 @@ export const removeWalkthroughRecords = async (organizationIds: Types.ObjectId[]
     ...money.counts,
     importBatches: await remove(ImportBatch, { _id: { $in: batchIds } }),
     importRows: await remove(ImportRow, { ...inOrgs, batchId: { $in: batchIds } }),
+    buyerRemovals: await remove(BuyerRemoval, { ...inOrgs, buyerId: { $in: buyers } }),
     chatImports: await remove(ChatImport, { _id: { $in: ids(chatImports) } }),
     metricBaselines: await remove(MetricBaseline, { _id: { $in: baselines } }),
   };

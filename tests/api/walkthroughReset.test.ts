@@ -53,6 +53,8 @@ import { importJobs } from "../../src/importBatch/jobs";
 import { ChatImport } from "../../src/chatImport/entity";
 import { chatImportJobs } from "../../src/chatImport/jobs";
 import { chatImportService } from "../../src/chatImport/service";
+import { BuyerRemoval } from "../../src/buyerRemoval/entity";
+import { buyerRemovalJobs } from "../../src/buyerRemoval/jobs";
 
 // Straight to the collection: soft-deleted records count too.
 const native = (model: { collection: { countDocuments: (filter: object) => Promise<number> } }) => model.collection;
@@ -477,5 +479,26 @@ describe("the walkthrough reset: chat imports", () => {
     await removeWalkthroughRecords(await demoOrganizationIds());
     expect(await native(AiSuggestion).countDocuments({ _id: new Types.ObjectId(qaDraft) })).toBe(0);
     expect(await native(AiSuggestion).countDocuments({ _id: new Types.ObjectId(keptDraft) })).toBe(1);
+  });
+});
+
+describe("the walkthrough reset: removed buyers (18 §E)", () => {
+  it("removes a walkthrough's buyer whose name is gone, with the removal's own record; a seeded buyer always stays", async () => {
+    const qa = (await addBuyer(demo, "QA Goes Away")).body.data.buyer;
+    const { version } = (await demo.get(`/api/v1/buyers/${qa.id}/removal`)).body.data;
+    const removed = await demo.post(`/api/v1/buyers/${qa.id}/removal`).send({ name: "QA Goes Away", version });
+    expect(removed.status, removed.body.description).toBeLessThan(300);
+    await buyerRemovalJobs.drain();
+    // A seeded buyer removed by hand holds seeded money: the seed's own check
+    // finds them by their sale, so they are left as they are.
+    const paid = (await inOrg(demoOrgId, () => Payment.findOne({ reference: /^SEED-/, initialBuyerId: { $ne: null } }).lean()))!;
+    await Buyer.collection.updateOne({ _id: paid.initialBuyerId! }, { $set: { removedAt: new Date() }, $unset: { phoneE164: "" } });
+
+    const counts = await removeWalkthroughRecords(await demoOrganizationIds());
+    expect(counts).toMatchObject({ buyers: 1, buyerRemovals: 1 });
+    expect(await native(Buyer).countDocuments({ _id: new Types.ObjectId(qa.id) })).toBe(0);
+    expect(await native(BuyerRemoval).countDocuments({ organizationId: demoOrgId })).toBe(0);
+    expect(await native(Buyer).countDocuments({ _id: paid.initialBuyerId! })).toBe(1);
+    await Buyer.collection.updateOne({ _id: paid.initialBuyerId! }, { $unset: { removedAt: "" } });
   });
 });
