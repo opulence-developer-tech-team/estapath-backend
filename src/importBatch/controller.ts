@@ -2,6 +2,7 @@ import { Response } from "express";
 import { CustomRequest, IQueryId } from "../utils/interface";
 import { MessageResponse, RequestSource } from "../utils/enum";
 import { utils } from "../utils";
+import { sendFile } from "../utils/sendFile";
 import { AppError } from "../utils/error";
 import { importBatchService } from "./service";
 import { importPresenter } from "./present";
@@ -164,7 +165,7 @@ class ImportBatchController {
     // (18 §F2, correction 9; it was kept for ten minutes).
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
-    return res.status(200).type("image/jpeg").send(bytes);
+    return sendFile(res, "image/jpeg", bytes);
   }
 
   // The rows that can't be imported, as they were, with why: fix and upload

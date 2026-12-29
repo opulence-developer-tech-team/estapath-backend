@@ -23,6 +23,7 @@ import { storedFileService } from "../storedFile/service";
 import { ScanStatus, StoredFilePurpose } from "../storedFile/enum";
 import { STORED_FILE_LIMITS } from "../storedFile/constants";
 import { storageUtil } from "../utils/storage";
+import { fingerprintOf } from "../utils/fingerprint";
 import { requestContext } from "../utils/requestContext";
 import { AppError } from "../utils/error";
 import { MessageResponse } from "../utils/enum";
@@ -62,7 +63,7 @@ const emptyCounts = (): IChatImportCounts => ({
   otherTextLeftOut: 0,
 });
 
-const sha256 = (data: Buffer | string) => crypto.createHash("sha256").update(data).digest("hex");
+const sha256 = (data: string) => crypto.createHash("sha256").update(data).digest("hex");
 
 const dateText = (at: Date, timeZone: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone }).format(at);
 
@@ -96,7 +97,7 @@ class ChatImportService {
         originalName: name?.slice(0, STORED_FILE_LIMITS.originalName),
         mimeType: JSON_MIME,
         sizeBytes: bytes.length,
-        sha256: sha256(bytes),
+        sha256: await fingerprintOf(bytes),
         uploadedBy: user,
         scanStatus: ScanStatus.Clean,
       });
@@ -160,7 +161,7 @@ class ChatImportService {
       const read = chatText(input.bytes);
       text = read.text;
       source = read.zip ? ChatImportSource.Zip : ChatImportSource.File;
-      fileSha256 = sha256(input.bytes);
+      fileSha256 = await fingerprintOf(input.bytes);
       mediaLeftOut = read.mediaLeftOut;
       otherTextLeftOut = read.otherTextLeftOut;
     } else {

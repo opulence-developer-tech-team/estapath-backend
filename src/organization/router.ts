@@ -1,5 +1,6 @@
-import express, { NextFunction, Request, Response, Router } from "express";
+import { NextFunction, Request, Response, Router } from "express";
 import config from "../config";
+import { fileBody } from "../middleware/file_body";
 import { AppError } from "../utils/error";
 import { requestContext } from "../utils/requestContext";
 import { idempotencyKey } from "../middleware/idempotency";
@@ -58,7 +59,7 @@ OrganizationRouter.patch(
 
 // The raw bytes of any content type, up to the cap; too large is 413 in words.
 const rawLogo = (req: Request, res: Response, next: NextFunction) =>
-  express.raw({ type: () => true, limit: config.storage.receiptMaxBytes })(req, res, (error?: { type?: string }) => {
+  fileBody(config.storage.receiptMaxBytes)(req, res, (error?: { type?: string }) => {
     if (error?.type === "entity.too.large") return next(new AppError(413, `A logo can be at most ${Math.round(config.storage.receiptMaxBytes / (1024 * 1024))} MB.`));
     // The clock for saving starts once the file is here (A1, 14 December 2026).
     if (!error) requestContext.setDeadline(Date.now() + config.http.writeDeadlineMs);

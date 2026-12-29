@@ -1,5 +1,6 @@
 import { Readable } from "stream";
 import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, ListObjectsV2CommandOutput, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
+import { fingerprintOf } from "../utils/fingerprint";
 import Logging from "../utils/loggin";
 import { FileExistsError, StorageUnavailableError } from "./error";
 import { IS3Settings, IStorageAdapter } from "./interface";
@@ -67,7 +68,17 @@ export class S3Adapter implements IStorageAdapter {
   public async put(key: string, bytes: Buffer) {
     const target = this.at(key);
     try {
-      await this.inTime((abortSignal) => this.client.send(new PutObjectCommand({ ...target, Body: bytes, ContentLength: bytes.length, IfNoneMatch: "*" }), { abortSignal }));
+      const save = new PutObjectCommand({ ...target, Body: bytes, ContentLength: bytes.length, IfNoneMatch: "*" });
+      // The library would fingerprint the whole file on the main thread.
+      const sha256 = await fingerprintOf(bytes);
+      save.middlewareStack.add(
+        (next) => (args) => {
+          (args.request as { headers: Record<string, string> }).headers["x-amz-content-sha256"] = sha256;
+          return next(args);
+        },
+        { step: "build", name: "fingerprint" }
+      );
+      await this.inTime((abortSignal) => this.client.send(save, { abortSignal }));
     } catch (error) {
       if (statusOf(error) === EXISTS) throw new FileExistsError();
       this.failed("saving", error);
@@ -79,10 +90,12 @@ export class S3Adapter implements IStorageAdapter {
       const answer = await this.client.send(new GetObjectCommand(target), { abortSignal });
       const body = answer.Body as Readable;
       abortSignal.addEventListener("abort", () => body.destroy(), { once: true });
-      const parts: Buffer[] = [];
-      for await (const part of body) parts.push(part as Buffer);
-      const bytes = Buffer.concat(parts);
-      if (answer.ContentLength !== undefined && bytes.length !== answer.ContentLength) throw new Error("The store stopped halfway through a file.");
+      if (answer.ContentLength === undefined) throw new Error("The store didn't say how large the file is.");
+      // Each piece to its place as it comes: no second copy of a large file.
+      const bytes = Buffer.allocUnsafeSlow(answer.ContentLength);
+      let at = 0;
+      for await (const piece of body) at += (piece as Buffer).copy(bytes, at);
+      if (at !== bytes.length) throw new Error("The store stopped halfway through a file.");
       return bytes;
     });
   }

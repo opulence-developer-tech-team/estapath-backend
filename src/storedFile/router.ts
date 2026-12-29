@@ -1,5 +1,6 @@
-import express, { NextFunction, Request, Response, Router } from "express";
+import { NextFunction, Request, Response, Router } from "express";
 import config from "../config";
+import { fileBody } from "../middleware/file_body";
 import { requestContext } from "../utils/requestContext";
 import { utils } from "../utils";
 import { MessageResponse } from "../utils/enum";
@@ -18,7 +19,7 @@ const handle = (fn: Function) => utils.wrapAsync(fn.bind(storedFileController));
 // The raw bytes of any content type, up to the cap; too large is 413 in
 // words, in every mode.
 const rawReceipt = (req: Request, res: Response, next: NextFunction) =>
-  express.raw({ type: () => true, limit: config.storage.receiptMaxBytes })(req, res, (error?: { type?: string }) => {
+  fileBody(config.storage.receiptMaxBytes)(req, res, (error?: { type?: string }) => {
     if (error?.type === "entity.too.large") {
       const megabytes = Math.round(config.storage.receiptMaxBytes / (1024 * 1024));
       return utils.customResponse({ status: 413, res, message: MessageResponse.Error, description: `A receipt can be at most ${megabytes} MB.`, data: null });

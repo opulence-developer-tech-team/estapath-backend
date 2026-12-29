@@ -9,6 +9,7 @@ import { PublicIdempotencyRecord } from "../publicIdempotency/entity";
 import { PUBLIC_IDEMPOTENCY } from "../publicIdempotency/constants";
 import { isDuplicateKeyError } from "../utils/error";
 import { authUtil } from "../utils/auth";
+import { fingerprintOf } from "../utils/fingerprint";
 import Logging from "../utils/loggin";
 import { requestContext } from "../utils/requestContext";
 import config from "../config";
@@ -96,8 +97,8 @@ const signedIn = (options: { money: boolean; keepAnswer?: boolean }) => async (r
   if (options.money) requestContext.setDeadline(Date.now() + config.http.moneyWriteDeadlineMs);
 
   const route = `${req.method} ${req.baseUrl}${req.path}`;
-  const hash = crypto.createHash("sha256");
-  for (const part of requestBytes(req, route)) hash.update(part);
+  const [about, body] = requestBytes(req, route);
+  const hash = crypto.createHash("sha256").update(about).update(Buffer.isBuffer(body) ? await fingerprintOf(body) : body);
   const userId = req.userId!;
   const store: IKeyStore = {
     claim: (k, r, h) => IdempotencyRecord.create({ userId, key: k, route: r, requestHash: h }),

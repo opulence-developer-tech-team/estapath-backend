@@ -48,6 +48,7 @@ import { aiLimitService } from "../ai/limits";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { storageUtil } from "../utils/storage";
+import { fingerprintOf } from "../utils/fingerprint";
 import { storedFileService } from "../storedFile/service";
 import Logging from "../utils/loggin";
 import { requestContext } from "../utils/requestContext";
@@ -65,7 +66,7 @@ const REVIEWABLE = [ImportBatchStatus.Review, ImportBatchStatus.DryRun];
 const FINISHED = [ImportBatchStatus.Confirmed, ImportBatchStatus.Importing, ImportBatchStatus.Done, ImportBatchStatus.Undoing, ImportBatchStatus.Undone];
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-const sha256 = (data: Buffer | string) => crypto.createHash("sha256").update(data).digest("hex");
+const sha256 = (data: string) => crypto.createHash("sha256").update(data).digest("hex");
 
 class ImportBatchService {
   // ---- files -----------------------------------------------------------------------
@@ -80,7 +81,7 @@ class ImportBatchService {
         originalName: name?.slice(0, STORED_FILE_LIMITS.originalName),
         mimeType,
         sizeBytes: bytes.length,
-        sha256: sha256(bytes),
+        sha256: await fingerprintOf(bytes),
         uploadedBy: user._id,
         scanStatus: ScanStatus.Clean,
       });
@@ -176,7 +177,7 @@ class ImportBatchService {
       if (batch.kind !== ImportSourceKind.Photo || batch.status !== ImportBatchStatus.Uploaded || batch.job?.state) throw new AppError(409, "Pages can be added only before the photos are read.");
       if (batch.files.length >= config.import.maxPhotos) throw new AppError(409, `An import can have at most ${config.import.maxPhotos} pages.`);
     } else await this.estate((query as IUploadImportQuery).estateId);
-    const pageHash = sha256(bytes);
+    const pageHash = await fingerprintOf(bytes);
     const contentHash = batch ? sha256(`${batch.contentHash}:${pageHash}`) : sha256(`photos:${pageHash}`);
     await this.refuseSameContent(contentHash, batch?._id);
     const file = await this.storeFile(user, page, StoredFilePurpose.LedgerPhoto, "image/jpeg", name ?? query?.name);

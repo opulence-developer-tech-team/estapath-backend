@@ -14,6 +14,7 @@ import { removalList } from "./buyerRemoval/list";
 import { withoutAddresses } from "./utils/redact";
 import { paperService } from "./papers/service";
 import { storageUtil } from "./utils/storage";
+import { stopServer } from "./utils/stopServer";
 
 const startServer = async () => {
   await connectDB();
@@ -39,7 +40,7 @@ const startServer = async () => {
   const gracefulShutdown = (signal: string) => {
     Logging.warn(`${signal} signal received: closing HTTP server`);
 
-    server.close(async () => {
+    stopServer(server).then(async () => {
       Logging.info("HTTP server closed.");
 
       try {

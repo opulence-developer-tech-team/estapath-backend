@@ -23,7 +23,6 @@
 (pass_on) {
 	# Sent on as it comes, not gathered first.
 	flush_interval -1
-	header_down -Via
 	transport http {
 		# Node closes a quiet connection after 5 s. Kept longer here, a save
 		# could be sent down a connection that is just closing, and be lost.
@@ -35,6 +34,7 @@
 
 :3000 {
 	header -Server
+	header -Via
 	@built {
 		path /_next/static/*
 		file {
@@ -59,6 +59,7 @@
 
 :4000 {
 	header -Server
+	header -Via
 	reverse_proxy {$API_SERVER} {
 		import pass_on
 	}

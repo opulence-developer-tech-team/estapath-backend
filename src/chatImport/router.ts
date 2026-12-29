@@ -1,5 +1,6 @@
-import express, { NextFunction, Request, Response, Router } from "express";
+import { NextFunction, Request, Response, Router } from "express";
 import config from "../config";
+import { fileBody } from "../middleware/file_body";
 import { requestContext } from "../utils/requestContext";
 import { utils } from "../utils";
 import { MessageResponse } from "../utils/enum";
@@ -16,7 +17,7 @@ const handle = (fn: Function) => utils.wrapAsync(fn.bind(chatImportController));
 
 // A chat export (.txt or .zip) up to 20 MB; too large is 413 in words (13 §3.3).
 const rawFile = (req: Request, res: Response, next: NextFunction) =>
-  express.raw({ type: () => true, limit: CHAT_LIMITS.uploadBytes })(req, res, (error?: { type?: string }) => {
+  fileBody(CHAT_LIMITS.uploadBytes)(req, res, (error?: { type?: string }) => {
     if (error?.type === "entity.too.large") {
       const megabytes = Math.round(CHAT_LIMITS.uploadBytes / (1024 * 1024));
       return utils.customResponse({ status: 413, res, message: MessageResponse.Error, description: `A chat file can be at most ${megabytes} MB.`, data: null });

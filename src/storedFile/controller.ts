@@ -2,6 +2,7 @@ import { Response } from "express";
 import { CustomRequest, IQueryId } from "../utils/interface";
 import { MessageResponse, RequestSource } from "../utils/enum";
 import { utils } from "../utils";
+import { sendFile } from "../utils/sendFile";
 import { storedFileService } from "./service";
 import { IUploadReceiptQuery } from "./interface";
 
@@ -19,7 +20,7 @@ class StoredFileController {
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Content-Disposition", "inline");
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
-    return res.status(200).type(file.mimeType).send(bytes);
+    return sendFile(res, file.mimeType, bytes);
   }
 }
 

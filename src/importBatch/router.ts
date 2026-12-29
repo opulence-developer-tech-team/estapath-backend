@@ -1,5 +1,6 @@
-import express, { NextFunction, Request, Response, Router } from "express";
+import { NextFunction, Request, Response, Router } from "express";
 import config from "../config";
+import { fileBody } from "../middleware/file_body";
 import { requestContext } from "../utils/requestContext";
 import { utils } from "../utils";
 import { MessageResponse } from "../utils/enum";
@@ -19,7 +20,7 @@ const handle = (fn: Function) => utils.wrapAsync(fn.bind(importBatchController))
 // is checked by the parser. Too large is 413 in words.
 const MAX_BYTES = Math.max(config.import.sheetMaxBytes, config.storage.photoMaxBytes);
 const rawFile = (req: Request, res: Response, next: NextFunction) =>
-  express.raw({ type: () => true, limit: MAX_BYTES })(req, res, (error?: { type?: string }) => {
+  fileBody(MAX_BYTES)(req, res, (error?: { type?: string }) => {
     if (error?.type === "entity.too.large") {
       const megabytes = Math.round(MAX_BYTES / (1024 * 1024));
       return utils.customResponse({ status: 413, res, message: MessageResponse.Error, description: `A file can be at most ${megabytes} MB.`, data: null });

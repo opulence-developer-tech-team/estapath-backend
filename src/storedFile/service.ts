@@ -11,6 +11,7 @@ import { Buyer } from "../buyer/entity";
 import { IUser } from "../user/interface";
 import { Role } from "../user/enum";
 import { storageUtil } from "../utils/storage";
+import { fingerprintOf } from "../utils/fingerprint";
 import { requestContext } from "../utils/requestContext";
 import { AppError } from "../utils/error";
 
@@ -38,7 +39,7 @@ class StoredFileService {
   public async saveReceipt(user: IUser, bytes: Buffer, originalName?: string) {
     const mimeType = this.sniffReceipt(bytes);
     if (!mimeType) throw new AppError(415, "A receipt must be a photo or screenshot (JPEG, PNG or WebP).");
-    const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+    const sha256 = await fingerprintOf(bytes);
     const organizationId = requestContext.getOrganizationId();
     const storageKey = `org/${String(organizationId)}/${StoredFilePurpose.Receipt}/${crypto.randomUUID()}`;
     // The bytes first: a record never points at a file that isn't there.

@@ -1,5 +1,6 @@
-import express, { NextFunction, Request, Response, Router } from "express";
+import { NextFunction, Request, Response, Router } from "express";
 import config from "../config";
+import { fileBody } from "../middleware/file_body";
 import { requestContext } from "../utils/requestContext";
 import { utils } from "../utils";
 import { MessageResponse } from "../utils/enum";
@@ -17,7 +18,7 @@ const handle = (fn: Function) => utils.wrapAsync(fn.bind(estatePhotoController))
 
 // The raw bytes of any content type, up to the cap; too large is 413 in words.
 const rawPhoto = (req: Request, res: Response, next: NextFunction) =>
-  express.raw({ type: () => true, limit: config.storage.photoMaxBytes })(req, res, (error?: { type?: string }) => {
+  fileBody(config.storage.photoMaxBytes)(req, res, (error?: { type?: string }) => {
     if (error?.type === "entity.too.large") {
       const megabytes = Math.round(config.storage.photoMaxBytes / (1024 * 1024));
       return utils.customResponse({ status: 413, res, message: MessageResponse.Error, description: `A photo can be at most ${megabytes} MB.`, data: null });
