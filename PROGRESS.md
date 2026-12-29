@@ -1278,8 +1278,9 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 1. Phase 8 is built in three parts, 8.1, 8.2 and 8.3 (PROJECT_SPEC §13), each with its own review. Stage 1 (small fixes, the spec, the design) comes first; no 8.1 app code is written until the owner writes "APPROVED: BUILD PHASE 8.1".
 2. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
-3. Phase 8: load the receipt-reading card on the buyer's page when it is tapped (22 KB, doc 10 §8.16).
-4. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8, now with `chatimports`), cut the first visit's JavaScript, CI, staging, a load test on staging, live error alerts to the owner, and the independent human security review before any pilot (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
+3. Part 8.1: load the receipt-reading card on the buyer's page when it is tapped (22 KB, doc 10 §8.16).
+4. Part 8.3: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8), CI, staging, backups with a tested restore, a load test on staging, live error alerts to the owner, and the independent human security review before any real customer's data goes in (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
+5. **The order after Phase 8** (owner, 27 December 2026): 9, 9a, 9b, 10, 11, 12, all built before any developer is invited.
 
 ### Before launch
 
