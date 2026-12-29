@@ -464,7 +464,7 @@ No other speed work was started; the owner decides at the Stage 1 review.
 
 ### 8.14 How a speed check is judged: three phone runs, the median (owner, 25 December 2026)
 
-**The rule.** A speed check is **three phone runs**. Each screen's **median** "usable" time, over the three runs, is held to its limit: 7,300 ms (dashboard, collections, buyers list, payments, a sale), 7,600 ms (a buyer), 7,500 ms (the daily list, since 27 December 2026, §8.16) and 7,500 ms (each of the seven Phase 7 screens, since 28 December 2026, §8.17). The other limits are unchanged. **These are limits against getting worse, not the goal.** Every run is reported, not only the median. Content within 2.5 s on a first visit is still checked **on every run**: one run over it fails the check.
+**The rule.** A speed check is **three phone runs**. Each screen's **median** "usable" time, over the three runs, is held to its limit: 7,300 ms (dashboard, collections, buyers list, payments, a sale), 7,600 ms (a buyer), 7,500 ms (the daily list, since 27 December 2026, §8.16), 7,500 ms (each of the seven Phase 7 screens, since 28 December 2026, §8.17) and 7,500 ms (each of the four Phase 7b screens, since 29 December 2026, §8.18). The other limits are unchanged. **These are limits against getting worse, not the goal.** Every run is reported, not only the median. Content within 2.5 s on a first visit is still checked **on every run**: one run over it fails the check.
 
 **Why.** On this machine a single run moves by about ±0.2 s in "usable". In the closing-fix runs (25 December 2026) each of three runs had one or two screens just over a limit, a different screen each time, while no screen's median was over. One run judged alone fails on noise and says nothing about the code. The median of three is not moved by one slow run, but a screen that really got slower moves it.
 
@@ -614,10 +614,10 @@ Production, phone, slow 3G, first visit, in ms: three runs' content, and the med
 | Performance: AI | 2,383 · 2,352 · 2,347 | 7,001 | 7,500 | 555 / 1,327 | 121 / 387 |
 | Behind a figure | 2,354 · 2,342 · 2,345 | 6,755 | 7,500 | 557 / 979 | 417 / 529 |
 | My figures | 2,376 · 2,348 · 2,324 | 6,986 | 7,500 | 546 / 1,342 | 237 / 379 |
-| Receipt for the buyer | 2,379 · 2,341 · 2,342 | 6,976 | 7,500 proposed | 550 / 1,355 | 128 / 388 |
-| A statement | 2,147 · 2,341 · 2,343 | 7,043 | 7,500 proposed | 555 / 1,371 | 154 / 408 |
-| Group days | 2,337 · 2,334 · 2,358 | 6,804 | 7,500 proposed | 565 / 998 | 114 / 383 |
-| A group day | 2,348 · 2,339 · 2,346 | 7,029 | 7,500 proposed | 564 / 1,333 | 130 / 407 |
+| Receipt for the buyer | 2,379 · 2,341 · 2,342 | 6,976 | 7,500 † | 550 / 1,355 | 128 / 388 |
+| A statement | 2,147 · 2,341 · 2,343 | 7,043 | 7,500 † | 555 / 1,371 | 154 / 408 |
+| Group days | 2,337 · 2,334 · 2,358 | 6,804 | 7,500 † | 565 / 998 | 114 / 383 |
+| A group day | 2,348 · 2,339 · 2,346 | 7,029 | 7,500 † | 564 / 1,333 | 130 / 407 |
 | Chat review | 7,423 · 7,436 · 7,426 | 6,821 | – | 1,569 / 1,008 | 223 / 387 |
 | Imported messages | 7,433 · 7,439 · 7,398 | 6,875 | – | 1,568 / 986 | 921 / 724 |
 | Estate page (public) | 547 · 541 · 545 | – | – | 284 / – | 174 / – |
@@ -625,7 +625,7 @@ Production, phone, slow 3G, first visit, in ms: three runs' content, and the med
 - **Content:** under 2,500 on every server-first screen, on every run; the slowest was 2,383.
 - **Usable:** every median inside its limit. "A buyer" is at 7,317, against 7,447 in `p7-f`.
 - **Today** makes one database trip more than in Phase 7 (17 §C3): content 2,318 · 2,343 · 2,352, against 2,321 · 1,828 · 2,336 in `p7-f`; usable 7,150, against 7,146.
-- **Proposed for the four new screens: 7,500 ms each,** as for Phase 7's, from medians of 6,804 to 7,043. Until the owner decides, they are held to the content limit only.
+- **† The four new screens' usable limit is 7,500 ms each** (owner, 29 December 2026, with the approval of Phase 7b): Receipt for the buyer, A statement, Group days, A group day. It was set after this check, whose medians were 6,804 to 7,043 ms. It is a limit against getting worse, not the goal: Phase 8 cuts the first visit's JavaScript.
 - **JavaScript** (`p7b-js-11`, each page's first visit against the end of Stage 1, frontend `46b5e38`): no existing screen grew. A buyer is the same at 279.6 KB; the others are 0.5 to 4.1 KB lighter. New: a receipt 262.9 KB, a statement 263.2, group days 252.1, a group day 260.1.
 - **4G and desktop** are for information; 4G is the median of three runs, desktop one run.
 - **Still slow, as in Phase 7, causes not looked into:** coming back to Chat review (1,922 ms) and Imported messages (1,899 ms), and the first in-app tap on Chat review (about 2,000 ms), My figures (about 2,250 ms) and the daily list (about 1,830 ms). The second tap takes about 820 ms.

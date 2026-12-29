@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (29 December 2026: Phase 7 approved; Phase 7b built and verified, waiting for the owner's review; details below)
+## Current state (29 December 2026: Phase 7b approved; Phase 8, Stage 1 in progress; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -73,6 +73,8 @@
 **Phase 6 (the daily list and drafted messages) was approved on 27 December 2026.** The app code is backend `ba356d2` and frontend `1e8850b`; the last documents commit is backend `b40e45d`. The design is [15-daily-list-design.md](docs/architecture/15-daily-list-design.md). See the section "Phase 6, Stage 2" below for what is not proved. No Phase 7 code is written until the owner writes "APPROVED: BUILD PHASE 7".
 
 **28 December: Phase 7 (dashboard and metrics) is built and verified, waiting for review.** The app code is backend `2dd4461` and frontend `e6dd883`. See the section "Phase 7, Stage 2" below, with what is not proved.
+
+**Phase 7b (buyer receipts, statements and group inspection days) was approved on 29 December 2026.** The app code is backend `89a911e` and frontend `022c8f4`; the last commits are backend `b6ef5e0` and frontend `fad094b`. The "usable" limit of its four screens is 7,500 ms each, a limit against getting worse and not the goal. See the section "Phase 7b, Stage 2" below for what is not proved.
 
 **27 December: Phase 7, Stage 2 (the build) started** on the owner's "APPROVED: BUILD PHASE 7". The design is [16-metrics-design.md](docs/architecture/16-metrics-design.md), with the owner's answers (§15) and corrections (§17). Done first, each with a test that failed first (backend `472e97d`, `43352fd`; frontend `f8066bf`):
 - **The platform's `support` role reads only.** Before, it could create, suspend and reactivate organisations and change their AI allowance. Now it gets 403 and nothing is written; the console doesn't show it the buttons (07, PlatformAdmin).
@@ -651,7 +653,7 @@ It reads code only. It does not look for denial of service, missing rate limits,
 
 **Tests on the final code** (backend `c2946ac`, frontend `f56388e`): backend 2,206; frontend 193 unit and 236 browser tests; lint and both typechecks clean.
 
-## Phase 7b, Stage 2: built and verified (29 December 2026, waiting for the owner's review)
+## Phase 7b, Stage 2: built and verified (29 December 2026, approved 29 December 2026)
 
 The owner approved the design on 28 December 2026, with answers to both questions and fifteen corrections (doc 17, marked "correction 1" to "correction 15").
 
@@ -688,11 +690,12 @@ The owner approved the design on 28 December 2026, with answers to both question
 - **Three local passes, zero failures:** development desktop 808, production phone 805, production desktop 808.
 - **Atlas check:** 168 of 168 steps, no permission warning, no server error.
 - **Seeded money** the same before and after: local `a6c4e9a6156a368c`, Atlas `4f4ee5b03eb35ee1`.
-- **Speed** passed at the first try (doc 10 §8.18). Proposed for the four new screens: 7,500 ms "usable" each, for the owner to decide.
+- **Speed** passed at the first try (doc 10 §8.18). The four new screens' "usable" limit is 7,500 ms each (owner, 29 December 2026).
 
 **Not proved:**
 - that a file arrives in WhatsApp itself (the owner's phone check, "Before launch");
-- the cause of two tests that each failed once and not again: `receiptDetails.spec.ts:9` and `writeRepeats.test.ts`;
+- a real person marking buyers at a real gate;
+- the causes of two tests that each failed once and not again: `receiptDetails.spec.ts:9` and `writeRepeats.test.ts`;
 - that the largest statement's file stays inside its limit: 291 ms of 300 at the 95th percentile;
 - a tap made within the request's own travel time of closing: it can still be refused, and the phone then says so.
 
@@ -1273,7 +1276,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. Phase 7b (buyer receipts, statements and group inspection days) is built and verified and waits for the owner's review. Phase 8 does not start before the owner says so.
+1. Phase 8 is built in three parts, 8.1, 8.2 and 8.3 (PROJECT_SPEC §13), each with its own review. Stage 1 (small fixes, the spec, the design) comes first; no 8.1 app code is written until the owner writes "APPROVED: BUILD PHASE 8.1".
 2. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
 3. Phase 8: load the receipt-reading card on the buyer's page when it is tapped (22 KB, doc 10 §8.16).
 4. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8, now with `chatimports`), cut the first visit's JavaScript, CI, staging, a load test on staging, live error alerts to the owner, and the independent human security review before any pilot (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
