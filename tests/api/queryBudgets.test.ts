@@ -269,6 +269,11 @@ const BUDGET: Record<string, number> = {
   "GET /metrics/rows (purchases)": 7,
   "GET /metrics/rows (collected)": 7,
   "GET /metrics/rows (overdue)": 9,
+  // Phase 8.1 (18 §E): a buyer who paid, whose money went back since. New
+  // routes, used a few times a year: every reason to refuse is read, and read
+  // again inside the one transaction that then clears nine collections.
+  "GET /buyers/:id/removal": 11,
+  "POST /buyers/:id/removal": 27,
 };
 
 // Found on 29 December 2026, when the search was first measured here: its
@@ -652,6 +657,14 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("POST /inspection-days/:id/reopen", "post", `${gateUrl}/reopen`, {});
     const arrived = (await owner.get(gateUrl)).body.data.buyers.find((row: { status: string }) => row.status === "completed");
     await call("PATCH /inspections/:id/outcome", "patch", `/api/v1/inspections/${arrived.inspectionId}/outcome`, { outcome: { notes: "Liked it" } });
+
+    // A buyer who paid; the money went back since.
+    const gone = (await call("POST /buyers", "post", "/api/v1/buyers", { name: "Budget Leaver", phone: "08071119999", source: "referral" })).buyer;
+    const theirs = (await call("POST /payments", "post", "/api/v1/payments", { method: "bank_transfer", buyerId: gone.id, amountMinor: 1_000 * NAIRA, paidAt: "2026-12-01", senderName: "Leaver Sender" })).payment;
+    await call("POST /payments/:id/confirm", "post", `/api/v1/payments/${theirs.id}/confirm`, {}, 200);
+    await call("POST /payments/:id/reverse", "post", `/api/v1/payments/${theirs.id}/reverse`, { amountMinor: 1_000 * NAIRA, reason: "Taken back" }, 200);
+    const { version } = await call("GET /buyers/:id/removal", "get", `/api/v1/buyers/${gone.id}/removal`);
+    await call("POST /buyers/:id/removal", "post", `/api/v1/buyers/${gone.id}/removal`, { name: "Budget Leaver", version });
 
     expect(overBudget(BUDGET)).toEqual([]);
     expect(Object.keys(BUDGET).filter((name) => !counts.some(([counted]) => counted === name))).toEqual([]);

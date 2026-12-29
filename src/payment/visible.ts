@@ -18,7 +18,7 @@ export const visiblePaymentIds = async (user: IUser, paymentIds: Types.ObjectId[
     Payment.find({ _id: { $in: paymentIds }, createdBy: user._id }).select("_id").lean(),
   ]);
   const buyerIds = states.flatMap((state) => (state.currentBuyerId ? [state.currentBuyerId] : []));
-  const buyers = buyerIds.length ? await Buyer.find({ _id: { $in: buyerIds }, assignedUserId: user._id }).select("_id").lean() : [];
+  const buyers = buyerIds.length ? await Buyer.find({ _id: { $in: buyerIds }, assignedUserId: user._id }).setOptions({ withRemoved: true }).select("_id").lean() : [];
   const theirs = new Set(buyers.map((buyer) => String(buyer._id)));
   const own = new Set(recorded.map((payment) => String(payment._id)));
   return new Set(states.filter((state) => (state.currentBuyerId ? theirs.has(String(state.currentBuyerId)) : own.has(String(state.paymentId)))).map((state) => String(state.paymentId)));

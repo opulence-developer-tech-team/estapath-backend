@@ -255,7 +255,7 @@ export const readCollectionsFacts = async (ranges: IRange[], wanted: readonly Me
   const kept = reminded.filter((fact) => wanted.includes(fact.metric));
   if (context.isCompany) return [...money, ...kept];
   const buyerIds = [...new Map(money.flatMap((fact) => (fact.buyerId ? [[String(fact.buyerId), fact.buyerId] as const] : []))).values()];
-  const buyers = buyerIds.length ? await Buyer.find({ _id: { $in: buyerIds } }).select("assignedUserId").lean() : [];
+  const buyers = buyerIds.length ? await Buyer.find({ _id: { $in: buyerIds } }).setOptions({ withRemoved: true }).select("assignedUserId").lean() : [];
   const repOf = new Map(buyers.map((buyer) => [String(buyer._id), buyer.assignedUserId && String(buyer.assignedUserId)]));
   return [...money.map((fact) => ({ ...fact, repId: fact.buyerId && repOf.get(String(fact.buyerId)) })), ...kept];
 };

@@ -97,6 +97,10 @@ export enum AuditAction {
   BuyerNextActionSet = "buyer.next_action_set",
   BuyerSwitchChanged = "buyer.switch_changed",
   BuyerDeleted = "buyer.deleted",
+  // Phase 8.1 (18 §E): never with the name.
+  BuyerDetailsRemoved = "buyer.details_removed",
+  BuyerRecordOpened = "buyer.record_opened",
+  BuyerRecordErased = "buyer.record_erased",
   BuyerNoteAdded = "buyer.note_added",
   BuyerNoteHidden = "buyer.note_hidden",
   BuyerCallLogged = "buyer.call_logged",

@@ -60,6 +60,8 @@ export const APP_ROLE: Record<string, DbAction[]> = {
   issuedreceiptparties: READ_ADD_CHANGE,
   // Phase 7b: a group day is closed or cancelled, never removed (17 §B1).
   inspectiondays: READ_ADD_CHANGE,
+  // Phase 8.1: a removal is worked through, and its locked record erased (18 §E).
+  buyerremovals: READ_ADD_CHANGE,
 
   // Removed by the app:
   // an unverified sign-up taken over or cleaned up after 7 days (its

@@ -48,3 +48,5 @@ import "../metricBaseline/entity";
 // Phase 7b: receipts for buyers, and group inspection days.
 import "../issuedReceipt/entity";
 import "../inspectionDay/entity";
+// Phase 8.1: buyers whose personal details were removed.
+import "../buyerRemoval/entity";

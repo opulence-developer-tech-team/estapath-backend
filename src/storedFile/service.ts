@@ -31,6 +31,10 @@ class StoredFileService {
     return { id: String(file._id), mimeType: file.mimeType, sizeBytes: file.sizeBytes, sha256: file.sha256, originalName: file.originalName, createdAt: file.createdAt };
   }
 
+  public isRemoved(file: Pick<IStoredFile, "purgedAt" | "buyerRemovedAt">) {
+    return Boolean(file.purgedAt || file.buyerRemovedAt);
+  }
+
   public async saveReceipt(user: IUser, bytes: Buffer, originalName?: string) {
     const mimeType = this.sniffReceipt(bytes);
     if (!mimeType) throw new AppError(415, "A receipt must be a photo or screenshot (JPEG, PNG or WebP).");
@@ -86,13 +90,14 @@ class StoredFileService {
     const states = await PaymentState.find({ paymentId: { $in: payments.map((payment) => payment._id) }, currentBuyerId: { $exists: true } })
       .select("currentBuyerId")
       .lean();
-    const theirs = await Buyer.exists({ _id: { $in: states.flatMap((state) => (state.currentBuyerId ? [state.currentBuyerId] : [])) }, assignedUserId: user._id });
+    const theirs = await Buyer.exists({ _id: { $in: states.flatMap((state) => (state.currentBuyerId ? [state.currentBuyerId] : [])) }, assignedUserId: user._id }).setOptions({ withRemoved: true });
     if (!theirs) throw new AppError(404, RECEIPT_NOT_FOUND);
     return file;
   }
 
   public async readReceipt(user: IUser, fileId: string) {
     const file = await this.receiptFor(user, fileId);
+    if (file.buyerRemovedAt) throw new AppError(410, "This photo was removed with the buyer's details.");
     if (file.purgedAt) throw new AppError(410, "This receipt has been deleted under the retention rules.");
     const bytes = await storageUtil.get(file.storageKey);
     if (!bytes) throw new AppError(404, RECEIPT_NOT_FOUND);
@@ -105,6 +110,7 @@ class StoredFileService {
     const file = await StoredFile.findById(fileId).lean<IStoredFile>();
     const mine = file && (user.role === Role.OwnerAdmin || String(file.uploadedBy) === String(user._id));
     if (!file || file.purpose !== StoredFilePurpose.Receipt || !mine) throw new AppError(404, RECEIPT_NOT_FOUND);
+    if (file.buyerRemovedAt) throw new AppError(410, "This photo was removed with the buyer's details. Add it again.");
     if (file.purgedAt) throw new AppError(410, "This photo is no longer kept, because no payment was recorded with it for 30 days. Add it again.");
     return file;
   }

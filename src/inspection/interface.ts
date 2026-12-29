@@ -1,6 +1,6 @@
 import { ClientSession, Document, Types } from "mongoose";
 import { BuyerStage, LostReason } from "../buyer/enum";
-import { IFollowUpInput } from "../buyer/interface";
+import { IFollowUpInput, IBuyerRef } from "../buyer/interface";
 import { InspectionStatus, InspectionType, InterestLevel, OutcomeField } from "./enum";
 
 export interface IInspectionOutcome {
@@ -54,6 +54,8 @@ export interface IInspection extends Document {
   // Came without a booking.
   arrivedUnbooked?: boolean;
   mark?: IMark;
+  // The buyer's details were removed (18 §E): kept for the figures, in no list.
+  buyerRemovedAt?: Date;
   isDeleted: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -149,7 +151,7 @@ export interface IListInspectionsQuery {
 
 export interface IPublicInspection {
   id: string;
-  buyer: { id: string; name: string };
+  buyer: IBuyerRef;
   estate: { id: string; name: string };
   unit?: { id: string; label: string };
   type: InspectionType;

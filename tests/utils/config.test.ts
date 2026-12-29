@@ -64,6 +64,17 @@ describe("production startup", () => {
     await expect(loadProduction(overrides)).rejects.toThrow(message);
   });
 
+  // 18 §E1, correction 1: until a lawyer has answered, the number isn't set.
+  it("how long a paid buyer's locked record is kept: not set in production, and read by country when it is", async () => {
+    expect((await loadProduction({ IDENTITY_RECORD_YEARS: undefined })).buyerRemoval.identityRecordYears).toEqual({});
+    const { marketConfig } = await import("../../src/config/market");
+    expect(marketConfig.identityRecordYears("NG")).toBeUndefined();
+    vi.resetModules();
+    expect((await loadProduction({ IDENTITY_RECORD_YEARS: "NG=0, GH=7" })).buyerRemoval.identityRecordYears).toEqual({ NG: 0, GH: 7 });
+    vi.resetModules();
+    await expect(loadProduction({ IDENTITY_RECORD_YEARS: "five" })).rejects.toThrow("IDENTITY_RECORD_YEARS must look like NG=5");
+  });
+
   // The reset's login must not exist on a production server at all: even
   // present but empty, or blank, it means a test .env reached production.
   it.each([

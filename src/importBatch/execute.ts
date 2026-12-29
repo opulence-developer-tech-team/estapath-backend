@@ -340,7 +340,7 @@ class ImportExecutor {
         const others = await Sale.countDocuments({ unitId: unit._id, importBatchId: { $ne: batch._id } }).session(session);
         if (!others) await unit.softDelete(actor._id, session);
       }
-      const buyer = await Buyer.findOne({ _id: buyerId, importBatchId: batch._id }).session(session);
+      const buyer = await Buyer.findOne({ _id: buyerId, importBatchId: batch._id }).setOptions({ withRemoved: true }).session(session);
       if (buyer) {
         // One at a time: a transaction runs its operations in order.
         const otherSales = await Sale.countDocuments({ buyerId, importBatchId: { $ne: batch._id } }).session(session);

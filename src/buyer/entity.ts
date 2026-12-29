@@ -8,6 +8,7 @@ import { BuyerLocationType, BuyerSource, BuyerStage, LostReason, PreferredChanne
 import { BUYER_LIMITS } from "./constants";
 import { tenantPlugin } from "../plugins/tenant";
 import { softDeletePlugin } from "../plugins/softDelete";
+import { removedBuyerPlugin } from "../plugins/removedBuyer";
 import { UnitType } from "../unit/enum";
 import { moneyUtil } from "../utils/money";
 import { E164_REGEX } from "../utils/phone";
@@ -137,12 +138,14 @@ const buyerSchema = new Schema<IBuyer>(
     // photo line), so an imported record can be traced to its source.
     importBatchId: { type: Schema.Types.ObjectId, ref: "ImportBatch" },
     importRef: { type: String, maxlength: 200 },
+    holds: { type: Number },
   },
   { timestamps: true }
 );
 
 buyerSchema.plugin(tenantPlugin);
 buyerSchema.plugin(softDeletePlugin);
+buyerSchema.plugin(removedBuyerPlugin);
 
 buyerSchema.index({ organizationId: 1, importBatchId: 1 }, { partialFilterExpression: { importBatchId: { $exists: true } } });
 

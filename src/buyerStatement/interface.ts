@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { IBuyerRef } from "../buyer/interface";
 import { IPaperMessage, IPaperRow, IReceiptCompany } from "../issuedReceipt/interface";
 import { IBuyerStatement } from "../ledger/interface";
 import { IPayment } from "../payment/interface";
@@ -94,7 +95,7 @@ export interface IStatementFileParams {
 }
 
 export interface IPublicStatement {
-  buyer: { id: string; name: string };
+  buyer: IBuyerRef;
   asOf: string;
   today: string;
   // None when there was nothing by that day; `why` says so in words.
@@ -108,7 +109,8 @@ export interface IMadeStatement {
   asOf: string;
   madeOn: string;
   paper: IStatementPaper;
-  message: IPaperMessage;
+  // None for a buyer whose details were removed: there is no one to send it to.
+  message?: IPaperMessage;
 }
 
 // What the activity entry holds of a statement; never the buyer's name.

@@ -9,6 +9,7 @@ import { Unit } from "../unit/entity";
 import { houseLine } from "../unit/house";
 import { Estate } from "../estate/entity";
 import { Buyer } from "../buyer/entity";
+import { buyerRef } from "../buyer/ref";
 import { IBuyer } from "../buyer/interface";
 import { buyerService } from "../buyer/service";
 import { PaymentState } from "../paymentState/entity";
@@ -95,13 +96,13 @@ class SaleService {
   }
 
   // `buyers`: names already read (Part B: the detail has just read the buyer).
-  public async load(sales: ISale[], today: string, knownBuyers?: Pick<IBuyer, "_id" | "name">[]): Promise<IPublicSale[]> {
+  public async load(sales: ISale[], today: string, knownBuyers?: Pick<IBuyer, "_id" | "name" | "removedAt">[]): Promise<IPublicSale[]> {
     const ids = sales.map((sale) => sale._id);
     const [accounts, units, estates, buyers] = await Promise.all([
       SaleAccount.find({ saleId: { $in: ids } }).lean<ISaleAccount[]>(),
       Unit.find({ _id: { $in: sales.map((sale) => sale.unitId) } }).setOptions({ withDeleted: true }).select("label house").lean(),
       Estate.find({ _id: { $in: sales.map((sale) => sale.estateId) } }).setOptions({ withDeleted: true }).select("name").lean(),
-      knownBuyers ?? Buyer.find({ _id: { $in: sales.map((sale) => sale.buyerId) } }).setOptions({ withDeleted: true }).select("name").lean(),
+      knownBuyers ?? Buyer.find({ _id: { $in: sales.map((sale) => sale.buyerId) } }).setOptions({ withDeleted: true }).select("name removedAt").lean(),
     ]);
     const byId = <T extends { _id: Types.ObjectId }>(rows: T[]) => new Map(rows.map((row) => [String(row._id), row]));
     const accountBySale = new Map(accounts.map((account) => [String(account.saleId), account]));
@@ -115,7 +116,7 @@ class SaleService {
       const { figures, instalments, status } = this.figures(account, sale.isActive, today);
       return {
         id: String(sale._id),
-        buyer: { id: String(sale.buyerId), name: buyerById.get(String(sale.buyerId))?.name ?? "" },
+        buyer: buyerRef(sale.buyerId, buyerById.get(String(sale.buyerId))),
         unit: { id: String(sale.unitId), label: unitById.get(String(sale.unitId))?.label ?? "", details: houseLine(unitById.get(String(sale.unitId))?.house) || undefined },
         estate: { id: String(sale.estateId), name: estateById.get(String(sale.estateId))?.name ?? "" },
         priceMinor: sale.priceMinor,

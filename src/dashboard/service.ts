@@ -38,7 +38,7 @@ class DashboardService {
     const myBuyerIds = isOwner ? null : await Buyer.find(scope).distinct("_id");
     const inspectionScope = myBuyerIds ? { buyerId: { $in: myBuyerIds } } : {};
     const overdue = { ...scope, ...overdueFollowUpQuery(now, timeZone) };
-    const today = { ...inspectionScope, status: InspectionStatus.Scheduled, scheduledAt: { $gte: todayStart, $lt: todayEnd } };
+    const today = { ...inspectionScope, buyerRemovedAt: { $exists: false }, status: InspectionStatus.Scheduled, scheduledAt: { $gte: todayStart, $lt: todayEnd } };
     const unassigned = { assignedUserId: { $exists: false }, stage: { $ne: BuyerStage.Lost } };
 
     const [enquiredThisMonth, inspectionsThisWeek, grouped, overdueCount, overdueRows, todayCount, todayRows, unassignedCount, unassignedRows, recentRows, team, collections] =

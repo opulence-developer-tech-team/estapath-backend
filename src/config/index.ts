@@ -32,6 +32,20 @@ const getOptionalEnv = (key: string): string => process.env[key] ?? "";
 // not exist on a production server.
 const isEnvPresent = (key: string): boolean => process.env[key] !== undefined;
 
+// "NG=5,GH=0": years by country (18 §E1). Unset is not the same as 0.
+const getYearsByCountry = (key: string): Record<string, number> =>
+  Object.fromEntries(
+    getOptionalEnv(key)
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const match = /^([A-Z]{2})=(\d{1,2})$/.exec(part);
+        if (!match) throw new Error(`${key} must look like NG=5 (a country and a whole number of years).`);
+        return [match[1], Number(match[2])];
+      })
+  );
+
 // "true"/"false" (any case) from the environment.
 const getBoolEnv = (key: string, defaultValue: boolean): boolean => {
   const value = process.env[key];
@@ -230,6 +244,15 @@ const config = {
     // warning level, every AI call refused at 100% (RUNBOOK §AI).
     platformMonthlyCapMicroUsd: Math.round(Number(getEnv("AI_PLATFORM_MONTHLY_CAP_USD", "20")) * 1_000_000),
     warnAtPercent: 80,
+  },
+  buyerRemoval: {
+    // Before the market file's own number: set for tests, the walkthrough and
+    // staging. Production leaves it out until a lawyer has answered (18 §E1).
+    identityRecordYears: getYearsByCountry("IDENTITY_RECORD_YEARS"),
+    pollMs: 2000,
+    // A worker that stopped is taken over after this long, and the last look
+    // comes this long after the first: a save can finish 27 seconds late.
+    leaseMs: 5 * 60 * 1000,
   },
   papers: {
     // Receipt and statement files are drawn outside the main thread (18 §D).

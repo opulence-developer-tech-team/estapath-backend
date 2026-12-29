@@ -3,7 +3,9 @@ import { ClientSession, Types } from "mongoose";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { auditEventService } from "../auditEvent/service";
 import { IBuyer } from "../buyer/interface";
+import { buyerRef } from "../buyer/ref";
 import { buyerService } from "../buyer/service";
+import { REMOVED_NAME_ON_PAPER } from "../buyerRemoval/constants";
 import { MESSAGE_LIMITS } from "../buyerMessage/constants";
 import { Estate } from "../estate/entity";
 import { receiptCompany } from "../issuedReceipt/facts";
@@ -43,8 +45,9 @@ const fingerprintOf = (paper: IStatementPaper) => crypto.createHash("sha256").up
  * from the ledger, and refused if the ledger no longer says the same.
  */
 class BuyerStatementService {
-  private async buyer(user: IUser, id: string) {
-    const buyer = await buyerService.findForUser(id, user);
+  // A buyer whose details were removed still has an account; nothing is sent to them.
+  private async buyer(user: IUser, id: string, toSend = false) {
+    const buyer = await buyerService.findForUser(id, user, undefined, !toSend);
     if (!buyer) throw new AppError(404, NOT_FOUND);
     return buyer;
   }
@@ -74,7 +77,7 @@ class BuyerStatementService {
       receiptsToTell.heldBy(buyer._id),
     ]);
     return statementPaper({
-      buyerName: buyer.name, statement, sales, events, receipts, currency, timezone,
+      buyerName: buyer.removedAt ? REMOVED_NAME_ON_PAPER : buyer.name, statement, sales, events, receipts, currency, timezone,
       payments: new Map(payments.map((payment) => [String(payment._id), payment])),
       company: receiptCompany(organization),
       today: zonedTime.calendarDate(new Date(), timezone),
@@ -91,7 +94,7 @@ class BuyerStatementService {
     const { asOf, today } = this.day(organization, asked);
     const buyer = await this.buyer(user, buyerId);
     const found = await this.work(buyer, organization, asOf);
-    return { buyer: { id: String(buyer._id), name: buyer.name }, asOf, today, paper: found?.paper ?? null, ...(!found && { why: NOTHING_TO_SAY }) };
+    return { buyer: buyerRef(buyer._id, buyer), asOf, today, paper: found?.paper ?? null, ...(!found && { why: NOTHING_TO_SAY }) };
   }
 
   /** Made, to give to the buyer: who, when, the day and the totals are kept. */
@@ -112,7 +115,7 @@ class BuyerStatementService {
       asOf,
       madeOn: today,
       paper,
-      message: paperMessage(PaperPurpose.BuyerStatement, { statement: (longest) => statementInWords(paper, longest) }, buyer, user, organization),
+      ...(!buyer.removedAt && { message: paperMessage(PaperPurpose.BuyerStatement, { statement: (longest) => statementInWords(paper, longest) }, buyer, user, organization) }),
     };
   }
 
@@ -135,7 +138,7 @@ class BuyerStatementService {
 
   /** A message is about to carry it: it must still say what the ledger says. */
   public async checkBeforeSending(user: IUser, organization: IOrganization, buyerId: string, statementId: string) {
-    const buyer = await this.buyer(user, buyerId);
+    const buyer = await this.buyer(user, buyerId, true);
     const { asOf, fingerprint } = await this.record(buyer._id, statementId);
     const found = await this.work(buyer, organization, asOf);
     if (!found || fingerprintOf(found.paper) !== fingerprint) throw changed();

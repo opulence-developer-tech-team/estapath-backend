@@ -99,6 +99,10 @@ export interface IBuyer extends Document {
   importBatchId?: Types.ObjectId;
   importRef?: string;
   isDeleted: boolean;
+  // Their personal details were removed (18 §E). Never the same as deleted.
+  removedAt?: Date;
+  // Only so that two saves at once meet (hold.ts). Its value means nothing.
+  holds?: number;
   deletedAt?: Date;
   deletedBy?: Types.ObjectId;
   createdAt: Date;
@@ -265,4 +269,12 @@ export interface ICallLogInput {
 export interface IBuyerCampaignInput {
   campaignId: string;
   capturedVia: CapturedVia;
+}
+
+// A buyer named on a sale, a payment or a receipt. Removed: the name is
+// "Removed buyer", there is no page to open and no way to contact them.
+export interface IBuyerRef {
+  id: string;
+  name: string;
+  isRemoved?: true;
 }

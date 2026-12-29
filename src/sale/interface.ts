@@ -1,4 +1,5 @@
 import { ClientSession, Document, Types } from "mongoose";
+import { IBuyerRef } from "../buyer/interface";
 import { DepositType, InstalmentAmountRule, PlanFrequency } from "../paymentPlan/enum";
 import { CancelBuyerStage, InstalmentState, SaleStatus } from "./enum";
 import { LostReason } from "../buyer/enum";
@@ -76,7 +77,7 @@ export interface IPublicInstalment {
 
 export interface IPublicSale {
   id: string;
-  buyer: { id: string; name: string };
+  buyer: IBuyerRef;
   // details: "4 bed · 5 bath · terrace …" for a house or apartment.
   unit: { id: string; label: string; details?: string };
   estate: { id: string; name: string };

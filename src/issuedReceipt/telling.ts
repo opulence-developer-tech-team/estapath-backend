@@ -22,7 +22,7 @@ const DAY_MS = 86_400_000;
 const same = (a?: unknown, b?: unknown) => String(a ?? "") === String(b ?? "");
 
 type Said = Pick<IConversationMessage, "_id"> & Partial<Pick<IConversationMessage, "purpose">> & Partial<Pick<ISystemEvent, "eventType">>;
-type Row = IIssuedReceipt & { states: IPaymentState[]; said: Said[]; notSent: { relatedEntityId: Types.ObjectId }[]; buyers: Pick<IBuyer, "name" | "assignedUserId" | "isDeleted">[] };
+type Row = IIssuedReceipt & { states: IPaymentState[]; said: Said[]; notSent: { relatedEntityId: Types.ObjectId }[]; buyers: Pick<IBuyer, "name" | "assignedUserId" | "isDeleted" | "removedAt">[] };
 // Shared, and not marked "not sent" since.
 const wasSent = (row: Row, purpose: PaperPurpose) => row.said.some((event) => event.purpose === purpose && !row.notSent.some((correction) => same(correction.relatedEntityId, event._id)));
 
@@ -48,7 +48,7 @@ class ReceiptsToTell {
       { $lookup: { from: PaymentState.collection.name, localField: "paymentId", foreignField: "paymentId", pipeline: [{ $match: { organizationId } }], as: "states" } },
       { $lookup: { from: events, localField: "_id", foreignField: "issuedReceiptId", pipeline: [{ $match: { organizationId } }, { $project: { purpose: 1, eventType: 1 } }], as: "said" } },
       { $lookup: { from: events, localField: "said._id", foreignField: "relatedEntityId", pipeline: [{ $match: { organizationId, eventType: SystemEventType.MessageMarkedNotSent } }, { $project: { relatedEntityId: 1 } }], as: "notSent" } },
-      { $lookup: { from: Buyer.collection.name, localField: "buyerId", foreignField: "_id", pipeline: [{ $match: { organizationId } }, { $project: { name: 1, assignedUserId: 1, isDeleted: 1 } }], as: "buyers" } },
+      { $lookup: { from: Buyer.collection.name, localField: "buyerId", foreignField: "_id", pipeline: [{ $match: { organizationId } }, { $project: { name: 1, assignedUserId: 1, isDeleted: 1, removedAt: 1 } }], as: "buyers" } },
     ]);
   }
 
@@ -57,7 +57,7 @@ class ReceiptsToTell {
     return rows.flatMap((row): IToTell[] => {
       const [state] = row.states;
       const [buyer] = row.buyers;
-      if (!state || !buyer || buyer.isDeleted || isStillTrue(row, state) || !wasSent(row, PaperPurpose.PaymentReceipt)) return [];
+      if (!state || !buyer || buyer.isDeleted || buyer.removedAt || isStillTrue(row, state) || !wasSent(row, PaperPurpose.PaymentReceipt)) return [];
       const newer = rows.filter((other) => same(other.paymentId, row.paymentId) && same(other.buyerId, row.buyerId) && other.version > row.version);
       const isTold = wasSent(row, PaperPurpose.ReceiptNotValid) || row.said.some((event) => event.eventType === SystemEventType.ToldReceiptInvalid) || newer.some((other) => wasSent(other, PaperPurpose.PaymentReceipt));
       if (isTold) return [];

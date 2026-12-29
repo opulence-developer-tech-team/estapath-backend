@@ -270,7 +270,7 @@ describe("given to the buyer (17 §A6)", () => {
     const buyer = data.buyers.sade;
     await data.world.inOrg(() => Buyer.updateOne({ _id: buyer }, { $set: { optedOut: true, optedOutAt: new Date(Date.now() - 60_000) } }));
     const statement = await make(buyer, "2026-08-20", agents.ada);
-    expect(statement.message.optedOut).toBe(true);
+    expect(statement.message!.optedOut).toBe(true);
     await fileOf(buyer, statement.id);
     const key = crypto.randomUUID();
     expect((await opened(buyer, key, body(statement))).status).toBe(409);
@@ -283,8 +283,8 @@ describe("given to the buyer (17 §A6)", () => {
   it("as text: every figure in both languages survives the privacy filter, and fits", async () => {
     for (const { buyer, asOf } of STATEMENTS) {
       const { paper, message } = await make(data.buyers[buyer], asOf);
-      expect(message.texts.map(({ code }) => code)).toEqual(["en", "pcm"]);
-      for (const { text } of message.texts) {
+      expect(message!.texts.map(({ code }) => code)).toEqual(["en", "pcm"]);
+      for (const { text } of message!.texts) {
         expect(maskSensitive(text, { keepPhones: true })).toMatchObject({ text, removed: 0 });
         expect(text.length).toBeLessThanOrEqual(MESSAGE_LIMITS.paperText);
         for (const words of [...paper.totals.map((row) => row.value), ...paper.corrections, ...paper.checking]) expect(text).toContain(words);

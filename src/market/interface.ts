@@ -42,6 +42,10 @@ export interface IMarket {
   dateFormat: string;
   dateOrder: DateOrder;
   dataProtectionLaw: string;
+  // How long the name and number of a buyer who paid are kept, locked, after
+  // their details are removed (18 §E1). Not set: no lawyer has answered, so
+  // such a buyer can't be removed. 0: nothing is kept.
+  identityRecordYears?: number;
   quietHours: IMarketQuietHours;
   reminderSendTime: string;
   regions: string[];

@@ -37,6 +37,8 @@ import { VerificationStatus } from "../paymentState/enum";
 import { LedgerEntry } from "../ledgerEntry/entity";
 import { LedgerEntryType } from "../ledgerEntry/enum";
 import { Buyer } from "../buyer/entity";
+import { holdBuyer } from "../buyer/hold";
+import { removeAgain } from "../buyerRemoval/again";
 import { BuyerStage } from "../buyer/enum";
 import { setStageBySale } from "../buyer/stage";
 import { Unit } from "../unit/entity";
@@ -87,8 +89,11 @@ class LedgerService {
   // A sales rep acts only on the buyers assigned to them; another buyer looks
   // the same as one that doesn't exist.
   // With `op`, the operation keeps the buyer for its stage sync (Part B).
-  private async requireBuyerInScope(actor: ILedgerActor, buyerId: Types.ObjectId | string, session: ClientSession, op?: LedgerOperation) {
-    const buyer = await Buyer.findById(buyerId).session(session);
+  // `removedToo`: a buyer whose details were removed (18 §E3). Their money can
+  // still be put right on a sale they have; nothing new is started with them.
+  // `hold`: money is added for them, so a removal at the same moment must wait.
+  private async requireBuyerInScope(actor: ILedgerActor, buyerId: Types.ObjectId | string, session: ClientSession, op?: LedgerOperation, removedToo = false, hold = true) {
+    const buyer = hold ? await holdBuyer(buyerId, session, removedToo) : await Buyer.findById(buyerId).setOptions({ withRemoved: removedToo }).session(session);
     if (!buyer || (!this.isOwner(actor) && !same(buyer.assignedUserId, actor._id))) throw new AppError(404, "Buyer not found.");
     op?.rememberBuyer(buyer);
     return buyer;
@@ -153,7 +158,7 @@ class LedgerService {
   private async syncBuyerStages(op: LedgerOperation, session: ClientSession) {
     const buyerIds = [...new Set(op.loadedSales().map((entry) => String(entry.sale.buyerId)))];
     for (const buyerId of buyerIds) {
-      const buyer = op.knownBuyer(buyerId) ?? (await Buyer.findById(buyerId).session(session));
+      const buyer = op.knownBuyer(buyerId) ?? (await Buyer.findById(buyerId).setOptions({ withRemoved: true }).session(session));
       if (!buyer) continue;
       const active = await Sale.find({ buyerId: buyer._id, isActive: true }).session(session).select("_id").lean();
       if (!active.length) continue;
@@ -185,8 +190,8 @@ class LedgerService {
 
   // The buyer, unit and schedule a new sale would have: the same checks and
   // arithmetic for the preview and for saving.
-  private async saleSchedule(input: ICreateSaleInput, session: ClientSession) {
-    const buyer = await Buyer.findById(input.buyerId).session(session);
+  private async saleSchedule(input: ICreateSaleInput, session: ClientSession, saving = true) {
+    const buyer = saving ? await holdBuyer(input.buyerId, session) : await Buyer.findById(input.buyerId).session(session);
     if (!buyer) throw new AppError(404, "Buyer not found.");
     const unit = await Unit.findById(input.unitId).session(session);
     if (!unit) throw new AppError(404, "Unit not found.");
@@ -217,7 +222,7 @@ class LedgerService {
     this.checkSaleInput(actor, input);
     return transactionUtil.run(async (session) => {
       const organization = await this.organization(session);
-      const { buyer, unit, estate, terms, paymentPlanId, priceMinor, depositMinor, lines } = await this.saleSchedule(input, session);
+      const { buyer, unit, estate, terms, paymentPlanId, priceMinor, depositMinor, lines } = await this.saleSchedule(input, session, false);
       return {
         buyerId: buyer._id,
         unit: { id: unit._id, label: unit.label, priceMinor: unit.priceMinor },
@@ -427,7 +432,8 @@ class LedgerService {
       } else if (input.buyerId) {
         buyerId = new Types.ObjectId(input.buyerId);
       }
-      if (buyerId) await this.requireBuyerInScope(actor, buyerId, session);
+      const buyer = buyerId && (await this.requireBuyerInScope(actor, buyerId, session, undefined, Boolean(saleId)));
+      if (buyer && buyer.removedAt) await removeAgain(buyer._id, session);
 
       const dayStart = zonedTime.startOfDay(input.paidAt, organization.timezone);
       const dayEnd = zonedTime.addDays(dayStart, 1, organization.timezone);
@@ -546,7 +552,7 @@ class LedgerService {
       const op = new LedgerOperation(session, actor._id, organization.currency);
       const entry = await op.payment(input.paymentId);
       const figures = op.paymentFigures(entry);
-      if (figures.currentBuyerId) await this.requireBuyerInScope(actor, figures.currentBuyerId, session, op);
+      if (figures.currentBuyerId) await this.requireBuyerInScope(actor, figures.currentBuyerId, session, op, true, false);
       else if (!this.isOwner(actor)) throw new AppError(404, "Payment not found.");
 
       // Q22: the organisation may require someone other than the recorder.
@@ -610,7 +616,8 @@ class LedgerService {
       // A rep matches only what they can see: the unmatched ones they recorded.
       else if (!this.isOwner(actor) && !same(entry.payment.createdBy, actor._id)) throw new AppError(404, "Payment not found.");
 
-      const buyer = await this.requireBuyerInScope(actor, input.buyerId, session, op);
+      const buyer = await this.requireBuyerInScope(actor, input.buyerId, session, op, Boolean(input.saleId));
+      if (buyer.removedAt) await removeAgain(buyer._id, session);
       let saleId: Types.ObjectId | undefined;
       if (input.saleId) {
         const sale = await Sale.findById(input.saleId).session(session);
@@ -932,7 +939,7 @@ class LedgerService {
       if (freed.matchedCount !== 1) throw new Error("Ledger invariant broken: the sold unit doesn't point at its sale.");
       await op.finish();
 
-      const buyer = await Buyer.findById(sale.buyerId).session(session);
+      const buyer = await Buyer.findById(sale.buyerId).setOptions({ withRemoved: true }).session(session);
       const othersActive = await Sale.countDocuments({ buyerId: sale.buyerId, isActive: true }).session(session);
       if (buyer && othersActive === 0) {
         if (!input.buyerStage) throw new AppError(400, "This is the buyer's only sale: choose where they go, Negotiation or Lost.");

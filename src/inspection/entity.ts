@@ -67,6 +67,7 @@ const inspectionSchema = new Schema<IInspection>(
     guests: { type: Number, min: 0, max: INSPECTION_LIMITS.guests, validate: Number.isInteger },
     arrivedUnbooked: { type: Boolean },
     mark: { type: markSchema },
+    buyerRemovedAt: { type: Date },
   },
   { timestamps: true }
 );

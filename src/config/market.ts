@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import Joi from "joi";
+import config from ".";
 import { IMarket, IPublicMarket } from "../market/interface";
 import { DateOrder } from "../importBatch/enum";
 
@@ -35,6 +36,7 @@ const marketSchema = Joi.object<IMarket>({
     .valid(...Object.values(DateOrder))
     .required(),
   dataProtectionLaw: Joi.string().required(),
+  identityRecordYears: Joi.number().integer().min(0).max(50),
   quietHours: Joi.object({ start: Joi.string().pattern(TIME).required(), end: Joi.string().pattern(TIME).required() }).required(),
   reminderSendTime: Joi.string().pattern(TIME).required(),
   regions: Joi.array().items(Joi.string()).min(1).required(),
@@ -78,6 +80,11 @@ class MarketConfig {
   // The questions the AI gate needs answered (none for an unknown market).
   public buyerQuestions(country: string) {
     return this.get(country)?.buyerQuestions ?? [];
+  }
+
+  // The server's own number, else the market file's; undefined: not answered yet.
+  public identityRecordYears(country: string): number | undefined {
+    return config.buyerRemoval.identityRecordYears[country.toUpperCase()] ?? this.get(country)?.identityRecordYears;
   }
 
   // "naira" and "kobo", for a currency one of the markets uses.

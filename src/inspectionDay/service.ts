@@ -2,6 +2,7 @@ import { ClientSession, Types } from "mongoose";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { Buyer } from "../buyer/entity";
+import { buyerRef } from "../buyer/ref";
 import { BuyerStage } from "../buyer/enum";
 import { contactGate } from "../buyer/contactGate";
 import { ContactStop } from "../buyer/enum";
@@ -396,7 +397,7 @@ class InspectionDayService {
     const can = this.rights(day, user);
     const [buyers, [publicDay], bought] = await Promise.all([
       visits.length || said.length
-        ? Buyer.find({ _id: { $in: [...visits, ...said].map((row) => row.buyerId) }, ...(can.canMarkAll ? {} : buyerService.scopeFor(user)) }).select("name nameLower phoneE164 optedOut assignedUserId").sort({ nameLower: 1, _id: 1 }).lean<DayBuyer[]>()
+        ? Buyer.find({ _id: { $in: [...visits, ...said].map((row) => row.buyerId) }, ...(can.canMarkAll ? {} : buyerService.scopeFor(user)) }).setOptions({ withRemoved: true }).select("name nameLower phoneE164 optedOut assignedUserId removedAt").sort({ nameLower: 1, _id: 1 }).lean<DayBuyer[]>()
         : [],
       this.toPublic([day]),
       this.boughtSince(day, visits),
@@ -416,8 +417,8 @@ class InspectionDayService {
     const mine = buyers.filter((buyer) => buyerService.canSee(user, buyer));
     const own = mine.filter((buyer) => visitsOf.has(String(buyer._id))).map((buyer) => standing(buyer._id));
     // Theirs only, even with the gate list: that is for marking (§B3).
-    const stands = mine.map((buyer) => ({ buyer, ...standingWith(day, visitsOf.get(String(buyer._id)) ?? [], saidTo.get(String(buyer._id)) ?? [], now) }));
-    const who = (buyer: DayBuyer) => ({ buyer: { id: String(buyer._id), name: buyer.name }, assignedTo: nameOf(buyer.assignedUserId) });
+    const stands = mine.filter((buyer) => !buyer.removedAt).map((buyer) => ({ buyer, ...standingWith(day, visitsOf.get(String(buyer._id)) ?? [], saidTo.get(String(buyer._id)) ?? [], now) }));
+    const who = (buyer: DayBuyer) => ({ buyer: buyerRef(buyer._id, buyer), assignedTo: nameOf(buyer.assignedUserId) });
     const rows = listed.flatMap((buyer): IPublicDayBuyer[] => {
       const visit = standing(buyer._id);
       const isOwn = buyerService.canSee(user, buyer);
@@ -425,7 +426,7 @@ class InspectionDayService {
       return [
         {
           inspectionId: String(visit._id),
-          buyer: { id: String(buyer._id), name: buyer.name, ...(isOwn ? { phoneE164: buyer.phoneE164, optedOut: Boolean(buyer.optedOut) } : { phoneEnd: buyer.phoneE164?.slice(-3) }) },
+          buyer: { ...buyerRef(buyer._id, buyer), ...(isOwn ? { phoneE164: buyer.phoneE164, optedOut: Boolean(buyer.optedOut) } : { phoneEnd: buyer.phoneE164?.slice(-3) }) },
           isOwn,
           assignedTo: isOwn ? nameOf(buyer.assignedUserId) : undefined,
           status: visit.status,

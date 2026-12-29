@@ -489,7 +489,7 @@ class ImportJobs {
     const [sales, payments, buyers] = await Promise.all([
       Sale.find({ importBatchId: batch._id }).select("buyerId").lean(),
       Payment.find({ importBatchId: batch._id }).select("initialBuyerId").lean(),
-      Buyer.find({ importBatchId: batch._id }).select("_id").lean(),
+      Buyer.find({ importBatchId: batch._id }).setOptions({ withRemoved: true }).select("_id").lean(),
     ]);
     const buyerIds = [...new Set([...sales.map((sale) => String(sale.buyerId)), ...payments.map((payment) => String(payment.initialBuyerId)), ...buyers.map((buyer) => String(buyer._id))])].map((id) => new Types.ObjectId(id));
     const why = `Import ${batch.code} undone: ${batch.undoReason ?? "undone"}`.slice(0, 280);

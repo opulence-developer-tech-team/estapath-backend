@@ -52,7 +52,7 @@ export const enquiredIn = (ranges: IRange[]) => ({ $or: during("enquiredAt", ran
 
 // The whole company's enquiries need nobody's name, so no buyer's story is read.
 export const readCompanyEnquiries = async (ranges: IRange[]): Promise<IFact[]> =>
-  (await Buyer.find(enquiredIn(ranges)).select("enquiredAt").lean<Pick<IMetricBuyer, "_id" | "enquiredAt">[]>()).map((buyer) => ({ metric: MetricKey.Enquiries, id: buyer._id, buyerId: buyer._id, at: buyer.enquiredAt }));
+  (await Buyer.find(enquiredIn(ranges)).setOptions({ withRemoved: true }).select("enquiredAt").lean<Pick<IMetricBuyer, "_id" | "enquiredAt">[]>()).map((buyer) => ({ metric: MetricKey.Enquiries, id: buyer._id, buyerId: buyer._id, at: buyer.enquiredAt }));
 
 /**
  * The facts behind the Sales section, for one or more periods at once, for
@@ -65,7 +65,7 @@ export const readSalesFacts = async (ranges: IRange[], wanted: readonly MetricKe
   const counts = (fact: IFact) => ranges.some((range) => inRange(fact, range));
 
   const [enquiries, reached, visits, sales, followUps, notSent, wasRep] = await Promise.all([
-    wants([...ENQUIRY, ...CONTACT]) ? Buyer.find(enquiredIn(ranges)).select(BUYER_FIELDS).lean<IMetricBuyer[]>() : [],
+    wants([...ENQUIRY, ...CONTACT]) ? Buyer.find(enquiredIn(ranges)).setOptions({ withRemoved: true }).select(BUYER_FIELDS).lean<IMetricBuyer[]>() : [],
     // Buyers who came to Qualified, or past it, in these periods: whether it
     // was the first time is read from their whole story below.
     wants([MetricKey.Qualified])

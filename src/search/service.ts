@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { Buyer } from "../buyer/entity";
+import { buyerRef } from "../buyer/ref";
 import { buyerService } from "../buyer/service";
 import { Sale } from "../sale/entity";
 import { Unit } from "../unit/entity";
@@ -91,16 +92,16 @@ class SearchService {
       .select("buyerId unitId isActive")
       .lean();
     const [buyerNames, unitLabels] = await Promise.all([
-      Buyer.find({ _id: { $in: rows.map((row) => row.buyerId) } }).setOptions({ withDeleted: true }).select("name").lean(),
+      Buyer.find({ _id: { $in: rows.map((row) => row.buyerId) } }).setOptions({ withDeleted: true }).select("name removedAt").lean(),
       Unit.find({ _id: { $in: rows.map((row) => row.unitId) } }).setOptions({ withDeleted: true }).select("label").lean(),
     ]);
-    const nameOf = new Map(buyerNames.map((row) => [String(row._id), row.name]));
+    const buyerOf = new Map(buyerNames.map((row) => [String(row._id), row]));
     const labelOf = new Map(unitLabels.map((row) => [String(row._id), row.label]));
     return rows.map((row) => ({
       id: String(row._id),
       unitLabel: labelOf.get(String(row.unitId)) ?? "",
       isActive: row.isActive,
-      buyer: { id: String(row.buyerId), name: nameOf.get(String(row.buyerId)) ?? "" },
+      buyer: buyerRef(row.buyerId, buyerOf.get(String(row.buyerId))),
     }));
   }
 

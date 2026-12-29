@@ -2,6 +2,7 @@ import { ClientSession, Types } from "mongoose";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { auditEventService } from "../auditEvent/service";
 import { Buyer } from "../buyer/entity";
+import { buyerRef } from "../buyer/ref";
 import { IBuyer } from "../buyer/interface";
 import { buyerService } from "../buyer/service";
 import { Estate } from "../estate/entity";
@@ -96,11 +97,11 @@ class IssuedReceiptService {
     return { _id, isActive, cancelledAt, unitLabel: units[0]?.label ?? "", estateName: estates[0]?.name ?? "", balanceMinor: accounts[0].balanceMinor };
   }
 
-  private toPublic(receipt: IIssuedReceipt, state: IPaymentState, newer: Pick<IIssuedReceipt, "number"> | undefined, party: Names, buyerName: string, madeBy: string): IPublicIssuedReceipt {
+  private toPublic(receipt: IIssuedReceipt, state: IPaymentState, newer: Pick<IIssuedReceipt, "number"> | undefined, party: Names, buyer: Pick<IBuyer, "name" | "removedAt"> | undefined, madeBy: string): IPublicIssuedReceipt {
     return {
       id: String(receipt._id),
       paymentId: String(receipt.paymentId),
-      buyer: { id: String(receipt.buyerId), name: buyerName },
+      buyer: buyerRef(receipt.buyerId, buyer),
       number: receipt.number,
       standing: standingOf(receipt, state, newer),
       replacedBy: newer?.number,
@@ -112,18 +113,18 @@ class IssuedReceiptService {
   }
 
   // Newest first in, newest first out: each with the same buyer's next one.
-  private async show(receipts: IIssuedReceipt[], all: IIssuedReceipt[], state: IPaymentState): Promise<{ shown: IPublicIssuedReceipt[]; parties: Pick<IIssuedReceiptParty, "receiptId" | "buyerName" | "anonymisedAt">[]; buyers: (PaperBuyer & { isDeleted: boolean })[] }> {
+  private async show(receipts: IIssuedReceipt[], all: IIssuedReceipt[], state: IPaymentState): Promise<{ shown: IPublicIssuedReceipt[]; parties: Pick<IIssuedReceiptParty, "receiptId" | "buyerName" | "anonymisedAt">[]; buyers: (PaperBuyer & Pick<IBuyer, "isDeleted" | "removedAt">)[] }> {
     if (!receipts.length) return { shown: [], parties: [], buyers: [] };
     const [parties, buyers, makers] = await Promise.all([
       IssuedReceiptParty.find({ receiptId: { $in: receipts.map((receipt) => receipt._id) } }).lean(),
-      Buyer.find({ _id: { $in: receipts.map((receipt) => receipt.buyerId) } }).setOptions({ withDeleted: true }).select("name phoneE164 optedOut locationType timezone countryCode isDeleted").lean(),
+      Buyer.find({ _id: { $in: receipts.map((receipt) => receipt.buyerId) } }).setOptions({ withDeleted: true }).select("name phoneE164 optedOut locationType timezone countryCode isDeleted removedAt").lean(),
       User.find({ _id: { $in: receipts.map((receipt) => receipt.madeByUserId) } }).select("firstName lastName").lean(),
     ]);
     const shown = receipts.map((receipt) => {
       const newer = all.filter((other) => same(other.buyerId, receipt.buyerId) && other.version > receipt.version).pop();
       const party = parties.find((row) => same(row.receiptId, receipt._id));
       if (!party) throw new Error("A receipt has no names.");
-      return this.toPublic(receipt, state, newer, party, buyers.find((row) => same(row._id, receipt.buyerId))?.name ?? "", fullName(makers.find((row) => same(row._id, receipt.madeByUserId))));
+      return this.toPublic(receipt, state, newer, party, buyers.find((row) => same(row._id, receipt.buyerId)), fullName(makers.find((row) => same(row._id, receipt.madeByUserId))));
     });
     return { shown, parties, buyers };
   }
@@ -131,7 +132,7 @@ class IssuedReceiptService {
   // Which of these buyers are this person's (null: every one).
   private async theirs(user: IUser, buyerIds: Types.ObjectId[]) {
     if (user.role === Role.OwnerAdmin) return null;
-    const rows = buyerIds.length ? await Buyer.find({ _id: { $in: buyerIds }, assignedUserId: user._id }).select("name").lean() : [];
+    const rows = buyerIds.length ? await Buyer.find({ _id: { $in: buyerIds }, assignedUserId: user._id }).setOptions({ withRemoved: true }).select("name").lean() : [];
     return new Set(rows.map((row) => String(row._id)));
   }
 
@@ -146,12 +147,12 @@ class IssuedReceiptService {
     if (!isTheirs && !seen.length) throw new AppError(404, PAYMENT_NOT_FOUND);
     const [{ shown, parties, buyers }, buyer, toTell] = await Promise.all([
       this.show(seen, receipts, state),
-      current && isTheirs ? Buyer.findById(current).setOptions({ withDeleted: true }).select("name").lean() : null,
+      current && isTheirs ? Buyer.findById(current).setOptions({ withDeleted: true }).select("name removedAt").lean() : null,
       // Read only when one of them is no longer true.
       seen.some((receipt) => !isStillTrue(receipt, state)) ? receiptsToTell.forPayment(user, payment._id) : [],
     ]);
     const refused = whyNoReceipt(state);
-    const why = !isTheirs ? "This payment is no longer on this buyer's account, so no new receipt can be made here." : refused ? NO_RECEIPT_WORDS[refused] : undefined;
+    const why = !isTheirs ? "This payment is no longer on this buyer's account, so no new receipt can be made here." : buyer?.removedAt ? "This buyer's personal details were removed, so no new receipt can be made for them." : refused ? NO_RECEIPT_WORDS[refused] : undefined;
     const latest = current && receipts.find((receipt) => same(receipt.buyerId, current));
     const stands = !why && latest && isStillTrue(latest, state) ? latest : undefined;
     const nameOnIt = parties.find((party) => same(party.receiptId, stands?._id));
@@ -159,13 +160,13 @@ class IssuedReceiptService {
       canMake: !why,
       why,
       canNamePlot: Boolean(stands && !stands.matchedSaleId && state.currentSaleId),
-      canCorrectName: Boolean(user.role === Role.OwnerAdmin && buyer && nameOnIt && !nameOnIt.anonymisedAt && nameOnIt.buyerName !== buyer.name),
-      buyer: buyer ? { id: String(buyer._id), name: buyer.name } : undefined,
+      canCorrectName: Boolean(user.role === Role.OwnerAdmin && buyer && !buyer.removedAt && nameOnIt && !nameOnIt.anonymisedAt && nameOnIt.buyerName !== buyer.name),
+      buyer: buyer ? buyerRef(buyer._id, buyer) : undefined,
       receipts: shown.map((receipt): IListedReceipt => {
         const needsTelling = toTell.some(({ id }) => id === receipt.id);
         const holder = buyers.find((row) => same(row._id, receipt.buyer.id));
         const purpose = needsTelling ? PaperPurpose.ReceiptNotValid : receipt.standing === ReceiptStanding.Valid ? PaperPurpose.PaymentReceipt : undefined;
-        return { ...receipt, needsTelling, ...(purpose && holder && !holder.isDeleted && { message: paperMessage(purpose, receipt.paper, holder, user, organization) }) };
+        return { ...receipt, needsTelling, ...(purpose && holder && !holder.isDeleted && !holder.removedAt && { message: paperMessage(purpose, receipt.paper, holder, user, organization) }) };
       }),
     };
   }
@@ -244,7 +245,7 @@ class IssuedReceiptService {
     if (reason === ReceiptReason.NameCorrected && before?.buyerName === buyer.name) reason = null;
     if (latest && !reason) {
       const maker = await User.findById(latest.madeByUserId).select("firstName lastName").session(session).lean();
-      return this.toPublic(latest, state, undefined, before!, buyer.name, fullName(maker));
+      return this.toPublic(latest, state, undefined, before!, buyer, fullName(maker));
     }
 
     const confirmation = events.find((event) => same(event._id, state.currentVerificationEventId));
@@ -272,7 +273,7 @@ class IssuedReceiptService {
       },
       session
     );
-    return this.toPublic(receipt.toObject(), state, undefined, party, buyer.name, fullName(user));
+    return this.toPublic(receipt.toObject(), state, undefined, party, buyer, fullName(user));
   }
 
   // One receipt this person may open, by its own buyer.
@@ -297,7 +298,7 @@ class IssuedReceiptService {
     const buyer = found?.buyers[0];
     if (!buyer || !found.states[0] || !buyerService.canSee(user, buyer) || (buyer.isDeleted && user.role !== Role.OwnerAdmin)) return [];
     const newer = found.versions.find((other) => same(other.buyerId, found.buyerId) && other.version > found.version);
-    return [{ id: String(found._id), number, paymentId: String(found.paymentId), buyer: { id: String(buyer._id), name: buyer.name }, amountMinor: found.facts.amountMinor, currency: found.facts.currency, standing: standingOf(found, found.states[0], newer) }];
+    return [{ id: String(found._id), number, paymentId: String(found.paymentId), buyer: buyerRef(buyer._id, buyer), amountMinor: found.facts.amountMinor, currency: found.facts.currency, standing: standingOf(found, found.states[0], newer) }];
   }
 
   public async get(user: IUser, receiptId: string) {

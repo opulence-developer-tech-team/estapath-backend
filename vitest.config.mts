@@ -31,6 +31,8 @@ export default defineConfig({
       STORAGE_LOCAL_DIR: ".data/test-uploads",
       RECEIPT_MAX_BYTES: "1048576",
       PHOTO_MAX_BYTES: "1048576",
+      // As staging has it; the other two answers have their own tests (18 §E1).
+      IDENTITY_RECORD_YEARS: "NG=5",
     },
   },
 });

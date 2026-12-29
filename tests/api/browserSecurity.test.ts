@@ -5,6 +5,7 @@ import app from "../../src/app";
 import { CookieName } from "../../src/utils/enum";
 import { SessionPrincipalType } from "../../src/session/enum";
 import { signUpVerified } from "../helpers/api";
+import { PRODUCTION_FILES } from "../helpers/productionEnv";
 
 // P1-SEC: CORS, the same-origin check on writes, and cookie flags.
 
@@ -86,6 +87,7 @@ const asProduction = (apiUrl: string) => {
   vi.stubEnv("COOKIE_SECURE", "");
   vi.stubEnv("MAIL_TRANSPORT", "log");
   vi.stubEnv("ENABLE_TEST_OUTBOX", "false");
+  for (const [name, value] of Object.entries(PRODUCTION_FILES)) vi.stubEnv(name, value);
 };
 
 const resetProduction = () => {

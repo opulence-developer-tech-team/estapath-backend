@@ -635,3 +635,16 @@ Sources: Meta [business verification](https://developers.facebook.com/docs/devel
 
 Written while building; each with its reason.
 
+| Slice | What is different | Why |
+| --- | --- | --- |
+| 2 | `npm run test:storage` runs apart from `npm test` | It needs the local cloud store in Docker; `npm test` needs nothing but the code |
+| 3 | An import given up erases its file at once, and an import that failed gets a last day too | A failed import's rows had no last day at all |
+| 4 | The names on payments, receipts, visits and import rows are overwritten in the first transaction, not by the worker (E2, steps 1 and 2) | A read that finds nothing can't show it. Fewer reads need a guard, so fewer can be forgotten |
+| 4 | `buyerremovals` has one date, `dueAt`, in place of a state and a heartbeat (H) | It says when the worker may take a removal next: now, in five minutes if the worker stops, or the day a shared file goes. One index instead of two |
+| 4 | Recording or matching a payment, a sale, an inspection and a group day "hold" the buyer: the read is also a small write | A payment is a new document. A removal at the same moment didn't see it, and both were saved (the test failed first). Now the second one starts again and sees the first. Money saves take no extra round trip; adding buyers to a group day takes one |
+| 4 | Money kept on a cancelled sale doesn't stop a removal; it is shown before confirming | The company may keep it under the contract. Money paid too much, or held on no sale, does stop it |
+| 4 | Only a chat being saved or read stops a removal | One that waits for a person's review goes with the buyer |
+| 4 | A payment can still be recorded for a removed buyer on a sale they already have | A bank takes a payment back, the debt is there again, and somebody pays it. The worker then goes through the buyer again, so the new sender's name goes too |
+| 4 | `GET /sales?buyerId=` answers "not found" for a removed buyer | It is the buyer's own page. Each sale still opens by itself |
+| 5 | The worker does the words in the database before the files, and the outside list doesn't hold up the rest | A store that is down then keeps back only the files. The removal still isn't finished until both are done |
+| 5 | The outside list holds ids and dates only; what must be kept is worked out again when it is applied | The restored payments say it, so the list needs no more |

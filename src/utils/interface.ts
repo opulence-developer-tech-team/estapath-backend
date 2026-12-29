@@ -89,6 +89,8 @@ export interface IDbStats {
 export interface IScopedQueryOptions {
   unscoped?: UnscopedReason;
   withDeleted?: boolean;
+  // Buyers whose personal details were removed (18 §E4a).
+  withRemoved?: boolean;
 }
 
 // The access JWT's claims.

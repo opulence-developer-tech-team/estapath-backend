@@ -36,8 +36,9 @@ class BuyerService {
   }
 
   // A buyer this person may work with (404 for anyone else's).
-  public async findForUser(id: Types.ObjectId | string, user: IUser, session?: ClientSession) {
-    return Buyer.findOne({ _id: id, ...this.scopeFor(user) }).session(session ?? null);
+  // One whose details were removed isn't found, unless `removedToo`.
+  public async findForUser(id: Types.ObjectId | string, user: IUser, session?: ClientSession, removedToo = false) {
+    return Buyer.findOne({ _id: id, ...this.scopeFor(user) }).setOptions({ withRemoved: removedToo }).session(session ?? null);
   }
 
   public async findByPhone(phoneE164: string, exceptId?: Types.ObjectId, session?: ClientSession) {

@@ -61,7 +61,7 @@ class CampaignService {
     const [links, clicks, buyers] = await Promise.all([
       TrackedLink.aggregate<{ _id: Types.ObjectId; count: number }>([{ $match: { campaignId: { $in: campaignIds } } }, ...byCampaign]),
       LinkClick.aggregate<{ _id: Types.ObjectId; count: number }>([{ $match: { campaignId: { $in: campaignIds } } }, ...byCampaign]),
-      Buyer.aggregate<{ _id: Types.ObjectId; count: number }>([{ $match: { campaignId: { $in: campaignIds }, isDeleted: false } }, ...byCampaign]),
+      Buyer.aggregate<{ _id: Types.ObjectId; count: number }>([{ $match: { campaignId: { $in: campaignIds }, isDeleted: false } }, ...byCampaign]).option({ withRemoved: true } as object),
     ]);
     const add = (rows: { _id: Types.ObjectId; count: number }[], key: keyof ICampaignStats) => {
       for (const row of rows) {

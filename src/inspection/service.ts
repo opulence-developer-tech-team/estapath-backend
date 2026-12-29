@@ -26,7 +26,7 @@ class InspectionService {
 
   // Sales reps see the inspections of the buyers assigned to them.
   public async list(query: IListInspectionsQuery, user: IUser) {
-    const filter: Record<string, unknown> = {};
+    const filter: Record<string, unknown> = { buyerRemovedAt: { $exists: false } };
     if (query.buyerId) filter.buyerId = new Types.ObjectId(query.buyerId);
     if (user.role !== Role.OwnerAdmin) {
       const mine = await Buyer.find({ assignedUserId: user._id, ...(query.buyerId && { _id: query.buyerId }) }).distinct("_id");

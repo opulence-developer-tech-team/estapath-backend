@@ -1,3 +1,4 @@
+import { IBuyerRef } from "../buyer/interface";
 import { BuyerStage } from "../buyer/enum";
 import { IFoundReceipt } from "../issuedReceipt/interface";
 import { PaymentStatus } from "../payment/enum";
@@ -17,7 +18,7 @@ export interface ISearchSale {
   id: string;
   unitLabel: string;
   isActive: boolean;
-  buyer: { id: string; name: string };
+  buyer: IBuyerRef;
 }
 
 export interface ISearchPayment {

@@ -1,4 +1,5 @@
 import { Document, Types } from "mongoose";
+import { IBuyerRef } from "../buyer/interface";
 import { PaymentList, PaymentMethod, PaymentSource, PaymentStatus } from "./enum";
 import { VerificationStatus } from "../paymentState/enum";
 import { PaymentEventType } from "../paymentEvent/enum";
@@ -94,7 +95,7 @@ export interface IPublicPaymentEvent {
   supersedesEventId?: string;
   reason?: string;
   actorName?: string;
-  buyer?: { id: string; name: string };
+  buyer?: IBuyerRef;
   sale?: { id: string; unitLabel: string };
   // Matched to a buyer this person may not open: said, never named.
   isAnotherBuyer?: boolean;
@@ -121,7 +122,7 @@ export interface IPublicPayment {
   currentVerificationEventId?: string;
   currentMatchEventId?: string;
   isMatched: boolean;
-  buyer?: { id: string; name: string };
+  buyer?: IBuyerRef;
   sale?: { id: string; unitLabel: string; isActive: boolean };
   appliedMinor: number;
   creditMinor: number;

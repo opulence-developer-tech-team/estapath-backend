@@ -173,7 +173,7 @@ class MetricsService {
     const { from, to } = chosenDates({}, today);
     const month = rangeOf(from, to, company.timezone);
     // The whole company's needs no rep, so it is one count.
-    if (whose === EVERYONE) return Buyer.countDocuments(enquiredIn([month]));
+    if (whose === EVERYONE) return Buyer.countDocuments(enquiredIn([month])).setOptions({ withRemoved: true });
     const facts = await readSalesFacts([month], [MetricKey.Enquiries], { timeZone: company.timezone, now, currency: company.currency });
     return facts.filter(belongsTo(whose)).length;
   }
@@ -218,7 +218,7 @@ class MetricsService {
     const buyers = byId(
       await Buyer.find({ _id: { $in: facts.flatMap((fact) => fact.buyerId ?? []) } })
         .setOptions({ withDeleted: true })
-        .select("name phoneE164 stage assignedUserId isDeleted")
+        .select("name phoneE164 stage assignedUserId isDeleted removedAt")
         .lean()
     );
     const mine = (fact: IFact) => {
@@ -233,7 +233,7 @@ class MetricsService {
       if (!mine(fact)) return { isAnotherRep: true };
       const buyer = fact.buyerId && buyers.get(String(fact.buyerId));
       return {
-        ...(buyer && { buyer: { id: String(buyer._id), name: buyer.name, phoneE164: buyer.phoneE164, stage: buyer.stage, ...(buyer.isDeleted && { isRemoved: true as const }) } }),
+        ...(buyer && { buyer: { id: String(buyer._id), name: buyer.name, phoneE164: buyer.phoneE164, stage: buyer.stage, ...((buyer.isDeleted || buyer.removedAt) && { isRemoved: true as const }) } }),
         ...(sales.has(String(saleOf(fact))) && { sale: sales.get(String(saleOf(fact))) }),
         ...(fact.paymentId && { paymentId: String(fact.paymentId) }),
         ...(ABOUT_A_VISIT.includes(fact.metric) && { inspectionId: String(fact.id) }),

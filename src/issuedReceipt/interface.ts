@@ -1,4 +1,5 @@
 import { Document, Types } from "mongoose";
+import { IBuyerRef } from "../buyer/interface";
 import { PaymentMethod } from "../payment/enum";
 import { MessageLanguage } from "../buyerMessage/enum";
 import { DayPurpose, PaperPurpose } from "../timeline/enum";
@@ -115,7 +116,7 @@ export interface IMakeReceiptBody {
 export interface IPublicIssuedReceipt {
   id: string;
   paymentId: string;
-  buyer: { id: string; name: string };
+  buyer: IBuyerRef;
   number: string;
   standing: ReceiptStanding;
   // The number of the one in its place.
@@ -131,7 +132,7 @@ export interface IReceiptToTell {
   id: string;
   paymentId: string;
   number: string;
-  buyer: { id: string; name: string };
+  buyer: IBuyerRef;
   canReplace: boolean;
 }
 
@@ -140,7 +141,7 @@ export interface IFoundReceipt {
   id: string;
   number: string;
   paymentId: string;
-  buyer: { id: string; name: string };
+  buyer: IBuyerRef;
   amountMinor: number;
   currency: string;
   standing: ReceiptStanding;
@@ -175,6 +176,6 @@ export interface IPaymentReceipts {
   canNamePlot: boolean;
   // The buyer's name was put right since: an Owner/Admin may make it again.
   canCorrectName: boolean;
-  buyer?: { id: string; name: string };
+  buyer?: IBuyerRef;
   receipts: IListedReceipt[];
 }

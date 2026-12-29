@@ -16,6 +16,9 @@ export interface IStoredFile extends Document {
   scanStatus: ScanStatus;
   deleteAfter?: Date;
   purgedAt?: Date;
+  // The photo went with its buyer's personal details (18 §E): out of every
+  // screen at once, then erased, or kept behind the locked record.
+  buyerRemovedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -14,6 +14,7 @@ import { LedgerEntry } from "../ledgerEntry/entity";
 import { StoredFile } from "../storedFile/entity";
 import { storedFileService } from "../storedFile/service";
 import { Buyer } from "../buyer/entity";
+import { buyerRef } from "../buyer/ref";
 import { Sale } from "../sale/entity";
 import { Unit } from "../unit/entity";
 import { User } from "../user/entity";
@@ -49,14 +50,14 @@ class PaymentService {
   // The buyers a rep acts for (null: everyone, for an Owner/Admin).
   public async repBuyerIds(user: IUser) {
     if (user.role === Role.OwnerAdmin) return null;
-    const buyers = await Buyer.find({ assignedUserId: user._id }).select("_id").lean();
+    const buyers = await Buyer.find({ assignedUserId: user._id }).setOptions({ withRemoved: true }).select("_id").lean();
     return buyers.map((buyer) => buyer._id);
   }
 
   private async canSee(user: IUser, payment: IPayment, state: IPaymentState) {
     if (user.role === Role.OwnerAdmin) return true;
     if (!state.currentBuyerId) return String(payment.createdBy) === String(user._id);
-    return Boolean(await Buyer.exists({ _id: state.currentBuyerId, assignedUserId: user._id }));
+    return Boolean(await Buyer.exists({ _id: state.currentBuyerId, assignedUserId: user._id }).setOptions({ withRemoved: true }));
   }
 
   // The payments as the screens show them, in the order given, and (for the
@@ -85,7 +86,7 @@ class PaymentService {
       PaymentParty.find({ paymentId: { $in: paymentIds } }).lean(),
       fileIds.length ? StoredFile.find({ _id: { $in: fileIds } }).lean() : Promise.resolve([]),
       duplicateIds.length ? Payment.find({ _id: { $in: duplicateIds } }).select("amountMinor paidAt reference").lean() : Promise.resolve([]),
-      buyerIds.length ? Buyer.find({ _id: { $in: buyerIds } }).setOptions({ withDeleted: true }).select("name assignedUserId isDeleted").lean() : Promise.resolve([]),
+      buyerIds.length ? Buyer.find({ _id: { $in: buyerIds } }).setOptions({ withDeleted: true }).select("name assignedUserId isDeleted removedAt").lean() : Promise.resolve([]),
       saleIds.length ? Sale.find({ _id: { $in: saleIds } }).select("unitId isActive").lean() : Promise.resolve([]),
       User.find({ _id: { $in: ids([...payments.map((payment) => payment.createdBy), ...events.map((event) => event.actorUserId)]) } }).select("firstName lastName").lean(),
       importIds.length ? ImportBatch.find({ _id: { $in: importIds } }).select("code").lean() : Promise.resolve([]),
@@ -129,7 +130,7 @@ class PaymentService {
         currentVerificationEventId: state.currentVerificationEventId ? String(state.currentVerificationEventId) : undefined,
         currentMatchEventId: state.currentMatchEventId ? String(state.currentMatchEventId) : undefined,
         isMatched: state.isMatched,
-        buyer: buyer ? { id: String(buyer._id), name: buyer.name } : undefined,
+        buyer: buyer ? buyerRef(buyer._id, buyer) : undefined,
         sale: sale ? { id: String(sale._id), unitLabel: unitById.get(String(sale.unitId))?.label ?? "", isActive: sale.isActive } : undefined,
         appliedMinor: state.appliedMinor,
         creditMinor: state.creditMinor,
@@ -138,7 +139,7 @@ class PaymentService {
         refundedMinor: state.refundedMinor,
         refundableMinor: confirmed ? state.unappliedMinor + state.creditMinor : 0,
         remainingMinor: confirmed ? state.amountMinor - state.reversedMinor - state.refundedMinor : 0,
-        receipt: file ? storedFileService.toPublic(file) : undefined,
+        receipt: file && !storedFileService.isRemoved(file) ? storedFileService.toPublic(file) : undefined,
         possibleDuplicates: payment.possibleDuplicateOfIds
           .map((id) => duplicateById.get(String(id)))
           .filter((row) => row !== undefined)
@@ -176,7 +177,7 @@ class PaymentService {
         supersedesEventId: event.supersedesEventId ? String(event.supersedesEventId) : undefined,
         reason: reasonHidden ? undefined : event.reason,
         actorName: actor ? `${actor.firstName} ${actor.lastName}` : undefined,
-        buyer: buyer ? { id: String(buyer._id), name: buyer.name } : undefined,
+        buyer: buyer ? buyerRef(buyer._id, buyer) : undefined,
         sale: sale ? { id: String(sale._id), unitLabel: unitById.get(String(sale.unitId))?.label ?? "" } : undefined,
         ...(isAnotherBuyer && { isAnotherBuyer }),
         amountMinor: event.amountMinor,

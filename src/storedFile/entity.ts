@@ -19,6 +19,7 @@ const storedFileSchema = new Schema<IStoredFile>(
     scanStatus: { type: String, enum: Object.values(ScanStatus), required: true },
     deleteAfter: { type: Date },
     purgedAt: { type: Date },
+    buyerRemovedAt: { type: Date },
   },
   { timestamps: true }
 );

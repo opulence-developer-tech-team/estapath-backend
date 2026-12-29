@@ -1,3 +1,4 @@
+import { IBuyerRef } from "../buyer/interface";
 // The collections figures (P4-S4), for the sales and payments this user
 // sees: all of them for an Owner/Admin, their assigned buyers' for a rep.
 export interface ICollectionsTotals {
@@ -31,7 +32,7 @@ export interface ICollectionsTotals {
 // One overdue sale, as the list shows it.
 export interface IOverdueSale {
   saleId: string;
-  buyer: { id: string; name: string };
+  buyer: IBuyerRef;
   unit: { id: string; label: string };
   estate: { id: string; name: string };
   rep?: { id: string; name: string };

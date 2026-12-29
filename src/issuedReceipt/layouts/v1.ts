@@ -1,3 +1,4 @@
+import { REMOVED_NAME_ON_PAPER } from "../../buyerRemoval/constants";
 import { PaymentMethod } from "../../payment/enum";
 import { moneyUtil } from "../../utils/money";
 import { PdfFont, renderPdf } from "../../utils/pdf";
@@ -21,7 +22,6 @@ const METHODS: Record<PaymentMethod, string> = {
   [PaymentMethod.Other]: "Another way",
 };
 
-const NAME_REMOVED = "Name removed at the buyer's request";
 const INK = "#0f172a";
 const QUIET = "#475569";
 const LINE = "#cbd5e1";
@@ -32,7 +32,7 @@ const LOGO = { width: 150, height: 56 };
 export const layoutV1: IReceiptLayout = {
   paper({ facts, number, replacesNumber }, names) {
     const money = (amountMinor: number) => moneyUtil.display(amountMinor, facts.symbol, facts.digits);
-    const buyer = names.isAnonymised ? NAME_REMOVED : names.buyerName;
+    const buyer = names.isAnonymised ? REMOVED_NAME_ON_PAPER : names.buyerName;
     const rows: IPaperRow[] = [{ label: "Received from", value: buyer }, { label: "Paid on", value: longDate(facts.paidOn) }, { label: "Paid by", value: METHODS[facts.method] }];
     const add = (label: string, value: string | false | undefined) => value && rows.push({ label, value });
     add("Payment reference", facts.reference);

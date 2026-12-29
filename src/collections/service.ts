@@ -6,6 +6,7 @@ import { ISaleAccount } from "../saleAccount/interface";
 import { PaymentState } from "../paymentState/entity";
 import { VerificationStatus } from "../paymentState/enum";
 import { Buyer } from "../buyer/entity";
+import { buyerRef } from "../buyer/ref";
 import { Unit } from "../unit/entity";
 import { Estate } from "../estate/entity";
 import { IUser } from "../user/interface";
@@ -67,7 +68,7 @@ class CollectionsService {
     if (!rows.length) return [];
     const sales = await Sale.find({ _id: { $in: rows.map((row) => row.saleId) } }).lean<ISale[]>();
     const [buyers, units, estates, team] = await Promise.all([
-      Buyer.find({ _id: { $in: sales.map((sale) => sale.buyerId) } }).setOptions({ withDeleted: true }).select("name assignedUserId").lean(),
+      Buyer.find({ _id: { $in: sales.map((sale) => sale.buyerId) } }).setOptions({ withDeleted: true }).select("name assignedUserId removedAt").lean(),
       Unit.find({ _id: { $in: sales.map((sale) => sale.unitId) } }).setOptions({ withDeleted: true }).select("label").lean(),
       Estate.find({ _id: { $in: sales.map((sale) => sale.estateId) } }).setOptions({ withDeleted: true }).select("name").lean(),
       userService.listTeam(),
@@ -85,7 +86,7 @@ class CollectionsService {
       return [
         {
           saleId: String(sale._id),
-          buyer: { id: String(sale.buyerId), name: buyer?.name ?? "" },
+          buyer: buyerRef(sale.buyerId, buyer),
           unit: { id: String(sale.unitId), label: unitById.get(String(sale.unitId))?.label ?? "" },
           estate: { id: String(sale.estateId), name: estateById.get(String(sale.estateId))?.name ?? "" },
           rep: repId ? { id: repId, name: names.get(repId) ?? "" } : undefined,

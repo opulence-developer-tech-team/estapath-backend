@@ -11,6 +11,8 @@ import { buyerMessageController } from "../buyerMessage/controller";
 import { buyerMessageValidator } from "../buyerMessage/validator";
 import { chatImportController } from "../chatImport/controller";
 import { chatImportValidator } from "../chatImport/validator";
+import { buyerRemovalController } from "../buyerRemoval/controller";
+import { buyerRemovalValidator } from "../buyerRemoval/validator";
 
 export const BuyerRouter = Router();
 
@@ -164,3 +166,17 @@ BuyerRouter.patch("/:id/campaign", [buyerValidator.campaign], utils.wrapAsync(bu
  * @access Owner/Admin
  */
 BuyerRouter.delete("/:id", [owner, buyerValidator.buyerId], utils.wrapAsync(buyerController.remove.bind(buyerController)));
+
+/**
+ * @route GET /api/v1/buyers/:id/removal
+ * @desc What removing this buyer's personal details would do, and what stands in the way
+ * @access Owner/Admin
+ */
+BuyerRouter.get("/:id/removal", [owner, buyerRemovalValidator.buyerId], utils.wrapAsync(buyerRemovalController.preview.bind(buyerRemovalController)));
+
+/**
+ * @route POST /api/v1/buyers/:id/removal
+ * @desc Remove their personal details for good; their name is typed to confirm (Idempotency-Key header)
+ * @access Owner/Admin
+ */
+BuyerRouter.post("/:id/removal", [owner, buyerRemovalValidator.remove, idempotencyKey], utils.wrapAsync(buyerRemovalController.remove.bind(buyerRemovalController)));

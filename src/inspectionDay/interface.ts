@@ -1,6 +1,6 @@
 import { Document, Types } from "mongoose";
 import { InspectionStatus } from "../inspection/enum";
-import { IBuyer } from "../buyer/interface";
+import { IBuyer, IBuyerRef } from "../buyer/interface";
 import { IInspection } from "../inspection/interface";
 import { BuyerSource, ContactStop } from "../buyer/enum";
 import { IPaperMessage } from "../issuedReceipt/interface";
@@ -134,7 +134,7 @@ export interface IGateInput {
 
 export interface IFoundAtGate {
   found: GateFound;
-  buyer?: { id: string; name: string };
+  buyer?: IBuyerRef;
   assignedTo?: string;
 }
 
@@ -178,7 +178,7 @@ export interface IPublicInspectionDay {
 export interface IPublicDayBuyer {
   inspectionId: string;
   // Another rep's buyer has only the last 3 digits of the number (§B3).
-  buyer: { id: string; name: string; phoneE164?: string; phoneEnd?: string; optedOut?: boolean };
+  buyer: IBuyerRef & { phoneE164?: string; phoneEnd?: string; optedOut?: boolean };
   isOwn: boolean;
   assignedTo?: string;
   status: InspectionStatus;
@@ -194,14 +194,14 @@ export interface IPublicDayBuyer {
 
 // Asked, and not on the list (§B2). Only this person's own buyers.
 export interface IPublicAsked {
-  buyer: { id: string; name: string };
+  buyer: IBuyerRef;
   assignedTo?: string;
   askedAt: Date;
 }
 
 // Coming or Asked when the day last changed, and not told yet (§B5).
 export interface IPublicToTell {
-  buyer: { id: string; name: string };
+  buyer: IBuyerRef;
   assignedTo?: string;
   isComing: boolean;
   // Why they can't be messaged: a person decides what to do.
@@ -247,7 +247,7 @@ export interface IPublicDayPage {
 }
 
 export type DayVisit = Pick<IInspection, "_id" | "buyerId" | "estateId" | "status" | "scheduledAt" | "inspectionDayId" | "isOnDay" | "guests" | "arrivedUnbooked" | "handledByUserId" | "createdAt" | "mark" | "outcome" | "onDaySince" | "statusChangedAt">;
-export type DayBuyer = Pick<IBuyer, "_id" | "name" | "phoneE164" | "optedOut" | "assignedUserId">;
+export type DayBuyer = Pick<IBuyer, "_id" | "name" | "phoneE164" | "optedOut" | "assignedUserId" | "removedAt">;
 
 // One thing said to a buyer about a day, that wasn't taken back.
 export type DaySaid = Pick<IConversationMessage, "_id" | "buyerId" | "occurredAt" | "dayVersion"> & Partial<Pick<IConversationMessage, "purpose">> & Partial<Pick<ISystemEvent, "eventType">>;
