@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import http from "http";
 import { AddressInfo } from "net";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import TestAgent from "supertest/lib/agent";
 import { Types } from "mongoose";
 import config from "../../src/config";
@@ -33,7 +33,6 @@ const today = () => zonedTime.calendarDate(new Date(), "Africa/Lagos");
 
 let owner: TestAgent;
 let orgId: string;
-let ownerEmail: string;
 let phone = 7_300_000;
 const inOrg = <T>(fn: () => PromiseLike<T>) => requestContext.runInOrganization(new Types.ObjectId(orgId), async () => await fn());
 const buyerBody = () => ({ name: `Repeat Buyer ${++phone}`, phone: `0803${phone}`, source: "referral" });
@@ -42,7 +41,6 @@ beforeAll(async () => {
   const account = await signUpVerified();
   owner = account.agent;
   orgId = account.organization.id;
-  ownerEmail = account.email;
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -84,45 +82,66 @@ describe("signed-in creates with an Idempotency-Key", () => {
   });
 });
 
+// Time stands still in these two tests, and moves only when the test moves
+// it: how busy the machine is decides nothing (29 December 2026; they raced
+// a real clock with 100 and 150 ms deadlines before). The deadline is the
+// real one.
 describe("the server's deadline", () => {
-  it("a write still running at the deadline is rolled back and answered 503; nothing is saved", async () => {
-    const original = config.http.writeDeadlineMs;
-    config.http.writeDeadlineMs = 100;
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
+  afterEach(() => vi.useRealTimers());
+  const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
+  const createTaking = (ms: number) => {
     const create = buyerService.create.bind(buyerService);
     vi.spyOn(buyerService, "create").mockImplementation(async (doc, session) => {
       const created = await create(doc, session);
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      pass(ms);
       return created;
     });
-    try {
-      const body = buyerBody();
-      const res = await owner.post("/api/v1/buyers").set(KEY, key()).send(body);
-      expect(res.status).toBe(503);
-      expect(res.body.description).toBe(DEADLINE_PASSED);
-      expect(await inOrg(() => Buyer.countDocuments({ name: body.name }))).toBe(0);
-    } finally {
-      config.http.writeDeadlineMs = original;
-    }
-  });
-});
+  };
 
-describe("a slow upload", () => {
-  it("the time spent sending the file does not count against the save's deadline", async () => {
-    const original = config.http.writeDeadlineMs;
-    config.http.writeDeadlineMs = 150;
-    const estate = (await owner.post("/api/v1/estates").send({ name: `Slow Upload Gardens ${crypto.randomBytes(2).toString("hex")}` })).body.data.estate;
-    const seen: { passed?: boolean } = {};
+  it("a write still running at the deadline is rolled back and answered 503; nothing is saved", async () => {
+    createTaking(config.http.writeDeadlineMs + 1);
+    const body = buyerBody();
+    const res = await owner.post("/api/v1/buyers").set(KEY, key()).send(body);
+    expect(res.status).toBe(503);
+    expect(res.body.description).toBe(DEADLINE_PASSED);
+    expect(await inOrg(() => Buyer.countDocuments({ name: body.name }))).toBe(0);
+  });
+
+  it("a write that ends just inside the deadline is saved", async () => {
+    createTaking(config.http.writeDeadlineMs);
+    const body = buyerBody();
+    const res = await owner.post("/api/v1/buyers").set(KEY, key()).send(body);
+    expect(res.status, res.body.description).toBe(201);
+    expect(await inOrg(() => Buyer.countDocuments({ name: body.name }))).toBe(1);
+  });
+
+  it("the time spent sending a file does not count against the save's deadline, and the save has its own", async () => {
+    // Its own company: what it saves is dated by the moved clock.
+    const sender = await signUpVerified();
+    const estate = (await sender.agent.post("/api/v1/estates").send({ name: `Slow Upload Gardens ${crypto.randomBytes(2).toString("hex")}` })).body.data.estate;
+    const signedIn = await request(app).post("/api/v1/auth/login").send({ email: sender.email, password: PASSWORD });
+    const cookies = ((signedIn.headers["set-cookie"] as unknown as string[]) ?? []).map((cookie) => cookie.split(";")[0]).join("; ");
+    const seen: { atStart?: boolean; later?: boolean } = {};
     const uploadSheet = importBatchService.uploadSheet.bind(importBatchService);
     vi.spyOn(importBatchService, "uploadSheet").mockImplementation(async (...args) => {
-      seen.passed = requestContext.deadlinePassed();
-      return uploadSheet(...args);
+      seen.atStart = requestContext.deadlinePassed();
+      const saved = await uploadSheet(...args);
+      pass(config.http.writeDeadlineMs + 1);
+      seen.later = requestContext.deadlinePassed();
+      return saved;
     });
-    // The file arrives in two halves, 300 ms apart (a phone on a slow line).
+    // The request has reached the server, and its clock has started.
+    let arrived: () => void;
+    const reached = new Promise<void>((resolve) => (arrived = resolve));
+    const run = requestContext.run.bind(requestContext);
+    vi.spyOn(requestContext, "run").mockImplementation((context, fn) => {
+      arrived();
+      return run(context, fn);
+    });
     const server = app.listen(0);
     try {
       const { port } = server.address() as AddressInfo;
-      const signedIn = await request(app).post("/api/v1/auth/login").send({ email: ownerEmail, password: PASSWORD });
-      const cookies = ((signedIn.headers["set-cookie"] as unknown as string[]) ?? []).map((cookie) => cookie.split(";")[0]).join("; ");
       const csv = Buffer.from("Name,Phone,Amount,Date\nBola Ade,08039876543,250000,03/02/2026\n");
       const status = await new Promise<number>((resolve, reject) => {
         const req = http.request(
@@ -139,14 +158,17 @@ describe("a slow upload", () => {
         );
         req.on("error", reject);
         req.write(csv.subarray(0, 10));
-        setTimeout(() => req.end(csv.subarray(10)), 300);
+        // The rest of the file comes after the deadline (a phone on a slow line).
+        void reached.then(() => {
+          pass(config.http.writeDeadlineMs + 1);
+          req.end(csv.subarray(10));
+        });
       });
       expect(status).toBe(201);
-      expect(seen.passed).toBe(false);
+      expect(seen).toEqual({ atStart: false, later: true });
       await importJobs.drain();
     } finally {
       server.close();
-      config.http.writeDeadlineMs = original;
     }
   });
 });
