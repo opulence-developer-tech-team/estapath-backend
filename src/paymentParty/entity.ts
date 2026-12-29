@@ -20,5 +20,7 @@ paymentPartySchema.plugin(tenantPlugin);
 paymentPartySchema.plugin(neverDeletedPlugin);
 
 paymentPartySchema.index({ paymentId: 1 }, { unique: true });
+// The search by a sender's name (18 Part H): this company's names only.
+paymentPartySchema.index({ organizationId: 1, senderName: 1 });
 
 export const PaymentParty = mongoose.model<IPaymentParty>("PaymentParty", paymentPartySchema);

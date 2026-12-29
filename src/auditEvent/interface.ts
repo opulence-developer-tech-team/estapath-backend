@@ -47,6 +47,12 @@ export interface IAuditActorNames {
   platformAdmins: Map<string, string>;
   invitations: Map<string, string>;
   buyers: Map<string, string>;
+  payments: Map<string, IAuditPaymentAmount>;
+}
+
+export interface IAuditPaymentAmount {
+  amountMinor: number;
+  currency: string;
 }
 
 export interface IPublicAuditEvent {
@@ -62,6 +68,9 @@ export interface IPublicAuditEvent {
   // Who the event is about: a team member, an invitation's email, or the
   // staff member a support grant names (organisation log only).
   subjectName?: string;
+  // How much a confirmed, rejected or corrected payment was: the entry
+  // doesn't hold it, so it is read from the payment, which never changes it.
+  payment?: IAuditPaymentAmount;
   details?: Record<string, unknown>;
   createdAt: Date;
 }

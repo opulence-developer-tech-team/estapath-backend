@@ -285,11 +285,9 @@ const BUDGET: Record<string, number> = {
   "GET /buyer-removals/:id/photos/:fileId": 8,
 };
 
-// Found on 29 December 2026, when the search was first measured here: its
-// look for a sender's name has never had an index. The index is in part 8.1
-// (18 §H), because the owner builds it on Atlas. Exact, so that this list
-// must be emptied then, and no other scan can hide behind it.
-const KNOWN_SCANS = ["GET /search: paymentparties.find", "GET /search (a receipt's number): paymentparties.find"];
+// Empty since 8.1 (18 §H): the search for a sender's name had no index until
+// 29 December 2026. Exact, so no scan can hide behind it.
+const KNOWN_SCANS: string[] = [];
 
 const lines: string[] = [];
 const counts: [string, number, string[]][] = [];

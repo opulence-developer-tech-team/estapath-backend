@@ -55,6 +55,27 @@ describe("activity log (Owner/Admin)", () => {
     expect(events.find((event) => event.action === AuditAction.InvitationCreated)).toMatchObject({ subjectName: rep.email });
   });
 
+  // Phase 8.1 (18 Part G): "Confirmed a payment", of how much?
+  it("says how much a confirmed, rejected or corrected payment was, read from the payment; the entry itself isn't changed", async () => {
+    const owner = await signUpVerified();
+    const buyerId = (await owner.agent.post("/api/v1/buyers").send({ name: "Audit Payer", phone: "08031112222", source: "referral" })).body.data.buyer.id;
+    const record = async (amountMinor: number) => (await owner.agent.post("/api/v1/payments").send({ method: "cash", buyerId, amountMinor, paidAt: new Date().toISOString().slice(0, 10) })).body.data.payment.id as string;
+    const [first, second] = [await record(200_000_00), await record(350_000_50)];
+    expect((await owner.agent.post(`/api/v1/payments/${first}/confirm`).send({})).status).toBe(200);
+    expect((await owner.agent.post(`/api/v1/payments/${second}/reject`).send({ reason: "Not in the bank" })).status).toBe(200);
+    const rejection = (await owner.agent.get(`/api/v1/payments/${second}`)).body.data.events.find((event: { type: string }) => event.type === "verification_rejected").id;
+    expect((await owner.agent.post(`/api/v1/payments/${second}/confirm`).send({ supersedesEventId: rejection, reason: "It came late" })).status).toBe(200);
+
+    const events = (await owner.agent.get("/api/v1/audit-events").query({ entity: AuditEntity.Payment, limit: 100 })).body.data.events as IPublicAuditEvent[];
+    const said = (action: AuditAction) => events.find((event) => event.action === action)?.payment;
+    expect(said(AuditAction.PaymentConfirmed)).toEqual({ amountMinor: 200_000_00, currency: "NGN" });
+    expect(said(AuditAction.PaymentRejected)).toEqual({ amountMinor: 350_000_50, currency: "NGN" });
+    expect(said(AuditAction.PaymentVerificationCorrected)).toEqual({ amountMinor: 350_000_50, currency: "NGN" });
+    const kept = await asOrganization(new Types.ObjectId(owner.organization.id), () => AuditEvent.find({ action: AuditAction.PaymentConfirmed }).lean());
+    expect(kept).toHaveLength(1);
+    expect(kept[0].details).not.toHaveProperty("amountMinor");
+  });
+
   it("filters by type", async () => {
     const owner = await signUpVerified();
     await inviteSalesRep(owner.agent);

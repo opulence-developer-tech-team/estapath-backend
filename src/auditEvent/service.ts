@@ -1,10 +1,12 @@
 import { ClientSession, Types } from "mongoose";
 import { AuditEvent } from "./entity";
+import { Payment } from "../payment/entity";
 import { AuditAction, AuditEntity, AuditScope } from "./enum";
 import {
   IAuditActorNames,
   IAuditCursor,
   IAuditEvent,
+  IAuditPaymentAmount,
   IListAuditEventsQuery,
   IPublicAuditEvent,
   IRecordAuditEventInput,
@@ -16,6 +18,9 @@ import { userService } from "../user/service";
 import { platformAdminService } from "../platformAdmin/service";
 import { invitationService } from "../invitation/service";
 import { buyerService } from "../buyer/service";
+
+// The entries about a payment that don't hold its amount.
+const WITHOUT_AMOUNT = [AuditAction.PaymentConfirmed, AuditAction.PaymentRejected, AuditAction.PaymentVerificationCorrected];
 
 class AuditEventService {
   // Pass the transaction's session so the audit record commits or rolls back
@@ -81,14 +86,15 @@ class AuditEventService {
   public async withNames(events: IAuditEvent[], inOrganization: boolean): Promise<IPublicAuditEvent[]> {
     const userIds = [...this.actorIds(events, ActorType.User), ...this.entityIds(events, AuditEntity.User), ...this.baselinePeople(events)];
     // Read side by side: one round trip of waiting, not three.
-    const [users, platformAdmins, invitations, buyers] = await Promise.all([
+    const [users, platformAdmins, invitations, buyers, payments] = await Promise.all([
       inOrganization ? userService.namesByIds(userIds) : new Map<string, string>(),
       platformAdminService.namesByIds([...this.actorIds(events, ActorType.PlatformAdmin), ...this.namedStaff(events)]),
       inOrganization ? invitationService.emailsByIds(this.entityIds(events, AuditEntity.Invitation)) : new Map<string, string>(),
       // Buyers' names are never stored in audit details (personal data).
       inOrganization ? buyerService.namesByIds([...this.entityIds(events, AuditEntity.Buyer), ...this.inspectionBuyerIds(events)]) : new Map<string, string>(),
+      this.paymentAmounts(inOrganization ? events : []),
     ]);
-    const names: IAuditActorNames = { users, platformAdmins, invitations, buyers };
+    const names: IAuditActorNames = { users, platformAdmins, invitations, buyers, payments };
     return events.map((event) => this.toPublic(event, names));
   }
 
@@ -124,9 +130,16 @@ class AuditEventService {
             : event.entity === AuditEntity.SupportAccess && typeof event.details?.platformAdminId === "string"
               ? names.platformAdmins.get(event.details.platformAdminId)
               : undefined,
+      payment: event.entity === AuditEntity.Payment ? names.payments.get(String(event.entityId)) : undefined,
       details: event.details,
       createdAt: event.createdAt,
     };
+  }
+
+  private async paymentAmounts(events: Pick<IAuditEvent, "action" | "entity" | "entityId">[]) {
+    const ids = this.entityIds(events.filter((event) => WITHOUT_AMOUNT.includes(event.action)), AuditEntity.Payment);
+    const rows = ids.length ? await Payment.find({ _id: { $in: ids } }).select("amountMinor currency").lean() : [];
+    return new Map(rows.map(({ _id, amountMinor, currency }): [string, IAuditPaymentAmount] => [String(_id), { amountMinor, currency }]));
   }
 
   // The person an earlier month's figures were typed for.
