@@ -593,3 +593,63 @@ Production, phone, slow 3G, first visit, in ms: three runs' content, and the med
 **\* The seven new screens' usable limit is 7,500 ms each** (owner, 28 December 2026, with the approval of Phase 7): Performance, Performance: Collections, Performance: Reps, Performance: Sources, Performance: AI, Behind a figure, and My figures. It was set after these checks, whose medians were 6,822 to 7,214 ms, so all five are inside it. It is a limit against getting worse, not the goal: Phase 8 cuts the first visit's JavaScript.
 
 **"A buyer" has no room left.** Its medians in the five checks were 7,447 to 7,616 ms against 7,600. The limit is not raised; it is the first screen to fix in Phase 8 (PROJECT_SPEC §15, "Cut the JavaScript of a first visit").
+
+### 8.18 Phase 7b's speed check (28 December 2026)
+
+**`p7b-a` passed at the first try.** Production, phone, first visit, in ms, on frontend `022c8f4` (only test files changed after it) and backend `0e0a163`, 18:29 to 19:18 WAT. Low Power Mode was off and nothing else was started; the Mac's load was 1.3 to 3.0 before every screen. Another project's database was open and idle.
+
+| Screen | Slow 3G: content, three runs | usable, median | Usable limit | 4G: content / usable | Desktop: content / usable |
+| --- | --- | --- | --- | --- | --- |
+| Dashboard | 2,379 · 2,315 · 2,320 | 6,979 | 7,300 | 564 / 1,350 | 134 / 402 |
+| Buyers list | 2,329 · 2,360 · 2,338 | 6,864 | 7,300 | 569 / 1,037 | 152 / 404 |
+| A buyer | 2,337 · 2,345 · 2,359 | 7,317 | 7,600 | 552 / 1,336 | 342 / 373 |
+| A sale | 2,332 · 2,326 · 2,340 | 6,802 | 7,300 | 562 / 1,048 | 145 / 411 |
+| Payments | 2,332 · 2,336 · 2,335 | 6,737 | 7,300 | 557 / 994 | 132 / 374 |
+| Collections | 2,322 · 2,347 · 2,317 | 6,691 | 7,300 | 554 / 987 | 212 / 361 |
+| Daily list | 2,318 · 2,343 · 2,352 | 7,150 | 7,500 | 556 / 1,343 | 117 / 399 |
+| Performance | 2,340 · 2,346 · 2,351 | 6,981 | 7,500 | 543 / 1,368 | 427 / 675 |
+| Performance: Collections | 2,344 · 2,341 · 2,355 | 6,959 | 7,500 | 558 / 1,354 | 119 / 382 |
+| Performance: Reps | 2,342 · 2,328 · 2,346 | 7,078 | 7,500 | 558 / 1,363 | 237 / 371 |
+| Performance: Sources | 2,344 · 1,852 · 2,347 | 7,108 | 7,500 | 554 / 1,336 | 128 / 366 |
+| Performance: AI | 2,383 · 2,352 · 2,347 | 7,001 | 7,500 | 555 / 1,327 | 121 / 387 |
+| Behind a figure | 2,354 · 2,342 · 2,345 | 6,755 | 7,500 | 557 / 979 | 417 / 529 |
+| My figures | 2,376 · 2,348 · 2,324 | 6,986 | 7,500 | 546 / 1,342 | 237 / 379 |
+| Receipt for the buyer | 2,379 · 2,341 · 2,342 | 6,976 | 7,500 proposed | 550 / 1,355 | 128 / 388 |
+| A statement | 2,147 · 2,341 · 2,343 | 7,043 | 7,500 proposed | 555 / 1,371 | 154 / 408 |
+| Group days | 2,337 · 2,334 · 2,358 | 6,804 | 7,500 proposed | 565 / 998 | 114 / 383 |
+| A group day | 2,348 · 2,339 · 2,346 | 7,029 | 7,500 proposed | 564 / 1,333 | 130 / 407 |
+| Chat review | 7,423 · 7,436 · 7,426 | 6,821 | – | 1,569 / 1,008 | 223 / 387 |
+| Imported messages | 7,433 · 7,439 · 7,398 | 6,875 | – | 1,568 / 986 | 921 / 724 |
+| Estate page (public) | 547 · 541 · 545 | – | – | 284 / – | 174 / – |
+
+- **Content:** under 2,500 on every server-first screen, on every run; the slowest was 2,383.
+- **Usable:** every median inside its limit. "A buyer" is at 7,317, against 7,447 in `p7-f`.
+- **Today** makes one database trip more than in Phase 7 (17 §C3): content 2,318 · 2,343 · 2,352, against 2,321 · 1,828 · 2,336 in `p7-f`; usable 7,150, against 7,146.
+- **Proposed for the four new screens: 7,500 ms each,** as for Phase 7's, from medians of 6,804 to 7,043. Until the owner decides, they are held to the content limit only.
+- **JavaScript** (`p7b-js-11`, each page's first visit against the end of Stage 1, frontend `46b5e38`): no existing screen grew. A buyer is the same at 279.6 KB; the others are 0.5 to 4.1 KB lighter. New: a receipt 262.9 KB, a statement 263.2, group days 252.1, a group day 260.1.
+- **4G and desktop** are for information; 4G is the median of three runs, desktop one run.
+- **Still slow, as in Phase 7, causes not looked into:** coming back to Chat review (1,922 ms) and Imported messages (1,899 ms), and the first in-app tap on Chat review (about 2,000 ms), My figures (about 2,250 ms) and the daily list (about 1,830 ms). The second tap takes about 820 ms.
+
+**A file ready to be shared,** slow 3G, three of each (`p7b-ready-2`):
+
+| | From the Share part showing | From the tap that makes it | At most |
+| --- | --- | --- | --- |
+| A receipt | 802 · 802 · 802 ms | 2,227 · 2,144 · 2,139 ms | 3,000 ms |
+| The largest statement (60 instalments, 100 payments) | 1,308 · 1,310 · 1,307 ms | 2,165 · 2,160 · 2,144 ms | 4,000 ms |
+
+**The first measure failed** (`p7b-ready-1`): the largest statement took 7,363 ms. Its file was 347 KB, because nothing in it was compressed. A statement is now compressed; a receipt isn't, so that it is the same file years later (17 §C9).
+
+**The API's own time,** local database, from the request log (`p7b-api-4`, `p7b-a-api`):
+
+| Request | Median | 95th percentile | At most |
+| --- | --- | --- | --- |
+| A receipt's file | 56 ms | 83 ms | 300 ms |
+| The largest statement | 21 ms | 36 ms | 300 ms |
+| The largest statement's file | 140 ms | 291 ms | 300 ms |
+| A day of 200 people | 9 ms | 21 ms | 300 ms |
+| Adding 50 people (8 times) | 38 ms | 88 ms | 800 ms |
+| Moving 200 people | 45 ms | 52 ms | 1,500 ms |
+| Today, 60 rows | 27 ms | 41 ms | 300 ms |
+| Today, 200 rows | 31 ms | 38 ms | – |
+
+The largest statement's file has little room left: 201, 244 and 291 ms at the 95th percentile in three checks (the first two before it was compressed).

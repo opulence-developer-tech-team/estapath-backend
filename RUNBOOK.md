@@ -551,6 +551,10 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
   - A first visit over 2.5 s is kept in `perf-results/traces/` as two files: `.zip`, the actions (`npx playwright show-trace <file>`), and `.har`, every request with its times (drop it on the Network panel of Chrome's developer tools). Never commit them: they hold the test session's cookies. `npm run perf:pages -- --project=kept-visit` checks that both are kept (a second or two).
   - Return visits and in-app taps are printed as the median of the three runs. For a line marked `SLOW` (a median over 1.5 s, or one run over 3 s), the report names the cause or says it is not known. This is not a pass or fail limit.
 - **On Fast 4G, for information only (26 December 2026, doc 10 §8.15):** `PERF_LABEL=<new label> npm run perf:4g` runs the same phone and screens three times with Chrome's Fast 4G values and prints the medians. Its files go to `perf-results/4g/`. It has no limits, and never counts in a slow-3G check. It slows the network only, not the processor.
+- **Receipts, statements and group days (28 December 2026, doc 17 §C3).** Three more projects of `perf:pages`, each with its own `PERF_LABEL`, on QA records only:
+  - `--project=papers-api`: the API's time for a receipt's file, the largest statement and its file, and a day of 200 people. It fails when a 95th percentile is over its limit.
+  - `--project=phone-papers`: on slow 3G, how long until a receipt (3 s) and the largest statement (4 s) can be shared.
+  - `--project=js-size`: the JavaScript of each screen's first visit. With `PERF_BEFORE_URL=<an older build>` it prints the difference.
 - **The web server's log** has one line per screen read, with no cookie, token or personal data: `[server data] server data used - screen: [dashboard] - status: [200]`, or `[server data] fallback - reason: [timeout|network|status|no-cookie|…] - screen: [...] - path: [/api/v1/…/:id] - status: [n|none]`. Read it with `docker compose logs web` (or `web-production`).
 
 **Optimistic screens.** Notes, stage moves, settings switches, AI suggestion decisions and import review choices show at once and are put back with the reason if the server refuses. Money never is: a payment, sale or refund shows only once the server has saved it.
@@ -623,3 +627,26 @@ The rules are in [docs/architecture/15-daily-list-design.md](docs/architecture/1
 - `perf:pages`, `perf:phone` and `perf:4g` open Today as a sales rep with at least 10 rows.
 - The walkthrough's scenarios 82 to 89 are in `e2e/walkthrough/phase-6.spec.ts`. They never open WhatsApp: the link is stopped in the browser and read.
 - The live wording check is `tests/live/drafts.live.ts` (§12; you run it).
+
+## 18. Receipts for buyers, statements and group days (Phase 7b, 28 December 2026)
+
+The rules are in [docs/architecture/17-receipts-and-inspection-days-design.md](docs/architecture/17-receipts-and-inspection-days-design.md).
+
+**Nothing is sent by Estapath.** A person shares the file, or opens WhatsApp or SMS with the words filled in, on their own phone. Only "Yes, I sent it" writes it on the timeline.
+
+**Files are made each time and never kept.** Only a company's logo is stored (purpose `company_logo`), and **no clean-up may ever delete one**: an old receipt still prints the logo it was made with.
+
+**A receipt must be the same file years later.**
+- PDFKit is pinned to one exact version. `tests/issuedReceipts/approved/` holds one approved file for each layout, and a test compares the bytes. If an upgrade breaks that test, don't approve a new file: the upgrade would change receipts buyers already hold.
+- A new look is a new file in `src/issuedReceipt/layouts/`. Never edit an old one.
+
+**Where the numbers live.** Group days: `src/inspectionDay/constants.ts`. A mark kept on a phone is accepted for 48 hours after the tap.
+
+**Indexes and permissions.** Three new collections (doc 12) and 11 new indexes. The owner added both to the test account on 28 December 2026. Production needs them too: the full role is printed by `npm run db:print-roles`.
+
+**Checks:**
+- `DESIGN_SET=7b DESIGN_SHOTS=after npm run design:shots` takes the 48 states on phone, tablet and desktop, and the receipt and statement files on a phone and on A4. Run `walkthrough:reset` first. It needs macOS: the files are drawn by `e2e/design/pdfToPng.swift`.
+- `papers-api`, `phone-papers` and `js-size` are in §14.
+- **Keep a Mac awake during a long run:** start it with `caffeinate -i -s`, plugged in and with the lid open. A Mac that sleeps makes tests time out (28 December 2026).
+- The walkthrough's scenarios 98 to 105 are in `e2e/walkthrough/phase-7b.spec.ts`. A stand-in takes the place of the phone's share sheet, so they don't prove that a file arrives in WhatsApp.
+- The walkthrough reset also removes QA receipts and group days, and takes a demo company's logo, address and number off its receipts.

@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (28 December 2026: Phase 7 approved; Phase 7b in design, no code before the owner's `APPROVED: BUILD PHASE 7B`; details below)
+## Current state (29 December 2026: Phase 7 approved; Phase 7b built and verified, waiting for the owner's review; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -651,15 +651,50 @@ It reads code only. It does not look for denial of service, missing rate limits,
 
 **Tests on the final code** (backend `c2946ac`, frontend `f56388e`): backend 2,206; frontend 193 unit and 236 browser tests; lint and both typechecks clean.
 
-## Phase 7b, Stage 2: building (28 December 2026)
+## Phase 7b, Stage 2: built and verified (29 December 2026, waiting for the owner's review)
 
 The owner approved the design on 28 December 2026, with answers to both questions and fifteen corrections (doc 17, marked "correction 1" to "correction 15").
 
-**Small fixes first, each after a test that failed first:**
-- **Only our own messages count as our contact** (`9be75ba`). Two places the owner named (`contacts()` in `src/dailyList/service.ts`, `lastContactWithout` in `src/timeline/service.ts`), and a third found while looking: "Reminded" in `src/metrics/collectionsFacts.ts`. No answer that exists changed.
-- **One button, not two,** when the message after a no-show doesn't come (frontend `f4e4682`): "Check again", which works for every kind of failure.
-- **A broken query budget names every query** the request made (`fa8195e`). No budget changed.
-- Two Phase 8 notes in the spec: removing a buyer's personal details, and amounts of corrected payments in the log (`ac9402f`).
+**What was built** (design and decisions: [17-receipts-and-inspection-days-design.md](docs/architecture/17-receipts-and-inspection-days-design.md)):
+
+| Slice | What | Backend | Frontend |
+| --- | --- | --- | --- |
+| Small fixes | Only our own messages count as our contact; one button after a failed no-show message; a broken query budget names its queries; two Phase 8 notes | `9be75ba`, `fa8195e`, `ac9402f` | `f4e4682` |
+| Corrections | The fifteen corrections, into the design | `70c9e57` | |
+| 7b.0 | The hand-worked receipts, statements and group day, before any code | `5d6c894` | |
+| 7b.1 | A receipt: record, number, whether it is still true, file | `534a21e` | `cd35815` |
+| 7b.2, 7b.3 | Sharing, Send as text, "Did you send it?"; telling a buyer whose receipt is no longer true | `2fef5f5` | `f08aab2` |
+| 7b.4 | The company's logo, address and registration number | `7a0f76e` | `3274f39` |
+| 7b.5 | A buyer's statement as at any day, as a page and a file | `87d008c` | `9ed41c9` |
+| 7b.6 | Group days: plan, change, cancel, add buyers, seats | `e941772` | `d020734` |
+| 7b.7 | The gate: marks, undo, no signal, arrivals, closing, who can mark everyone | `1d1f285` | `2d5fb87` |
+| 7b.8 | Asked, said yes, to be told again | `97e02f6` | `c991cf2` |
+| 7b.9 | "How did it go?" after a day | `9ff175a` | `2542646`, `5f13b91` |
+| 7b.10 | Speed, design shots, walkthrough, and the faults they found | `df07fbf`, `307e218`, `0e0a163`, `89a911e` | `dcda910`, `29aa302`, `c19f7f7`, `022c8f4`, `bcf5027`, `e3182fb`, `2189158`, `d48611e`, `6e97b08`, `869679f`, `b6c2f1f`, `fad094b` |
+
+**Small fixes, each after a test that failed first:**
+- **Only our own messages count as our contact.** Two places the owner named (`contacts()` in `src/dailyList/service.ts`, `lastContactWithout` in `src/timeline/service.ts`), and a third found while looking: "Reminded" in `src/metrics/collectionsFacts.ts`. No answer that exists changed.
+- **One button, not two,** when the message after a no-show doesn't come: "Check again", which works for every kind of failure.
+- **A broken query budget names every query** the request made. No budget changed.
+
+**Faults found in screens that existed before this phase, each fixed after a test that failed first** (`29aa302`):
+- changing only the time of an inspection could drop its plot and hand it to somebody else, when the team list came late;
+- saving an estate before the list of states had come removed its state.
+
+**A fault only Atlas showed** (`89a911e`): a mark tapped just before a day was closed, and sent after it, was refused as late. The server worked out the tap's time after signing in and loading the day, about a second too late on Atlas. The time now runs back from when the request arrived. The test failed first ("The day was already closed when this was tapped.: expected 409 to be 201").
+
+**Verified on 29 December 2026** (final app code: backend `89a911e`, frontend `022c8f4`). [docs/qa/phase-7b-walkthrough.md](docs/qa/phase-7b-walkthrough.md) has every figure and every run that failed.
+- **Tests:** backend 2,725 of 2,725; frontend 374 of 374 unit tests and 307 of 307 browser tests; lint and typecheck clean.
+- **Three local passes, zero failures:** development desktop 808, production phone 805, production desktop 808.
+- **Atlas check:** 168 of 168 steps, no permission warning, no server error.
+- **Seeded money** the same before and after: local `a6c4e9a6156a368c`, Atlas `4f4ee5b03eb35ee1`.
+- **Speed** passed at the first try (doc 10 §8.18). Proposed for the four new screens: 7,500 ms "usable" each, for the owner to decide.
+
+**Not proved:**
+- that a file arrives in WhatsApp itself (the owner's phone check, "Before launch");
+- the cause of two tests that each failed once and not again: `receiptDetails.spec.ts:9` and `writeRepeats.test.ts`;
+- that the largest statement's file stays inside its limit: 291 ms of 300 at the 95th percentile;
+- a tap made within the request's own travel time of closing: it can still be refused, and the phone then says so.
 
 ## Phase 7b, Stage 1 (28 December 2026, approved 28 December 2026)
 
@@ -1238,7 +1273,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. Phase 7b (buyer receipts, statements and group inspection days): the design is [17-receipts-and-inspection-days-design.md](docs/architecture/17-receipts-and-inspection-days-design.md) and waits for the owner's review. No code before the owner writes `APPROVED: BUILD PHASE 7B`. Phase 8 does not start before the owner says so.
+1. Phase 7b (buyer receipts, statements and group inspection days) is built and verified and waits for the owner's review. Phase 8 does not start before the owner says so.
 2. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
 3. Phase 8: load the receipt-reading card on the buyer's page when it is tapped (22 KB, doc 10 §8.16).
 4. Phase 8: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8, now with `chatimports`), cut the first visit's JavaScript, CI, staging, a load test on staging, live error alerts to the owner, and the independent human security review before any pilot (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
@@ -1249,6 +1284,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
   - **Not proved yet: how well the real model reads.** The tests so far prove the pipeline and its safety, with the fake provider.
   - It includes `tests/live/chat.live.ts`, which compares Sonnet 5.5 and Haiku 5.5 on the sample chats. Its result decides whether `chat_read` can move to a cheaper model.
   - It includes `tests/live/drafts.live.ts` (Phase 6): how well Haiku 5.5 words 30 messages, and the planted instructions D1 to D10. **A Nigerian property seller reads the 30 messages** and the playbook (doc 15 §6.9 has the questions). The pass mark is in RUNBOOK §12.
+- **Receipts and group days on a real phone** (doc 17, five minutes, the owner): share a receipt and a statement into WhatsApp and open them there, "Send as text", and one mark at the gate with the network off. No test here can prove that a file arrives in WhatsApp.
 - **Five minutes with a real iPhone and a real Android phone** (doc 15 §15): open one WhatsApp link and one SMS link on each. Check that the words arrive whole, with an emoji, a line break and "₦".
 - **The Nigerian property seller's review** of the refused phrases and the playbook (doc 15 §6.5, §6.9).
 - **Before Phase 9's first automatic reminder,** the Owner turns automatic reminders on (doc 15 §15, answer 2).
