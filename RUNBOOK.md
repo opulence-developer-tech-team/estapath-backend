@@ -562,6 +562,11 @@ The request log's `duration` and `db: [n queries, ms]` (§10) are how to check t
   - `--project=phone-time-split`: each screen's first visit, return and first tap on slow 3G, split into waiting, download and running, from the browser's own record. `PERF_ROUNDS` (3), `PERF_CPU=4` for a slower phone, `PERF_AT_ONCE=1` to tap while the phone still fetches ahead, `PERF_ONLY="A buyer,Chat review"`.
   - `--project=papers-at-once`: the largest statement's file, one at a time and ten at once, with ordinary requests beside them.
   - Both need the stack started with the raised rate limits, `AUTH_RATE_LIMIT_PER_15_MINUTES=5000 RATE_LIMIT_PER_MINUTE=5000`, or they stop with 429.
+- **What Part 8.1 must keep (29 December 2026, doc 18).** Three more, on the production stack only, with the raised limits:
+  - `--project=proxy`: through the proxy, a page still arrives in pieces, two visitors have their own sign-in limit, a made-up address header changes nothing, and headers, cookies, upload sizes and time limits are as before.
+  - `--project=files-at-once`: a receipt photo and the largest files, one at a time and ten at once. Ordinary requests beside them must answer within 300 ms, 95 of 100.
+  - `--project=papers-thread`: kills the drawing thread inside the built image, then stops the API while statements are drawn, and starts it again. **It stops and starts `api-production`, so run it alone.**
+- **Two times for one screen (doc 18 §B).** `perf:pages` prints "content" and, beside it, "the frame itself". The first is found by looking after 0.1, 0.25, 0.5 and 1 second, so it can be late. The second is noted by the page in the frame the content shows. The limits are held to the first.
 - **The web server's log** has one line per screen read, with no cookie, token or personal data: `[server data] server data used - screen: [dashboard] - status: [200]`, or `[server data] fallback - reason: [timeout|network|status|no-cookie|…] - screen: [...] - path: [/api/v1/…/:id] - status: [n|none]`. Read it with `docker compose logs web` (or `web-production`).
 
 **Optimistic screens.** Notes, stage moves, settings switches, AI suggestion decisions and import review choices show at once and are put back with the reason if the server refuses. Money never is: a payment, sale or refund shows only once the server has saved it.
@@ -696,3 +701,5 @@ Design: doc 18 §E. An Owner/Admin removes a buyer's personal details; no balanc
 
 1. After every restore, **before the app opens to anyone,** run `npm run removals:apply` with the restored database's and the list's settings.
 2. It removes everybody on the list again, does the worker's steps, and prints how many. It ends with an error if one failed. It can be run again.
+
+**Checks.** `DESIGN_SET=8.1 DESIGN_SHOTS=after npm run design:shots` takes the screens of a removal on phone, tablet and desktop. The walkthrough's scenarios 106 to 110 are in `e2e/walkthrough/phase-8.spec.ts`. `walkthrough:reset` also clears the buyers a walkthrough removed, with the record of each removal.
