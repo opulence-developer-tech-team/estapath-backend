@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import * as fontkit from "fontkit";
 import PDFDocument from "pdfkit";
 import { Response } from "express";
 
@@ -10,8 +11,11 @@ import { Response } from "express";
 // the same file years later. A statement is made anew each time and can be
 // long: compressed, the largest is a tenth of the size (17 §C3).
 const FONTS = path.resolve(__dirname, "../../config/fonts");
-const read = (name: string) => fs.readFileSync(path.join(FONTS, name));
-let fonts: Record<PdfFont, Buffer> | undefined;
+// Opened once and kept: opening the two fonts again for every document was a
+// third of the work (18 §D). PDFKit takes an open font, and each document
+// still makes its own subset, so the bytes are the same.
+const open = (name: string) => fontkit.create(fs.readFileSync(path.join(FONTS, name)));
+let fonts: Record<PdfFont, fontkit.Font> | undefined;
 
 export enum PdfFont {
   Regular = "Regular",
@@ -34,7 +38,7 @@ export interface IPdfPage {
 }
 
 export const renderPdf = (options: { title: string; at: Date; margin: number; compress?: boolean }, draw: (page: IPdfPage) => void): Promise<Buffer> => {
-  fonts ??= { [PdfFont.Regular]: read("Inter-Regular.ttf"), [PdfFont.Bold]: read("Inter-Bold.ttf") };
+  fonts ??= { [PdfFont.Regular]: open("Inter-Regular.ttf"), [PdfFont.Bold]: open("Inter-Bold.ttf") };
   const doc = new PDFDocument({
     size: "A4", margin: options.margin, pdfVersion: "1.7", subset: "PDF/UA", tagged: true, lang: "en", displayTitle: true, compress: options.compress ?? false, bufferPages: true,
     info: { Title: options.title, CreationDate: options.at, ModDate: options.at },
@@ -45,7 +49,7 @@ export const renderPdf = (options: { title: string; at: Date; margin: number; co
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
   });
-  for (const [name, bytes] of Object.entries(fonts)) doc.registerFont(name, bytes);
+  for (const [name, font] of Object.entries(fonts)) doc.registerFont(name, font as unknown as Buffer);
   doc.font(PdfFont.Regular);
   const known = (doc as unknown as IFontkitHolder)._font.font;
   const parts: Element[] = [];

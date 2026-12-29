@@ -219,6 +219,18 @@ const config = {
     platformMonthlyCapMicroUsd: Math.round(Number(getEnv("AI_PLATFORM_MONTHLY_CAP_USD", "20")) * 1_000_000),
     warnAtPercent: 80,
   },
+  papers: {
+    // Receipt and statement files are drawn outside the main thread (18 §D).
+    // One thread: the server at launch has two processors, and the API needs
+    // one of them.
+    threads: Number(getEnv("PAPER_THREADS", "1")),
+    maxWaiting: 20,
+    // A thread that dies starts again and draws the file once more.
+    attempts: 2,
+    // The largest statement takes well under a second.
+    drawTimeoutMs: 15_000,
+    threadMemoryMb: 256,
+  },
   import: {
     // 09 §4: a sheet up to 5 MB and 5,000 rows (Excel's unpacked size
     // capped too), or up to 20 ledger photos of 12 MB each.
@@ -293,6 +305,8 @@ if (config.ai.provider === LlmProviderName.Anthropic && !config.ai.anthropicApiK
 if (isProduction && config.ai.provider === LlmProviderName.Fake && !isLocalApp) {
   throw new Error("The fake AI provider is refused in production except on http://localhost. Set ANTHROPIC_API_KEY.");
 }
+
+if (!Number.isInteger(config.papers.threads) || config.papers.threads < 1) throw new Error("PAPER_THREADS must be a whole number, 1 or more.");
 
 for (const [name, value] of [
   ["AI_PLATFORM_MONTHLY_CAP_USD", config.ai.platformMonthlyCapMicroUsd],

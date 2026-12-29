@@ -32,6 +32,8 @@ import { ReceiptReason, ReceiptStanding } from "./enum";
 import { IReceiptSale, receiptFacts, whyNoReceipt } from "./facts";
 import { IIssuedReceipt, IIssuedReceiptParty, IListedReceipt, IFoundReceipt, IMakeReceiptBody, IPaymentReceipts, IPublicIssuedReceipt, IReceiptNames } from "./interface";
 import { LAYOUTS } from "./layouts";
+import { paperService } from "../papers/service";
+import { PaperKind } from "../papers/enum";
 import { receiptNumber } from "./number";
 import { receiptsToTell } from "./telling";
 import { isStillTrue, standingOf } from "./truth";
@@ -309,11 +311,10 @@ class IssuedReceiptService {
     const receipt = await this.visible(user, receiptId);
     const party = await IssuedReceiptParty.findOne({ receiptId: receipt._id }).lean();
     if (!party) throw new Error("A receipt has no names.");
-    const layout = LAYOUTS[receipt.layout];
     // The logo it was made with, not today's (correction 7).
     const { logoFileId } = receipt.facts.company;
     const logo = logoFileId ? await companyLogoService.read(logoFileId) : null;
-    return { number: receipt.number, bytes: await layout.draw(layout.paper(receipt, namesOn(party)), logo, receipt.createdAt) };
+    return { number: receipt.number, bytes: await paperService.draw({ kind: PaperKind.Receipt, layout: receipt.layout, paper: LAYOUTS[receipt.layout].paper(receipt, namesOn(party)), logo, at: receipt.createdAt }) };
   }
 }
 

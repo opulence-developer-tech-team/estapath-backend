@@ -24,7 +24,8 @@ import { requestContext } from "../utils/requestContext";
 import { transactionUtil } from "../utils/transaction";
 import { zonedTime } from "../utils/zonedTime";
 import { ACCOUNT_CHANGED, NOTHING_TO_SAY } from "./constants";
-import { drawStatement } from "./file";
+import { paperService } from "../papers/service";
+import { PaperKind } from "../papers/enum";
 import { IMadeStatement, IPublicStatement, IStatementPaper, IStatementRecord, IStatementSaleNames } from "./interface";
 import { statementInWords, statementPaper } from "./paper";
 
@@ -129,7 +130,7 @@ class BuyerStatementService {
     if (!found || fingerprintOf(found.paper) !== fingerprint) throw changed();
     const { logoFileId } = organization.settings;
     const logo = logoFileId ? await companyLogoService.read(logoFileId) : null;
-    return { asOf, bytes: await drawStatement(found.paper, zonedTime.calendarDate(createdAt, organization.timezone), logo, createdAt) };
+    return { asOf, bytes: await paperService.draw({ kind: PaperKind.Statement, paper: found.paper, madeOn: zonedTime.calendarDate(createdAt, organization.timezone), logo, at: createdAt }) };
   }
 
   /** A message is about to carry it: it must still say what the ledger says. */

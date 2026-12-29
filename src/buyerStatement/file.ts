@@ -1,6 +1,6 @@
 import { PdfFont, renderPdf } from "../utils/pdf";
 import { IStatementPaper } from "./interface";
-import { longDate } from "./paper";
+import { longDate } from "./longDate";
 
 // The statement on paper (17 §A5): one column, nothing under 10 points, each
 // table's headings again on every page, and "Page 2 of 5" at the foot.

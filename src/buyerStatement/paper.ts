@@ -5,15 +5,11 @@ import { PaymentEventType } from "../paymentEvent/enum";
 import { VerificationStatus } from "../paymentState/enum";
 import { moneyUtil } from "../utils/money";
 import { zonedTime } from "../utils/zonedTime";
+import { longDate } from "./longDate";
 import { METHOD_WORDS, STANDING_WORDS } from "./constants";
 import { InstalmentStanding } from "./enum";
 import { IStatementInput, IStatementPaper, IStatementSale, IStatementTotals } from "./interface";
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-export const longDate = (date: string) => {
-  const [year, month, day] = date.split("-").map(Number);
-  return `${day} ${MONTHS[month - 1]} ${year}`;
-};
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const least = (dates: (string | undefined)[]) => dates.filter((date): date is string => Boolean(date)).sort()[0];
 const ASK = "Please ask us if you have a question.";

@@ -10,6 +10,7 @@ import Logging from "./utils/loggin";
 import { importJobs } from "./importBatch/jobs";
 import { chatImportJobs } from "./chatImport/jobs";
 import { withoutAddresses } from "./utils/redact";
+import { paperService } from "./papers/service";
 
 const startServer = async () => {
   await connectDB();
@@ -24,6 +25,8 @@ const startServer = async () => {
     chatImportJobs.start();
   }
 
+  paperService.start();
+
   const server: HttpServer = app.listen(config.app.port, () => {
     Logging.info(`Estapath API is running on port ${config.app.port} 🔥🔧`);
   });
@@ -35,6 +38,7 @@ const startServer = async () => {
       Logging.info("HTTP server closed.");
 
       try {
+        await paperService.stop();
         await redisClient.disconnect();
         await mongoose.connection.close();
         Logging.info("MongoDB connection closed.");
