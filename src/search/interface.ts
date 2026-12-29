@@ -1,4 +1,5 @@
 import { BuyerStage } from "../buyer/enum";
+import { IFoundReceipt } from "../issuedReceipt/interface";
 import { PaymentStatus } from "../payment/enum";
 
 export interface ISearchQuery {
@@ -33,4 +34,7 @@ export interface ISearchResults {
   buyers: ISearchBuyer[];
   sales: ISearchSale[];
   payments: ISearchPayment[];
+  receipts: IFoundReceipt[];
+  // Something to say about what was typed: a receipt's number with one digit wrong.
+  note?: string;
 }

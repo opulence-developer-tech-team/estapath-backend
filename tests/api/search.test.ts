@@ -134,7 +134,7 @@ describe("what search finds", () => {
   });
 
   it("nothing found is an empty answer, not an error", async () => {
-    expect(await search(owner, "qqqqnothing")).toEqual({ buyers: [], sales: [], payments: [] });
+    expect(await search(owner, "qqqqnothing")).toEqual({ buyers: [], sales: [], payments: [], receipts: [] });
   });
 });
 
@@ -170,7 +170,7 @@ describe("role scoping: the same as each list", () => {
 
   it("another organisation finds nothing of this one", async () => {
     for (const q of ["zainab", "srch-1", "srchref", "obinna", "123456", repsBuyer.phone]) {
-      expect(await search(outsider, q)).toEqual({ buyers: [], sales: [], payments: [] });
+      expect(await search(outsider, q)).toEqual({ buyers: [], sales: [], payments: [], receipts: [] });
     }
   });
 });
@@ -192,8 +192,8 @@ describe("input", () => {
     expect((await owner.get("/api/v1/search?q[$ne]=x")).status).toBe(400);
     expect((await owner.get("/api/v1/search?q[$regex]=.*")).status).toBe(400);
     expect((await owner.get("/api/v1/search?q=a&q=b")).status).toBe(400);
-    expect(await search(owner, ".*")).toEqual({ buyers: [], sales: [], payments: [] });
-    expect(await search(owner, "(a+)+$")).toEqual({ buyers: [], sales: [], payments: [] });
+    expect(await search(owner, ".*")).toEqual({ buyers: [], sales: [], payments: [], receipts: [] });
+    expect(await search(owner, "(a+)+$")).toEqual({ buyers: [], sales: [], payments: [], receipts: [] });
   });
 
   it("script in a query or a record comes back as plain text in JSON, never run", async () => {

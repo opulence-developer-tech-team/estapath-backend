@@ -93,6 +93,10 @@ const BUDGET: Record<string, number> = {
   // The receipts named on the page: one read, only when there is one.
   "GET /buyers/:id/timeline (with a receipt)": 6,
   "GET /issued-receipts/:id": 6,
+  // Never had a budget. First measured counts, 29 December 2026 (18 §A). A
+  // receipt's number adds one read, and only when what was typed can be one.
+  "GET /search": 12,
+  "GET /search (a receipt's number)": 7,
   "GET /issued-receipts/:id/file": 3,
   // One more than without a logo: the record of the logo it was made with.
   "GET /issued-receipts/:id/file (with a logo)": 4,
@@ -267,6 +271,12 @@ const BUDGET: Record<string, number> = {
   "GET /metrics/rows (overdue)": 9,
 };
 
+// Found on 29 December 2026, when the search was first measured here: its
+// look for a sender's name has never had an index. The index is in part 8.1
+// (18 §H), because the owner builds it on Atlas. Exact, so that this list
+// must be emptied then, and no other scan can hide behind it.
+const KNOWN_SCANS = ["GET /search: paymentparties.find", "GET /search (a receipt's number): paymentparties.find"];
+
 const lines: string[] = [];
 const counts: [string, number, string[]][] = [];
 // The reads the main screens make, to check each one's query plan.
@@ -422,6 +432,8 @@ describe("database round trips per endpoint (main screens and money actions)", (
     const issued = (await call("POST /payments/:id/issued-receipts", "post", `/api/v1/payments/${first}/issued-receipts`, {})).receipt;
     await call("GET /payments/:id/issued-receipts", "get", `/api/v1/payments/${first}/issued-receipts`);
     await call("GET /issued-receipts/:id", "get", `/api/v1/issued-receipts/${issued.id}`);
+    await call("GET /search", "get", "/api/v1/search?q=Budget");
+    expect((await call("GET /search (a receipt's number)", "get", `/api/v1/search?q=${issued.number}`)).receipts).toMatchObject([{ id: issued.id }]);
     await call("GET /issued-receipts/:id/file", "get", `/api/v1/issued-receipts/${issued.id}/file`);
     // The buyer's statement (7b.5).
     await call("GET /buyers/:id/statement", "get", `/api/v1/buyers/${buyers[0]}/statement`);
@@ -680,9 +692,18 @@ describe("database round trips per endpoint (main screens and money actions)", (
       if (found.includes("COLLSCAN")) scans.push(`${read.endpoint}: ${read.collection}.${read.method} ${JSON.stringify(read.args[0]).slice(0, 160)}`);
     }
     if (process.env.QUERY_COUNTS) process.stdout.write(`\nCOLLECTION SCANS\n${[...new Set(scans)].join("\n")}\n`);
-    expect([...new Set(scans)]).toEqual([]);
+    expect([...new Set(scans)].map((scan) => scan.split(" {")[0])).toEqual(KNOWN_SCANS);
     // Every plan was read (an empty one would hide a scan).
     expect(unread).toEqual([]);
+  });
+
+  // The plan above is of an aggregate's first stage. The receipt found by its
+  // number brings its buyer, its payment and its other versions with it.
+  it("a receipt found by its number reads nothing by scanning, in any of its lookups", async () => {
+    const read = reads.find((entry) => entry.endpoint === "GET /search (a receipt's number)" && entry.collection === "issuedreceipts");
+    const plan = await mongoose.connection.db!.collection("issuedreceipts").aggregate(read!.args[0] as Record<string, unknown>[]).explain("executionStats");
+    const lookups = (plan.stages as Record<string, any>[]).filter((stage) => stage.$lookup);
+    expect(lookups.map((stage) => [stage.$lookup.from, Number(stage.collectionScans)])).toEqual([["buyers", 0], ["paymentstates", 0], ["issuedreceipts", 0]]);
   });
 
   // 13 §4.5: a buyer's main timeline reads at most limit + 1 rows per kind,

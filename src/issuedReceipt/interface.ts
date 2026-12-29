@@ -135,6 +135,17 @@ export interface IReceiptToTell {
   canReplace: boolean;
 }
 
+// One found by its number, for the header's search.
+export interface IFoundReceipt {
+  id: string;
+  number: string;
+  paymentId: string;
+  buyer: { id: string; name: string };
+  amountMinor: number;
+  currency: string;
+  standing: ReceiptStanding;
+}
+
 // What a person needs to send a paper of ours, or a message about a group
 // day, from their own phone (17 §A6, §B6).
 export interface IPaperMessage {

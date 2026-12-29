@@ -11,6 +11,8 @@ import { IPaymentState } from "../paymentState/interface";
 import { IUser } from "../user/interface";
 import { Permission } from "../user/enum";
 import { userService } from "../user/service";
+import { receiptNumber } from "../issuedReceipt/number";
+import { issuedReceiptService } from "../issuedReceipt/service";
 import { moneyUtil } from "../utils/money";
 import { utils } from "../utils";
 import { SEARCH_LIMIT_PER_KIND } from "./constants";
@@ -29,16 +31,28 @@ const idsOf = (rows: { _id: Types.ObjectId }[]) => rows.map((row) => row._id);
 // The header's search (UI-M F). Each kind is scoped exactly as its own list:
 // buyers and sales to a rep's assigned buyers; payments only with a payment
 // permission, then to a rep's buyers or the unmatched payments they
-// recorded. The tenant plugin keeps every query inside the organisation.
+// recorded; receipts to a rep's buyers, as the receipt's own page does. The
+// tenant plugin keeps every query inside the organisation.
 class SearchService {
   public async search(user: IUser, q: string, country: string, currency: string): Promise<ISearchResults> {
     const repBuyers = await paymentService.repBuyerIds(user);
-    const [buyers, sales, payments] = await Promise.all([
+    const [buyers, sales, payments, receipts] = await Promise.all([
       this.buyers(user, q, country),
       this.sales(user, q, country, repBuyers),
       this.payments(user, q, currency, repBuyers),
+      this.receipts(user, q),
     ]);
-    return { buyers, sales, payments };
+    return { buyers, sales, payments, ...receipts };
+  }
+
+  // A receipt we gave a buyer, by the number they read out (17 §A3). Asks the
+  // database only for a number that can be one. Nine digits may be an amount
+  // too, so the payments are looked for as well, and the note says "if".
+  private async receipts(user: IUser, q: string): Promise<Pick<ISearchResults, "receipts" | "note">> {
+    const number = receiptNumber.parse(q);
+    if (number) return { receipts: await issuedReceiptService.byNumber(user, number) };
+    const typed = receiptNumber.asTyped(q);
+    return { receipts: [], ...(typed && { note: `If ${typed} is a receipt's number, one of its digits is wrong. Ask the buyer to read it again.` }) };
   }
 
   // The amount in minor units, or null when the text isn't an amount (or

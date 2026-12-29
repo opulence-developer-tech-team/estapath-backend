@@ -2,6 +2,7 @@ import { ClientSession, Types } from "mongoose";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { auditEventService } from "../auditEvent/service";
 import { Buyer } from "../buyer/entity";
+import { IBuyer } from "../buyer/interface";
 import { buyerService } from "../buyer/service";
 import { Estate } from "../estate/entity";
 import { companyLogoService } from "../organization/logo";
@@ -29,7 +30,7 @@ import { ISSUED_RECEIPT, NO_RECEIPT_WORDS } from "./constants";
 import { IssuedReceipt, IssuedReceiptParty } from "./entity";
 import { ReceiptReason, ReceiptStanding } from "./enum";
 import { IReceiptSale, receiptFacts, whyNoReceipt } from "./facts";
-import { IIssuedReceipt, IIssuedReceiptParty, IListedReceipt, IMakeReceiptBody, IPaymentReceipts, IPublicIssuedReceipt, IReceiptNames } from "./interface";
+import { IIssuedReceipt, IIssuedReceiptParty, IListedReceipt, IFoundReceipt, IMakeReceiptBody, IPaymentReceipts, IPublicIssuedReceipt, IReceiptNames } from "./interface";
 import { LAYOUTS } from "./layouts";
 import { receiptNumber } from "./number";
 import { receiptsToTell } from "./telling";
@@ -278,6 +279,23 @@ class IssuedReceiptService {
     const theirs = receipt && (await this.theirs(user, [receipt.buyerId]));
     if (!receipt || (theirs && !theirs.has(String(receipt.buyerId)))) throw new AppError(404, RECEIPT_NOT_FOUND);
     return receipt;
+  }
+
+  // For the header's search: the one receipt with this number, if this
+  // person may open it. One round trip, by the number's own index.
+  public async byNumber(user: IUser, number: string): Promise<IFoundReceipt[]> {
+    const organizationId = requestContext.getOrganizationId();
+    const about = (from: string, on: string, as: string) => ({ $lookup: { from, let: { id: `$${on}` }, pipeline: [{ $match: { organizationId, $expr: { $eq: [on === "buyerId" ? "$_id" : "$paymentId", "$$id"] } } }], as } });
+    const [found] = await IssuedReceipt.aggregate<IIssuedReceipt & { buyers: IBuyer[]; states: IPaymentState[]; versions: IIssuedReceipt[] }>([
+      { $match: { number } },
+      about(Buyer.collection.name, "buyerId", "buyers"),
+      about(PaymentState.collection.name, "paymentId", "states"),
+      about(IssuedReceipt.collection.name, "paymentId", "versions"),
+    ]);
+    const buyer = found?.buyers[0];
+    if (!buyer || !found.states[0] || !buyerService.canSee(user, buyer) || (buyer.isDeleted && user.role !== Role.OwnerAdmin)) return [];
+    const newer = found.versions.find((other) => same(other.buyerId, found.buyerId) && other.version > found.version);
+    return [{ id: String(found._id), number, paymentId: String(found.paymentId), buyer: { id: String(buyer._id), name: buyer.name }, amountMinor: found.facts.amountMinor, currency: found.facts.currency, standing: standingOf(found, found.states[0], newer) }];
   }
 
   public async get(user: IUser, receiptId: string) {
