@@ -670,6 +670,8 @@ Design: doc 18 §F. Files are private and have no links: only the API and the wo
 | `STORAGE_S3_ACCESS_KEY_ID`, `STORAGE_S3_SECRET_ACCESS_KEY` | A key for this bucket only, allowed to read, write and delete objects |
 | `STORAGE_TIMEOUT_MS` | One try, from asking to the last byte (10,000) |
 | `PAPER_THREADS` | Threads that draw receipts and statements (1) |
+| `REMOVAL_LIST_DRIVER`, `REMOVAL_LIST_LOCAL_DIR`, `REMOVAL_LIST_S3_…` | The same settings for the list of removals (§20). **Its own bucket, with its own key: the API refuses to start if it is the same place as the files** |
+| `IDENTITY_RECORD_YEARS` | `NG=5` for tests, the walkthrough and staging. **Production leaves it out until a lawyer has answered** (18 §E1): a buyer who paid then can't be removed |
 
 - **Locally,** the production stack keeps its files in SeaweedFS (service `files`, `http://127.0.0.1:8333`, this computer only). The development stack uses the folder.
 - **At start-up** the API asks for a file and a list without signing in. If it gets either, it refuses to start: the bucket is public.
@@ -678,3 +680,16 @@ Design: doc 18 §F. Files are private and have no links: only the API and the wo
 **Tests:** `npm test` runs the folder and a store that misbehaves. `npm run test:storage` starts `files` and runs the same tests on it.
 
 **Moving files:** `npm run storage:copy`, with the `STORAGE_S3_` settings set, copies every file that has a record from `STORAGE_LOCAL_DIR` to the bucket, reads each back and prints the counts. It can be run again, never overwrites and never deletes. It ends with an error if a file is missing or different.
+
+## 20. Removing a buyer's details (Part 8.1, 29 December 2026)
+
+Design: doc 18 §E. An Owner/Admin removes a buyer's personal details; no balance or figure changes.
+
+- **The worker does it,** in steps, each safe to repeat. `buyerremovals` shows how far one is: `step`, `dueAt` (when it is taken next), `finishedAt`. A step that failed is tried again a minute later; the log says which one, never whose.
+- **"Not finished until …":** the buyer is in a spreadsheet or ledger photo with other buyers. The file is erased 30 days after its import ended, and the removal then finishes by itself.
+- **The locked record** of a buyer who paid erases itself on its day (`eraseAt`), and the activity log says so.
+
+**The list outside the database.** Each removal writes one tiny file (ids and a date) to its own store, `REMOVAL_LIST_…`. A backup brings a removed buyer's details back, so:
+
+1. After every restore, **before the app opens to anyone,** run `npm run removals:apply` with the restored database's and the list's settings.
+2. It removes everybody on the list again, does the worker's steps, and prints how many. It ends with an error if one failed. It can be run again.

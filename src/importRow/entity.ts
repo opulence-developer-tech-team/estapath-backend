@@ -80,4 +80,7 @@ importRowSchema.index({ organizationId: 1, batchId: 1, confidence: 1, number: 1 
 // D11 and 09 §7.2: rows go when their batch's time is up.
 importRowSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
 
+// Phase 8.1: the rows a buyer came from, when their details are removed (18 §H).
+importRowSchema.index({ organizationId: 1, "created.buyerId": 1 }, { partialFilterExpression: { "created.buyerId": { $exists: true } }, name: "row_buyer" });
+
 export const ImportRow = mongoose.model<IImportRow>("ImportRow", importRowSchema);

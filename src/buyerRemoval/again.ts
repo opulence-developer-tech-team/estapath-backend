@@ -8,4 +8,4 @@ import { RemovalStep } from "./enum";
  * so the new sender's name doesn't stay.
  */
 export const removeAgain = (buyerId: Types.ObjectId, session: ClientSession) =>
-  BuyerRemoval.updateOne({ buyerId }, { $set: { step: RemovalStep.List, dueAt: new Date() }, $unset: { finishedAt: 1 } }, { session });
+  BuyerRemoval.updateOne({ buyerId }, { $set: { step: RemovalStep.Records, dueAt: new Date() }, $unset: { finishedAt: 1 } }, { session });

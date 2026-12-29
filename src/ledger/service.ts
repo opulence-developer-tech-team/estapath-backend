@@ -93,7 +93,7 @@ class LedgerService {
   // still be put right on a sale they have; nothing new is started with them.
   // `hold`: money is added for them, so a removal at the same moment must wait.
   private async requireBuyerInScope(actor: ILedgerActor, buyerId: Types.ObjectId | string, session: ClientSession, op?: LedgerOperation, removedToo = false, hold = true) {
-    const buyer = hold ? await holdBuyer(buyerId, session, removedToo) : await Buyer.findById(buyerId).setOptions({ withRemoved: removedToo }).session(session);
+    const buyer = hold ? await holdBuyer(buyerId, session, { removedToo }) : await Buyer.findById(buyerId).setOptions({ withRemoved: removedToo }).session(session);
     if (!buyer || (!this.isOwner(actor) && !same(buyer.assignedUserId, actor._id))) throw new AppError(404, "Buyer not found.");
     op?.rememberBuyer(buyer);
     return buyer;

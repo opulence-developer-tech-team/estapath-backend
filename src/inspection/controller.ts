@@ -14,6 +14,7 @@ import { estateService } from "../estate/service";
 import { EstateStatus } from "../estate/enum";
 import { unitService } from "../unit/service";
 import { Unit } from "../unit/entity";
+import { holdBuyer } from "../buyer/hold";
 import { buyerService } from "../buyer/service";
 import { BuyerStage } from "../buyer/enum";
 import { IBuyer } from "../buyer/interface";
@@ -161,7 +162,7 @@ class InspectionController {
     const user = req.user!;
 
     const { inspection, buyer } = await transactionUtil.run(async (session) => {
-      const buyer = await buyerService.findForUser(input.buyerId, user, session);
+      const buyer = await holdBuyer(input.buyerId, session, { scope: buyerService.scopeFor(user) });
       if (!buyer) throw new AppError(404, BUYER_NOT_FOUND);
       const place = await checkPlace(input, user, buyer, session);
       const now = new Date();

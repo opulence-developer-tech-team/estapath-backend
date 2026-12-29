@@ -30,6 +30,7 @@ const buyerRemovalSchema = new Schema<IBuyerRemoval>(
     dueAt: { type: Date },
     finishedAt: { type: Date },
     listedAt: { type: Date },
+    importIds: { type: [{ type: Schema.Types.ObjectId, ref: "ImportBatch" }], default: [] },
     sharedUntil: { type: Date },
     locked: { type: lockedSchema },
     eraseAt: { type: Date },

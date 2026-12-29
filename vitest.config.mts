@@ -29,6 +29,7 @@ export default defineConfig({
       MONGODB_URI: "mongodb://placeholder",
       // Receipts written by tests (git-ignored).
       STORAGE_LOCAL_DIR: ".data/test-uploads",
+      REMOVAL_LIST_LOCAL_DIR: ".data/test-removals",
       RECEIPT_MAX_BYTES: "1048576",
       PHOTO_MAX_BYTES: "1048576",
       // As staging has it; the other two answers have their own tests (18 §E1).

@@ -5,6 +5,7 @@ import Logging from "./utils/loggin";
 import { unverifiedCleanupJob } from "./unverifiedAccount/job";
 import { importJobs } from "./importBatch/jobs";
 import { chatImportJobs } from "./chatImport/jobs";
+import { buyerRemovalJobs } from "./buyerRemoval/jobs";
 import { fileRetention } from "./storedFile/retention";
 import { withoutAddresses } from "./utils/redact";
 
@@ -18,14 +19,16 @@ const startWorker = async () => {
   unverifiedCleanupJob.start();
   importJobs.start();
   chatImportJobs.start();
+  buyerRemovalJobs.start();
   fileRetention.start();
-  Logging.info("Estapath worker is running (daily: unverified sign-up clean-up; imports; chat imports; files kept for a time)");
+  Logging.info("Estapath worker is running (daily: unverified sign-up clean-up; imports; chat imports; buyer removals; files kept for a time)");
 
   const shutdown = async (signal: string) => {
     Logging.warn(`${signal} received: stopping worker`);
     unverifiedCleanupJob.stop();
     importJobs.stop();
     chatImportJobs.stop();
+    buyerRemovalJobs.stop();
     fileRetention.stop();
     await redisClient.disconnect();
     await mongoose.connection.close();

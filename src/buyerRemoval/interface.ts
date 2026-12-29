@@ -24,6 +24,8 @@ export interface IBuyerRemoval extends Document {
   dueAt?: Date;
   finishedAt?: Date;
   listedAt?: Date;
+  // The imports they were in, with other buyers: their files go later.
+  importIds: Types.ObjectId[];
   // The latest day a file shared with other buyers is erased.
   sharedUntil?: Date;
   locked?: IIdentityRecord;
@@ -62,4 +64,12 @@ export interface IRemovalPreview {
 export interface IRemoveBuyerInput {
   name: string;
   version: Date;
+}
+
+// One removal on the list outside the database: ids and a date, never a name.
+export interface IListedRemoval {
+  organizationId: string;
+  buyerId: string;
+  requestedBy: string;
+  requestedAt: string;
 }

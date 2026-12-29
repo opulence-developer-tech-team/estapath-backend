@@ -15,3 +15,10 @@ export const REMOVAL_LIMITS = {
   perBlock: 5,
   dayNotes: 5,
 };
+
+// In place of a kept answer that spoke of them. Sent again if the same save is
+// sent twice, so it reads like any other answer.
+export const REMOVED_ANSWER = JSON.stringify({ message: "success", description: "This was saved before. The buyer's details have been removed since.", data: null });
+
+// One file for each removal, on the list outside the database.
+export const REMOVAL_KEY = /^org\/[a-f0-9]{24}\/removals\/[a-f0-9]{24}$/;

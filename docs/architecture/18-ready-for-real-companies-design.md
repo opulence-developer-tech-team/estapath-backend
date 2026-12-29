@@ -648,3 +648,7 @@ Written while building; each with its reason.
 | 4 | `GET /sales?buyerId=` answers "not found" for a removed buyer | It is the buyer's own page. Each sale still opens by itself |
 | 5 | The worker does the words in the database before the files, and the outside list doesn't hold up the rest | A store that is down then keeps back only the files. The removal still isn't finished until both are done |
 | 5 | The outside list holds ids and dates only; what must be kept is worked out again when it is applied | The restored payments say it, so the list needs no more |
+| 5 | Stored files' names that hold the buyer's name are cleaned, on every file, import and import reference they are in | A file is often called "receipt-amaka.jpg". All the words of the name must match, so another buyer's file isn't touched |
+| 5 | A sale's and a payment's import reference (file, sheet and row) stays | It is part of the money record. The file's name in it is cleaned when it holds the buyer's name |
+| 5 | Kept answers of the last 48 hours are found by what was asked too, not only by the answer | The answer to a note holds the note and no id of the buyer. The test found it |
+| 5 | A removal that a later payment starts again goes through every step again | See "a payment can still be recorded" above |

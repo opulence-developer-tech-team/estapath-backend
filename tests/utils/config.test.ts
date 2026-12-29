@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PRODUCTION_FILES } from "../helpers/productionEnv";
 
 // P1-SEC: what production startup refuses, and what it turns off. Config is
 // loaded as production would, without reading any .env.
@@ -18,12 +19,7 @@ const loadProduction = async (overrides: Record<string, string | undefined> = {}
     // A real domain needs the real AI provider (test-only placeholder).
     ANTHROPIC_API_KEY: "test-only-anthropic-key",
     AI_PROVIDER: undefined,
-    // Files are in the cloud: the folder is refused (18 §F3).
-    STORAGE_DRIVER: "s3",
-    STORAGE_S3_ENDPOINT: "https://files.example",
-    STORAGE_S3_BUCKET: "files",
-    STORAGE_S3_ACCESS_KEY_ID: "test-only",
-    STORAGE_S3_SECRET_ACCESS_KEY: "test-only",
+    ...PRODUCTION_FILES,
     ...overrides,
   };
   for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
@@ -58,6 +54,10 @@ describe("production startup", () => {
     ["files on the server's own disk", { STORAGE_DRIVER: "local" }, "STORAGE_DRIVER=local is refused in production"],
     ["no storage named at all", { STORAGE_DRIVER: undefined }, "STORAGE_DRIVER=local is refused in production"],
     ["cloud files without their settings", { STORAGE_S3_BUCKET: "", STORAGE_S3_SECRET_ACCESS_KEY: undefined }, "STORAGE_DRIVER=s3 needs STORAGE_S3_BUCKET, STORAGE_S3_SECRET_ACCESS_KEY."],
+    // 18 §E2, correction 5: apart from the files, and never on the server.
+    ["the list of removals on the server's own disk", { REMOVAL_LIST_DRIVER: undefined }, "REMOVAL_LIST_DRIVER=local is refused in production"],
+    ["the list of removals without its settings", { REMOVAL_LIST_S3_BUCKET: "" }, "REMOVAL_LIST_DRIVER=s3 needs REMOVAL_LIST_S3_BUCKET."],
+    ["the list of removals kept with the files", { REMOVAL_LIST_S3_ENDPOINT: "https://FILES.example/", REMOVAL_LIST_S3_BUCKET: "files" }, "The list of removals must not be kept with the files"],
     ["an unknown AI provider", { AI_PROVIDER: "openai" }, "AI_PROVIDER must be one of: anthropic, fake."],
     ["a negative platform cap", { AI_PLATFORM_MONTHLY_CAP_USD: "-5" }, "AI_PLATFORM_MONTHLY_CAP_USD must be a number of US dollars, 0 or more."],
   ])("refuses %s", async (_, overrides, message) => {

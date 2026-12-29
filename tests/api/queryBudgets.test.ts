@@ -111,7 +111,9 @@ const BUDGET: Record<string, number> = {
   "DELETE /organizations/current/logo": 4,
   // Phase 7b (17 §C3): a group day, however many buyers are on it.
   "POST /inspection-days": 8,
-  "POST /inspection-days/:id/buyers (50)": 14,
+  // 14 → 15, 29 December 2026 (8.1, 18 §E3): the buyers are held while they
+  // are added, so that one whose details are being removed can't be put on a day.
+  "POST /inspection-days/:id/buyers (50)": 15,
   "PATCH /inspection-days/:id/buyers/:buyerId": 8,
   "POST /inspection-days/:id/buyers/:buyerId/take-off": 11,
   "GET /inspection-days": 5,

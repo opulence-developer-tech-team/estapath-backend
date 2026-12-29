@@ -27,8 +27,10 @@ const offenders = (pattern: RegExp, allowed: string[] = []) =>
 describe("source rules", () => {
   // Correction 1: driver calls skip every Mongoose hook, so they would skip
   // tenant isolation and append-only. Migrations live outside src/.
+  // 29 December 2026 (18 §E7): two functions, for a removed buyer's words. Each
+  // names the organisation, and removalFields.test.ts holds who may call them.
   it("no Model.collection.* driver calls", () => {
-    expect(offenders(/\.collection\.(?!collectionName\b)\w+\s*\(/)).toEqual([]);
+    expect(offenders(/\.collection\.(?!collectionName\b)\w+\s*\(/, [path.join("aiSuggestion", "overwrite.ts"), path.join("timeline", "overwrite.ts")])).toEqual([]);
   });
 
   // config/db.ts may take the client only to listen to command events (the

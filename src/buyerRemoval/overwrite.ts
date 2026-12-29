@@ -3,8 +3,6 @@ import { BuyerContact } from "../buyerContact/entity";
 import { IBuyer } from "../buyer/interface";
 import { BuyerLocationType } from "../buyer/enum";
 import { buyerService } from "../buyer/service";
-import { ImportBatch } from "../importBatch/entity";
-import { ImportRow } from "../importRow/entity";
 import { Inspection } from "../inspection/entity";
 import { IssuedReceiptParty } from "../issuedReceipt/entity";
 import { IOrganization } from "../organization/interface";
@@ -77,47 +75,4 @@ export const overwriteVisits = async (buyerId: Types.ObjectId, now: Date, sessio
   await Inspection.updateMany({ buyerId }, { $set: { buyerRemovedAt: now }, $unset: { "mark.stageBefore.lostNote": 1 } }, { session }).setOptions(withDeleted);
   await Inspection.updateMany({ buyerId, outcome: { $exists: true } }, { $set: { "outcome.objections": [] }, $unset: { "outcome.notes": 1, "outcome.nextAction": 1, "outcome.repNote": 1 } }, { session }).setOptions(withDeleted);
   await Inspection.updateMany({ buyerId, cancelReason: { $exists: true } }, { $set: { cancelReason: REMOVED_WORDS } }, { session }).setOptions(withDeleted);
-};
-
-/**
- * Their rows in the imports whose rows are still kept (90 days), found by the
- * buyer they made, the phone number or the name; and their line in the trial
- * run. The files themselves can't be edited: they have their own last day.
- */
-export const overwriteImports = async (buyer: Pick<IBuyer, "_id" | "name" | "nameLower" | "phoneE164">, session: ClientSession) => {
-  const batches = await ImportBatch.find({ namesPurgedAt: { $exists: false } }).select("files sheetNames sheet notice undoReason dryRun.at").session(session).lean();
-  if (!batches.length) return;
-  const byName = `name:${buyer.nameLower}`;
-  const theirs = {
-    $or: [{ "created.buyerId": buyer._id }, { buyerKey: { $in: [byName, ...(buyer.phoneE164 ? [buyer.phoneE164] : [])] } }, ...(buyer.phoneE164 ? [{ "values.phoneE164": buyer.phoneE164 }] : [])],
-  };
-  const rows = await ImportRow.find({ batchId: { $in: batches.map((batch) => batch._id) }, ...theirs }).select("batchId number").session(session).lean();
-  if (!rows.length) return;
-  await ImportRow.updateMany(
-    { _id: { $in: rows.map((row) => row._id) } },
-    {
-      $set: { cells: [], fields: [], issues: [], buyerKey: REMOVED_WORDS, saleKey: REMOVED_WORDS },
-      $unset: { "values.buyerName": 1, "values.phoneE164": 1, "values.email": 1, "values.notes": 1, "values.reference": 1, dryRunError: 1 },
-    },
-    { session }
-  );
-  // A file, a sheet or a notice named after them.
-  const clean = (text?: string) => (text && buyerService.nameKey(text).includes(buyer.nameLower) ? REMOVED_WORDS : text);
-  for (const batch of batches.filter(({ _id }) => rows.some((row) => String(row.batchId) === String(_id)))) {
-    const numbers = rows.filter((row) => String(row.batchId) === String(batch._id)).map((row) => row.number);
-    const named = {
-      ...(batch.files.some((file) => clean(file.name) !== file.name) && { files: batch.files.map((file) => ({ ...file, name: clean(file.name) })) }),
-      ...(batch.sheetNames.some((name) => clean(name) !== name) && { sheetNames: batch.sheetNames.map((name) => clean(name)) }),
-      ...(clean(batch.sheet) !== batch.sheet && { sheet: clean(batch.sheet) }),
-      ...(clean(batch.undoReason) !== batch.undoReason && { undoReason: clean(batch.undoReason) }),
-      ...(clean(batch.notice) !== batch.notice && { notice: clean(batch.notice) }),
-    };
-    if (Object.keys(named).length) await ImportBatch.updateOne({ _id: batch._id }, { $set: named }, { session, timestamps: false });
-    if (!batch.dryRun) continue;
-    await ImportBatch.updateOne(
-      { _id: batch._id },
-      { $set: { "dryRun.buyers.$[one].name": REMOVED_NAME, "dryRun.buyers.$[one].key": REMOVED_WORDS }, $unset: { "dryRun.buyers.$[one].phoneE164": 1, "dryRun.buyers.$[one].error": 1 }, $pull: { "dryRun.errors": { rowNumber: { $in: numbers } } } },
-      { session, timestamps: false, arrayFilters: [{ $or: [{ "one.existingBuyerId": buyer._id }, { "one.key": { $in: [byName, ...(buyer.phoneE164 ? [buyer.phoneE164] : [])] } }] }] }
-    );
-  }
 };

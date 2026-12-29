@@ -14,12 +14,14 @@ export enum RemovalBlock {
 // What the worker does after the buyer has disappeared, in this order. Each
 // can be done again without harm.
 export enum RemovalStep {
-  List = "list",
-  Files = "files",
+  // What the first transaction overwrote, for anything saved since.
+  Records = "records",
   Suggestions = "suggestions",
   Chats = "chats",
   Timeline = "timeline",
   Answers = "answers",
+  // Last: a store that is down keeps back only the files.
+  Files = "files",
   // Everything once more, for a save that began just before the removal.
   SecondLook = "second_look",
   // A spreadsheet or ledger photo with other buyers in it, erased later.

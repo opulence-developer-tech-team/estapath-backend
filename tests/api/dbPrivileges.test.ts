@@ -98,8 +98,12 @@ describe("the start-up database privilege check", () => {
     expect(Object.keys(APP_ROLE).sort()).toEqual(dbPrivileges.modelCollections());
   });
 
-  it("append-only collections are find and insert only; remove only where the app removes", () => {
-    for (const collection of dbPrivileges.appendOnlyCollections()) expect(APP_ROLE[collection], collection).toEqual([DbAction.Find, DbAction.Insert]);
+  // 29 December 2026 (18 §E7): a timeline's words about a removed buyer are
+  // overwritten, so it alone may be updated. Never removed from, like the rest.
+  it("append-only collections are find and insert only, but for the timeline's update; remove only where the app removes", () => {
+    for (const collection of dbPrivileges.appendOnlyCollections()) {
+      expect(APP_ROLE[collection], collection).toEqual([DbAction.Find, DbAction.Insert, ...(collection === "timelineevents" ? [DbAction.Update] : [])]);
+    }
     const removing = Object.entries(APP_ROLE).filter(([, actions]) => actions.includes(DbAction.Remove)).map(([collection]) => collection);
     expect(removing.sort()).toEqual(REMOVED_BY_APP);
   });

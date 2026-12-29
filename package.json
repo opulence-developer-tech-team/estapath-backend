@@ -21,6 +21,7 @@
     "walkthrough:money-snapshot": "tsx src/scripts/money_snapshot.ts",
     "db:sync-indexes": "tsx src/scripts/sync_indexes.ts",
     "storage:copy": "tsx src/scripts/storage_copy.ts",
+    "removals:apply": "tsx src/scripts/removals_apply.ts",
     "db:print-roles": "tsx src/scripts/print_app_role.ts",
     "db:migrate": "migrate-mongo up -f migrate-mongo-config.js",
     "dev:memory": "tsx tests/e2e/memoryServer.ts",

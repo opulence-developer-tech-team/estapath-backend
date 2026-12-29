@@ -49,6 +49,15 @@ export const holdsTheContract = (files: () => IStorageAdapter) => {
     expect(await files().get(key)).toBeNull();
   });
 
+  it("names every file it holds, each once", async () => {
+    const mine = [newKey(), newKey(), newKey()];
+    for (const key of mine) await files().put(key, Buffer.from("one"));
+    const all: string[] = [];
+    for await (const key of files().keys()) all.push(key);
+    expect(all.filter((key) => mine.includes(key)).sort()).toEqual([...mine].sort());
+    expect(new Set(all).size).toBe(all.length);
+  });
+
   it("saves and reads ten files at once", async () => {
     const all = Array.from({ length: 10 }, () => ({ key: newKey(), bytes: crypto.randomBytes(200_000) }));
     await Promise.all(all.map(({ key, bytes }) => files().put(key, bytes)));

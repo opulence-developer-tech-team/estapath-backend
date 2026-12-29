@@ -8,10 +8,10 @@ const hasCode = (error: unknown, code: string) => (error as NodeJS.ErrnoExceptio
 // A folder on the API's own disk: development and tests, refused in
 // production. Keys are checked, so no path ever leaves the folder.
 export class LocalAdapter implements IStorageAdapter {
-  constructor(private readonly root: string, private readonly keys: RegExp) {}
+  constructor(private readonly root: string, private readonly pattern: RegExp) {}
 
   private pathOf(key: string) {
-    if (!this.keys.test(key)) throw new Error("Invalid storage key.");
+    if (!this.pattern.test(key)) throw new Error("Invalid storage key.");
     const full = path.resolve(this.root, key);
     if (!full.startsWith(this.root + path.sep)) throw new Error("Invalid storage key.");
     return full;
@@ -40,6 +40,14 @@ export class LocalAdapter implements IStorageAdapter {
 
   public async remove(key: string) {
     await fs.rm(this.pathOf(key), { force: true });
+  }
+
+  public async *keys() {
+    const entries = await fs.readdir(this.root, { recursive: true, withFileTypes: true }).catch((error) => {
+      if (hasCode(error, "ENOENT")) return [];
+      throw error;
+    });
+    for (const entry of entries) if (entry.isFile()) yield path.relative(this.root, path.join(entry.parentPath, entry.name)).split(path.sep).join("/");
   }
 
   // Nothing outside this computer reaches the folder.

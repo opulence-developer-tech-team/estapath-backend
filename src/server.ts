@@ -9,6 +9,8 @@ import { marketConfig } from "./config/market";
 import Logging from "./utils/loggin";
 import { importJobs } from "./importBatch/jobs";
 import { chatImportJobs } from "./chatImport/jobs";
+import { buyerRemovalJobs } from "./buyerRemoval/jobs";
+import { removalList } from "./buyerRemoval/list";
 import { withoutAddresses } from "./utils/redact";
 import { paperService } from "./papers/service";
 import { storageUtil } from "./utils/storage";
@@ -24,9 +26,10 @@ const startServer = async () => {
   if (config.import.jobsInApi) {
     importJobs.start();
     chatImportJobs.start();
+    buyerRemovalJobs.start();
   }
 
-  await storageUtil.checkPrivate();
+  await Promise.all([storageUtil.checkPrivate(), removalList.store.checkPrivate()]);
   paperService.start();
 
   const server: HttpServer = app.listen(config.app.port, () => {

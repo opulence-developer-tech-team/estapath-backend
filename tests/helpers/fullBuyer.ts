@@ -131,7 +131,7 @@ export const fullBuyer = async (world: IRemovalWorld, paid: boolean): Promise<IF
     const ref = /^(m\d+) \| Buyer/m.exec(request.content)?.[1] ?? "m1";
     return {
       text: JSON.stringify({
-        summary: { text: `They asked about ${word("chatSummary")}.`, refs: [ref] }, details: [], stage: null, lostReason: null, moveRef: null, moveWhy: null, moveConfidence: null,
+        summary: `They asked about ${word("chatSummary")}.`, details: [], stage: null, lostReason: null, moveRef: null, moveWhy: null, moveConfidence: null,
         nextAction: `Ring about ${word("chatNext")}`, nextDay: null, nextRef: ref, nextConfidence: 0.9, flags: [],
       }),
     };
@@ -157,7 +157,7 @@ export const fullBuyer = async (world: IRemovalWorld, paid: boolean): Promise<IF
       `${name},${phone},${plot},5000000,Outright,2026-08-01,2026-08-01,3000000,RCT-${tag}-1,Sheet ${word("sheetNote")}`,
       `Other Person ${tag},${other},${plot}B,5000000,Outright,2026-08-01,2026-08-01,5000000,RCT-${tag}-2,Someone else`,
     ].join("\n");
-    full.importId = (await importSheet(owner, estateId, `${csv}\n`, `ledger ${first}.csv`)).id;
+    full.importId = (await importSheet(owner, estateId, `${csv}\n`, `ledger ${name}.csv`)).id;
     const { sales } = ok(await owner.get("/api/v1/sales").query({ buyerId: id }));
     full.saleId = sales[0].id;
     const file = ok(await owner.post("/api/v1/files/receipts").query({ name: `receipt-${word("photoName")}.png` }).set("Content-Type", "application/octet-stream").send(await png())).file.id as string;

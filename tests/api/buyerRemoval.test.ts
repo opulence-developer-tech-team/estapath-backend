@@ -6,8 +6,10 @@ import { Buyer } from "../../src/buyer/entity";
 import { BuyerRemoval } from "../../src/buyerRemoval/entity";
 import { REMOVED_NAME, REMOVED_NAME_ON_PAPER } from "../../src/buyerRemoval/constants";
 import { RemovalBlock, RemovalStep } from "../../src/buyerRemoval/enum";
+import { buyerRemovalJobs } from "../../src/buyerRemoval/jobs";
 import { ChatImport } from "../../src/chatImport/entity";
 import { ChatImportStatus } from "../../src/chatImport/enum";
+import config from "../../src/config";
 import { marketConfig } from "../../src/config/market";
 import { MetricKey } from "../../src/metrics/enum";
 import { reminderEligibility } from "../../src/reminder/eligibility";
@@ -209,6 +211,24 @@ describe("who may, and how it is confirmed", () => {
     }
   });
 
+  it("a visit booked, or a place on a group day given, at the same moment: one of the two", async () => {
+    const { day } = ok(await world.owner.post("/api/v1/inspection-days").send({ estateId: world.estateId, startsAt: new Date(Date.now() + 5 * DAY_MS).toISOString(), meetingPoint: "Gate", inChargeUserId: world.repId }));
+    for (let round = 0; round < 6; round++) {
+      // Already past Enquiry, so booking doesn't move their stage.
+      const buyer = await enquirer();
+      ok(await world.rep.patch(`/api/v1/buyers/${buyer.id}/stage`).send({ stage: "negotiation" }));
+      const { version } = await removalOf(world, buyer.id);
+      const [removed] = await Promise.all([
+        world.owner.post(`/api/v1/buyers/${buyer.id}/removal`).send({ name: buyer.name, version }),
+        round % 2
+          ? world.owner.post(`/api/v1/inspection-days/${day.id}/buyers`).send({ buyers: [{ buyerId: buyer.id }] })
+          : world.rep.post("/api/v1/inspections").send({ buyerId: buyer.id, estateId: world.estateId, type: "physical", scheduledAt: new Date(Date.now() + DAY_MS).toISOString() }),
+      ]);
+      const ahead = await mongoose.connection.db!.collection("inspections").countDocuments({ buyerId: new Types.ObjectId(buyer.id) });
+      expect([removed.status === 201, ahead > 0].filter(Boolean), `round ${round}: ${removed.status}, ${ahead}`).toHaveLength(1);
+    }
+  });
+
   it("a buyer already hidden with \"Remove buyer\" can have their details removed too, and stays out of the figures", async () => {
     const buyer = await enquirer();
     ok(await world.owner.delete(`/api/v1/buyers/${buyer.id}`));
@@ -281,6 +301,9 @@ describe("a removed buyer isn't a deleted buyer (18 §E4a)", () => {
     };
     ok(await removeBuyer(mine, paid.id), 201);
     ok(await removeBuyer(mine, enquired.id), 201);
+    // The whole of it, both looks: what is read below is what stays.
+    await buyerRemovalJobs.drain();
+    await buyerRemovalJobs.drain(() => new Date(Date.now() + config.buyerRemoval.leaseMs + 1000));
   }, 120_000);
 
   it("the money record is the same, to the byte", async () => {
@@ -445,7 +468,7 @@ describe("a removed buyer isn't a deleted buyer (18 §E4a)", () => {
     expect(ok(await mine.owner.get(`/api/v1/sales/${paid.saleId}`)).sale.figures.balanceMinor).toBe(0);
     // The new sender's name must go too: the worker starts again.
     const removal = await mine.inOrg(() => BuyerRemoval.findOne({ buyerId: paid.id }).lean());
-    expect(removal).toMatchObject({ step: RemovalStep.List, dueAt: expect.any(Date) });
+    expect(removal).toMatchObject({ step: RemovalStep.Records, dueAt: expect.any(Date) });
     expect(removal!.finishedAt).toBeUndefined();
   });
 });

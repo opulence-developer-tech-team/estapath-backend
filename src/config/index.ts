@@ -249,6 +249,20 @@ const config = {
     // Before the market file's own number: set for tests, the walkthrough and
     // staging. Production leaves it out until a lawyer has answered (18 §E1).
     identityRecordYears: getYearsByCountry("IDENTITY_RECORD_YEARS"),
+    // The list of removals kept outside the database, for after a restore
+    // (18 §E2). A store of its own: never the one the files are in.
+    list: {
+      driver: getEnv("REMOVAL_LIST_DRIVER", StorageDriver.Local) as StorageDriver,
+      localDir: path.resolve(process.cwd(), getEnv("REMOVAL_LIST_LOCAL_DIR", ".data/removals")),
+      s3: {
+        endpoint: getOptionalEnv("REMOVAL_LIST_S3_ENDPOINT"),
+        region: getEnv("REMOVAL_LIST_S3_REGION", "auto"),
+        bucket: getOptionalEnv("REMOVAL_LIST_S3_BUCKET"),
+        accessKeyId: getOptionalEnv("REMOVAL_LIST_S3_ACCESS_KEY_ID"),
+        secretAccessKey: getOptionalEnv("REMOVAL_LIST_S3_SECRET_ACCESS_KEY"),
+        timeoutMs: Number(getEnv("STORAGE_TIMEOUT_MS", "10000")),
+      },
+    },
     pollMs: 2000,
     // A worker that stopped is taken over after this long, and the last look
     // comes this long after the first: a save can finish 27 seconds late.
@@ -351,19 +365,24 @@ for (const [name, value] of [
   if (!Number.isFinite(value) || value < 0) throw new Error(`${name} must be a number of US dollars, 0 or more.`);
 }
 
-if (!Object.values(StorageDriver).includes(config.storage.driver)) {
-  throw new Error(`STORAGE_DRIVER must be one of: ${Object.values(StorageDriver).join(", ")}.`);
+for (const [prefix, { driver, s3 }] of [
+  ["STORAGE", config.storage],
+  ["REMOVAL_LIST", config.buyerRemoval.list],
+] as const) {
+  if (!Object.values(StorageDriver).includes(driver)) throw new Error(`${prefix}_DRIVER must be one of: ${Object.values(StorageDriver).join(", ")}.`);
+  if (isProduction && driver === StorageDriver.Local) {
+    throw new Error(`${prefix}_DRIVER=local is refused in production: a server's own disk is lost with the server. Set ${prefix}_DRIVER=s3 and the ${prefix}_S3_ settings (RUNBOOK §19).`);
+  }
+  if (driver === StorageDriver.S3) {
+    // The settings are named, never their values.
+    const missing = Object.entries({ ENDPOINT: s3.endpoint, BUCKET: s3.bucket, ACCESS_KEY_ID: s3.accessKeyId, SECRET_ACCESS_KEY: s3.secretAccessKey }).filter(([, value]) => !value).map(([name]) => `${prefix}_S3_${name}`);
+    if (missing.length) throw new Error(`${prefix}_DRIVER=s3 needs ${missing.join(", ")}.`);
+  }
 }
 
-if (isProduction && config.storage.driver === StorageDriver.Local) {
-  throw new Error("STORAGE_DRIVER=local is refused in production: a server's own disk is lost with the server. Set STORAGE_DRIVER=s3 and the STORAGE_S3_ settings (RUNBOOK §19).");
-}
-
-if (config.storage.driver === StorageDriver.S3) {
-  const { endpoint, bucket, accessKeyId, secretAccessKey } = config.storage.s3;
-  // The settings are named, never their values.
-  const missing = Object.entries({ STORAGE_S3_ENDPOINT: endpoint, STORAGE_S3_BUCKET: bucket, STORAGE_S3_ACCESS_KEY_ID: accessKeyId, STORAGE_S3_SECRET_ACCESS_KEY: secretAccessKey }).filter(([, value]) => !value).map(([name]) => name);
-  if (missing.length) throw new Error(`STORAGE_DRIVER=s3 needs ${missing.join(", ")}.`);
+const placeOf = ({ driver, localDir, s3 }: Pick<typeof config.storage, "driver" | "localDir" | "s3">) => (driver === StorageDriver.Local ? localDir : `${s3.endpoint.replace(/\/+$/, "").toLowerCase()}/${s3.bucket}`);
+if (placeOf(config.storage) === placeOf(config.buyerRemoval.list)) {
+  throw new Error("The list of removals must not be kept with the files (REMOVAL_LIST_): losing one place would lose both (RUNBOOK §20).");
 }
 
 if (isProduction && config.mail.transport === MailTransport.Memory) {

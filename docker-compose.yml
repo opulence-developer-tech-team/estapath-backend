@@ -14,6 +14,12 @@ x-cloud-files: &cloud-files
   STORAGE_S3_BUCKET: estapath-files
   STORAGE_S3_ACCESS_KEY_ID: estapath-local
   STORAGE_S3_SECRET_ACCESS_KEY: only-on-this-computer
+  # The list of removals: its own bucket (18 §E2).
+  REMOVAL_LIST_DRIVER: s3
+  REMOVAL_LIST_S3_ENDPOINT: http://files:8333
+  REMOVAL_LIST_S3_BUCKET: estapath-removals
+  REMOVAL_LIST_S3_ACCESS_KEY_ID: estapath-local
+  REMOVAL_LIST_S3_SECRET_ACCESS_KEY: only-on-this-computer
 
 x-backend-env: &backend-env
   NODE_ENV: development
@@ -21,6 +27,9 @@ x-backend-env: &backend-env
   MONGODB_URI: ${MONGODB_URI:?set MONGODB_URI in .env}
   MIGRATION_MONGODB_URI: ${MIGRATION_MONGODB_URI:-}
   DB_PRIVILEGE_CHECK: ${DB_PRIVILEGE_CHECK:-}
+  # A paid buyer's locked record, 5 years: staging and tests only. Production
+  # leaves it out until a lawyer has answered (18 §E1).
+  IDENTITY_RECORD_YEARS: ${IDENTITY_RECORD_YEARS:-NG=5}
   REDIS_URL: ${REDIS_URL:-}
   APP_URL: ${APP_URL:-http://localhost:3000}
   API_URL: ${API_URL:-http://localhost:4000}

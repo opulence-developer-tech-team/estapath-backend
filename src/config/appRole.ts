@@ -19,7 +19,6 @@ const FULL = [DbAction.Find, DbAction.Insert, DbAction.Update, DbAction.Remove];
 export const APP_ROLE: Record<string, DbAction[]> = {
   // Append-only (the models refuse update and delete too).
   auditevents: READ_ADD,
-  timelineevents: READ_ADD,
   buyerattributions: READ_ADD,
   linkclicks: READ_ADD,
   payments: READ_ADD,
@@ -43,6 +42,9 @@ export const APP_ROLE: Record<string, DbAction[]> = {
   propertyinfoversions: READ_ADD_CHANGE,
   estatephotos: READ_ADD_CHANGE,
   buyers: READ_ADD_CHANGE,
+  // Its words about a removed buyer, through one guarded function (18 §E7).
+  // The model refuses every other change.
+  timelineevents: READ_ADD_CHANGE,
   buyercontacts: READ_ADD_CHANGE,
   campaigns: READ_ADD_CHANGE,
   trackedlinks: READ_ADD_CHANGE,

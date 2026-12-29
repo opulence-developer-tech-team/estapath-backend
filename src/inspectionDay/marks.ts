@@ -3,6 +3,7 @@ import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { addBuyer } from "../buyer/add";
 import { Buyer } from "../buyer/entity";
+import { holdBuyer } from "../buyer/hold";
 import { BuyerLocationType, BuyerStage } from "../buyer/enum";
 import { IBuyer } from "../buyer/interface";
 import { buyerService } from "../buyer/service";
@@ -210,7 +211,7 @@ class InspectionDayMarkService {
         const now = new Date();
         let buyer: IBuyer;
         if (input.buyerId) {
-          const known = await Buyer.findById(input.buyerId).session(session);
+          const known = await holdBuyer(input.buyerId, session);
           if (!known || (!buyerService.canSee(user, known) && !inspectionDayService.heldGate(day, user, now))) throw new AppError(404, BUYER_NOT_FOUND);
           if (await Inspection.exists({ inspectionDayId: day._id, buyerId: known._id, isOnDay: true }).session(session)) throw new AppError(409, ON_THE_LIST, MessageResponse.OnTheList);
           buyer = known;

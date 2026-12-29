@@ -12,8 +12,10 @@ import { LedgerEntry } from "../ledgerEntry/entity";
 import { IOrganization } from "../organization/interface";
 import { Payment } from "../payment/entity";
 import { PaymentState } from "../paymentState/entity";
+import { IPaymentState } from "../paymentState/interface";
 import { VerificationStatus } from "../paymentState/enum";
 import { Sale } from "../sale/entity";
+import { ISale } from "../sale/interface";
 import { SaleAccount } from "../saleAccount/entity";
 import { Unit } from "../unit/entity";
 import { words } from "../utils/words";
@@ -33,6 +35,37 @@ export interface IRemovalCheck {
   cancelledPaidMinor: number;
 }
 
+// What the caller has read already.
+interface IKnownMoney {
+  sales: Pick<ISale, "saleDate" | "cancelledAt">[];
+  states: Pick<IPaymentState, "paymentId" | "verificationStatus">[];
+}
+
+/**
+ * Whether money of theirs was ever confirmed, and until when their name must
+ * then be kept (18 §E1): so many years after the last payment, or the end of
+ * the last sale if that is later.
+ */
+export const mustKeep = async (buyerId: Types.ObjectId, organization: IOrganization, session: ClientSession | null, now = new Date(), known?: IKnownMoney): Promise<{ hadMoneyConfirmed: boolean; isAnswered: boolean; eraseAt?: Date }> => {
+  // Even if it was reversed or refunded later: the ledger has a line for the
+  // buyer only once money was confirmed on them.
+  const hadMoneyConfirmed = Boolean(await LedgerEntry.exists({ buyerId }).session(session));
+  const years = marketConfig.identityRecordYears(organization.country);
+  const answer = { hadMoneyConfirmed, isAnswered: years !== undefined };
+  if (!hadMoneyConfirmed || !years) return answer;
+
+  const states = known?.states ?? (await PaymentState.find({ currentBuyerId: buyerId }).select("paymentId verificationStatus").session(session).lean());
+  const paidIds = states.filter((state) => state.verificationStatus === VerificationStatus.Confirmed).map((state) => state.paymentId);
+  const paid = paidIds.length ? await Payment.find({ _id: { $in: paidIds } }).select("paidAt").session(session).lean() : [];
+  const sales = known?.sales ?? (await Sale.find({ buyerId }).setOptions({ withDeleted: true }).select("cancelledAt saleDate").session(session).lean());
+  const ends = [...paid.map((payment) => payment.paidAt), ...sales.map((sale) => sale.cancelledAt ?? new Date(`${sale.saleDate}T00:00:00Z`))];
+  // Money that has since moved to somebody else: from today, never too early.
+  const eraseAt = ends.length ? new Date(Math.max(...ends.map((end) => end.getTime()))) : new Date(now);
+  eraseAt.setUTCFullYear(eraseAt.getUTCFullYear() + years);
+  // Their time is up already: nothing is kept.
+  return eraseAt > now ? { ...answer, eraseAt } : answer;
+};
+
 /**
  * What stands in the way of removing a buyer's details, and what must be kept
  * (18 §E1, §E3). Read inside the removal's own transaction too, so what was
@@ -44,7 +77,7 @@ export const checkRemoval = async (buyer: IBuyer, organization: IOrganization, s
   const blockers: IRemovalBlocker[] = [];
 
   // One at a time: a transaction runs its operations in order.
-  const sales = await Sale.find({ buyerId: buyer._id }).setOptions({ withDeleted: true }).select("unitId isActive cancelledAt saleDate").session(session).lean();
+  const sales = await Sale.find({ buyerId: buyer._id }).setOptions({ withDeleted: true }).select("unitId cancelledAt saleDate").session(session).lean();
   const accounts = sales.length ? await SaleAccount.find({ saleId: { $in: sales.map((sale) => sale._id) } }).session(session).lean() : [];
   const units = sales.length ? await Unit.find({ _id: { $in: sales.map((sale) => sale.unitId) } }).setOptions({ withDeleted: true }).select("label").session(session).lean() : [];
   const plotOf = (saleId: Types.ObjectId) => {
@@ -80,21 +113,7 @@ export const checkRemoval = async (buyer: IBuyer, organization: IOrganization, s
     if (theirs) blockers.push({ block: RemovalBlock.ImportOpen, message: `They are in import ${batch.code}, which isn't finished. Finish it, or abandon it, first.`, importId: String(batch._id) });
   }
 
-  // Confirmed at any time, even if it was reversed or refunded later: the
-  // ledger has a line for the buyer only once money was confirmed on them.
-  const hadMoneyConfirmed = Boolean(await LedgerEntry.exists({ buyerId: buyer._id }).session(session));
-  const years = marketConfig.identityRecordYears(organization.country);
-  if (hadMoneyConfirmed && years === undefined) blockers.push({ block: RemovalBlock.LawNotAnswered, message: LAW_NOT_ANSWERED });
-  if (!hadMoneyConfirmed || !years) return { blockers, hadMoneyConfirmed, cancelledPaidMinor };
-
-  const paidIds = states.filter((state) => state.verificationStatus === VerificationStatus.Confirmed).map((state) => state.paymentId);
-  const paid = paidIds.length ? await Payment.find({ _id: { $in: paidIds } }).select("paidAt").session(session).lean() : [];
-  const ends = [...paid.map((payment) => payment.paidAt), ...sales.map((sale) => sale.cancelledAt ?? new Date(`${sale.saleDate}T00:00:00Z`))];
-  // Money that has since moved to somebody else: from today, never too early.
-  const last = ends.length ? new Date(Math.max(...ends.map((end) => end.getTime()))) : now;
-  const eraseAt = new Date(last);
-  eraseAt.setUTCFullYear(eraseAt.getUTCFullYear() + years);
-  // Their time is up already: nothing is kept.
-  if (eraseAt <= now) return { blockers, hadMoneyConfirmed, cancelledPaidMinor };
-  return { blockers, hadMoneyConfirmed, cancelledPaidMinor, eraseAt };
+  const { hadMoneyConfirmed, eraseAt, isAnswered } = await mustKeep(buyer._id, organization, session, now, { sales, states });
+  if (hadMoneyConfirmed && !isAnswered) blockers.push({ block: RemovalBlock.LawNotAnswered, message: LAW_NOT_ANSWERED });
+  return { blockers, hadMoneyConfirmed, cancelledPaidMinor, ...(eraseAt && { eraseAt }) };
 };

@@ -1,5 +1,5 @@
 import { Readable } from "stream";
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, ListObjectsV2CommandOutput, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
 import Logging from "../utils/loggin";
 import { FileExistsError, StorageUnavailableError } from "./error";
 import { IS3Settings, IStorageAdapter } from "./interface";
@@ -21,7 +21,7 @@ const statusOf = (error: unknown) => (error instanceof S3ServiceException ? erro
 export class S3Adapter implements IStorageAdapter {
   private readonly client: S3Client;
 
-  constructor(private readonly settings: IS3Settings, private readonly keys: RegExp) {
+  constructor(private readonly settings: IS3Settings, private readonly pattern: RegExp) {
     const { endpoint, region, accessKeyId, secretAccessKey } = settings;
     this.client = new S3Client({
       endpoint, region, credentials: { accessKeyId, secretAccessKey }, forcePathStyle: true,
@@ -35,7 +35,7 @@ export class S3Adapter implements IStorageAdapter {
   }
 
   private at(key: string) {
-    if (!this.keys.test(key)) throw new Error("Invalid storage key.");
+    if (!this.pattern.test(key)) throw new Error("Invalid storage key.");
     return { Bucket: this.settings.bucket, Key: key };
   }
 
@@ -108,6 +108,20 @@ export class S3Adapter implements IStorageAdapter {
     } catch (error) {
       if (statusOf(error) !== NOT_FOUND) this.failed("erasing", error);
     }
+  }
+
+  public async *keys() {
+    let next: string | undefined;
+    do {
+      let page: ListObjectsV2CommandOutput;
+      try {
+        page = await this.inTime((abortSignal) => this.client.send(new ListObjectsV2Command({ Bucket: this.settings.bucket, ContinuationToken: next }), { abortSignal }));
+      } catch (error) {
+        this.failed("listing", error);
+      }
+      for (const { Key } of page.Contents ?? []) if (Key && Key !== PRIVATE_CHECK_KEY) yield Key;
+      next = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (next);
   }
 
   public async checkPrivate() {

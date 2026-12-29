@@ -2,6 +2,7 @@ import { ClientSession, Types } from "mongoose";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { Buyer } from "../buyer/entity";
+import { holdBuyers } from "../buyer/hold";
 import { buyerRef } from "../buyer/ref";
 import { BuyerStage } from "../buyer/enum";
 import { contactGate } from "../buyer/contactGate";
@@ -255,6 +256,7 @@ class InspectionDayService {
       const day = await this.loadOpen(id, session);
       const ids = wanted.map((row) => new Types.ObjectId(row.buyerId));
       const buyers = await Buyer.find({ _id: { $in: ids }, ...buyerService.scopeFor(user) }).select("assignedUserId stage timezone").session(session).lean<IBuyer[]>();
+      await holdBuyers(buyers.map((buyer) => buyer._id), session);
       const near = { $gte: new Date(day.startsAt.getTime() - INSPECTION_DAY.nearMs), $lte: new Date(day.startsAt.getTime() + INSPECTION_DAY.nearMs) };
       const visits = await Inspection.find({
         $or: [

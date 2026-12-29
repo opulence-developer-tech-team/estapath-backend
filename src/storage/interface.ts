@@ -5,6 +5,8 @@ export interface IStorageAdapter {
   get(key: string): Promise<Buffer | null>;
   // Erasing what isn't there is not a mistake.
   remove(key: string): Promise<void>;
+  // Every file's key, in pages.
+  keys(): AsyncIterable<string>;
   // Refuses to go on when somebody who isn't signed in can read a file.
   checkPrivate(): Promise<void>;
 }
