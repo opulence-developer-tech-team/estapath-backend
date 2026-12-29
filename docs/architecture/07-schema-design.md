@@ -22,6 +22,7 @@ The whole design is fixed now; each phase creates only its own models, and later
 | 6 Daily list | `TimelineEvent` kind `conversation_message` (outbound, `logged_by_rep`) | `Buyer.nextActionSetAt`, `.nextActionMoves`, `.openMessages`, `.messageDrafts`; `AiSuggestion.draft`; `TimelineEvent` event `message_marked_not_sent`, `purpose` on a call. The list itself is worked out live and kept nowhere |
 | 7 Dashboard | `MetricBaseline` | — |
 | 7b Receipts and group days | `IssuedReceipt`, `IssuedReceiptParty`, `InspectionDay` | `Inspection.inspectionDayId`, `.isOnDay`, `.guests`, `.arrivedUnbooked`, `.mark`; `TimelineEvent.issuedReceiptId`, `.inspectionDayId`, `.dayVersion`; `Organization.settings.address`, `.registrationNumber`, `.logoFileId` |
+| 8.1 Ready for real companies | `BuyerRemoval` | `Buyer.removedAt`; `ImportBatch.filesPurgedAt`, `.namesPurgedAt`; `StoredFile.buyerRemovedAt` (all optional, no migration needed) |
 | 9 WhatsApp & Meta Lead Ads | `ChannelConnection`, `LeadSourceConnection`, `WebhookEvent`, `MessageTemplate`, `OutboundMessage`, `MessageRate`, `MessageCostEntry`, `ConsentEvent`; `TimelineEvent` kind `lead_submission` | `BuyerContact.lastInboundAt` |
 | 10 Mode B | `Handover`, `QualificationRuleSet` | `Estate.modeB`, `Campaign.modeB`, `Buyer.qualification` |
 | 11 More channels | `ContactMergeSuggestion`, `BuyerMerge` | `Buyer.mergedIntoBuyerId`, `Buyer.mergedBuyerIds` |
@@ -571,6 +572,20 @@ The buyer's name on a receipt, apart from it (as `PaymentParty` is, Q48), so tha
 - `TimelineEvent`: `issuedReceiptId`, `inspectionDayId`, `dayVersion`, each with a partial index.
 - `Organization.settings`: `address`, `registrationNumber`, `logoFileId`.
 
+## 7c. Phase 8.1: removing a buyer's personal details
+
+### BuyerRemoval (never removed)
+
+The full design is [18-ready-for-real-companies-design.md](18-ready-for-real-companies-design.md) §E.
+
+`organizationId`, `buyerId`, `requestedBy`, `requestedAt`, `hadMoneyConfirmed`, `step` (the worker's next step: `records`, `suggestions`, `chats`, `timeline`, `answers`, `files`, `second_look`, `shared_files`), `dueAt` (when the worker may take it next), `finishedAt`, `listedAt` (written to the list kept outside the database), `importIds`, `sharedUntil` (the day a shared spreadsheet goes), `locked { name, phoneE164, senderNames, receiptFileIds }`, `eraseAt`, `erasedAt`.
+
+`locked` is only there for a buyer who paid, and only where the market's `identityRecordYears` is a number above 0. The worker erases it on `eraseAt`. Reading it needs an Owner or Admin and a reason, and is written to the activity log.
+
+Indexes: `{organizationId, buyerId}` unique; `{organizationId, requestedAt: -1}`; `{dueAt}` partial; `{eraseAt}` partial. Added elsewhere: `importrows {organizationId, created.buyerId}` partial (`row_buyer`); `paymentparties {organizationId, senderName}`; `buyers {organizationId, deletedAt}` partial (`hidden_buyers`).
+
+---
+
 ## 8. Phase 9 — WhatsApp, Lead Ads, reminders
 
 ### ChannelConnection
@@ -648,6 +663,7 @@ Each line is one `transactionUtil.run` call; every one also writes its `AuditEve
 | --- | --- |
 | Never deleted or edited | Payment, PaymentEvent, LedgerEntry, ScheduleVersion, Instalment, AuditEvent, BuyerAttribution, ConsentEvent, MessageCostEntry, BuyerMerge, approved PropertyInfoVersion, EstateShare, EstatePhoto, IssuedReceipt |
 | Never deleted; only its own fields change (7b) | IssuedReceiptParty (the names, only by a deletion request, Q48), InspectionDay (changed, closed or cancelled) |
+| Never deleted; its locked part is erased on its day (8.1) | BuyerRemoval |
 | Never deleted; cache rebuilt from history | SaleAccount, PaymentState |
 | Soft delete | Estate, Unit, PaymentPlan, Buyer, Campaign, Inspection, Sale (only without ledger entries) |
 | Deactivate / status | Organization, User, PlatformAdmin, Invitation, SupportAccessGrant, ChannelConnection, LeadSourceConnection, MessageTemplate, TrackedLink |

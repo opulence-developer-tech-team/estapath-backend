@@ -28,8 +28,8 @@ The table lives in the code, `src/config/appRole.ts` (`APP_ROLE`). The tests che
 
 | Collections | Actions | Why |
 | --- | --- | --- |
-| `auditevents`, `timelineevents`, `buyerattributions`, `linkclicks`, `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`, `airuns`, `aispendalerts`, `estateshares`, `estatepagevisits`, `issuedreceipts` (14) | `find`, `insert` | History and money: written once, never changed or removed |
-| `platformadmins`, `supportaccessgrants`, `estates`, `units`, `paymentplans`, `propertyinfoversions`, `estatephotos`, `buyers`, `buyercontacts`, `campaigns`, `trackedlinks`, `inspections`, `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles`, `aisuggestions`, `importbatches`, `chatimports`, `metricbaselines`, `issuedreceiptparties`, `inspectiondays` (23) | `find`, `insert`, `update` | Changed in place (soft delete, version-locked caches, decisions), **never removed** |
+| `auditevents`, `buyerattributions`, `linkclicks`, `payments`, `paymentevents`, `ledgerentries`, `instalments`, `scheduleversions`, `airuns`, `aispendalerts`, `estateshares`, `estatepagevisits`, `issuedreceipts` (13) | `find`, `insert` | History and money: written once, never changed or removed |
+| `platformadmins`, `supportaccessgrants`, `estates`, `units`, `paymentplans`, `propertyinfoversions`, `estatephotos`, `buyers`, `buyercontacts`, `campaigns`, `trackedlinks`, `inspections`, `sales`, `saleaccounts`, `paymentstates`, `paymentparties`, `storedfiles`, `aisuggestions`, `importbatches`, `chatimports`, `metricbaselines`, `issuedreceiptparties`, `inspectiondays`, `buyerremovals`, `timelineevents` (25) | `find`, `insert`, `update` | Changed in place (soft delete, version-locked caches, decisions), **never removed** |
 | `organizations`, `users`, `invitations` | `find`, `insert`, `update`, `remove` | An unverified sign-up taken over, or cleaned up after 7 days |
 | `sessions` | `find`, `insert`, `update`, `remove` | Signing out ends sessions |
 | `auththrottles` | `find`, `insert`, `update`, `remove` | A good sign-in clears its throttle |
@@ -42,6 +42,7 @@ Changes from RUNBOOK §8 as it stood:
 - **Added in 5d (24 December 2026):** `chatimports` (`find`, `insert`, `update`; never removed: a removed import is marked, 13 §4.8). The owner added it to `estapathApp` on the test project on 24 December 2026, checked in the Atlas Custom Roles page; the Atlas check that day started with `DB_PRIVILEGE_CHECK=true` and logged no `Database privileges:` line. Imported messages go into `timelineevents` (`find`, `insert`, already there).
 - **Added in Phase 7 (27 December 2026):** `metricbaselines` (`find`, `insert`, `update`; never removed: a figure is corrected or emptied, 16 §9). The owner added it to `estapathApp` on the test project on 27 December 2026 (42 / 42 / 29 / 8), and synced its index with `npm run db:sync-indexes`; nothing was dropped.
 - **Added in Phase 7b (28 December 2026):** `issuedreceipts` (`find`, `insert`: a receipt never changes), `issuedreceiptparties` (`find`, `insert`, `update`: a name can be overwritten on request) and `inspectiondays` (`find`, `insert`, `update`; a day is cancelled, never removed). The totals become **45 / 45 / 31 / 8** (17 §C2). 11 new indexes, built with `npm run db:sync-indexes`. The owner did both on the test project on 28 December 2026; nothing was dropped. The Atlas check of 29 December ran with `DB_PRIVILEGE_CHECK=true` and logged no `Database privileges:` line and no permission error.
+- **Phase 8.1 (29 December 2026): the owner has not applied this yet.** New: `buyerremovals` (`find`, `insert`, `update`; never removed). Changed: `timelineevents` also gets `update`, because a timeline's words about a removed buyer are overwritten (18 §E7); the model refuses every other change to it. The totals become **46 / 46 / 33 / 8**. Seven new indexes, built with `npm run db:sync-indexes` (18 §H).
 - **Phase 6 (26 December 2026): no change to the role.** It has no new collection, and every write it makes (`buyers` update; `aisuggestions` insert and update; `timelineevents` insert, never an update) is already in `estapathApp`. Its three new indexes are built by `estapath_migrate`, through `npm run db:sync-indexes` (15 §11.1).
 
 Expiring records need no `remove` right. These are sessions, keys, throttles, AI runs, page visits and purged import rows. MongoDB's own TTL monitor removes them, not the app's user.
@@ -96,9 +97,9 @@ It reads nothing from `.env` and connects to nothing.
 1. Open **Custom Roles → Add New Custom Role**.
 2. Name it `estapathApp`.
 3. Under **Collection Actions**, add each action with its collections, all on database `estapath-test`, exactly as printed:
-   - **find:** all 42 collections;
-   - **insert:** all 42;
-   - **update:** the 29 printed;
+   - **find:** all 46 collections;
+   - **insert:** all 46;
+   - **update:** the 33 printed;
    - **remove:** the 8 printed.
 4. Leave **Database Actions and Roles** and **Global Actions and Roles** empty. Do not leave a collection field empty: an empty field means the whole database.
 5. Save.
@@ -143,7 +144,7 @@ Atlas may take a minute to apply a role change.
 
 In Atlas:
 - [ ] `estapathApp` has exactly the rows printed by `npm run db:print-roles`:
-  - [ ] find 42, insert 42, update 29, remove 8;
+  - [ ] find 46, insert 46, update 33, remove 8;
   - [ ] no database-wide or global action;
   - [ ] no empty collection field.
 - [ ] `estapathMigrate` has the ten database actions on `estapath-test` and nothing else.

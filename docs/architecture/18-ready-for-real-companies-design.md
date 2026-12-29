@@ -424,17 +424,19 @@ So: how long does a link last? There is none. The published estate page's photos
 
 ## H. Data, indexes and the database role (h)
 
-**One new collection, `buyerremovals`:** the buyer's id, who asked and when, the step reached, a heartbeat for the worker, when it finished, and (E1) the locked name, number, senders and photo ids with the day they are erased.
+**One new collection, `buyerremovals`:** the buyer's id, who asked and when, the step reached, the time the worker may take it next (`dueAt`), when it finished, and (E1) the locked name, number, senders and photo ids with the day they are erased.
 
 **New fields:** `buyers.removedAt`; `buyers.anonymisedAt` was planned in 07 and is not needed beside it. Market file: `identityRecordYears`, not set for Nigeria (correction 1). No old record needs changing.
 
 | New index | Why |
 | --- | --- |
 | `buyerremovals {organizationId, buyerId}`, unique | One removal for each buyer, even if two people tap |
-| `buyerremovals {state, heartbeatAt}` | The worker finds what isn't finished |
-| `buyerremovals {eraseAt}` | The locked records whose time is up |
-| `importrows {organizationId, created.buyerId}` | Finding the rows a buyer came from |
+| `buyerremovals {organizationId, requestedAt}` | The "Removed buyers" list, newest first |
+| `buyerremovals {dueAt}`, partial | The worker finds what it may take next (O, slice 4: one date in place of a state and a heartbeat) |
+| `buyerremovals {eraseAt}`, partial | The locked records whose time is up |
+| `importrows {organizationId, created.buyerId}`, partial, named `row_buyer` | Finding the rows a buyer came from |
 | `paymentparties {organizationId, senderName}` | Search by a sender's name reads every sender today (found on 29 December). With the index it reads only this company's names |
+| `buyers {organizationId, deletedAt}`, partial, named `hidden_buyers` | The buyers that aren't shown any more, without reading every buyer |
 
 **The role `estapathApp`:**
 
