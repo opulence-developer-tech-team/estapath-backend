@@ -22,6 +22,7 @@ import { EstateRouter } from "./estate/router";
 import { UnitRouter } from "./unit/router";
 import { PaymentPlanRouter } from "./paymentPlan/router";
 import { PropertyInfoRouter } from "./propertyInfo/router";
+import { BuyerRemovalRouter } from "./buyerRemoval/router";
 import { BuyerRouter } from "./buyer/router";
 import { CampaignRouter } from "./campaign/router";
 import { InspectionRouter } from "./inspection/router";
@@ -133,6 +134,7 @@ app.use("/api/v1/property-info", PropertyInfoRouter);
 // Before the buyers' own routes, which would read the session a second time.
 app.use("/api/v1/buyers", BuyerStatementRouter);
 app.use("/api/v1/buyers", BuyerRouter);
+app.use("/api/v1/buyer-removals", BuyerRemovalRouter);
 app.use("/api/v1/campaigns", CampaignRouter);
 app.use("/api/v1/inspections", InspectionRouter);
 app.use("/api/v1/inspection-days", InspectionDayRouter);

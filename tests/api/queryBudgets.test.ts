@@ -275,7 +275,14 @@ const BUDGET: Record<string, number> = {
   // routes, used a few times a year: every reason to refuse is read, and read
   // again inside the one transaction that then clears nine collections.
   "GET /buyers/:id/removal": 11,
-  "POST /buyers/:id/removal": 27,
+  // 27 when first measured (slice 4), without a photo. With a receipt photo
+  // on the payment it also finds the payments' photos and locks them.
+  "POST /buyers/:id/removal": 29,
+  "GET /buyer-removals": 8,
+  "GET /buyer-removals/hidden": 8,
+  "GET /buyer-removals/gone": 8,
+  "POST /buyer-removals/:id/open": 12,
+  "GET /buyer-removals/:id/photos/:fileId": 8,
 };
 
 // Found on 29 December 2026, when the search was first measured here: its
@@ -662,11 +669,17 @@ describe("database round trips per endpoint (main screens and money actions)", (
 
     // A buyer who paid; the money went back since.
     const gone = (await call("POST /buyers", "post", "/api/v1/buyers", { name: "Budget Leaver", phone: "08071119999", source: "referral" })).buyer;
-    const theirs = (await call("POST /payments", "post", "/api/v1/payments", { method: "bank_transfer", buyerId: gone.id, amountMinor: 1_000 * NAIRA, paidAt: "2026-12-01", senderName: "Leaver Sender" })).payment;
+    const slip = (await owner.post("/api/v1/files/receipts").set("Content-Type", "image/png").send(logo)).body.data.file.id;
+    const theirs = (await call("POST /payments", "post", "/api/v1/payments", { method: "bank_transfer", buyerId: gone.id, amountMinor: 1_000 * NAIRA, paidAt: "2026-12-01", senderName: "Leaver Sender", receiptFileId: slip })).payment;
     await call("POST /payments/:id/confirm", "post", `/api/v1/payments/${theirs.id}/confirm`, {}, 200);
     await call("POST /payments/:id/reverse", "post", `/api/v1/payments/${theirs.id}/reverse`, { amountMinor: 1_000 * NAIRA, reason: "Taken back" }, 200);
     const { version } = await call("GET /buyers/:id/removal", "get", `/api/v1/buyers/${gone.id}/removal`);
     await call("POST /buyers/:id/removal", "post", `/api/v1/buyers/${gone.id}/removal`, { name: "Budget Leaver", version });
+    const { removals } = await call("GET /buyer-removals", "get", "/api/v1/buyer-removals");
+    await call("GET /buyer-removals/hidden", "get", "/api/v1/buyer-removals/hidden");
+    await call("GET /buyer-removals/gone", "get", `/api/v1/buyer-removals/gone?ids=${gone.id}`);
+    const { record: locked } = await call("POST /buyer-removals/:id/open", "post", `/api/v1/buyer-removals/${removals[0].id}/open`, { reason: "To check the budget" }, 200);
+    await call("GET /buyer-removals/:id/photos/:fileId", "get", `/api/v1/buyer-removals/${removals[0].id}/photos/${locked.photoIds[0]}`);
 
     expect(overBudget(BUDGET)).toEqual([]);
     expect(Object.keys(BUDGET).filter((name) => !counts.some(([counted]) => counted === name))).toEqual([]);

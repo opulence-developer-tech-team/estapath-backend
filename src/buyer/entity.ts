@@ -177,5 +177,7 @@ buyerSchema.index({ organizationId: 1, enquiredAt: -1 });
 buyerSchema.index({ organizationId: 1, campaignId: 1, enquiredAt: -1 });
 buyerSchema.index({ organizationId: 1, source: 1, enquiredAt: -1 });
 buyerSchema.index({ organizationId: 1, nameLower: 1 });
+// Hidden buyers, the latest first (18 §E3).
+buyerSchema.index({ organizationId: 1, deletedAt: -1 }, { name: "hidden_buyers", partialFilterExpression: { isDeleted: true } });
 
 export const Buyer = mongoose.model<IBuyer>("Buyer", buyerSchema);

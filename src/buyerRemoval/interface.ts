@@ -73,3 +73,39 @@ export interface IListedRemoval {
   requestedBy: string;
   requestedAt: string;
 }
+
+// Settings, "Removed buyers": no name in any of these but a hidden buyer's.
+export interface IListRemovalsQuery {
+  limit: number;
+  cursor?: string;
+  buyerId?: string;
+}
+
+export interface IPublicRemoval {
+  id: string;
+  buyerId: string;
+  requestedAt: Date;
+  requestedBy?: string;
+  plots: string[];
+  finishedAt?: Date;
+  // Not finished: a file shared with other buyers is erased on this day.
+  sharedUntil?: Date;
+  lockedUntil?: Date;
+  erasedAt?: Date;
+}
+
+export interface IHiddenBuyer {
+  id: string;
+  name: string;
+  hiddenAt: Date;
+}
+
+export interface IOpenedRecord {
+  name?: string;
+  phoneE164?: string;
+  senderNames: string[];
+  photoIds: string[];
+  keptUntil: Date;
+  // Its photos can be opened until then.
+  openUntil: Date;
+}

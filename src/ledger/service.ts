@@ -942,7 +942,8 @@ class LedgerService {
       const buyer = await Buyer.findById(sale.buyerId).setOptions({ withRemoved: true }).session(session);
       const othersActive = await Sale.countDocuments({ buyerId: sale.buyerId, isActive: true }).session(session);
       if (buyer && othersActive === 0) {
-        if (!input.buyerStage) throw new AppError(400, "This is the buyer's only sale: choose where they go, Negotiation or Lost.");
+        // A removed buyer goes nowhere: nobody is asked.
+        if (!input.buyerStage && !buyer.removedAt) throw new AppError(400, "This is the buyer's only sale: choose where they go, Negotiation or Lost.");
         buyer.set({ hasSale: false, paymentReminders: false, paymentRemindersPausedUntil: undefined, pauseReason: undefined });
         await buyer.save({ session });
         const stage = input.buyerStage === CancelBuyerStage.Lost ? BuyerStage.Lost : BuyerStage.Negotiation;

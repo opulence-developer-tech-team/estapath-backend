@@ -652,3 +652,8 @@ Written while building; each with its reason.
 | 5 | A sale's and a payment's import reference (file, sheet and row) stays | It is part of the money record. The file's name in it is cleaned when it holds the buyer's name |
 | 5 | Kept answers of the last 48 hours are found by what was asked too, not only by the answer | The answer to a note holds the note and no id of the buyer. The test found it |
 | 5 | A removal that a later payment starts again goes through every step again | See "a payment can still be recorded" above |
+| 6 | One more index: `buyers {organizationId, deletedAt}`, hidden buyers only | "Removed buyers" lists those hidden earlier. Without it, that page would read every buyer |
+| 6 | A locked record's photos open for 15 minutes, only for the person who gave the reason | A photo has its own address. The opening in the activity log is what allows it |
+| 6 | The answer that holds a locked record is never kept for a save sent twice | It would keep the name for 48 hours outside the lock |
+| 6 | Cancelling a removed buyer's only sale doesn't ask where the buyer goes | There is nobody to follow up |
+| 6 | `GET /buyer-removals/gone` tells a phone which of its buyers are gone; asked only when the phone holds a name | No extra request for anyone else |

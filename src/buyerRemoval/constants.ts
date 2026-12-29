@@ -10,7 +10,15 @@ export const REMOVED_WORDS = "[removed]";
 // lawyer's answer changes this list and nothing else.
 export const IDENTITY_RECORD_KEEPS: readonly IdentityRecordPart[] = [IdentityRecordPart.Name, IdentityRecordPart.Phone, IdentityRecordPart.SenderNames, IdentityRecordPart.ReceiptPhotos];
 
+// How long the photos of a locked record stay open to the person who gave a reason.
+export const LOCKED_OPEN_MS = 15 * 60 * 1000;
+
 export const REMOVAL_LIMITS = {
+  page: 25,
+  // Buyers one phone may ask about at once.
+  gone: 100,
+  reasonMin: 5,
+  reason: 300,
   // Lines shown for one reason; the rest are counted.
   perBlock: 5,
   dayNotes: 5,

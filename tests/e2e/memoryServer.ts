@@ -32,6 +32,8 @@ const start = async () => {
   process.env.AI_PROVIDER = "fake";
   // No worker beside this server: import jobs run in it.
   process.env.IMPORT_JOBS_IN_API = "true";
+  // As the local stacks and staging: a buyer who paid leaves a locked record.
+  process.env.IDENTITY_RECORD_YEARS ||= "NG=5";
 
   const { default: config } = await import("../../src/config");
   const { connectDB } = await import("../../src/config/db");
@@ -50,6 +52,8 @@ const start = async () => {
   importJobs.start();
   const { chatImportJobs } = await import("../../src/chatImport/jobs");
   chatImportJobs.start();
+  const { buyerRemovalJobs } = await import("../../src/buyerRemoval/jobs");
+  buyerRemovalJobs.start();
   app.listen(config.app.port, () => console.log(`E2E API listening on port ${config.app.port}; demo accounts use SEED_PASSWORD`));
 
   const stop = async () => {
