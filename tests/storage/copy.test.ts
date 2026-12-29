@@ -31,4 +31,13 @@ describe("copying files to another store (18 §F5)", () => {
     expect(String(await to.get(taken.key))).toBe("somebody else's");
     expect(String(await from.get(good[0].key))).toBe("one");
   });
+
+  it("run again after the app has saved straight into the second store: those files are there, not missing", async () => {
+    const [from, to] = roots.map((root) => new LocalAdapter(root, STORAGE_KEY));
+    const [key, broken] = [newKey(), newKey()];
+    const bytes = Buffer.from("saved after the move");
+    await to.put(key, bytes);
+    await to.put(broken, Buffer.from("something else"));
+    expect(await copyFiles(from, to, [{ key, sizeBytes: bytes.length }, { key: broken, sizeBytes: bytes.length }])).toEqual({ copied: 0, alreadyThere: 1, missing: [], different: [broken] });
+  });
 });

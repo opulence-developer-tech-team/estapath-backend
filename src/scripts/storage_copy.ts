@@ -25,7 +25,7 @@ const run = async () => {
   await connectDB();
   const { s3, localDir } = config.storage;
   const result = await requestContext.runAsPlatform(() => copyFiles(new LocalAdapter(localDir, STORAGE_KEY), new S3Adapter(s3, STORAGE_KEY), everyFile()));
-  Logging.info(`Files copied: ${result.copied}. Already there: ${result.alreadyThere}. Missing from the folder: ${result.missing.length}. Different: ${result.different.length}.`);
+  Logging.info(`Files copied: ${result.copied}. Already there: ${result.alreadyThere}. Missing: ${result.missing.length}. Different: ${result.different.length}.`);
   for (const key of [...result.missing, ...result.different]) Logging.warn(`Look at ${key}`);
   await mongoose.connection.close();
   process.exit(result.missing.length || result.different.length ? 1 : 0);

@@ -30,7 +30,7 @@ export interface IFileToCopy {
 export interface ICopyResult {
   copied: number;
   alreadyThere: number;
-  // On the record, but not in the first store.
+  // On the record, but in neither store.
   missing: string[];
   // Not what the record says, or not the same in the second store.
   different: string[];
