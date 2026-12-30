@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (29 December 2026: Phase 7b approved; Phase 8, Stage 1 done and waiting for review; details below)
+## Current state (30 December 2026: Phase 7b approved; Part 8.1 built and waiting for review; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -653,7 +653,55 @@ It reads code only. It does not look for denial of service, missing rate limits,
 
 **Tests on the final code** (backend `c2946ac`, frontend `f56388e`): backend 2,206; frontend 193 unit and 236 browser tests; lint and both typechecks clean.
 
-## Phase 8, Stage 1 (29 December 2026, waiting for the owner's review)
+## Part 8.1, Stage 2: the app itself (29–30 December 2026, waiting for the owner's review)
+
+The owner wrote "APPROVED: BUILD PHASE 8.1" on 29 December 2026, with five answers and 14 corrections. All are in [18-ready-for-real-companies-design.md](docs/architecture/18-ready-for-real-companies-design.md), each marked "correction N"; what the build changed, and why, is in its section O.
+
+| Slice | Built | Backend | Frontend |
+| --- | --- | --- | --- |
+| – | The corrections, in every document they touch | `4894ebf`, `ce667b5` | |
+| 1 | Statement and receipt files drawn in a worker thread, fonts kept open | `7c81df4` | |
+| 2 | Files in the cloud: one adapter, private, refused if public; production refuses a folder | `2f7db4f` | |
+| 3 | An import's files and names, and unused receipt photos, are erased in time | `88807be` | `62e7892` |
+| 4 | Removing a buyer's details: the refusals, the first transaction, every read | `8a02d56` | |
+| 5 | The worker's steps, the list outside the database, the two tests that find a forgotten place | `309c3c4` | |
+| 6 | The screens of a removal, "Removed buyers", the locked record | `47884d5` | `f88ad82` |
+| 7 | Amounts in the activity log; search by a sender's name uses an index | `5444453` | `f88ad82` |
+| 8 | The proxy with brotli; axios replaced; classes only joined; words, enums and parts sent when used | `a31a821` | `fe91bf7`, `e662b26` |
+| 9 | The menu's screens fetched ahead; a tap stops the rest | | `e662b26` |
+| 10 | Chat review and Imported messages come with their page | | `e662b26` |
+| 11 | Verification; large files no longer hold up the API; the server stops by itself; the menu's screens fetched two at a time; lower speed limits | `55b7757`, `eec6a4d` | `951c92d`, `de4ba08`, `1985d89`, `dd0e2f0`, `cecc413`, `db34bdb`, `63e1bc0`, `df901f7` |
+
+**Results** ([phase-8-walkthrough.md](docs/qa/phase-8-walkthrough.md), with every failed run and its cause):
+- Backend 2,851 tests; frontend 407 unit and 322 browser tests; lint and typechecks clean.
+- Three local passes of phases 1 to 8 on 30 December: 842, 845 and 845 steps, 0 failed. Seeded money `a6c4e9a6156a368c` before and after.
+- Usable on slow 3G ([10 §8.19](docs/architecture/10-first-load-speed.md)): 5.5 to 6.0 s, from 6.7 to 7.3. "A buyer" is on the 6,000 line (5,979, then 6,039). 4G stays over its goal of 1,250 (1,264 to 1,375).
+
+**Not done or not proved:**
+- The Atlas check waits for the owner's role and index change ([12 §8](docs/architecture/12-atlas-least-privilege.md)).
+- A real R2 or S3 account was never used; the local cloud store was.
+- How long a buyer's locked record must be kept waits for a lawyer. Until then production refuses to remove a buyer who has paid.
+- The cause of one dropped connection in step 81.3 was reproduced, not proved for that request.
+
+**Faults found while building, each with the test that failed first:**
+
+| Fault | The failure | Fixed in |
+| --- | --- | --- |
+| A payment and a removal of the same buyer at the same moment were both saved | "201 201: expected length 1 but got 2" | slice 4 |
+| A removed buyer's details stayed in kept answers to repeated requests, in file names and in chat suggestions | The test that searches every place for them (18 §E6) | slice 5 |
+| Search read every payment's sender without an index | `KNOWN_SCANS`: "GET /search: paymentparties.find", twice | slice 7 |
+| The activity log left out amounts | "expected 'Confirmed a payment' to be 'Confirmed a payment of ₦500,000.50'" | slice 7 |
+| axios's replacement joined an address's parameters with a second `?` | The tests of `src/lib/axios.ts`'s promises | slice 8 |
+| 238 places joined two classes that fight each other | The test that compares joining with merging | slice 8 |
+| The proxy named itself in every answer (`Via`) | The proxy check | slice 11 |
+| The walkthrough's reset missed removed buyers | "Expected buyers 1, buyerRemovals 1; Received buyers 0" | slice 8 |
+| Large files held up ordinary requests: 451 ms for 95 of 100 | The files-at-once check, limit 300 | `55b7757` |
+| The API never heard the stop signal, then a busy visitor held it open (older than Phase 8) | "expected 'still open' to be 'stopped'" | `55b7757` |
+| `storage:copy` called files that were only in the store missing | "alreadyThere: +0" where 1 was expected | `eec6a4d` |
+| Fetching ahead sent 1, 2, then 4 screens at once and held up a first tap | "Expected: 1, Received: 4" | `dd0e2f0` |
+| The locked record's list held a sentence that a screen reader can't place | axe: `definition-list` | `63e1bc0` |
+
+## Phase 8, Stage 1 (29 December 2026, approved 29 December 2026)
 
 Phase 8 is in three parts (spec §13): 8.1 the app itself, 8.2 a new company's first hour, 8.3 running it for real. **No Phase 8 app code is written until the owner writes "APPROVED: BUILD PHASE 8.1".**
 
@@ -1300,9 +1348,9 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. Phase 8 is built in three parts, 8.1, 8.2 and 8.3 (PROJECT_SPEC §13), each with its own review. Stage 1 (small fixes, the spec, the design) comes first; no 8.1 app code is written until the owner writes "APPROVED: BUILD PHASE 8.1".
+1. The owner's review of Part 8.1. Parts 8.2 and 8.3 (PROJECT_SPEC §13) each have their own prompt and review; nothing of them is started.
 2. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
-3. Part 8.1: load the receipt-reading card on the buyer's page when it is tapped (22 KB, doc 10 §8.16).
+3. ~~Part 8.1: load the receipt-reading card on the buyer's page when it is tapped (doc 10 §8.16).~~ Done in Part 8.1 (doc 18 §A3).
 4. Part 8.3: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8), CI, staging, backups with a tested restore, a load test on staging, live error alerts to the owner, and the independent human security review before any real customer's data goes in (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").
 5. **The order after Phase 8** (owner, 27 December 2026): 9, 9a, 9b, 10, 11, 12, all built before any developer is invited.
 

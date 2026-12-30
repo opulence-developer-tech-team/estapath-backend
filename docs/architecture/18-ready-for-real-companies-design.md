@@ -112,6 +112,8 @@ Saved on "A buyer", at 50 KB a second. Steps 1, 5 and 6 come from exact sizes; t
 | Every screen, usable, 4G | 979–1,371 | 900–1,250 | **1,250 or less** |
 | Content, first visit, slow 3G | under 2,500 | under 2,500 | **under 2,500, every run** |
 
+**Measured at the end (30 December 2026, doc 10 §8.19):** 19 of the 20 screens are at 6,000 or less (5,510 to 5,979). "A buyer" is on the line: 5,979 in one check, 6,039 in the last. Content is under 2,500 on every run. **4G isn't met as the check measures it:** 1,264 to 1,375.
+
 **Why 6 seconds.** The floor is 4.6 s, and our own code and the smaller packages add about 1.1 s after the cuts. That leaves about 0.2 s for this machine's noise. Content is readable from about 2.1 s; what waits is tapping. A returning phone, which is most visits, is usable in about 0.9 s.
 
 **The limits afterwards:** each screen's new median, plus 300 ms for this machine's noise, rounded up to 100, and never above today's limit. A unit test stops any limit going up.
@@ -665,8 +667,10 @@ Written while building; each with its reason.
 | 8 | A shared part's own look that a screen may change (a button's height, an icon's size) is in the style sheet's components layer, not in its class list | Then the screen's class wins without merging, in every browser. The class test reads every joined list and found 238 clashes first |
 | 8 | Caddy serves the built scripts itself, from an image built with the web app; everything else goes to the web server | Brotli at its strongest is slow, so it is done once, at build time |
 | 8 | The proxy closes a quiet connection to a server after 3 seconds | Node closes its side after 5. A save sent just then would fail, and a save is never sent twice |
-| 9 | "The scripts are asked for at the tap" is done by fetching the menu's screens ahead, More's too, one at a time once the connection is free | Next.js has no list of a screen's scripts that a page could ask for. The chat screens aren't in the menu, but their data now comes with their page (C) |
+| 9 | "The scripts are asked for at the tap" is done by fetching the menu's screens ahead, More's too, once the connection is free (two at a time since slice 11, below) | Next.js has no list of a screen's scripts that a page could ask for. The chat screens aren't in the menu, but their data now comes with their page (C) |
 | 9 | A phone set to save data fetches ahead only what is on the screen; Settings' pages are never fetched ahead | Its owner pays for every KB, and Settings is opened seldom |
 | 11 | A file is fingerprinted once, outside the main thread; an upload goes into one buffer as it arrives; a private file is sent in pieces, with no ETag (F2, correction 9) | Measured in the built image: ten 20 MB chats saved at once held ordinary requests for 451 ms (95 of 100). The main thread was working out the same fingerprint three times and copying whole files. The file is still read whole from the store first, so a store that stops halfway gets "try again", never half a photo |
 | 11 | The stack starts the API with `exec`, and a server that is stopping asks each visitor to close the connection | The new check of correction 10 failed: the shell kept the stop signal to itself, and then a visitor who kept asking held the server open until it was killed. Both faults are older than Phase 8 |
 | 11 | The proxy removes its own `Via` line where it answers, not where it passes on | Caddy writes it afterwards; the check of correction 8 found it |
+| 11 | The menu's screens are fetched ahead two at a time: Home and Buyers, Payments and Collections, then More's (B) | Slice 9 asked for the bar's four at once. Measured, a tap right after opening waited behind about 40 KB of their scripts: Home 1.58 s, against 1.30 before Phase 8. A fault was under it too: the wait kept listening after it had fired, so 1 screen, then 2, then 4 left together. One at a time was as fast at once, but left the last of the bar cold for about ten seconds |
+| 11 | The wait between two fetches follows the connection: two and a half of its round trips, at most 1 second | On a good line one second each time would only be waiting |

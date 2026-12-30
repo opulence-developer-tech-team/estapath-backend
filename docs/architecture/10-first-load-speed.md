@@ -464,7 +464,7 @@ No other speed work was started; the owner decides at the Stage 1 review.
 
 ### 8.14 How a speed check is judged: three phone runs, the median (owner, 25 December 2026)
 
-**The rule.** A speed check is **three phone runs**. Each screen's **median** "usable" time, over the three runs, is held to its limit: 7,300 ms (dashboard, collections, buyers list, payments, a sale), 7,600 ms (a buyer), 7,500 ms (the daily list, since 27 December 2026, §8.16), 7,500 ms (each of the seven Phase 7 screens, since 28 December 2026, §8.17) and 7,500 ms (each of the four Phase 7b screens, since 29 December 2026, §8.18). The other limits are unchanged. **These are limits against getting worse, not the goal.** Every run is reported, not only the median. Content within 2.5 s on a first visit is still checked **on every run**: one run over it fails the check.
+**The rule.** A speed check is **three phone runs**. Each screen's **median** "usable" time, over the three runs, is held to its limit: 7,300 ms (dashboard, collections, buyers list, payments, a sale), 7,600 ms (a buyer), 7,500 ms (the daily list, since 27 December 2026, §8.16), 7,500 ms (each of the seven Phase 7 screens, since 28 December 2026, §8.17) and 7,500 ms (each of the four Phase 7b screens, since 29 December 2026, §8.18). **On 30 December 2026 every limit was lowered, to between 5,900 and 6,400 ms (§8.19).** **These are limits against getting worse, not the goal.** Every run is reported, not only the median. Content within 2.5 s on a first visit is still checked **on every run**: one run over it fails the check.
 
 **Why.** On this machine a single run moves by about ±0.2 s in "usable". In the closing-fix runs (25 December 2026) each of three runs had one or two screens just over a limit, a different screen each time, while no screen's median was over. One run judged alone fails on noise and says nothing about the code. The median of three is not moved by one slow run, but a screen that really got slower moves it.
 
@@ -653,3 +653,112 @@ Production, phone, slow 3G, first visit, in ms: three runs' content, and the med
 | Today, 200 rows | 31 ms | 38 ms | – |
 
 The largest statement's file has little room left: 201, 244 and 291 ms at the 95th percentile in three checks (the first two before it was compressed).
+
+### 8.19 Phase 8.1's speed, in three steps (29 and 30 December 2026)
+
+Production mode, phone 390×844, slow 3G, first visit, "usable" in ms, the median of three runs, through the proxy where there is one. **Before** is `p7b-a` (§8.18). **Proxy alone** is `p81-proxy`: Phase 7b's web app behind Caddy with brotli. **Everything** is `p81-final`: frontend `dd0e2f0`, backend `eec6a4d`.
+
+| Screen | Usable, slow 3G: before | Proxy alone | **Everything** | New limit | Content, three runs | 4G usable: before → now |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dashboard | 6,979 | 6,365 | **5,847** | 6,200 | 1,874 · 2,353 · 2,372 | 1,350 → 1,347 |
+| Buyers list | 6,864 | 6,377 | **5,708** | 6,100 | 2,347 · 1,845 · 2,328 | 1,037 → 1,336 |
+| A buyer | 7,317 | 6,786 | **6,039** | 6,400 | 2,336 · 2,343 · 1,851 | 1,336 → 1,333 |
+| A sale | 6,802 | 6,337 | **5,648** | 6,000 | 2,342 · 2,332 · 2,303 | 1,048 → 1,323 |
+| Payments | 6,737 | 6,263 | **5,751** | 6,100 | 2,325 · 2,311 · 2,345 | 994 → 1,320 |
+| Collections | 6,691 | 6,172 | **5,640** | 6,000 | 2,346 · 1,811 · 2,329 | 987 → 1,375 |
+| Daily list | 7,150 | 6,451 | **5,979** | 6,300 | 2,328 · 2,326 · 2,335 | 1,343 → 1,362 |
+| Performance | 6,981 | 6,430 | **5,802** | 6,200 | 2,330 · 2,327 · 2,332 | 1,368 → 1,330 |
+| Performance: Collections | 6,959 | 6,359 | **5,789** | 6,100 | 1,840 · 2,328 · 2,332 | 1,354 → 1,315 |
+| Performance: Reps | 7,078 | 6,412 | **5,922** | 6,300 | 1,834 · 2,331 · 1,928 | 1,363 → 1,335 |
+| Performance: Sources | 7,108 | 6,444 | **5,785** | 6,100 | 2,314 · 2,313 · 1,808 | 1,336 → 1,359 |
+| Performance: AI | 7,001 | 6,357 | **5,845** | 6,200 | 2,365 · 2,321 · 2,316 | 1,327 → 1,344 |
+| Behind a figure | 6,755 | 6,143 | **5,617** | 6,000 | 2,339 · 2,328 · 2,324 | 979 → 1,349 |
+| My figures | 6,986 | 6,317 | **5,788** | 6,100 | 2,358 · 1,807 · 2,309 | 1,342 → 1,302 |
+| Receipt for the buyer | 6,976 | 6,348 | **5,833** | 6,200 | 2,328 · 1,804 · 1,835 | 1,355 → 1,264 |
+| A statement | 7,043 | 6,364 | **5,850** | 6,200 | 2,330 · 2,326 · 2,316 | 1,371 → 1,322 |
+| Group days | 6,804 | 6,163 | **5,510** | 5,900 | 2,329 · 2,330 · 2,335 | 998 → 1,324 |
+| A group day | 7,029 | 6,373 | **5,698** | 6,000 | 2,351 · 1,831 · 2,328 | 1,333 → 1,324 |
+| Chat review | 6,821 | 6,302 | **5,696** | 6,000 | 2,305 · 2,334 · 2,333 | 1,008 → 1,331 |
+| Imported messages | 6,875 | 6,187 | **5,536** | 5,900 | 2,338 · 1,822 · 2,339 | 986 → 1,316 |
+| Estate page (public) | – | – | **–** | – | 575 · 547 · 538 | – → – |
+
+**The goal was 6,000 ms or less (18 §A4). 19 of the 20 screens with a goal reach it; "A buyer" is on the line.** Its median was 5,979 in one check (`p81-all`: 6,050 · 5,979 · 5,969) and 6,039 in the last (5,921 · 6,039 · 6,161), against 7,317 before.
+- **What is left on "A buyer":** 172 KB of scripts, against 241 before. React and Next are most of it and can't be cut (18 §A2). Its own part is spread over pieces of about 1 KB that it shows at once: the timeline, the stage, the sales, the inspections. All seven steps of 18 §A3 are done. Splitting its words further would save about 1 KB, 20 ms. Nothing a person uses was removed, and the goal wasn't changed (correction 8).
+- **Content** is under 2,500 on every screen and every run; the slowest was 2,372. Chat review and Imported messages took 7,400 before; they now come with their page and are held to 2,500 too.
+- **Why so many say about 2,330:** React holds a streamed part that is ready between 2.0 and 2.3 s until 2.3 s, to show it once with whatever else arrives. It is in React's own code, not ours.
+
+**The limits were lowered** to each screen's new median plus 300 ms, rounded up to 100 (`e2e/perf/limits.ts`). A unit test fails if one goes up.
+
+**4G: the goal of 1,250 ms isn't met as the check measures it** (1,264 to 1,375; before, 979 to 1,371). The check taps More, waits 400 ms for its sheet, then tries again, so its figures fall in steps. The page's own clock, on four screens (`p81-4g-old`, `p81-4g-new`, three rounds):
+
+| Screen, 4G | The menu works: before → now | The screen's own controls work: before → now |
+| --- | --- | --- |
+| A buyer | 909 → 822 | 1,242 → 1,136 |
+| A sale | 899 → 816 | 932 → 1,134 |
+| Collections | 905 → 805 | 905 → 805 |
+| Daily list | 902 → 815 | 902 → 815 |
+
+The menu works about 90 ms sooner. "A sale" is 200 ms later in its own controls. Nothing is being downloaded then: React shows a waiting part 300 ms after the last one at the earliest, and whether a screen falls into that wait depends on when its scripts land. On slow 3G the same controls are 570 ms sooner (6,143 → 5,577).
+
+**A tap on another screen, slow 3G,** the frame it shows in, three rounds each, starting from Estates:
+
+| First tap | At once: before → now | After 3 s: before → now | After 6 s: before → now |
+| --- | --- | --- | --- |
+| Home | 1,456 → 1,250 | 545 → 552 | 532 → 558 |
+| Today | 1,567 → 1,410 | 510 → 522 | 512 → 505 |
+| Payments | 1,541 → 1,179 | 558 → **1,198** | 544 → 546 |
+| Collections | 1,660 → 1,080 | 664 → **1,091** | 643 → 630 |
+| A buyer | 2,551 → 1,464 | 1,632 → 1,655 | 1,631 → 1,602 |
+| My figures | 2,027 → 1,347 | 1,307 → 1,351 | 1,293 → 1,353 |
+
+- **A tap right after opening** no longer waits behind what was being fetched ahead.
+- **One thing is slower:** Payments and Collections tapped about 3 s after opening, by 0.4 to 0.6 s, because the menu's screens now come two at a time. By 6 s they are as before (18 §O, slice 11).
+- **Coming back** to Chat review and Imported messages: 1,450 and 1,511 → about 870 and 890, the frame itself.
+
+**The API**, production, on the final code (`p81-last`, 30 December), 95th percentile:
+
+| What | ms | Limit |
+| --- | --- | --- |
+| A receipt's file | 43 | 300 |
+| The largest statement | 97 | 300 |
+| The largest statement's file | 188 | 300 |
+| Adding 50 people to a group day | 94 | 800 |
+| A day of 200 people | 32 | 300 |
+| Moving 200 people | 80 | 1,500 |
+| The daily list, 500 buyers, 200 rows | 46 | – |
+| An ordinary request while ten statement files are made | 11 (one of 947 took 304) | 300; before Part 8.1, 1,368 |
+
+**Desktop, first visit, in ms.** Phase 7b's build and the new one by turns, three runs each, both behind the proxy, on the computer's own network (`p81-desk-old-1..3`, `p81-desk-new-1..3`); medians:
+
+| Screen | Content: before → now | Usable: before → now |
+| --- | --- | --- |
+| Dashboard | 481 → 477 | 721 → 731 |
+| Buyers list | 235 → 258 | 487 → 495 |
+| A buyer | 320 → 327 | 476 → 609 |
+| A sale | 219 → 487 | 440 → 662 |
+| Payments | 195 → 214 | 434 → 444 |
+| Collections | 436 → 497 | 624 → 750 |
+| Daily list | 461 → 308 | 684 → 469 |
+| Performance | 411 → 316 | 458 → 476 |
+| Performance: Collections | 162 → 213 | 460 → 433 |
+| Performance: Reps | 350 → 388 | 538 → 483 |
+| Performance: Sources | 496 → 317 | 774 → 446 |
+| Performance: AI | 139 → 142 | 474 → 435 |
+| Behind a figure | 427 → 213 | 616 → 449 |
+| My figures | 405 → 312 | 497 → 412 |
+| Receipt for the buyer | 229 → 318 | 481 → 475 |
+| A statement | 480 → 199 | 648 → 414 |
+| Group days | 213 → 228 | 501 → 429 |
+| A group day | 446 → 188 | 689 → 426 |
+| Chat review | 647 → 200 | 784 → 453 |
+| Imported messages | 297 → 319 | 446 → 528 |
+| Estate page (public) | 148 → 130 | – → – |
+
+- One run says little here: the same screen on the same build took from 122 to 611 ms. Another project was being built on the computer at the time.
+- "A sale" and Collections were slower on the new build in all three runs, so three screens were measured again, 12 first visits on each build, by the page's own clock (`p81-desk2-old`, `p81-desk2-new`; `--project=desktop-time-split`). **There is no difference:**
+
+| Screen, 12 visits, median | Content: before → now | The menu works: before → now | Usable: before → now |
+| --- | --- | --- | --- |
+| Buyers list | 159 → 182 | 186 → 185 | 417 → 422 |
+| A sale | 206 → 186 | 191 → 168 | 402 → 385 |
+| Collections | 144 → 152 | 173 → 172 | 392 → 396 |
