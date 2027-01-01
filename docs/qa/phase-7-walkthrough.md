@@ -331,7 +331,7 @@ _Results written on 2026-12-30 09:59 UTC._
 
 ### Desktop (1280×800), production mode
 
-_Results written on 2026-12-30 10:50 UTC._
+_Results written on 2027-01-01 14:46 UTC._
 
 53 steps: 53 passed, 0 failed, 0 with no screen.
 
@@ -340,7 +340,7 @@ _Results written on 2026-12-30 10:50 UTC._
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
 | 90.1 | Sign in as the Owner; a QA estate with four plots and a plan | The dashboard | As expected. | ✅ pass |
-| 90.2 | Open Performance from the menu and note every figure | Sales and Collections, this month | enquiries 96, qualified 49, inspections booked 18, inspections completed 3, purchases 25, sales value 331,000,000, overdue follow ups 17, collected 57,225,000, refunded 10,550,000, outstanding 1,489,875,000, overdue 1,182,000,003, overdue buyers 333, waiting to be verified 13,123,601.5 | ✅ pass |
+| 90.2 | Open Performance from the menu and note every figure | Sales and Collections, this month | enquiries 84, qualified 38, inspections booked 11, inspections completed 0, purchases 18, sales value 261,000,000, overdue follow ups 17, collected 53,350,000, refunded 5,000,000, outstanding 1,489,875,000, overdue 1,182,000,003, overdue buyers 333, waiting to be verified 13,363,700.5 | ✅ pass |
 | 90.3 | Add an enquiry | Only this moves: enquiries +1 | enquiries +1 | ✅ pass |
 | 90.4 | Move the buyer to Qualified | Only this moves: qualified +1 | qualified +1 | ✅ pass |
 | 90.5 | Book a site visit for today | Only this moves: inspections booked +1 | inspections booked +1 | ✅ pass |
@@ -351,9 +351,9 @@ _Results written on 2026-12-30 10:50 UTC._
 | 90.10 | Record and confirm another, ₦1,500,000 | Only this moves: collected +1,500,000, outstanding −1,500,000 | collected +1,500,000, outstanding −1,500,000 | ✅ pass |
 | 90.11 | Reverse ₦500,000 of the second one | Only this moves: collected −500,000, outstanding +500,000 | collected −500,000, outstanding +500,000 | ✅ pass |
 | 90.12 | Read the sale's own page | Paid ₦3,000,000, balance ₦7,000,000: what Performance moved by | Paid ₦3,000,000, balance ₦7,000,000. | ✅ pass |
-| 90.13 | Read the Collections page beside Performance | The same money collected, waiting and overdue, to the kobo | Collected ₦60,225,000, overdue ₦1,182,000,003, waiting ₦13,123,601.5 on both. | ✅ pass |
+| 90.13 | Read the Collections page beside Performance | The same money collected, waiting and overdue, to the kobo | Collected ₦56,350,000, overdue ₦1,182,000,003, waiting ₦13,363,700.5 on both. | ✅ pass |
 | 90.14 | Read the dashboard's enquiries card | The same number as Performance, and it opens the same list | As expected. | ✅ pass |
-| 90.15 | A ₦12,345,678,900 sale: read it on the page | The exact amount added, on one line, and nothing scrolls sideways | Sales value ₦12,686,678,900. | ✅ pass |
+| 90.15 | A ₦12,345,678,900 sale: read it on the page | The exact amount added, on one line, and nothing scrolls sideways | Sales value ₦12,616,678,900. | ✅ pass |
 
 [Screenshot 90.2](screenshots/phase-7/desktop-production/90-collections.webp) · [Screenshot 90.15](screenshots/phase-7/desktop-production/90-sales.webp)
 
@@ -362,13 +362,13 @@ _Results written on 2026-12-30 10:50 UTC._
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
 | 91.1 | Sign in and open Performance | This month | As expected. | ✅ pass |
-| 91.2 | Choose Last month, then Last 3 months, then This year | The address and the dates line follow each choice | Last month: November 2026. No figures for October 2026. Add them to compare Last 3 months: 1 October – 30 December 2026. No figures for 2 July – 30 September 2026, so nothing is compared. This year: 1 January – 30 December 2026. No figures for 1 January – 30 December 2025, so nothing is compared. | ✅ pass |
+| 91.2 | Choose Last month, then Last 3 months, then This year | The address and the dates line follow each choice | Last month: December 2026. No figures for November 2026. Add them to compare Last 3 months: 1 November 2026 – 1 January 2027. No figures for 31 August – 31 October 2026, so nothing is compared. This year: 1 January 2027. No figures for December 2026. Add them to compare | ✅ pass |
 | 91.3 | Choose dates by hand: first the wrong way round, then today only | “The first day can't be after the last.”, then today's figures, with this run's enquiries | As expected. | ✅ pass |
 | 91.4 | Type dates in the address that don't exist | It says to use real dates | As expected. | ✅ pass |
-| 91.5 | Tap Enquiries and count the rows | As many rows as the figure says | 98: 98 rows. | ✅ pass |
-| 91.6 | Tap Inspections booked and count the rows | As many rows as the figure says | 19: 19 rows. | ✅ pass |
-| 91.7 | Tap Purchases and count the rows | As many rows as the figure says | 27: 27 rows. | ✅ pass |
-| 91.8 | Tap Collected and count the rows | The rows add up to the figure | ₦60,225,000: 24 rows. | ✅ pass |
+| 91.5 | Tap Enquiries and count the rows | As many rows as the figure says | 86: 86 rows. | ✅ pass |
+| 91.6 | Tap Inspections booked and count the rows | As many rows as the figure says | 12: 12 rows. | ✅ pass |
+| 91.7 | Tap Purchases and count the rows | As many rows as the figure says | 20: 20 rows. | ✅ pass |
+| 91.8 | Tap Collected and count the rows | The rows add up to the figure | ₦56,350,000: 21 rows. | ✅ pass |
 | 91.9 | Tap Outstanding and count the rows | The rows add up to the figure | ₦13,842,553,900: 353 rows. | ✅ pass |
 | 91.10 | Tap Overdue and count the rows | The rows add up to the figure | ₦1,182,000,003: 333 rows. | ✅ pass |
 | 91.11 | Go back from the list | Collections, with its figures | As expected. | ✅ pass |
@@ -395,7 +395,7 @@ _Results written on 2026-12-30 10:50 UTC._
 | --- | --- | --- | --- | --- |
 | 93.1 | A QA campaign with no ad spend; open Sources | “No enquiries yet”, “Add ad spend”, and never ₦0 | As expected. | ✅ pass |
 | 93.2 | Tap Add ad spend, type ₦100,000, save | ₦33,333 per enquiry: 100,000 ÷ 3 to the nearest naira; “No sales yet” | As expected. | ✅ pass |
-| 93.3 | Add up the sources and the campaigns | Each table adds up to the company's figures | 102 enquiries in both. | ✅ pass |
+| 93.3 | Add up the sources and the campaigns | Each table adds up to the company's figures | 90 enquiries in both. | ✅ pass |
 
 [Screenshot 93.3](screenshots/phase-7/desktop-production/93-sources.webp)
 
@@ -403,7 +403,7 @@ _Results written on 2026-12-30 10:50 UTC._
 
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
-| 94.1 | Open Bayo's figures for a whole month before Estapath | “No figures for …”, with Add them to compare | 2026-11 against 2026-10. | ✅ pass |
+| 94.1 | Open Bayo's figures for a whole month before Estapath | “No figures for …”, with Add them to compare | 2026-12 against 2026-11. | ✅ pass |
 | 94.2 | Type letters, then 24 enquiries and ₦4,000,000 collected | Refused in words; then saved, and the month reads “24 fewer than” | As expected. | ✅ pass |
 | 94.3 | Tap Change them and correct it: ₦5,000,000, and take the enquiries away | ₦5,000,000 less; what was typed is still in the boxes | As expected. | ✅ pass |
 | 94.4 | Read the activity log | Both changes, old and new, and whose | As expected. | ✅ pass |
@@ -415,7 +415,7 @@ _Results written on 2026-12-30 10:50 UTC._
 
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
-| 95.1 | A drafted message, not answered yet | Waiting goes up by one, and no score is shown | Waiting 172 → 173. | ✅ pass |
+| 95.1 | A drafted message, not answered yet | Waiting goes up by one, and no score is shown | Waiting 58 → 59. | ✅ pass |
 
 [Screenshot 95.1](screenshots/phase-7/desktop-production/95-ai.webp)
 

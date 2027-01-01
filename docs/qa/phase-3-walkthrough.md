@@ -486,7 +486,7 @@ _Results written on 2026-12-30 09:16 UTC._
 
 ### Desktop (1280×800), production mode
 
-_Results written on 2026-12-30 10:31 UTC._
+_Results written on 2027-01-01 14:35 UTC._
 
 113 steps: 113 passed, 0 failed, 0 with no screen.
 
@@ -533,7 +533,7 @@ _Results written on 2026-12-30 10:31 UTC._
 | --- | --- | --- | --- | --- |
 | 21.1 | Sign in as the owner and open Campaigns | The three seeded campaigns with their codes | As expected. | ✅ pass |
 | 21.2 | Add a TikTok campaign to WhatsApp with a message | The preview shows the message with [ref …]; saved with the next TK code | Code TK-02. | ✅ pass |
-| 21.3 | Add a link for the TikTok bio and show its QR code | A short link and a QR code image | http://localhost:4000/l/xbBlSKe | ✅ pass |
+| 21.3 | Add a link for the TikTok bio and show its QR code | A short link and a QR code image | http://localhost:4000/l/YQooKVc | ✅ pass |
 | 21.4 | Open the short link (as a buyer would) | Sent to WhatsApp with the message and the code; the click is counted | 302 to wa.me/2348031002000 | ✅ pass |
 | 21.5 | Turn the link off and open it again | This link is no longer active. (410) | As expected. | ✅ pass |
 | 21.6 | A sales rep types the Campaigns address | You do not have access to this. | As expected. | ✅ pass |
@@ -570,7 +570,7 @@ _Results written on 2026-12-30 10:31 UTC._
 
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
-| 24.1 | Owner opens Buyers and taps Export CSV | A buyers-<date>.csv file with the columns and every buyer | buyers-2026-12-30.csv: 30 buyers. | ✅ pass |
+| 24.1 | Owner opens Buyers and taps Export CSV | A buyers-<date>.csv file with the columns and every buyer | buyers-2027-01-01.csv: 30 buyers. | ✅ pass |
 | 24.2 | Tap the Negotiation chip and export | Export these: only Negotiation buyers | 5 rows, all Negotiation. | ✅ pass |
 | 24.3 | Tunde (no Export data) opens Buyers | No export button; the export address answers 403 | As expected. | ✅ pass |
 | 24.4 | Owner gives Ngozi 'Export data' on Team | Ticked after reload | As expected. | ✅ pass |
@@ -624,12 +624,12 @@ _Results written on 2026-12-30 10:31 UTC._
 | --- | --- | --- | --- | --- |
 | 28.1 | Sign in the owner and Tunde | Dashboards | As expected. | ✅ pass |
 | 28.2 | Owner opens Buyers | The list and its counts in one request | GET /buyers (web server); on screen after 0.4 s | ✅ pass |
-| 28.3 | Owner searches buyers by name | One request per pause in typing | GET /buyers 48 ms; on screen after 0.0 s | ✅ pass |
-| 28.4 | Owner opens a buyer's page | The buyer, timeline, inspections, team and campaigns | GET /auth/me (web server); GET /buyers/:id (web server); GET /sales (web server); GET /inspections (web server); GET /buyers/:id/timeline (web server); GET /organizations/current/market (web server); GET /users (web server); GET /campaigns/:id (web server); on screen after 0.8 s | ✅ pass |
-| 28.5 | Owner moves a stage (on this run's keyboard buyer) | One write | PATCH /buyers/:id/stage 37 ms; GET /buyers/:id/timeline 20 ms; GET /sales 21 ms; GET /buyers (web server); GET /auth/me (web server); GET /buyers/:id (web server); GET /inspections (web server); GET /organizations/current/market (web server); GET /users (web server); GET /sales (web server); GET /buyers/:id/timeline (web server); on screen after 0.6 s | ✅ pass |
-| 28.6 | Owner opens Campaigns | The campaigns with their counts | GET /campaigns 18 ms; on screen after 0.1 s | ✅ pass |
-| 28.7 | Tunde opens Inspections | His inspections, soonest first | GET /inspection-days 14 ms; GET /inspections 16 ms; on screen after 0.1 s | ✅ pass |
-| 28.8 | Owner exports all buyers | One CSV request | GET /exports/buyers 71 ms; GET /buyers (web server); on screen after 0.4 s | ✅ pass |
+| 28.3 | Owner searches buyers by name | One request per pause in typing | GET /buyers 26 ms; on screen after 0.0 s | ✅ pass |
+| 28.4 | Owner opens a buyer's page | The buyer, timeline, inspections, team and campaigns | GET /auth/me (web server); GET /buyers/:id (web server); GET /sales (web server); GET /inspections (web server); GET /buyers/:id/timeline (web server); GET /organizations/current/market (web server); GET /users (web server); GET /campaigns/:id (web server); on screen after 0.3 s | ✅ pass |
+| 28.5 | Owner moves a stage (on this run's keyboard buyer) | One write | PATCH /buyers/:id/stage 35 ms; GET /buyers/:id/timeline 15 ms; GET /sales 17 ms; GET /buyers (web server); GET /auth/me (web server); GET /buyers/:id (web server); GET /inspections (web server); GET /users (web server); GET /organizations/current/market (web server); GET /sales (web server); GET /buyers/:id/timeline (web server); on screen after 1.2 s | ✅ pass |
+| 28.6 | Owner opens Campaigns | The campaigns with their counts | GET /campaigns 36 ms; on screen after 0.1 s | ✅ pass |
+| 28.7 | Tunde opens Inspections | His inspections, soonest first | GET /inspection-days 27 ms; GET /inspections 35 ms; on screen after 0.1 s | ✅ pass |
+| 28.8 | Owner exports all buyers | One CSV request | GET /exports/buyers 92 ms; GET /buyers (web server); on screen after 0.4 s | ✅ pass |
 
 #### 29. Editing a buyer's details, and removing a buyer (Owner/Admin; reps edit only their own)
 
@@ -661,7 +661,7 @@ _Results written on 2026-12-30 10:31 UTC._
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
 | 31.1 | Owner adds a WhatsApp campaign whose new buyers go to Tunde | Saved with a TK code | Code TK-03. | ✅ pass |
-| 31.2 | Add a link for the flyer and read its QR code with a camera | The QR code holds exactly the short link | Decoded http://localhost:4000/l/hHy331q | ✅ pass |
+| 31.2 | Add a link for the flyer and read its QR code with a camera | The QR code holds exactly the short link | Decoded http://localhost:4000/l/7tyXB22 | ✅ pass |
 | 31.3 | A buyer opens the decoded link | Sent on (302) to WhatsApp with the message and the code | wa.me/2348031002000?text=Hi, I have your flyer [ref TK-03] | ✅ pass |
 | 31.4 | Owner edits the name and the message | The new name; the preview reads the new message with the code | As expected. | ✅ pass |
 | 31.5 | The buyer opens the link again | WhatsApp with the new message | As expected. | ✅ pass |
@@ -679,7 +679,7 @@ _Results written on 2026-12-30 10:31 UTC._
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
 | 32.1 | Owner adds a Facebook campaign that sends buyers to a web page | Saved; the summary shows the web address | As expected. | ✅ pass |
-| 32.2 | Add a link | A short link | http://localhost:4000/l/NJGVnbO | ✅ pass |
+| 32.2 | Add a link | A short link | http://localhost:4000/l/yPBuHNL | ✅ pass |
 | 32.3 | A buyer opens the short link | Sent on (302) to the web page; the click is counted | 302 to https://example.com/palm-grove | ✅ pass |
 
 #### 33. The home dashboard: greeting, key numbers, needs attention and recent buyers, by role
@@ -690,7 +690,7 @@ _Results written on 2026-12-30 10:31 UTC._
 | 33.2 | Owner opens Home | Key numbers, Needs attention and Recent buyers from one dashboard request | GET /dashboard (web server); on screen after 0.4 s | ✅ pass |
 | 33.3 | Owner reads Needs attention | Overdue next actions and unassigned buyers, each naming a buyer | As expected. | ✅ pass |
 | 33.4 | Tap the Negotiation count | Buyers filtered to Negotiation; the row count matches the dashboard | 5 on the dashboard, 5 rows | ✅ pass |
-| 33.5 | Back on Home, tap New buyers this month | The people behind that number, as many as it says | 22 on the dashboard, 22 in the list | ✅ pass |
+| 33.5 | Back on Home, tap New buyers this month | The people behind that number, as many as it says | 10 on the dashboard, 10 in the list | ✅ pass |
 | 33.6 | Back on Home, tap Inspections this week | The Inspections page | As expected. | ✅ pass |
 | 33.7 | Back on Home, tap an overdue buyer | That buyer's page | Ngozi Umeh | ✅ pass |
 | 33.8 | Tunde opens Dashboard | Only his own buyers: no Unassigned list, no assignee column, and the stage total matches his Buyers list | 19 buyers | ✅ pass |

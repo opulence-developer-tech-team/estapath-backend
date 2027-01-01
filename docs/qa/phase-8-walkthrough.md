@@ -30,7 +30,16 @@ Final app code: backend `55b7757` (later commits change only scripts, tests and 
 - The reports of all nine phases, and the results below, are those passes' own.
 - Only this phase's pictures are new (0.9 MB; the design shots, 3.7 MB). Earlier scenarios ran and are counted, but keep the pictures of their own phases (RUNBOOK §4).
 
-**Automatic tests:** backend 2,851 of 2,851 (127 files) and typecheck clean; frontend 407 of 407 unit tests, lint and typecheck clean; browser tests 322: 320 passed in the full run and the other two after their own faults were corrected (see the table below).
+**One more pass on 1 January 2027, after the owner's review,** because the production passes above ran without five indexes (18 §H) and a second fault was found (PROGRESS, "One fix after the review"). Backend `be1324b`, frontend `990a64e`, from the reset:
+
+| Pass | Time (WAT) | Phase 1 | 2 | 3 | 4 | 5 | 6 | 7 | 7b | 8 | Total | Failed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Production, desktop | 15:22–15:54 | 127 | 76 | 113 | 123 | 208 | 50 | 53 | 58 | 37 | 845 | 0 |
+
+- The production desktop results in the nine reports are now this pass's. The other two passes' results are those of 30 December.
+- Seeded money `a6c4e9a6156a368c` before and after. Backend 2,863 of 2,863 tests (128 files). Browser tests: 322 of 322 in one full run with the five indexes; the 13 files that the second fix touches were run again after it (177 tests, one failed by its own fault; corrected, and its file 35 of 35).
+
+**Automatic tests, 30 December:** backend 2,851 of 2,851 (127 files) and typecheck clean; frontend 407 of 407 unit tests, lint and typecheck clean; browser tests 322: 320 passed in the full run and the other two after their own faults were corrected (see the table below).
 
 **Seeded money (local):** `a6c4e9a6156a368c` before and after.
 
@@ -50,6 +59,10 @@ Final app code: backend `55b7757` (later commits change only scripts, tests and 
 | 30 Dec, 06:55–07:17 | Browser tests, 2 of 322: `fetchAhead.spec.ts:69`, `messages.spec.ts:332` | Test faults: the two requests of a pair may be seen in either order; the message box's scripts were counted with what is fetched ahead for the menu | Corrected; both files 26 of 26, twice |
 | 30 Dec, 08:18 and 12:24 | Two passes stopped by hand, no step failed | Less than 10 GB free on the disk: another project's build filled the memory, and macOS moved it to disk | Stopped as the rule says, then run again in full |
 | 30 Dec, 12:39–13:39 | Development desktop, 1 of 845: step 81.3, "socket hang up" | The script's own request to the API used a kept connection that the server had closed. The effect was reproduced (5 of 11 requests after 6 seconds idle), but not proved for this one request | Each such request asks for its own connection (`db34bdb`); the pass run again in full: 845 of 845 |
+| 1 Jan, 14:20 | No step ran | My command named the pass wrongly | Started again |
+| 1 Jan, 14:21–14:52 | Production desktop, 2 of 845. 90.13: Collections and Performance showed different money waiting | **App fault** since 5 December: Collections left out payments from earlier months | Fixed (`be1324b`), tests first; the pass run again in full |
+| The same | 91.2: "This year" read "This month" | Test fault: in January they are the same days | The step expects it (`990a64e`) |
+| 1 Jan, 15:00 | Browser test `performance.spec.ts:203`, 1 of 177 | Test fault: with one payment the page says "makes up", and the test knew only "make up" | It now checks the exact count; 35 of 35 in its file |
 | 30 Dec, 14:28 | Design shots: axe `definition-list` on the locked record | **App fault:** a sentence inside a list of terms and answers | Fixed (`63e1bc0`); 0 on all three sizes |
 
 ## Results
@@ -133,7 +146,7 @@ _Results written on 2026-12-30 10:16 UTC._
 
 ### Desktop (1280×800), production mode
 
-_Results written on 2026-12-30 11:01 UTC._
+_Results written on 2027-01-01 14:54 UTC._
 
 37 steps: 37 passed, 0 failed, 0 with no screen.
 
@@ -143,7 +156,7 @@ _Results written on 2026-12-30 11:01 UTC._
 | --- | --- | --- | --- | --- |
 | 106.1 | Sign in; a QA estate with plots at ₦9,876,543.21, and a new rep | Ready | As expected. | ✅ pass |
 | 106.2 | Add a buyer who only enquires, with a note and a follow-up that is late | On their timeline | As expected. | ✅ pass |
-| 106.3 | Add a buyer who buys a plot and pays all of it in two payments, the first with a photo of the slip | Balance ₦0, and a receipt made for them | Receipt 951-230-929. | ✅ pass |
+| 106.3 | Add a buyer who buys a plot and pays all of it in two payments, the first with a photo of the slip | Balance ₦0, and a receipt made for them | Receipt 670-225-416. | ✅ pass |
 | 106.4 | Add a buyer who buys and pays only the first part | They still owe | As expected. | ✅ pass |
 | 106.5 | Note every figure on Performance, and every amount on the sale, its payments and the dashboard | Read, to the kobo | 13 figures and 70 amounts. | ✅ pass |
 | 106.6 | Try to remove the buyer who still owes | Refused, with the amount, the way to settle it, and what to do if they only want no more calls | As expected. | ✅ pass |
@@ -187,7 +200,7 @@ _Results written on 2026-12-30 11:01 UTC._
 
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
-| 109.1 | Make a receipt for the buyer who still owes, and search for its number | One receipt, and it opens | Found 658-842-976. | ✅ pass |
+| 109.1 | Make a receipt for the buyer who still owes, and search for its number | One receipt, and it opens | Found 996-511-598. | ✅ pass |
 | 109.2 | Type it without the dashes, and a rep and another company type it | Found by the Owner; nothing for a rep whose buyer it isn't | As expected. | ✅ pass |
 | 109.3 | A group day today at the QA estate with three buyers | Each buyer's row has its two answers side by side, none hidden | As expected. | ✅ pass |
 | 109.4 | Mark one Came and one Didn't come | Saved, and still there after opening the page again | As expected. | ✅ pass |

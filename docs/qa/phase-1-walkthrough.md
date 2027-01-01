@@ -445,7 +445,7 @@ _Results written on 2026-12-30 09:05 UTC._
 
 ### Desktop (1280×800), production mode
 
-_Results written on 2026-12-30 10:29 UTC._
+_Results written on 2027-01-01 14:32 UTC._
 
 127 steps: 127 passed, 0 failed, 0 with no screen.
 
@@ -560,7 +560,7 @@ _Results written on 2026-12-30 10:29 UTC._
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
 | 6.1 | Platform sign-in with a wrong password | Error shown; stays on the login page | As expected. | ✅ pass |
-| 6.2 | Platform sign-in | Organisations list, newest first, with pages | Shown: "Page 1 of 26 · 636 organisations" | ✅ pass |
+| 6.2 | Platform sign-in | Organisations list, newest first, with pages | Shown: "Page 1 of 27 · 672 organisations" | ✅ pass |
 | 6.3 | Search for Demo Estates Ltd and Second Homes Ltd | Each is found by name | As expected. | ✅ pass |
 | 6.4 | Open Health | Database and Redis are up | As expected. | ✅ pass |
 | 6.5 | Create an organisation with an owner invitation | 'Organisation created and owner invited.'; listed; the owner gets an invitation | As expected. | ✅ pass |

@@ -325,7 +325,7 @@ _Results written on 2026-12-30 09:54 UTC._
 
 ### Desktop (1280×800), production mode
 
-_Results written on 2026-12-30 10:47 UTC._
+_Results written on 2027-01-01 14:45 UTC._
 
 50 steps: 50 passed, 0 failed, 0 with no screen.
 
@@ -335,7 +335,7 @@ _Results written on 2026-12-30 10:47 UTC._
 | --- | --- | --- | --- | --- |
 | 82.1 | The Owner invites Temi; Temi joins from the email | Temi lands on Today, greeted by name | As expected. | ✅ pass |
 | 82.2 | Read the page with no buyers yet | “Buyers given to you will appear here”, with Add a buyer | As expected. | ✅ pass |
-| 82.3 | The Owner gives Temi two buyers; Temi signs out and in again | Today, with both: one new, one overdue | Wednesday, 30 December · 2 to do | ✅ pass |
+| 82.3 | The Owner gives Temi two buyers; Temi signs out and in again | Today, with both: one new, one overdue | Friday, 1 January · 2 to do | ✅ pass |
 | 82.4 | Tap the logo from another page | Back on Today | As expected. | ✅ pass |
 
 [Screenshot 82.2](screenshots/phase-6/desktop-production/82-first-day.webp)
@@ -346,21 +346,21 @@ _Results written on 2026-12-30 10:47 UTC._
 | --- | --- | --- | --- | --- |
 | 83.1 | Temi's day: a buyer for every reason | The count line names all eight kinds; most urgent first | 1 inspection today, 1 new buyer, 2 overdue follow-ups, 1 buyer behind on payments, 1 follow-up today, 1 inspection to record, and 1 inspection tomorrow | ✅ pass |
 | 83.2 | New buyer: read Estapath AI's wording, change it, send in WhatsApp | The link holds the buyer's number and the changed words, to the letter | The link matched exactly; nothing was logged by opening it. | ✅ pass |
-| 83.3 | Choose Next week, then Yes, I sent it | The row goes; the message is on the timeline as changed; the next follow-up is a week away | Check if they replied, 2027-01-06 | ✅ pass |
+| 83.3 | Choose Next week, then Yes, I sent it | The row goes; the message is on the timeline as changed; the next follow-up is a week away | Check if they replied, 2027-01-08 | ✅ pass |
 | 83.4 | Overdue follow-up: send in WhatsApp, and the app is closed before answering | Opened again, it asks at once: Did you send it? | As expected. | ✅ pass |
 | 83.5 | Not sent | Nothing logged; the row is still there | As expected. | ✅ pass |
 | 83.6 | Send the same one by SMS, then Yes | The SMS link holds the number and the words on the screen; the row goes | Good day QA, Temi here from Demo Estates Ltd. I have been thinking about what you asked, and I would like to help. When is a good time to talk? | ✅ pass |
 | 83.7 | Another overdue follow-up: Later, Next week | Two taps; the row goes and the words are kept | As expected. | ✅ pass |
-| 83.8 | Behind on payments: read the reminder | It names the amount to the kobo, and asks for the payment details they already have | Good day QA, Temi here from Demo Estates Ltd. This is a friendly note about ₦500,000.50 for Plot T1, QA Today desktop-production mya0dpmh, due on 20 Dec 2026. Please use the payment details you already have and send me the receipt. If you have paid already, thank you, and please tell me so we can check it. | ✅ pass |
-| 83.9 | Send it, Yes | The row goes; the sale, its figures and the buyer's stage are exactly as before | Digest of the sale and stage before and after: ff9beacf7b80 | ✅ pass |
+| 83.8 | Behind on payments: read the reminder | It names the amount to the kobo, and asks for the payment details they already have | Good day QA, Temi here from Demo Estates Ltd. This is a friendly note about ₦500,000.50 for Plot T1, QA Today desktop-production myd3sdzg, due on 22 Dec 2026. Please use the payment details you already have and send me the receipt. If you have paid already, thank you, and please tell me so we can check it. | ✅ pass |
+| 83.9 | Send it, Yes | The row goes; the sale, its figures and the buyer's stage are exactly as before | Digest of the sale and stage before and after: a64644ce9f2e | ✅ pass |
 | 83.10 | Open the buyer's sale | The sale page shows the same overdue figure as the message | ₦500,000.50 on both | ✅ pass |
-| 83.11 | Due today: call; they answered | The dialler gets the right number; the row goes and the next follow-up is set | Follow up again, 2027-01-02 | ✅ pass |
+| 83.11 | Due today: call; they answered | The dialler gets the right number; the row goes and the next follow-up is set | Follow up again, 2027-01-04 | ✅ pass |
 | 83.12 | Yesterday's inspection: How did it go? No-show | Marked; a message about it is offered in the same place | Good day QA, Temi here from Demo Estates Ltd. I am sorry we could not meet. When would you like to come instead? | ✅ pass |
 | 83.13 | Send it, Yes | The follow-up set with the no-show is kept; the row goes | As expected. | ✅ pass |
-| 83.14 | Inspection tomorrow: send the reminder | The words hold the place, the day and the time; the row goes | Good day QA, Temi here from Demo Estates Ltd. I hope QA Today desktop-production mya0dpmh on Thursday 31 December (tomorrow) at 10:00 am still works for you. Should I expect you? | ✅ pass |
+| 83.14 | Inspection tomorrow: send the reminder | The words hold the place, the day and the time; the row goes | Good day QA, Temi here from Demo Estates Ltd. I hope QA Today desktop-production myd3sdzg on Saturday 2 January (tomorrow) at 10:00 am still works for you. Should I expect you? | ✅ pass |
 | 83.15 | Inspection today: confirm it by WhatsApp | The buyer moves to “Later today”, until the visit | As expected. | ✅ pass |
 | 83.16 | No next step: set one | The buyer leaves the section; the words are saved | As expected. | ✅ pass |
-| 83.17 | The list at the end | Nothing to do; “You're clear for today” | Wednesday, 30 December · nothing to do | ✅ pass |
+| 83.17 | The list at the end | Nothing to do; “You're clear for today” | Friday, 1 January · nothing to do | ✅ pass |
 | 83.18 | Open a buyer messaged today; “I didn't send this” | The timeline shows whose words they were; the message stays, marked Not sent | As expected. | ✅ pass |
 
 [Screenshot 83.1](screenshots/phase-6/desktop-production/83-list.webp) · [Screenshot 83.2](screenshots/phase-6/desktop-production/83-did-you-send-it.webp) · [Screenshot 83.8](screenshots/phase-6/desktop-production/83-instalment-reminder.webp) · [Screenshot 83.12](screenshots/phase-6/desktop-production/83-after-a-no-show.webp) · [Screenshot 83.17](screenshots/phase-6/desktop-production/83-clear-for-today.webp)
@@ -431,7 +431,7 @@ _Results written on 2026-12-30 10:47 UTC._
 | Step | What | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
 | 89.1 | Zara, a new rep, with ten buyers: two new, two overdue, two due today, two behind on payments, one visit to record, one visit tomorrow | 10 to do | As expected. | ✅ pass |
-| 89.2 | Zara opens Today and clears all ten, in the list's own order | “You're clear for today”; minutes, not half an hour | Total 47.6 s for 10 rows: 8.9 s waiting for Estapath, 35.0 s reading (a set 5 s for each message sent), 21 taps. | ✅ pass |
+| 89.2 | Zara opens Today and clears all ten, in the list's own order | “You're clear for today”; minutes, not half an hour | Total 45.3 s for 10 rows: 6.7 s waiting for Estapath, 35.0 s reading (a set 5 s for each message sent), 21 taps. | ✅ pass |
 
 [Screenshot 89.2](screenshots/phase-6/desktop-production/89-ten-cleared.webp)
 

@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (30 December 2026: Phase 7b approved; Part 8.1 built and waiting for review; details below)
+## Current state (1 January 2027: Phase 7b approved; Part 8.1 reviewed, one fix made, its Atlas check waiting for the owner; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -516,6 +516,7 @@ How I read 04 and 07 where they leave room (please check):
 19. **Collections (P4-S4):**
     - **Collected this month:** confirmed payments whose date paid falls in this calendar month (organisation time), less any amount reversed (money that never came). Refunds don't lower it: they are money paid back later, not money that wasn't collected. Rejected payments never count.
     - **Covered (Q39):** a sale is covered when the payments matched to it and still waiting to be verified add up to at least what is overdue on it. Covered sales leave the overdue amount, the buyer count and the list, and are shown apart ("Not counted: … covered by payments waiting to be verified"). A smaller pending payment doesn't cover; the list shows it beside the sale.
+    - **Waiting to be verified:** every payment not yet confirmed or rejected, however old, as on Performance (corrected 1 January 2027; it was this month's only).
     - **Due soon:** what is still owed on instalments due from today up to 7 (and 30) calendar days ahead, on active sales. Overdue instalments are not in it.
     - **The list** is per sale (a buyer with two overdue sales appears twice, each opening its sale), most overdue first. The rep is the buyer's assigned rep.
     - **Who sees what:** everyone signed in sees collections for the buyers they see (a rep: their assigned buyers). The downloads need export_data, like the buyers file.
@@ -675,7 +676,7 @@ The owner wrote "APPROVED: BUILD PHASE 8.1" on 29 December 2026, with five answe
 **Results** ([phase-8-walkthrough.md](docs/qa/phase-8-walkthrough.md), with every failed run and its cause):
 - Backend 2,851 tests; frontend 407 unit and 322 browser tests; lint and typechecks clean.
 - Three local passes of phases 1 to 8 on 30 December: 842, 845 and 845 steps, 0 failed. Seeded money `a6c4e9a6156a368c` before and after.
-- Usable on slow 3G ([10 §8.19](docs/architecture/10-first-load-speed.md)): 5.5 to 6.0 s, from 6.7 to 7.3. "A buyer" is on the 6,000 line (5,979, then 6,039). 4G stays over its goal of 1,250 (1,264 to 1,375).
+- Usable on slow 3G ([10 §8.19](docs/architecture/10-first-load-speed.md)): 5.5 to 6.0 s, from 6.7 to 7.3. The 6,000 goal is reached on 19 of 20 screens, not 20: "A buyer" took 5,979, then 6,039 (accepted by the owner on 1 January 2027; its limit stays 6,400). 4G stays over its goal of 1,250 (1,264 to 1,375).
 
 **Not done or not proved:**
 - The Atlas check waits for the owner's role and index change ([12 §8](docs/architecture/12-atlas-least-privilege.md)).
@@ -700,6 +701,30 @@ The owner wrote "APPROVED: BUILD PHASE 8.1" on 29 December 2026, with five answe
 | `storage:copy` called files that were only in the store missing | "alreadyThere: +0" where 1 was expected | `eec6a4d` |
 | Fetching ahead sent 1, 2, then 4 screens at once and held up a first tap | "Expected: 1, Received: 4" | `dd0e2f0` |
 | The locked record's list held a sentence that a screen reader can't place | axe: `definition-list` | `63e1bc0` |
+
+### One fix after the review: five indexes that the index command never built (1 January 2027)
+
+The owner's reviewer found it on backend `fd76241`. `npm run db:sync-indexes` left out five indexes of the timeline and said "in sync". **It began on 24 December 2026 (`c425f49`); the fifth index came on 26 December (`c0213fc`). Every production pass, test run and browser test up to 30 December ran without them.** Development passes had them, because there Mongoose also builds indexes as the server starts (checked with the images of 30 December: production none of the five, development all five). The cause and the list are in [18 §H](docs/architecture/18-ready-for-real-companies-design.md). Fixed in `8f3c3b4`.
+
+| Failing first | What it said |
+| --- | --- |
+| Every index that a schema declares exists (compared with the schemas) | Five missing: `imported_message_seq`, `_key`, `_buyer_key`, `_page`, `conversation_message_send_key` |
+| An index that is already there is kept | The same five were dropped |
+| A chat save stopped after its messages were saved, and run again | "expected 36 to be 18" |
+| An index that is missing at the end is an error | It ended well, with nothing built |
+| Doubled records: the index and how many, never what they hold | MongoDB's own error, which holds the values |
+
+- **Count for Atlas:** a database synced by the code of 29 December (`248ae13`), then by today's: 12 built, 0 dropped; run again, 0 and 0. 156 indexes in all.
+- **Doubled records in the local database: 0**, counted before it was reset.
+- **Backend tests with the five in place:** 2,861 of 2,861 (128 files), typecheck clean. None failed because of them.
+- **Browser tests with the five in place:** 322 of 322 in one run.
+- **One production desktop pass, phases 1 to 8, from the reset:** 845 steps, 0 failed (1 January, 15:22–15:54). Seeded money `a6c4e9a6156a368c` before and after. The first try failed 2 steps, below.
+
+**A second fault, found by that pass because it ran on the first of a month.** Collections and the dashboard counted money "waiting to be verified" only when the buyer had paid this month. Performance counts all of it, and the approved tests say the two are the same. So from the 1st, older waiting payments vanished from Collections, which could even say "Nothing waiting to be verified". It began on 5 December 2026 (`e07a48a`, P4-S4).
+- **The pass:** step 90.13, Performance ₦13,303,775.50, Collections ₦6,183,275.50. The difference, ₦7,120,500, is the 70 December payments still waiting.
+- **The tests that failed first:** "pendingMinor: expected 300000000, received 0" (API and dashboard), and "expected +0 to be 50000000" (Collections beside Performance on the first of the next month).
+- **The fix:** `src/collections/service.ts` counts every waiting payment. "Collected this month" is unchanged. No ledger rule, balance or query count changes. Fixed in `be1324b`; backend tests then 2,863 of 2,863.
+- **Step 91.2 failed too, by its own fault:** in January "This year" and "This month" are the same days, and the menu shows "This month". The step now expects that in January.
 
 ## Phase 8, Stage 1 (29 December 2026, approved 29 December 2026)
 
