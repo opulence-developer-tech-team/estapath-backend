@@ -207,6 +207,7 @@ class InvitationController {
             status: UserStatus.Active,
             emailVerified: true,
             invitedBy: invitation.invitedBy,
+            ...(invitation.role === Role.SalesRep && { tourWaiting: true }),
           },
           session
         );

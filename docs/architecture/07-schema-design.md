@@ -125,6 +125,8 @@ Indexes: `{ status: 1, createdAt: -1 }` (platform list). Deletion: *Deactivate* 
 | signUpAgain | { passwordHash, browserHash, at } | `select: false`. A sign-up with an email that had this account: opens nothing, gone after 7 days (19 §D9) |
 | accountNoticeSentAt | Date | The last email that told the owner so; one in 30 seconds |
 | googleSub, googleEmail, googleJoinedAt | String, String, Date | The Google account joined (19 §D). `googleSub` is `select: false`, unique where there is one |
+| tourWaiting | Boolean | An invited sales rep who hasn't seen the tour of Today (19 §C). Set when the invitation is accepted, cleared by finishing or skipping. Sent only to that rep |
+| checklistHiddenAt | Date | This person hid the checklist on Home (19 §B). Each person's own |
 | passwordResetOtpHash, passwordResetOtpExpiration, passwordResetAttempts | String, Date, Number | `select: false` |
 | lastOtpSentAt | Date | 30 s cooldown |
 | lastLoginAt | Date | |

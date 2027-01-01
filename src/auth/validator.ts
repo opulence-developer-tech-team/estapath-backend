@@ -113,8 +113,11 @@ class AuthValidator {
 
   public firstSteps(req: Request, res: Response, next: NextFunction) {
     const schema = Joi.object<IFirstStepsInput>({
-      checklistHidden: Joi.boolean().strict().required().messages({ "any.required": "Say what to change.", "boolean.base": "Say whether to hide the checklist." }),
-    });
+      checklistHidden: Joi.boolean().strict().messages({ "boolean.base": "Say whether to hide the checklist." }),
+      tourSeen: Joi.boolean().strict().valid(true).messages({ "boolean.base": "Say that the tour was seen.", "any.only": "Say that the tour was seen." }),
+    })
+      .or("checklistHidden", "tourSeen")
+      .messages({ "object.missing": "Say what to change." });
 
     return commonValidator.validate({ body: schema }, req, res, next);
   }

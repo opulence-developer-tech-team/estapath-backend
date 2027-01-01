@@ -197,6 +197,8 @@ Four cards on top of Today, drawn in [tour-phone](../design/8.2/tour-phone.webp)
 
 - **Once per person, on any device:** accepting an invitation marks the tour as waiting; finishing it or "Skip" clears the mark on the server. A rep who is there today doesn't get it by surprise.
 - **Again:** More, "Show me around". It follows the permissions of that moment.
+- **If the tour's file can't be fetched**, a rep who didn't ask for it sees nothing wrong and is offered it next time. A rep who tapped "Show me around" is told, with "Try again".
+- **Settled while building:** the mark goes with `PATCH /auth/me/first-steps`, `tourSeen: true`. It can only be cleared there, never set: only accepting an invitation sets it. Opening the tour from More is the address `/today?tour=show`.
 - It never mentions setting up a company. An Owner never sees it. An invited Owner/Admin gets the checklist instead.
 - Its words and drawings are a separate file, fetched after Today is shown, so Today isn't slower.
 

@@ -8,6 +8,7 @@ import { Organization } from "../../src/organization/entity";
 import { SKIPPABLE_STEPS } from "../../src/setup/constants";
 import { SetupStep, SetupStepState } from "../../src/setup/enum";
 import { ISetup } from "../../src/setup/interface";
+import { User } from "../../src/user/entity";
 import { zonedTime } from "../../src/utils/zonedTime";
 import { approveContent, readyContent, switchAi } from "../helpers/ai";
 import { acceptInvitation, invitationTokenFor, inviteSalesRep, newAgent, signedInPlatformAdmin, signUp, signUpVerified, latestEmail, uniqueEmail, login } from "../helpers/api";
@@ -301,5 +302,42 @@ describe("hiding the checklist", () => {
     for (const body of [{}, { checklistHidden: "yes" }, { checklistHidden: true, role: "owner_admin" }, { checklistHidden: true, userId: String(new Types.ObjectId()) }])
       expect((await owner.patch("/api/v1/auth/me/first-steps").send(body)).status).toBe(400);
     expect(JSON.stringify((await hide(owner)).body)).not.toMatch(/hash|otp/i);
+  });
+});
+
+describe("the tour of an invited sales rep (19 §C)", () => {
+  const waiting = async (agent: TestAgent) => ok(await agent.get("/api/v1/auth/me")).user.tourWaiting;
+  const seen = (agent: TestAgent, body: object = { tourSeen: true }) => agent.patch("/api/v1/auth/me/first-steps").send(body);
+
+  it("waits after the invitation is accepted, on any device, until it is seen on one", async () => {
+    const { agent, email } = await inviteSalesRep(owner);
+    const other = (await inviteSalesRep(owner)).agent;
+    const laptop = newAgent();
+    expect(ok(await login(laptop, email)).user.tourWaiting).toBe(true);
+    expect(await waiting(agent)).toBe(true);
+
+    expect(ok(await seen(laptop)).user).toMatchObject({ tourWaiting: false, checklistHidden: false });
+    // Twice at once, from two devices, is the same as once.
+    for (const res of await Promise.all([seen(agent), seen(laptop)])) expect(res.status).toBe(200);
+    expect([await waiting(agent), await waiting(laptop)]).toEqual([false, false]);
+    expect(await waiting(other)).toBe(true);
+    // And it never comes back by itself.
+    for (const body of [{ tourSeen: false }, { tourWaiting: true }, { tourSeen: "yes" }]) expect((await seen(agent, body)).status).toBe(400);
+  });
+
+  it("is never an Owner's: not one who signed up, was invited, or used to be a rep", async () => {
+    const email = uniqueEmail("second");
+    ok(await owner.post("/api/v1/invitations").send({ email, role: "owner_admin" }));
+    const second = newAgent();
+    ok(await acceptInvitation(second, await invitationTokenFor(email)));
+    const rep = await inviteSalesRep(owner);
+    ok(await owner.patch(`/api/v1/users/${rep.user.id}/role`).send({ role: "owner_admin" }));
+    expect([await waiting(owner), await waiting(second), await waiting(rep.agent)]).toEqual([false, false, false]);
+  });
+
+  it("isn't for a rep who was there before the release", async () => {
+    const { agent, user } = await inviteSalesRep(owner);
+    await asOrganization(new Types.ObjectId(orgId), () => User.updateOne({ _id: user.id }, { $unset: { tourWaiting: 1 } }));
+    expect(await waiting(agent)).toBe(false);
   });
 });

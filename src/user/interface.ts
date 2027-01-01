@@ -31,6 +31,7 @@ export interface IUser extends Document {
   googleEmail?: string;
   googleJoinedAt?: Date;
   checklistHiddenAt?: Date;
+  tourWaiting?: boolean;
   invitedBy?: Types.ObjectId;
   deactivatedAt?: Date;
   deactivatedBy?: Types.ObjectId;
@@ -68,6 +69,7 @@ export interface ICreateUserInput {
   googleSub?: string;
   googleEmail?: string;
   googleJoinedAt?: Date;
+  tourWaiting?: boolean;
 }
 
 export interface ISetOtpInput {
@@ -87,13 +89,16 @@ export interface IPublicUser {
   emailVerified: boolean;
   lastLoginAt?: Date;
   checklistHidden: boolean;
+  tourWaiting: boolean;
   createdAt: Date;
 }
 
 // What a person has seen or put away in their first days: their own, never
 // another person's.
 export interface IFirstStepsInput {
-  checklistHidden: boolean;
+  checklistHidden?: boolean;
+  // Only ever true: a tour that was seen doesn't come back by itself.
+  tourSeen?: boolean;
 }
 
 export interface IChangeRoleInput {

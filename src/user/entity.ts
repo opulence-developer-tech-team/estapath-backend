@@ -87,6 +87,8 @@ const userSchema = new Schema<IUser>(
     googleJoinedAt: { type: Date },
     // This person hid the setup checklist on their own Home (19 §B).
     checklistHiddenAt: { type: Date },
+    // An invited sales rep who hasn't seen the tour yet (19 §C).
+    tourWaiting: { type: Boolean },
     invitedBy: { type: Schema.Types.ObjectId, ref: "User" },
     deactivatedAt: { type: Date },
     deactivatedBy: { type: Schema.Types.ObjectId, ref: "User" },

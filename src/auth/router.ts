@@ -121,7 +121,7 @@ AuthRouter.post("/password", [GeneralMiddleware.AuthRateLimiting, isAuth, isVeri
 
 /**
  * @route PATCH /api/v1/auth/me/first-steps
- * @desc Hide the setup checklist on your own Home, or show it again
+ * @desc Hide the setup checklist on your own Home, or show it again; say that the tour was seen
  * @access Private (yourself only)
  */
 AuthRouter.patch("/me/first-steps", [isAuth, isVerified, authValidator.firstSteps], utils.wrapAsync(authController.firstSteps.bind(authController)));

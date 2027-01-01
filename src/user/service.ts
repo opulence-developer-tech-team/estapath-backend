@@ -405,12 +405,15 @@ class UserService {
   }
 
   // The signed-in person's own switches (19 §B, §C).
-  public async setFirstSteps(userId: Types.ObjectId, input: IFirstStepsInput) {
-    const update = input.checklistHidden ? { $set: { checklistHiddenAt: new Date() } } : { $unset: { checklistHiddenAt: 1 } };
+  public async setFirstSteps(userId: Types.ObjectId, { checklistHidden, tourSeen }: IFirstStepsInput) {
+    const update = {
+      ...(checklistHidden && { $set: { checklistHiddenAt: new Date() } }),
+      $unset: { ...(checklistHidden === false && { checklistHiddenAt: 1 }), ...(tourSeen && { tourWaiting: 1 }) },
+    };
     return User.findOneAndUpdate({ _id: userId }, update, { returnDocument: "after" });
   }
 
-  public toPublic(user: Pick<IUser, "_id" | "firstName" | "lastName" | "email" | "role" | "permissions" | "status" | "emailVerified" | "lastLoginAt" | "checklistHiddenAt" | "createdAt">): IPublicUser {
+  public toPublic(user: Pick<IUser, "_id" | "firstName" | "lastName" | "email" | "role" | "permissions" | "status" | "emailVerified" | "lastLoginAt" | "checklistHiddenAt" | "tourWaiting" | "createdAt">): IPublicUser {
     return {
       id: String(user._id),
       firstName: user.firstName,
@@ -423,6 +426,8 @@ class UserService {
       emailVerified: user.emailVerified,
       lastLoginAt: user.lastLoginAt,
       checklistHidden: Boolean(user.checklistHiddenAt),
+      // Only a sales rep has a tour; one who became Owner has the checklist.
+      tourWaiting: user.role === Role.SalesRep && Boolean(user.tourWaiting),
       createdAt: user.createdAt,
     };
   }
