@@ -667,6 +667,8 @@ It reads code only. It does not look for denial of service, missing rate limits,
 - **The fix:** it looks only at the visible one. A second test proves that the check still fails when the sentence is missing, and when two are shown.
 - **The same pattern elsewhere.** All 323 browser tests were run with every streamed part held like that. Found and fixed: the sign-up form (`auth` twice, `slowWrites`, `security`, `activity`) and the sale of a removed buyer (`removedBuyers`, two checks). `e2e/streamedPage.ts` holds a page in that moment, and has `arrived()` for a page a test types into at once.
 
+**Tests** (frontend `e11004a`): 407 unit and 323 browser tests, 0 failed; lint and typecheck clean. Backend code didn't change, so its tests were not run.
+
 ## Part 8.1, Stage 2: the app itself (29 December 2026 to 1 January 2027, approved 1 January 2027)
 
 **Part 8.1 was approved by the owner on 1 January 2027.** The app's code is backend `be1324b`, frontend `63e1bc0`; the last commits are backend `e6cf127`, frontend `843a266`. Recorded as **not proved**, without holding the approval:
