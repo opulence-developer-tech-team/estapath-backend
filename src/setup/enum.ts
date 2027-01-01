@@ -11,6 +11,8 @@ export enum SetupStep {
   SalesAi = "sales_ai",
   Campaign = "campaign",
   ReceiptDetails = "receipt_details",
+  // Only for somebody who came by Google and has no password (19 §D6).
+  Password = "password",
   Import = "import",
 }
 

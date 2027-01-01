@@ -131,7 +131,7 @@ export const idempotencyKeyOnly = signedIn({ money: false, keepAnswer: false });
 // Signed-out creates (sign-up): the key is scoped to what the request is
 // about (the email), so a key reused for another email is a separate
 // request. Hashes are keyed: the request holds a password.
-export const publicIdempotency = (scopeOf: (req: Request) => string) => async (req: Request, res: Response, next: NextFunction) => {
+const signedOut = (options: { keepAnswer: boolean }) => (scopeOf: (req: Request) => string) => async (req: Request, res: Response, next: NextFunction) => {
   const key = readKey(req, res, true);
   if (!key) return;
 
@@ -141,9 +141,19 @@ export const publicIdempotency = (scopeOf: (req: Request) => string) => async (r
   const store: IKeyStore = {
     claim: (k, r, h) => PublicIdempotencyRecord.create({ scopeHash, key: k, route: r, requestHash: h }),
     find: (k) => PublicIdempotencyRecord.findOne({ scopeHash, key: k }).lean(),
-    settle: (k, status, body) => PublicIdempotencyRecord.updateOne({ scopeHash, key: k }, { $set: { responseStatus: status, responseBody: body } }).exec(),
+    settle: (k, status, body) =>
+      options.keepAnswer
+        ? PublicIdempotencyRecord.updateOne({ scopeHash, key: k }, { $set: { responseStatus: status, responseBody: body } }).exec()
+        : PublicIdempotencyRecord.deleteOne({ scopeHash, key: k }).exec(),
     forget: (k) => PublicIdempotencyRecord.deleteOne({ scopeHash, key: k }).exec(),
     maxBodyBytes: PUBLIC_IDEMPOTENCY.maxBodyBytes,
   };
   return handle(req, res, next, key, store, requestHash, route);
 };
+
+export const publicIdempotency = signedOut({ keepAnswer: true });
+
+// A key is required, and a second request with it waits its turn, but the
+// answer isn't kept: for a route that finds its own earlier work and must
+// give the browser its sign-in cookies again (19 §D2, finishing with Google).
+export const publicIdempotencyOnly = signedOut({ keepAnswer: false });

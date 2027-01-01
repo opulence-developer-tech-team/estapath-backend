@@ -1,19 +1,21 @@
 import { Request, Response } from "express";
 import { Types } from "mongoose";
 import { CustomRequest } from "../utils/interface";
-import { ActorType, CookieName, MessageResponse } from "../utils/enum";
+import { AccountNotice, ActorType, CookieName, MessageResponse } from "../utils/enum";
+import { AppError } from "../utils/error";
+import { googleSignInService } from "../googleSignIn/service";
 import { utils } from "../utils";
 import { authUtil } from "../utils/auth";
 import { requestContext } from "../utils/requestContext";
 import { transactionUtil } from "../utils/transaction";
-import { sendEmailVerificationMail, sendPasswordResetMail } from "../utils/email";
+import { sendAccountNoticeMail, sendEmailVerificationMail, sendPasswordResetMail } from "../utils/email";
 import config from "../config";
-import { marketConfig } from "../config/market";
 import { authService } from "./service";
 import { OtpCheckResult, OtpPurpose } from "./enum";
-import { IEmailInput, IEmailVerifyInput, ILoginInput, IPendingVerification, IResetPasswordInput, ISignUpInput } from "./interface";
+import { createCompanyWithOwner } from "./newCompany";
+import { IEmailInput, IEmailVerifyInput, IFirstPasswordInput, ILoginInput, IPendingVerification, IResetPasswordInput, ISignUpInput, IWaysIn } from "./interface";
 import { organizationService } from "../organization/service";
-import { OrganizationCreatedVia, OrganizationStatus } from "../organization/enum";
+import { OrganizationStatus } from "../organization/enum";
 import { userService } from "../user/service";
 import { Role, UserStatus } from "../user/enum";
 import { IFirstStepsInput, IUser } from "../user/interface";
@@ -27,12 +29,12 @@ import { UnverifiedRemovalReason } from "../unverifiedAccount/enum";
 import { authThrottleService } from "../authThrottle/service";
 import { AuthThrottleAction } from "../authThrottle/enum";
 
+const HAS_PASSWORD = "You already have a password. To change it, use \"Forgot password?\" on the sign-in page.";
 const PASSWORD_RESET_SENT = "If an account exists for this email, we have sent a code to reset the password.";
 
 class AuthController {
   public async signUp(req: Request, res: Response) {
     const body: ISignUpInput = req.body;
-    const market = marketConfig.get(body.country)!;
 
     // Independent work side by side (P2-FIX): the per-email limit, the
     // existing account (one read answers both "taken" and "may be taken
@@ -65,62 +67,24 @@ class AuthController {
     const [, user] = await Promise.all([
       counted,
       transactionUtil.run(async (session) => {
-        if (replaceable) await unverifiedAccountService.remove(replaceable, UnverifiedRemovalReason.TakenOver, session);
+        if (replaceable && !(await unverifiedAccountService.remove(replaceable, UnverifiedRemovalReason.TakenOver, session))) throw new AppError(409, "An account with this email already exists. Please sign in instead.");
 
-        const organization = await organizationService.createOrganization(
+        const created = await createCompanyWithOwner(
+          body,
           {
-            name: body.organizationName,
-            country: market.country,
-            currency: body.currency,
-            timezone: body.timezone,
-            locale: market.locale,
-            createdVia: OrganizationCreatedVia.SelfSignup,
-            setup: { startedAt: new Date() },
+            firstName: body.firstName,
+            lastName: body.lastName,
+            email: body.email,
+            passwordHash,
+            status: UserStatus.PendingVerification,
+            emailVerified: false,
+            emailVerificationOtpHash: otpHash,
+            emailVerificationOtpExpiration: expiration,
+            lastOtpSentAt: new Date(),
           },
           session
         );
-
-        return requestContext.runInOrganization(organization._id, async () => {
-          const created = await userService.createUser(
-            {
-              organizationId: organization._id,
-              firstName: body.firstName,
-              lastName: body.lastName,
-              email: body.email,
-              passwordHash,
-              role: Role.OwnerAdmin,
-              status: UserStatus.PendingVerification,
-              emailVerified: false,
-              emailVerificationOtpHash: otpHash,
-              emailVerificationOtpExpiration: expiration,
-              lastOtpSentAt: new Date(),
-            },
-            session
-          );
-
-          await auditEventService.recordMany(
-            [
-              {
-                action: AuditAction.OrganizationCreated,
-                entity: AuditEntity.Organization,
-                entityId: organization._id,
-                actorType: ActorType.User,
-                actorId: created._id,
-                details: { country: organization.country, currency: organization.currency, timezone: organization.timezone },
-              },
-              {
-                action: AuditAction.UserSignedUp,
-                entity: AuditEntity.User,
-                entityId: created._id,
-                actorType: ActorType.User,
-                actorId: created._id,
-              },
-            ],
-            session
-          );
-
-          return created;
-        });
+        return created.user;
       }),
     ]);
 
@@ -399,6 +363,8 @@ class AuthController {
     ]);
 
     authUtil.clearSessionCookies(res, SessionPrincipalType.User);
+    // On a shared computer, the next person mustn't find this one's page.
+    authUtil.clearGoogleCookie(res, CookieName.GoogleFinish);
     return utils.customResponse({
       status: 200,
       res,
@@ -447,6 +413,35 @@ class AuthController {
     const body: IFirstStepsInput = req.body;
     const user = await userService.setFirstSteps(req.userId!, body);
     return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Saved.", data: { user: userService.toPublic(user!) } });
+  }
+
+  public async waysIn(req: CustomRequest, res: Response) {
+    const user = (await userService.findOwnWithPassword(req.userId!))!;
+    const data: IWaysIn = {
+      hasPassword: Boolean(user.passwordHash),
+      google: user.googleJoinedAt ? { email: user.googleEmail!, joinedAt: user.googleJoinedAt } : null,
+      googleOffered: googleSignInService.offered && user.role === Role.OwnerAdmin,
+    };
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Ways to sign in fetched successfully.", data });
+  }
+
+  // The code comes from "request-password-reset", like any reset. This
+  // device and the others stay signed in: nothing old stops being valid.
+  public async firstPassword(req: CustomRequest, res: Response) {
+    const { otp, newPassword }: IFirstPasswordInput = req.body;
+    const user = (await userService.findOwnWithPassword(req.userId!))!;
+    if (user.passwordHash) throw new AppError(409, HAS_PASSWORD);
+
+    const result = await authService.checkOtp(user, otp, OtpPurpose.PasswordReset);
+    if (result !== OtpCheckResult.Valid) throw new AppError(400, authService.otpErrorDescription(result));
+
+    const passwordHash = await authUtil.hashPassword(newPassword);
+    await transactionUtil.run(async (session) => {
+      if (!(await userService.setFirstPassword(user._id, passwordHash, session))) throw new AppError(409, HAS_PASSWORD);
+      await auditEventService.record({ action: AuditAction.UserPasswordSet, entity: AuditEntity.User, entityId: user._id }, session);
+    });
+    sendAccountNoticeMail({ email: user.email, firstName: user.firstName, notice: AccountNotice.FirstPassword, timezone: req.organization!.timezone });
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Password set. You can sign in with it from now on.", data: null });
   }
 
   public async requestPasswordReset(req: Request, res: Response) {
@@ -503,6 +498,7 @@ class AuthController {
           });
         }
 
+        const first = !user.passwordHash;
         // The code proved the email, so an unverified account becomes
         // verified; every other device is signed out.
         await transactionUtil.run(async (session) => {
@@ -510,10 +506,14 @@ class AuthController {
           if (!user.emailVerified) await userService.markEmailVerified(user, session);
           await sessionService.revokeAllForPrincipal(user._id, SessionRevokedReason.PasswordReset, session);
           await auditEventService.record(
-            { action: AuditAction.UserPasswordReset, entity: AuditEntity.User, entityId: user._id },
+            { action: first ? AuditAction.UserPasswordSet : AuditAction.UserPasswordReset, entity: AuditEntity.User, entityId: user._id },
             session
           );
         });
+        if (first) {
+          const organization = await organizationService.findById(user.organizationId);
+          sendAccountNoticeMail({ email: user.email, firstName: user.firstName, notice: AccountNotice.FirstPassword, timezone: organization!.timezone });
+        }
 
         return utils.customResponse({
           status: 200,
@@ -544,6 +544,7 @@ class AuthController {
       auditEventService.record({ action: AuditAction.UserLoggedIn, entity: AuditEntity.User, entityId: user._id }),
     ]);
     authService.setSessionCookies(res, started);
+    authUtil.clearGoogleCookie(res, CookieName.GoogleFinish);
     return this.signedIn(res, user, organization, description);
   }
 

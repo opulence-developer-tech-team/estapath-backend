@@ -1,15 +1,21 @@
 import { OtpCheckResult, UserOtpField } from "./enum";
 import { IPublicOrganization } from "../organization/interface";
-import { IPublicUser, IUser } from "../user/interface";
+import { ICreateUserInput, IPublicUser, IUser } from "../user/interface";
 import { ISession } from "../session/interface";
 import { SessionPrincipalType } from "../session/enum";
 import { ISessionTokens } from "../utils/interface";
 
-export interface ISignUpInput {
+export interface ICompanyInput {
   organizationName: string;
   country: string;
   currency: string;
   timezone: string;
+}
+
+// The first Owner of a company that signs itself up.
+export type INewOwner = Omit<ICreateUserInput, "organizationId" | "role">;
+
+export interface ISignUpInput extends ICompanyInput {
   firstName: string;
   lastName: string;
   email: string;
@@ -29,6 +35,12 @@ export interface IEmailInput {
 export interface ILoginInput {
   email: string;
   password: string;
+}
+
+export interface IFirstPasswordInput {
+  otp: string;
+  newPassword: string;
+  confirmPassword: string;
 }
 
 export interface IResetPasswordInput {
@@ -53,6 +65,13 @@ export interface IIssuedOtp {
 export interface IAuthenticatedPayload {
   user: IPublicUser;
   organization: IPublicOrganization;
+}
+
+// How this person can get in (Settings, Security).
+export interface IWaysIn {
+  hasPassword: boolean;
+  google: { email: string; joinedAt: Date } | null;
+  googleOffered: boolean;
 }
 
 // The user fields holding one kind of emailed code.

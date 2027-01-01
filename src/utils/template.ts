@@ -1,4 +1,5 @@
 import config from "../config";
+import { AccountNotice } from "./enum";
 
 export const BRAND_NAME = config.app.brandName;
 // The brand's green and text colours (docs/design/p3-ui/README.md).
@@ -58,6 +59,36 @@ export const getPasswordResetTemplate = (firstName: string, otp: string, minutes
      <p>The code expires in ${minutes} minutes. If you did not ask for this, ignore this email; your password stays the same.</p>`,
     `Reset your ${BRAND_NAME} password`
   );
+
+// What happened, and what to do if it wasn't you. Never a Google id or email.
+export const ACCOUNT_NOTICES: Record<AccountNotice, { subject: string; happened: string; ifNotYou: string }> = {
+  [AccountNotice.GoogleJoined]: {
+    subject: `Google was joined to your ${BRAND_NAME} account`,
+    happened: `You can now open your ${BRAND_NAME} account with Google.`,
+    ifNotYou: 'choose a new password with "Forgot password?", then take Google off in Settings, Security.',
+  },
+  [AccountNotice.GoogleTakenOff]: {
+    subject: `Google was taken off your ${BRAND_NAME} account`,
+    happened: `Google no longer opens your ${BRAND_NAME} account. Sign in with your email and password.`,
+    ifNotYou: 'choose a new password with "Forgot password?".',
+  },
+  [AccountNotice.FirstPassword]: {
+    subject: `Your ${BRAND_NAME} account has a password now`,
+    happened: `You can now open your ${BRAND_NAME} account with your email and this password.`,
+    ifNotYou: 'choose a new password with "Forgot password?".',
+  },
+};
+
+export const getAccountNoticeTemplate = (firstName: string, notice: AccountNotice, at: Date, timeZone: string) => {
+  const { subject, happened, ifNotYou } = ACCOUNT_NOTICES[notice];
+  const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short", timeZone }).format(at);
+  return getEstapathEmailTemplate(
+    `<p style="font-size:20px;font-weight:600;color:${BRAND_DARK};">Hi ${escapeHtml(firstName)},</p>
+     <p>${happened} This was done on ${when}.</p>
+     <p>If it wasn't you, ${ifNotYou} You can also write to us at ${SUPPORT_EMAIL}.</p>`,
+    subject
+  );
+};
 
 // Every value is escaped, the link too (its "&" must be "&amp;" inside an
 // attribute).

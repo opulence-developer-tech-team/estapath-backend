@@ -18,6 +18,7 @@ import { Sale } from "../sale/entity";
 import { Unit } from "../unit/entity";
 import { User } from "../user/entity";
 import { UserStatus } from "../user/enum";
+import { IUser } from "../user/interface";
 import { utils } from "../utils";
 import { REQUIRED_STEPS, SETUP_DAYS, SETUP_ESTATES, SETUP_ORDER } from "./constants";
 import { SetupStep, SetupStepState } from "./enum";
@@ -34,7 +35,7 @@ const FINISHED: ISetup = { finished: true, steps: [], next: null, allSet: true, 
 // request's organisation (tenant plugin). Reading never writes (correction 10).
 class SetupService {
   // null: a company made before Part 8.2 has no setup.
-  public async read(organization: SetupOrganization, userId: Types.ObjectId): Promise<ISetup | null> {
+  public async read(organization: SetupOrganization, { _id: userId, googleJoinedAt }: Pick<IUser, "_id" | "googleJoinedAt">): Promise<ISetup | null> {
     const { setup } = organization;
     if (!setup) return null;
     if (setup.finishedAt) return FINISHED;
@@ -53,13 +54,15 @@ class SetupService {
       if (estates.length && plotsEver && plansEver) return FINISHED;
     }
 
-    const [estates, payment, imported, colleague, invited, campaign] = await Promise.all([
+    const [estates, payment, imported, colleague, invited, campaign, withoutPassword] = await Promise.all([
       estatesRead,
       Payment.findOne().select("_id").lean(),
       ImportBatch.findOne({ status: ImportBatchStatus.Done }).select("_id").lean(),
       User.findOne({ _id: { $ne: userId }, status: UserStatus.Active }).select("_id").lean(),
       Invitation.findOne({ status: InvitationStatus.Pending, expiresAt: { $gt: new Date() } }).select("_id").lean(),
       Campaign.findOne().select("_id").lean(),
+      // Nobody else can be without one: not asked for them.
+      googleJoinedAt ? User.exists({ _id: userId, passwordHash: { $exists: false } }) : null,
     ]);
     const active = estates.filter((estate) => !estate.isDeleted && estate.status === EstateStatus.Active);
     const ids = active.map((estate) => estate._id);
@@ -109,14 +112,16 @@ class SetupService {
       [SetupStep.SalesAi]: salesAi,
       [SetupStep.Campaign]: after(state(SetupStep.Campaign, Boolean(campaign)), salesAi, [SetupStepState.Done, SetupStepState.Skipped]),
       [SetupStep.ReceiptDetails]: state(SetupStep.ReceiptDetails, Boolean(organization.settings?.address && organization.settings?.registrationNumber)),
+      [SetupStep.Password]: state(SetupStep.Password, false),
       [SetupStep.Import]: state(SetupStep.Import, Boolean(imported)),
     };
 
+    const order = SETUP_ORDER.filter((step) => step !== SetupStep.Password || withoutPassword);
     return {
       finished: false,
-      steps: SETUP_ORDER.map((step) => ({ step, state: states[step] })),
-      next: SETUP_ORDER.find((step) => states[step] === SetupStepState.Open) ?? null,
-      allSet: SETUP_ORDER.every((step) => states[step] === SetupStepState.Done || (states[step] === SetupStepState.Skipped && !REQUIRED_STEPS.includes(step))),
+      steps: order.map((step) => ({ step, state: states[step] })),
+      next: order.find((step) => states[step] === SetupStepState.Open) ?? null,
+      allSet: order.every((step) => states[step] === SetupStepState.Done || (states[step] === SetupStepState.Skipped && !REQUIRED_STEPS.includes(step))),
       estate: estate && { id: String(estate._id), name: estate.name, examplePriceMinor: plot?.priceMinor ?? null },
       firstPayment,
     };

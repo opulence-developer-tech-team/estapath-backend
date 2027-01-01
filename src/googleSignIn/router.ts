@@ -1,6 +1,12 @@
 import { Router } from "express";
 import GeneralMiddleware from "../middleware/general";
+import { publicIdempotencyOnly } from "../middleware/idempotency";
+import { isAuth } from "../middleware/is_auth";
+import { isVerified } from "../middleware/is_verified";
+import { requireRole } from "../middleware/require_role";
+import { Role } from "../user/enum";
 import { utils } from "../utils";
+import { CookieName } from "../utils/enum";
 import { commonValidator } from "../utils/validator";
 import { googleSignInController } from "./controller";
 import { googleSignInValidator } from "./validator";
@@ -34,3 +40,36 @@ GoogleSignInRouter.get("/return", [GeneralMiddleware.AuthRateLimiting, googleSig
  * @access Public (the finishing cookie)
  */
 GoogleSignInRouter.get("/pending", [GeneralMiddleware.AuthRateLimiting, commonValidator.none], utils.wrapAsync(googleSignInController.pending.bind(googleSignInController)));
+
+/**
+ * @route POST /api/v1/auth/google/finish
+ * @desc Finish: the password once and the accounts are joined, or a new company; signs the person in
+ * @access Public (the finishing cookie says who)
+ */
+GoogleSignInRouter.post(
+  "/finish",
+  [GeneralMiddleware.AuthRateLimiting, googleSignInValidator.finish, publicIdempotencyOnly((req) => String(req.cookies?.[CookieName.GoogleFinish] ?? ""))],
+  utils.wrapAsync(googleSignInController.finish.bind(googleSignInController))
+);
+
+/**
+ * @route POST /api/v1/auth/google/join
+ * @desc Settings: join a Google account, after the password; answers with Google's address
+ * @access Private (Owner/Admin, themselves)
+ */
+GoogleSignInRouter.post(
+  "/join",
+  [GeneralMiddleware.AuthRateLimiting, isAuth, isVerified, requireRole(Role.OwnerAdmin), googleSignInValidator.password],
+  utils.wrapAsync(googleSignInController.join.bind(googleSignInController))
+);
+
+/**
+ * @route POST /api/v1/auth/google/take-off
+ * @desc Settings: take the Google account off, after the password
+ * @access Private (Owner/Admin, themselves)
+ */
+GoogleSignInRouter.post(
+  "/take-off",
+  [GeneralMiddleware.AuthRateLimiting, isAuth, isVerified, requireRole(Role.OwnerAdmin), googleSignInValidator.password],
+  utils.wrapAsync(googleSignInController.takeOff.bind(googleSignInController))
+);

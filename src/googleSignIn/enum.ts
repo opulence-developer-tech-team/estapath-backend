@@ -15,6 +15,8 @@ export enum GooglePage {
   Password = "password",
   // Row 10c.
   OtherGoogleAccount = "other_google_account",
+  // Row 10b, joining from Settings.
+  TakenByAnother = "taken_by_another",
   // Row 4.
   NotConfirmed = "not_confirmed",
   // Row 5.

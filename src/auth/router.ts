@@ -99,6 +99,20 @@ AuthRouter.post(
 AuthRouter.get("/me", [isAuth, isVerified, commonValidator.none], utils.wrapAsync(authController.me.bind(authController)));
 
 /**
+ * @route GET /api/v1/auth/me/ways-in
+ * @desc How the signed-in person can get in: a password, a Google account
+ * @access Private (yourself only)
+ */
+AuthRouter.get("/me/ways-in", [isAuth, isVerified, commonValidator.none], utils.wrapAsync(authController.waysIn.bind(authController)));
+
+/**
+ * @route POST /api/v1/auth/password
+ * @desc The first password of somebody who came by Google, with the emailed code
+ * @access Private (yourself only)
+ */
+AuthRouter.post("/password", [GeneralMiddleware.AuthRateLimiting, isAuth, isVerified, authValidator.firstPassword], utils.wrapAsync(authController.firstPassword.bind(authController)));
+
+/**
  * @route PATCH /api/v1/auth/me/first-steps
  * @desc Hide the setup checklist on your own Home, or show it again
  * @access Private (yourself only)

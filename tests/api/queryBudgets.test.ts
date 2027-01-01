@@ -17,7 +17,7 @@ import { fakeProvider } from "../../src/llm/provider";
 import { LlmError } from "../../src/llm/interface";
 import { AiErrorCode } from "../../src/llm/enum";
 import { withoutGoogle, withTestGoogle } from "../helpers/google";
-import { inviteSalesRep, newAgent, signUpVerified } from "../helpers/api";
+import { inviteSalesRep, latestEmail, newAgent, PASSWORD, signUpVerified, uniqueEmail } from "../helpers/api";
 
 // Part B (11 December): a query budget per API endpoint used by the main
 // screens and the money actions. Each database round trip costs the
@@ -81,6 +81,17 @@ const BUDGET: Record<string, number> = {
   "GET /auth/google/return": 6,
   "GET /auth/google/return (to a page)": 4,
   "GET /auth/google/pending": 1,
+  // The key's two, the page, who it is now (two reads), then one transaction:
+  // everything checked again, the company and its Owner, signed in.
+  "POST /auth/google/finish (a new company)": 12,
+  "POST /auth/google/finish (the password once)": 13,
+  "POST /auth/google/join": 4,
+  "GET /auth/google/return (joining)": 5,
+  "POST /auth/google/take-off": 6,
+  "GET /auth/me/ways-in": 2,
+  "POST /auth/password": 6,
+  // One read more than GET /setup, only for somebody who came by Google.
+  "GET /setup (came by Google)": 13,
   "GET /buyers": 4,
   // 2 → 3, 28 December 2026 (7b.2, 17 §A2): the receipts this buyer holds
   // that are no longer true, read beside the names.
@@ -717,6 +728,25 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /auth/google/pending", "get", "/api/v1/auth/google/pending");
     await mongoose.connection.db!.collection("users").updateOne({ email: fresh.email }, { $set: { googleSub: "budget" } });
     await call("GET /auth/google/return", "get", back(google.approve(await there(), { email: fresh.email, sub: "budget" })), undefined, 303);
+    // Joining, from Settings and on the finishing page, and the first password.
+    owner = fresh.agent;
+    await mongoose.connection.db!.collection("users").updateOne({ email: fresh.email }, { $unset: { googleSub: "" } });
+    const joining = (await call("POST /auth/google/join", "post", "/api/v1/auth/google/join", { password: PASSWORD }, 200)).url as string;
+    await call("GET /auth/google/return (joining)", "get", back(google.approve(joining, { email: fresh.email, sub: "budget" })), undefined, 303);
+    await call("GET /auth/me/ways-in", "get", "/api/v1/auth/me/ways-in");
+    await call("POST /auth/google/take-off", "post", "/api/v1/auth/google/take-off", { password: PASSWORD }, 200);
+    await call("GET /auth/google/return (to a page)", "get", back(google.approve(await there(), { email: fresh.email, sub: "budget" })), undefined, 303);
+    await call("POST /auth/google/finish (the password once)", "post", "/api/v1/auth/google/finish", { password: PASSWORD }, 200);
+    owner = newAgent();
+    const byGoogle = uniqueEmail("budget-google");
+    await call("GET /auth/google/return (to a page)", "get", back(google.approve(await there(), { email: byGoogle, firstName: "Ada", lastName: "Obi" })), undefined, 303);
+    await call("POST /auth/google/finish (a new company)", "post", "/api/v1/auth/google/finish", { organizationName: "By Google", country: "NG", currency: "NGN", timezone: "Africa/Lagos" }, 200);
+    const { estate: theirFirst } = await call("POST /estates", "post", "/api/v1/estates", { name: "Their First" });
+    await call("POST /units", "post", "/api/v1/units", { estateId: theirFirst.id, label: "A-1", type: "plot", size: { value: 500, unit: "sqm" }, priceMinor: 10 * M });
+    await call("GET /setup (came by Google)", "get", "/api/v1/setup");
+    await owner.post("/api/v1/auth/request-password-reset").send({ email: byGoogle });
+    const otp = (await latestEmail(byGoogle))!.code;
+    await call("POST /auth/password", "post", "/api/v1/auth/password", { otp, newPassword: PASSWORD, confirmPassword: PASSWORD }, 200);
     await withoutGoogle(google);
     owner = settled;
 

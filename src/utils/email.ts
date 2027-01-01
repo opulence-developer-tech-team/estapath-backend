@@ -2,8 +2,8 @@ import nodemailer, { Transporter } from "nodemailer";
 import config from "../config";
 import Logging from "./loggin";
 import { MailTransport } from "./enum";
-import { IInvitationEmailInput, IOtpEmailInput, IOutboxEmail, ISendEmail } from "./interface";
-import { BRAND_NAME, emailToText, getEmailVerificationTemplate, getInvitationTemplate, getPasswordResetTemplate } from "./template";
+import { IAccountNoticeInput, IInvitationEmailInput, IOtpEmailInput, IOutboxEmail, ISendEmail } from "./interface";
+import { ACCOUNT_NOTICES, BRAND_NAME, emailToText, getAccountNoticeTemplate, getEmailVerificationTemplate, getInvitationTemplate, getPasswordResetTemplate } from "./template";
 
 const { gmailUser, gmailPass, from, zeptomailApiKey, resendApiKey } = config.mail;
 
@@ -156,4 +156,12 @@ export const sendInvitationMail = (input: IInvitationEmailInput) =>
       input.acceptUrl,
       input.expiresInDays
     ),
+  });
+
+// What just happened to the person's own account, to that account's address.
+export const sendAccountNoticeMail = ({ email, firstName, notice, timezone }: IAccountNoticeInput) =>
+  sendQuietly({
+    receiverEmail: email,
+    subject: ACCOUNT_NOTICES[notice].subject,
+    emailTemplate: getAccountNoticeTemplate(firstName, notice, new Date(), timezone),
   });

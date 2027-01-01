@@ -13,6 +13,7 @@ export const SETUP_ORDER = [
   SetupStep.SalesAi,
   SetupStep.Campaign,
   SetupStep.ReceiptDetails,
+  SetupStep.Password,
   SetupStep.Import,
 ];
 export const REQUIRED_STEPS = [SetupStep.Company, SetupStep.Estate, SetupStep.Units, SetupStep.Plan];

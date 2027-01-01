@@ -1,6 +1,7 @@
 import { Document, Types } from "mongoose";
 import { GooglePage, GoogleSignInStage } from "./enum";
-import { IUser } from "../user/interface";
+import { IUser, IUserWithOrganization } from "../user/interface";
+import { ICompanyInput, IStartedSession } from "../auth/interface";
 import { IOrganization } from "../organization/interface";
 
 export interface IGoogleSignIn extends Document {
@@ -20,7 +21,13 @@ export interface IGoogleSignIn extends Document {
   firstName?: string;
   lastName?: string;
   companyName?: string;
+  joinUserId?: Types.ObjectId;
+  joinSessionId?: Types.ObjectId;
+  // A finishing page of somebody who was joining from Settings.
+  joining?: boolean;
   usedAt?: Date;
+  finishedUserId?: Types.ObjectId;
+  finishedSessionId?: Types.ObjectId;
   expiresAt: Date;
   createdAt: Date;
 }
@@ -55,6 +62,29 @@ export interface IGoogleDecision {
   page?: GooglePage;
   signIn?: { user: IUser; organization: IOrganization };
   companyName?: string;
+  // The sign-up with this email that nobody finished (row 9).
+  unfinished?: IUser;
+  // Whose password is asked for (row 2).
+  account?: IUserWithOrganization;
+}
+
+// POST /auth/google/finish: the password once, or a company.
+export interface IFinishCompanyInput extends ICompanyInput {
+  firstName?: string;
+  lastName?: string;
+}
+export interface IGoogleFinishInput extends Partial<IFinishCompanyInput> {
+  password?: string;
+}
+export interface IPasswordInput {
+  password: string;
+}
+
+// In; or finished before (the answer was lost); or no longer what the page said.
+export interface IGoogleFinished {
+  in?: IUserWithOrganization & { organization: IOrganization; started: IStartedSession };
+  again?: boolean;
+  changed?: IGoogleDecision;
 }
 
 // GET /auth/google/pending.
@@ -62,6 +92,9 @@ export interface IGooglePending {
   page: GooglePage;
   email?: string;
   companyName?: string;
+  // The page asked for before Google; always a path of our own app.
+  returnTo?: string;
+  joining?: boolean;
   askFirstName?: boolean;
   askLastName?: boolean;
 }

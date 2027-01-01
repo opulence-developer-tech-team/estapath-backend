@@ -126,6 +126,13 @@ export enum LogFormat {
   Pretty = "pretty",
 }
 
+// The short emails about somebody's own account (19 §D6, correction 5).
+export enum AccountNotice {
+  GoogleJoined = "google_joined",
+  GoogleTakenOff = "google_taken_off",
+  FirstPassword = "first_password",
+}
+
 export enum MailTransport {
   // Printed to the console (development without SMTP).
   Log = "log",

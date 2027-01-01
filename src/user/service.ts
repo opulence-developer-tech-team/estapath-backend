@@ -84,10 +84,10 @@ class UserService {
 
   // Whoever has this Google account, and whoever has this email: one person
   // or two (19 §D4). Each side has its own index.
-  public async findForGoogle(googleSub: string, email: string): Promise<IUserWithOrganization[]> {
-    const rows = await User.aggregate<IJoinedUserRow>([{ $match: { $or: [{ googleSub }, { email }] } }, { $limit: 2 }, hidden(["googleSub"]), withOrganization]).option({
-      unscoped: UnscopedReason.GoogleSignIn,
-    });
+  public async findForGoogle(googleSub: string, email: string, session?: ClientSession): Promise<IUserWithOrganization[]> {
+    const rows = await User.aggregate<IJoinedUserRow>([{ $match: { $or: [{ googleSub }, { email }] } }, { $limit: 2 }, hidden(["googleSub", "passwordHash"]), withOrganization])
+      .option({ unscoped: UnscopedReason.GoogleSignIn })
+      .session(session ?? null);
     return rows.map(hydrateJoined);
   }
 
@@ -96,7 +96,7 @@ class UserService {
   }
 
   public async findForPasswordReset(email: string) {
-    return User.findOne({ email }).select(OTP_FIELDS).setOptions({ unscoped: UnscopedReason.PasswordResetLookup });
+    return User.findOne({ email }).select(`+passwordHash ${OTP_FIELDS}`).setOptions({ unscoped: UnscopedReason.PasswordResetLookup });
   }
 
   // Unverified sign-ups older than the cut-off, across organisations (daily job).
@@ -164,9 +164,11 @@ class UserService {
     return new Map(users.map((user) => [String(user._id), `${user.firstName} ${user.lastName}`.trim()]));
   }
 
-  // Scoped: removes one person from the organisation in the context.
-  public async deleteUser(id: Types.ObjectId, session: ClientSession) {
-    await User.deleteOne({ _id: id }, { session });
+  // Scoped: removes a sign-up nobody finished. The condition is in the same
+  // step: one that was verified a moment ago stays (19 §D2).
+  public async deleteUnfinished(id: Types.ObjectId, session: ClientSession): Promise<boolean> {
+    const { deletedCount } = await User.deleteOne({ _id: id, status: UserStatus.PendingVerification, emailVerified: false }, { session });
+    return deletedCount === 1;
   }
 
   public async countUsers(session?: ClientSession) {
@@ -190,6 +192,33 @@ class UserService {
     await user.save({ session });
     if (takesGoogleOff) await this.takeGoogleOff(user, session);
     return takesGoogleOff;
+  }
+
+  // An active Owner who has no Google account yet, or null. Somebody else
+  // having this Google account is refused by the database (a duplicate key).
+  public async joinGoogle(id: Types.ObjectId, { sub, email }: { sub: string; email: string }, session: ClientSession, only: { passwordHash?: string; lastLoginAt?: Date } = {}) {
+    const { passwordHash, lastLoginAt } = only;
+    return User.findOneAndUpdate(
+      { _id: id, role: Role.OwnerAdmin, status: UserStatus.Active, emailVerified: true, googleSub: { $exists: false }, ...(passwordHash && { passwordHash }) },
+      { $set: { googleSub: sub, googleEmail: email, googleJoinedAt: new Date(), ...(lastLoginAt && { lastLoginAt }) } },
+      { returnDocument: "after", session }
+    );
+  }
+
+  // The signed-in person with their password's hash, which no other read of
+  // them has.
+  public async findOwnWithPassword(id: Types.ObjectId) {
+    return User.findById(id).select(`+passwordHash ${OTP_FIELDS}`);
+  }
+
+  // The first password of somebody who came by Google. Only the first: null
+  // when there is one by now.
+  public async setFirstPassword(id: Types.ObjectId, passwordHash: string, session: ClientSession) {
+    return User.findOneAndUpdate(
+      { _id: id, passwordHash: { $exists: false } },
+      { $set: { passwordHash }, $unset: { passwordResetOtpHash: 1, passwordResetOtpExpiration: 1 } },
+      { returnDocument: "after", session }
+    );
   }
 
   public async takeGoogleOff(user: IUser, session: ClientSession) {

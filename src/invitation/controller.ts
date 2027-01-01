@@ -22,6 +22,8 @@ import { SessionPrincipalType } from "../session/enum";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
 
+// Opened by somebody who already has their own company (19 §D4, row 8).
+const cantBeUsed = (organizationName = "the company") => `This email already has its own Estapath account, so the invitation can't be used. Ask ${organizationName} to invite another email.`;
 const EMAIL_TAKEN = "This email already has an Estapath account.";
 const LINK_UNUSABLE = "This invitation link has expired or was already used. Ask your organisation's owner for a new one.";
 
@@ -145,7 +147,9 @@ class InvitationController {
       throw new AppError(410, LINK_UNUSABLE);
     }
 
-    const organization = await organizationService.findById(invitation.organizationId);
+    // Only the link's holder reads this, and the link came to that email.
+    const [organization, taken] = await Promise.all([organizationService.findById(invitation.organizationId), accepted ? false : userService.emailExists(invitation.email)]);
+    if (taken) throw new AppError(409, cantBeUsed(organization?.name));
     const data: IInvitationPreview = {
       email: invitation.email,
       firstName: invitation.firstName,
@@ -187,7 +191,7 @@ class InvitationController {
         // Checked again inside the transaction; the unique index on
         // User.email is the final guard.
         if (await userService.emailExists(invitation.email, session)) {
-          throw new AppError(409, EMAIL_TAKEN);
+          throw new AppError(409, cantBeUsed(organization.name));
         }
 
         const created = await userService.createUser(

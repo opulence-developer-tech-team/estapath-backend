@@ -236,7 +236,8 @@ Sources, all read 1 January 2027: Google's [OpenID Connect](https://developers.g
 
 - **The cookie:** `HttpOnly`, `Secure` in production, path `/api/v1/auth/google`, 10 minutes, **`SameSite=Lax`**. The return is an ordinary page opening that comes from Google's site. `Strict` would hold the cookie back and nobody could ever come back; `None` would send it with any site's requests. `Lax` sends it exactly here.
 - **A person may take longer than 10 minutes (correction 3).** On the return the start is used up, its cookie is cleared, and a **new** handle is made: its own cookie, `estapath_google_finish`, `HttpOnly`, the same path, 30 minutes, with only its fingerprint in the database. The old handle opens nothing from then on.
-- **Everything is checked again in the transaction that finishes (correction 3).** Between the return and the finish the email's account may have been verified, invited, deactivated or joined to somebody else. The finish decides from what is true at that moment, never from what the return saw. In row 9 only an account that is **still** unfinished then is removed; the removal names that condition in the same database step.
+- **Everything is checked again in the transaction that finishes (correction 3).** Between the return and the finish the email's account may have been verified, invited, deactivated or joined to somebody else. The finish decides from what is true at that moment, never from what the return saw. In row 9 only an account that is **still** unfinished then is removed; the removal names that condition in the same database step, and so does the daily clean-up of unfinished sign-ups. When something did change, the API answers 409 and the page reads what to show again.
+- **The answer to finishing is lost:** the same finish sent again signs the person in, without a second company, but only while the session it made is still live. Once they have signed out, the old cookie opens nothing. Signing in another way, and signing out, clear it too, so the next person at a shared computer never finds it (slice 6).
 - **Nobody can choose where the person lands.** The page asked for is checked when the sign-in *starts* (a path of our own app, the rules we have today, now in the API too), and kept in the database. The return reads `code`, `state`, `iss` and `error`, and nothing else from its address. **Test:** every trick address of today's list, at the start and on the return, ends on Home.
 - **The start carries no `Idempotency-Key`:** it saves nothing of a company, like signing in. Pressed twice, the newest start counts.
 - Google's answer never reaches a page: the code stays on the API's address, which answers with a move and `Referrer-Policy: no-referrer`. The request log already drops what follows "?".
@@ -268,7 +269,7 @@ Our record of the start is used up before the exchange, in one database step, so
 | | Who comes back | What they see | What is saved | Test |
 | --- | --- | --- | --- | --- |
 | 1 | **A new person** | "One thing Google can't tell us": company name, country; currency and time zone in one line with "Change" | Company, and its Owner with `sub`, a verified email, no password. Signed in, into setup | D4-1 new person: two fields, no code by email; also with no name, one name, and a very long one (correction 4) |
-| 2 | **An Owner with a password** | "Sign in with your password once". "Forgot your password?" works there | After the right password: `sub` joined, a line in the activity log. Wrong: nothing, and it counts as a failed password | D4-2 not signed in before the password; joined after; wrong password joins nothing |
+| 2 | **An Owner with a password** | "You already have an Estapath account. Sign in with your password once; after that, Google opens it." "Forgot your password?" works there | After the right password: `sub` joined, a line in the activity log. Wrong: nothing, and it counts as a failed password | D4-2 not signed in before the password; joined after; wrong password joins nothing |
 | 3 | **An Owner already joined** | Their Home, or the page they asked for | A session | D4-3 |
 | 4 | **An email Google hasn't verified** | "Google hasn't confirmed this email yet. Confirm it with Google, or use your email and password here." | Nothing. **The same words whether or not the email has an account** | D4-4 |
 | 5 | **A sales rep** | "Google is for Owners and Admins. Sign in with your email and password." | Nothing | D4-5 |
@@ -308,7 +309,7 @@ Our record of the start is used up before the exchange, in one database step, so
 - **So setting a password is a recommended step in the checklist, as you suggested.** It costs the first hour nothing.
 - **In Settings, Security, "Sign in with Google":** shows which Google account is joined.
   - **Join:** asks for the password again, then goes to Google. Somebody at an unlocked phone can't join their own.
-  - **Take off:** asks for the password. Without one: "Set a password first", with the emailed code. So it can't leave an Owner with no way in.
+  - **Take off:** asks for the password. Without one there is no button, but "To take it off, set a password first", with the emailed code above it. So it can't leave an Owner with no way in.
   - Both write a line in the activity log: who, and when. Never the Google id.
 - **An email each time (correction 5).** Joining Google, taking it off, and setting a first password each send a short email to the account's own address: what happened, when, and what to do if it wasn't you. No Google id in it.
 - **From the phone's home screen (correction 5).** Estapath can be added to a home screen. Going to Google and back from there **isn't proved by our tests**. It is on the real-phone list of Part 8.3 ([18](18-ready-for-real-companies-design.md)).
@@ -465,7 +466,7 @@ One real person at a desk, timed by you: [timing-one-real-person.md](../launch/t
 | `users` | `googleSub`, `googleEmail`, `googleJoinedAt`; `tourWaiting`; `checklistHiddenAt` | `googleSub` is never sent to a browser and never logged |
 | `users` | `signUpBrowserHash`; `signUpAgain { passwordHash, at }`; `accountNoticeSentAt` | Corrections 1 and 2 (D9). None is ever sent to a browser |
 | `users` | `passwordHash` no longer required | A person without one gets the same "Email or password is incorrect", in the same time |
-| **`googlesignins`** (new collection) | Fingerprint of the handle, `state`, `nonce`, PKCE secret, what it is for, the page asked for, `usedAt`, `expiresAt`; after the return, the proved `sub`, email and name while the person finishes | Never an organisation's record: it exists before one is known. Gone after 10 minutes, 30 when the person is finishing |
+| **`googlesignins`** (new collection) | Fingerprint of the handle, `state`, `nonce`, PKCE secret, what it is for, the page asked for, `usedAt`, `expiresAt`; after the return, the proved `sub`, email and name while the person finishes. Slice 6 adds who is joining from Settings and from which session, and who a finish signed in and with which session, so a lost answer can be given again | Never an organisation's record: it exists before one is known. Gone after 10 minutes, 30 when the person is finishing |
 
 **The corrections add fields, but no collection and no index:** the counts below stay as they were.
 
@@ -490,7 +491,7 @@ Every create route needs an `Idempotency-Key`. Every signed-in route is tested f
 
 | Route | Who | Limits | Most round trips |
 | --- | --- | --- | --- |
-| `GET /setup` | Owner/Admin | Writes nothing (correction 10) | 12 (was 10, correction 9) |
+| `GET /setup` | Owner/Admin | Writes nothing (correction 10) | 12 (was 10, correction 9); 13 for somebody who came by Google, who may need the step "Set a password" |
 | `PATCH /setup` (skip, un-skip, close) | Owner/Admin | Known steps only; a required step can't be skipped | 3 |
 | `POST /units/many` | Owner/Admin | 1 to 500 plots, sent as one list (the 10 groups are only on the screen); the estate must be active | 8, for 1 or 500 (measured; the design said 9) |
 | `PATCH /units/prices` (correction 7) | Owner/Admin | 1 to 500 plots of one estate; one price; each with the version seen | 8, for 1 or 500 |
@@ -498,12 +499,13 @@ Every create route needs an `Idempotency-Key`. Every signed-in route is tested f
 | `GET /platform-admin/organizations/:id/first-hour` | Platform staff | Dates only | 6 |
 | `GET /auth/google` (added in slice 5) | Anyone. Says only whether the button is offered; the web server keeps the answer a minute, so sign-in never waits for it | The general limit | 0 |
 | `POST /auth/google/start` | Anyone | The sign-in limit | 1 |
-| `POST /auth/google/join` (slice 6) | Signed-in Owner, with the password. Its own route: one route for a stranger and for a signed-in person was a risk for nothing | The sign-in limit | Set in slice 6 |
-| `GET /auth/google/return` | Anyone, with the cookie | The sign-in limit | 6 |
+| `POST /auth/google/join` (slice 6) | Signed-in Owner, with the password. Its own route: one route for a stranger and for a signed-in person was a risk for nothing | The sign-in limit; 10 wrong passwords lock | 4 |
+| `GET /auth/google/return` | Anyone, with the cookie | The sign-in limit | 6 signed in, 4 to a page, 5 when joining |
 | `GET /auth/google/pending` (correction 3) | The same browser | The sign-in limit; never kept by the browser | 1 |
-| `POST /auth/google/finish` (new company, or password once) | The same browser | The sign-in limit; 10 wrong passwords lock | 10 |
-| `DELETE /auth/google` | Signed-in Owner, with the password | – | 5 |
-| `POST /auth/password` (the first one, by emailed code) | Signed-in person without one | 5 tries a code | 5 |
+| `POST /auth/google/finish` (new company, or password once) | The same browser | The sign-in limit; 10 wrong passwords lock | 12 a new company, 13 the password once (the design said 10: it forgot the two of the `Idempotency-Key`, and who the person is now is read before the transaction and again in it) |
+| `POST /auth/google/take-off` (the design said `DELETE /auth/google`; some proxies drop what a DELETE carries, and the password would be lost) | Signed-in Owner, with the password | 10 wrong passwords lock | 6 |
+| `GET /auth/me/ways-in` (slice 6): a password or not, and which Google email | Yourself only | – | 2 |
+| `POST /auth/password` (the first one, by emailed code) | Signed-in person without one | 5 tries a code | 6 |
 
 **Changed by corrections 1 and 2:** `POST /auth/sign-up`, `verify-email`, `resend-otp`, `login` and `reset-password`. If one needs more round trips than its budget today, the reason is written beside the number in `queryBudgets.test.ts` and listed in the report.
 

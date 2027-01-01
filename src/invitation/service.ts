@@ -42,13 +42,15 @@ class InvitationService {
 
   // The newest invitation waiting for this email, in any organisation, with
   // that organisation's name: only for somebody Google proved has the email.
-  public async findWaitingForEmail(email: string): Promise<{ companyName: string } | null> {
+  public async findWaitingForEmail(email: string, session?: ClientSession): Promise<{ companyName: string } | null> {
     const [row] = await Invitation.aggregate<{ organizationRows: { name: string }[] }>([
       { $match: { email, status: InvitationStatus.Pending, expiresAt: { $gt: new Date() } } },
       { $sort: { createdAt: -1 } },
       { $limit: 1 },
       { $lookup: { from: Organization.collection.collectionName, localField: "organizationId", foreignField: "_id", as: "organizationRows" } },
-    ]).option({ unscoped: UnscopedReason.GoogleSignIn });
+    ])
+      .option({ unscoped: UnscopedReason.GoogleSignIn })
+      .session(session ?? null);
     return row?.organizationRows[0] ? { companyName: row.organizationRows[0].name } : null;
   }
 

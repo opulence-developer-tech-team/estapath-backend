@@ -1,24 +1,33 @@
 import { Request, Response } from "express";
+import { Types } from "mongoose";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
+import { passwordConfirmed } from "../auth/password";
 import { authService } from "../auth/service";
 import config from "../config";
-import { SessionPrincipalType } from "../session/enum";
+import { organizationService } from "../organization/service";
+import { IUserWithOrganization } from "../user/interface";
 import { userService } from "../user/service";
 import { utils } from "../utils";
 import { authUtil } from "../utils/auth";
-import { ActorType, CookieName, MessageResponse, RequestSource } from "../utils/enum";
+import { AccountNotice, CookieName, MessageResponse, RequestSource } from "../utils/enum";
+import { sendAccountNoticeMail } from "../utils/email";
 import { AppError } from "../utils/error";
+import { CustomRequest } from "../utils/interface";
 import Logging from "../utils/loggin";
-import { requestContext } from "../utils/requestContext";
+import { transactionUtil } from "../utils/transaction";
 import { googleClient } from "./client";
 import { GOOGLE_ISSUERS, GOOGLE_LIMITS, GOOGLE_PATHS } from "./constants";
 import { GooglePage, GoogleRefusal } from "./enum";
 import { GoogleNoAnswerError, GoogleRefusedError } from "./error";
-import { IGooglePerson, IGoogleReturnQuery, IGoogleSignIn, IGoogleStartInput } from "./interface";
+import { googleFinishService } from "./finish";
+import { IFinishCompanyInput, IGoogleFinished, IGoogleFinishInput, IGooglePerson, IGoogleReturnQuery, IGoogleSignIn, IGoogleStartInput, IPasswordInput } from "./interface";
 import { googleSignInService } from "./service";
 
 const NO_ANSWER = "Google isn't answering. Use your email and password, or try again.";
+const NOT_OFFERED = "Signing in with Google isn't available here. Use your email and password.";
+const SET_A_PASSWORD = "Set a password first, so you can still get in without Google.";
+const SECURITY_PAGE = "/settings/security";
 const MINUTE_MS = 60_000;
 
 class GoogleSignInController {
@@ -28,10 +37,14 @@ class GoogleSignInController {
   }
 
   public async start(req: Request, res: Response) {
-    if (!googleSignInService.offered) throw new AppError(404, "Signing in with Google isn't available here. Use your email and password.");
     const { redirectTo }: IGoogleStartInput = req.body;
+    return this.toGoogle(res, redirectTo);
+  }
+
+  private async toGoogle(res: Response, redirectTo?: string, joining?: { userId: Types.ObjectId; sessionId: Types.ObjectId }) {
+    if (!googleSignInService.offered) throw new AppError(404, NOT_OFFERED);
     try {
-      const { handle, url } = await googleSignInService.start(redirectTo);
+      const { handle, url } = await googleSignInService.start(redirectTo, joining);
       authUtil.setGoogleCookie(res, CookieName.GoogleStart, handle, GOOGLE_LIMITS.startMinutes * MINUTE_MS);
       return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Go on with Google.", data: { url } });
     } catch (error) {
@@ -72,24 +85,83 @@ class GoogleSignInController {
       return this.toPage(res, GooglePage.NoAnswer, started);
     }
 
+    if (started.joinUserId) {
+      const joined = await googleFinishService.joinFromSettings(started, person);
+      if (typeof joined === "string") return this.toPage(res, joined, started);
+      this.tellJoined(joined);
+      return this.toApp(res, started.returnTo);
+    }
+
     const { page, companyName, signIn } = await googleSignInService.decide(person);
     if (!signIn) return this.toPage(res, page!, started, person, companyName);
 
-    const { user } = signIn;
-    await requestContext.runInOrganization(
-      user.organizationId,
-      async () => {
-        const [session] = await Promise.all([
-          authService.createSession(req, SessionPrincipalType.User, user._id, user.organizationId),
-          userService.recordLogin(user),
-          auditEventService.record({ action: AuditAction.UserLoggedIn, entity: AuditEntity.User, entityId: user._id }),
-        ]);
-        authService.setSessionCookies(res, session);
-      },
-      { actorType: ActorType.User, actorId: user._id }
-    );
-    authUtil.clearGoogleCookie(res, CookieName.GoogleFinish);
+    // Their Google email may have changed; ours stays (row 10a).
+    signIn.user.googleEmail = person.email;
+    const { started: session } = (await googleFinishService.signIn(req, signIn))!;
+    authService.setSessionCookies(res, session);
     return this.toApp(res, started.returnTo);
+  }
+
+  /**
+   * The finishing page's answer: the password once (row 2), or a company
+   * (rows 1, 8 and 9). Who it is comes from the cookie's record, never from
+   * what was sent.
+   */
+  public async finish(req: Request, res: Response) {
+    const body: IGoogleFinishInput = req.body;
+    const handle = req.cookies?.[CookieName.GoogleFinish];
+    const record = typeof handle === "string" ? await googleSignInService.findFinishing(handle) : null;
+    if (!record?.sub || !record.email) throw new AppError(409, "Start again from this browser.", MessageResponse.Conflict);
+
+    let finished: IGoogleFinished = { again: true };
+    if (!record.finishedUserId) {
+      if (body.password !== undefined) {
+        const person = googleFinishService.personOf(record);
+        const decision = await googleSignInService.decide(person);
+        if (decision.page === GooglePage.Password) {
+          const { user } = decision.account!;
+          if (!(await passwordConfirmed(res, user.email, body.password, user.passwordHash))) return;
+          finished = await googleFinishService.join(req, record, user);
+          if (finished.in) this.tellJoined(finished.in);
+        } else finished = { changed: decision };
+      } else finished = await googleFinishService.newCompany(req, record, body as IFinishCompanyInput);
+    }
+
+    // Finished before, or joined meanwhile in another tab: in.
+    const signedIn = finished.in ?? (finished.again ? await googleFinishService.again(req, record) : finished.changed?.signIn ? await googleFinishService.signIn(req, finished.changed.signIn) : null);
+    if (signedIn) {
+      authService.setSessionCookies(res, signedIn.started);
+      const data = { user: userService.toPublic(signedIn.user), organization: organizationService.toPublic(signedIn.organization!) };
+      return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Welcome to Estapath!", data });
+    }
+    if (finished.changed?.page) await googleSignInService.changePage(record, finished.changed);
+    throw new AppError(409, "Something changed while you were finishing.", MessageResponse.Conflict);
+  }
+
+  // Settings, Security: the password again, then Google. Somebody at an
+  // unlocked phone can't join their own account.
+  public async join(req: CustomRequest, res: Response) {
+    const { password }: IPasswordInput = req.body;
+    const user = (await userService.findOwnWithPassword(req.userId!))!;
+    if (user.googleJoinedAt) throw new AppError(409, "A Google account is joined already. Take it off first.");
+    if (!user.passwordHash) throw new AppError(409, SET_A_PASSWORD);
+    if (!(await passwordConfirmed(res, user.email, password, user.passwordHash))) return;
+    return this.toGoogle(res, SECURITY_PAGE, { userId: user._id, sessionId: req.sessionId! });
+  }
+
+  public async takeOff(req: CustomRequest, res: Response) {
+    const { password }: IPasswordInput = req.body;
+    const user = (await userService.findOwnWithPassword(req.userId!))!;
+    if (!user.googleJoinedAt) throw new AppError(409, "No Google account is joined.");
+    // Otherwise they would be left with no way in.
+    if (!user.passwordHash) throw new AppError(409, SET_A_PASSWORD);
+    if (!(await passwordConfirmed(res, user.email, password, user.passwordHash))) return;
+    await transactionUtil.run(async (session) => {
+      await userService.takeGoogleOff(user, session);
+      await auditEventService.record({ action: AuditAction.UserGoogleTakenOff, entity: AuditEntity.User, entityId: user._id }, session);
+    });
+    sendAccountNoticeMail({ email: user.email, firstName: user.firstName, notice: AccountNotice.GoogleTakenOff, timezone: req.organization!.timezone });
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Google is off. Sign in with your password.", data: null });
   }
 
   // What the finishing page must show. Never kept by the browser.
@@ -101,6 +173,10 @@ class GoogleSignInController {
   }
 
   // ── helpers ──
+
+  private tellJoined({ user, organization }: IUserWithOrganization) {
+    sendAccountNoticeMail({ email: user.email, firstName: user.firstName, notice: AccountNotice.GoogleJoined, timezone: organization!.timezone });
+  }
 
   private refused(res: Response, started: IGoogleSignIn, refusal: GoogleRefusal) {
     Logging.warn(`Google's answer was refused: ${refusal}`);

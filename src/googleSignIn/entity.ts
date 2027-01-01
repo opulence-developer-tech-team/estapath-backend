@@ -21,7 +21,15 @@ const googleSignInSchema = new Schema<IGoogleSignIn>(
     firstName: { type: String, maxlength: GOOGLE_LIMITS.name },
     lastName: { type: String, maxlength: GOOGLE_LIMITS.name },
     companyName: { type: String, maxlength: 120 },
+    // Joining from Settings: who, and the sign-in they started it from.
+    joinUserId: { type: Schema.Types.ObjectId, ref: "User" },
+    joinSessionId: { type: Schema.Types.ObjectId, ref: "Session" },
+    joining: { type: Boolean },
     usedAt: { type: Date },
+    // Finished, and as whom: the same finish sent again signs them in again, while
+    // that sign-in is still live: signing out closes this door too.
+    finishedUserId: { type: Schema.Types.ObjectId, ref: "User" },
+    finishedSessionId: { type: Schema.Types.ObjectId, ref: "Session" },
     expiresAt: { type: Date, required: true },
   },
   { timestamps: { createdAt: true, updatedAt: false } }

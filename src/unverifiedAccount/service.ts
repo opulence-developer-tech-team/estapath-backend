@@ -38,20 +38,22 @@ class UnverifiedAccountService {
   }
 
   // Removes the person, and their organisation when nobody else is in it and
-  // it came from self sign-up. Recorded in the platform log.
-  public async remove(user: IUnverifiedAccount, reason: UnverifiedRemovalReason, session: ClientSession) {
+  // it came from self sign-up. Recorded in the platform log. False, and
+  // nothing removed, when it was verified in the meantime.
+  public async remove(user: IUnverifiedAccount, reason: UnverifiedRemovalReason, session: ClientSession): Promise<boolean> {
     const organization = await organizationService.findById(user.organizationId, session);
 
     const organizationEmpty = await requestContext.runInOrganization(
       user.organizationId,
       async () => {
-        await userService.deleteUser(user._id, session);
+        if (!(await userService.deleteUnfinished(user._id, session))) return null;
         const empty = (await userService.countUsers(session)) === 0;
         if (empty) await invitationService.deleteAll(session);
         return empty;
       },
       { actorType: ActorType.System, actorId: undefined }
     );
+    if (organizationEmpty === null) return false;
     await sessionService.deleteAllForPrincipal(user._id, session);
 
     const removeOrganization = Boolean(organization) && organizationEmpty && organization!.createdVia === OrganizationCreatedVia.SelfSignup;
@@ -73,6 +75,7 @@ class UnverifiedAccountService {
       },
       session
     );
+    return true;
   }
 
   // The daily job: every unverified sign-up past retention, one transaction
@@ -86,8 +89,7 @@ class UnverifiedAccountService {
       if (users.length === 0) break;
       for (const user of users) {
         try {
-          await transactionUtil.run((session) => this.remove(user, UnverifiedRemovalReason.Expired, session));
-          result.removed += 1;
+          if (await transactionUtil.run((session) => this.remove(user, UnverifiedRemovalReason.Expired, session))) result.removed += 1;
         } catch (error) {
           result.failed += 1;
           Logging.error(`Unverified clean-up failed for user ${String(user._id)}: ${(error as Error).message}`);

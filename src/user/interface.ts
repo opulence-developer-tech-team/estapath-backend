@@ -42,7 +42,8 @@ export interface ICreateUserInput {
   email: string;
   // Hashed by the caller (authUtil.hashPassword), so the slow hash can run
   // alongside the request's reads and outside its transaction.
-  passwordHash: string;
+  // None for somebody who came by Google (19 §D6).
+  passwordHash?: string;
   role: Role;
   permissions?: Permission[];
   status: UserStatus;
@@ -51,6 +52,10 @@ export interface ICreateUserInput {
   emailVerificationOtpHash?: string;
   emailVerificationOtpExpiration?: Date;
   lastOtpSentAt?: Date;
+  lastLoginAt?: Date;
+  googleSub?: string;
+  googleEmail?: string;
+  googleJoinedAt?: Date;
 }
 
 export interface ISetOtpInput {

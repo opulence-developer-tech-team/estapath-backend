@@ -3,44 +3,49 @@ import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { marketConfig } from "../config/market";
 import { IFirstStepsInput } from "../user/interface";
-import { IEmailInput, IEmailVerifyInput, ILoginInput, IResetPasswordInput, ISignUpInput } from "./interface";
+import { IEmailInput, IEmailVerifyInput, IFirstPasswordInput, ILoginInput, IResetPasswordInput, ISignUpInput } from "./interface";
+
+// The company's own fields, the same by email and by Google.
+export const companyFields = () => ({
+  organizationName: Joi.string().trim().min(2).max(120).required().messages({
+    "any.required": "Company name is required.",
+    "string.empty": "Company name is required.",
+    "string.min": "Company name must be at least 2 characters.",
+    "string.max": "Company name must be at most 120 characters.",
+  }),
+  // Only countries with a market file can sign up (Q16).
+  country: Joi.string()
+    .trim()
+    .uppercase()
+    .valid(...marketConfig.countries())
+    .required()
+    .messages({
+      "any.required": "Country is required.",
+      "any.only": "Estapath is not yet available in this country.",
+    }),
+  currency: Joi.string()
+    .trim()
+    .uppercase()
+    .custom((value, helpers) => (marketConfig.isCurrency(value) ? value : helpers.error("any.invalid")))
+    .required()
+    .messages({
+      "any.required": "Currency is required.",
+      "any.invalid": "Please choose a valid currency.",
+    }),
+  timezone: Joi.string()
+    .trim()
+    .custom((value, helpers) => (marketConfig.isTimezone(value) ? value : helpers.error("any.invalid")))
+    .required()
+    .messages({
+      "any.required": "Time zone is required.",
+      "any.invalid": "Please choose a valid time zone.",
+    }),
+});
 
 class AuthValidator {
   public signUp(req: Request, res: Response, next: NextFunction) {
     const schema = Joi.object<ISignUpInput>({
-      organizationName: Joi.string().trim().min(2).max(120).required().messages({
-        "any.required": "Company name is required.",
-        "string.empty": "Company name is required.",
-        "string.min": "Company name must be at least 2 characters.",
-        "string.max": "Company name must be at most 120 characters.",
-      }),
-      // Only countries with a market file can sign up (Q16).
-      country: Joi.string()
-        .trim()
-        .uppercase()
-        .valid(...marketConfig.countries())
-        .required()
-        .messages({
-          "any.required": "Country is required.",
-          "any.only": "Estapath is not yet available in this country.",
-        }),
-      currency: Joi.string()
-        .trim()
-        .uppercase()
-        .custom((value, helpers) => (marketConfig.isCurrency(value) ? value : helpers.error("any.invalid")))
-        .required()
-        .messages({
-          "any.required": "Currency is required.",
-          "any.invalid": "Please choose a valid currency.",
-        }),
-      timezone: Joi.string()
-        .trim()
-        .custom((value, helpers) => (marketConfig.isTimezone(value) ? value : helpers.error("any.invalid")))
-        .required()
-        .messages({
-          "any.required": "Time zone is required.",
-          "any.invalid": "Please choose a valid time zone.",
-        }),
+      ...companyFields(),
       firstName: commonValidator.personName("First name").required(),
       lastName: commonValidator.personName("Last name").required(),
       email: commonValidator.email().required(),
@@ -83,6 +88,16 @@ class AuthValidator {
   public resetPassword(req: Request, res: Response, next: NextFunction) {
     const schema = Joi.object<IResetPasswordInput>({
       email: commonValidator.email().required(),
+      otp: commonValidator.otp().required(),
+      newPassword: commonValidator.password("New password").required(),
+      confirmPassword: commonValidator.confirmPassword("newPassword").required(),
+    });
+
+    return commonValidator.validate({ body: schema }, req, res, next);
+  }
+
+  public firstPassword(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IFirstPasswordInput>({
       otp: commonValidator.otp().required(),
       newPassword: commonValidator.password("New password").required(),
       confirmPassword: commonValidator.confirmPassword("newPassword").required(),

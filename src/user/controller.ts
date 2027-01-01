@@ -1,7 +1,8 @@
 import { Response } from "express";
 import { ClientSession } from "mongoose";
 import { CustomRequest, IQueryId } from "../utils/interface";
-import { MessageResponse, RequestSource } from "../utils/enum";
+import { AccountNotice, MessageResponse, RequestSource } from "../utils/enum";
+import { sendAccountNoticeMail } from "../utils/email";
 import { AppError } from "../utils/error";
 import { utils } from "../utils";
 import { transactionUtil } from "../utils/transaction";
@@ -33,12 +34,14 @@ class UserController {
     const { id } = utils.input<IQueryId>(res, RequestSource.Params);
     const { role }: IChangeRoleInput = req.body;
 
+    let googleTakenOff = false;
     const user = await transactionUtil.run(async (session) => {
       const member = await this.lockTeamAndLoad(req, id, session);
+      googleTakenOff = false;
       if (member.role === role) return member;
 
       const previous = member.role;
-      const googleTakenOff = await userService.setRole(member, role, session);
+      googleTakenOff = await userService.setRole(member, role, session);
       await this.assertOwnerRemains(session);
       await auditEventService.record(
         { action: AuditAction.UserRoleChanged, entity: AuditEntity.User, entityId: member._id, details: { from: previous, to: role } },
@@ -47,6 +50,7 @@ class UserController {
       if (googleTakenOff) await auditEventService.record({ action: AuditAction.UserGoogleTakenOff, entity: AuditEntity.User, entityId: member._id, details: { because: "role" } }, session);
       return member;
     });
+    if (googleTakenOff) sendAccountNoticeMail({ email: user.email, firstName: user.firstName, notice: AccountNotice.GoogleTakenOff, timezone: req.organization!.timezone });
 
     return utils.customResponse({
       status: 200,

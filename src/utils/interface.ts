@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import Joi from "joi";
 import { Types } from "mongoose";
-import { ActorType, ContextScope, CookieName, MessageResponse, UnscopedReason } from "./enum";
+import { AccountNotice, ActorType, ContextScope, CookieName, MessageResponse, UnscopedReason } from "./enum";
 import { SessionPrincipalType } from "../session/enum";
 import { IUser } from "../user/interface";
 import { IOrganization } from "../organization/interface";
@@ -122,6 +122,14 @@ export interface IOtpEmailInput {
   email: string;
   firstName: string;
   otp: string;
+}
+
+export interface IAccountNoticeInput {
+  email: string;
+  firstName: string;
+  notice: AccountNotice;
+  // The company's, for the time in the email.
+  timezone: string;
 }
 
 export interface IInvitationEmailInput {

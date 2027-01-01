@@ -8,7 +8,7 @@ import { setupService } from "./service";
 
 class SetupController {
   public async read(req: CustomRequest, res: Response) {
-    const setup = await setupService.read(req.organization!, req.userId!);
+    const setup = await setupService.read(req.organization!, req.user!);
     return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Setup fetched successfully.", data: { setup } });
   }
 
