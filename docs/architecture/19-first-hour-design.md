@@ -489,7 +489,7 @@ Every create route needs an `Idempotency-Key`. Every signed-in route is tested f
 | --- | --- | --- | --- |
 | `GET /setup` | Owner/Admin | Writes nothing (correction 10) | 12 (was 10, correction 9) |
 | `PATCH /setup` (skip, un-skip, close) | Owner/Admin | Known steps only; a required step can't be skipped | 3 |
-| `POST /units/many` | Owner/Admin | 1 to 500 plots; 10 groups; the estate must be active | 9, for 1 or 500 |
+| `POST /units/many` | Owner/Admin | 1 to 500 plots, sent as one list (the 10 groups are only on the screen); the estate must be active | 8, for 1 or 500 (measured; the design said 9) |
 | `PATCH /units/prices` (correction 7) | Owner/Admin | 1 to 500 plots of one estate; one price; each with the version seen | 8, for 1 or 500 |
 | `PATCH /auth/me/first-steps` (tour seen, checklist hidden) | Yourself only | Two known switches | 2 |
 | `GET /platform-admin/organizations/:id/first-hour` | Platform staff | Dates only | 6 |

@@ -29,6 +29,20 @@ UnitRouter.get("/", [unitValidator.list], utils.wrapAsync(unitController.list.bi
 UnitRouter.post("/", [owner, unitValidator.create, idempotencyKey], utils.wrapAsync(unitController.create.bind(unitController)));
 
 /**
+ * @route POST /api/v1/units/many
+ * @desc Add up to 500 plots or units to an active estate, all or none
+ * @access Owner/Admin
+ */
+UnitRouter.post("/many", [owner, unitValidator.createMany, idempotencyKey], utils.wrapAsync(unitController.createMany.bind(unitController)));
+
+/**
+ * @route PATCH /api/v1/units/prices
+ * @desc One new price for up to 500 plots or units, all or none (not sold, allocated or changed ones)
+ * @access Owner/Admin
+ */
+UnitRouter.patch("/prices", [owner, unitValidator.changePrices, idempotencyKey], utils.wrapAsync(unitController.changePrices.bind(unitController)));
+
+/**
  * @route PATCH /api/v1/units/:id
  * @desc Change a unit's number, type, size or price (not sold or allocated units)
  * @access Owner/Admin

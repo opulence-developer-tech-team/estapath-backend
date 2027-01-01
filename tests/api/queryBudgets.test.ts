@@ -41,6 +41,9 @@ const M = 1_000_000 * NAIRA;
 const BUDGET: Record<string, number> = {
   "POST /estates": 7,
   "POST /units": 8,
+  // 8.2 (19 §A4): the same for 1 plot or 500.
+  "POST /units/many": 8,
+  "PATCH /units/prices": 8,
   "POST /buyers": 10,
   "POST /sales/preview": 7,
   "POST /sales": 24,
@@ -387,6 +390,11 @@ describe("database round trips per endpoint (main screens and money actions)", (
       const { unit } = await call("POST /units", "post", "/api/v1/units", { estateId: estate.id, label: `B-${index}`, type: "plot", size: { value: 500, unit: "sqm" }, priceMinor: 10 * M });
       units.push(unit.id);
     }
+    // Over 100 plots, so that a list which comes in two pieces shows.
+    const many = Array.from({ length: 150 }, (_, index) => ({ label: `M-${index + 1}`, type: "plot", size: { value: 500, unit: "sqm" }, priceMinor: 10 * M }));
+    await call("POST /units/many", "post", "/api/v1/units/many", { estateId: estate.id, units: many });
+    const manyRows = ((await owner.get(`/api/v1/units?estateId=${estate.id}`)).body.data.units as { id: string; label: string; updatedAt: string }[]).filter((row) => row.label.startsWith("M-"));
+    await call("PATCH /units/prices", "patch", "/api/v1/units/prices", { estateId: estate.id, priceMinor: 11 * M, units: manyRows.map(({ id, updatedAt }) => ({ id, updatedAt })) }, 200);
     const buyers: string[] = [];
     for (let index = 1; index <= 4; index++) {
       const { buyer } = await call("POST /buyers", "post", "/api/v1/buyers", { name: `Budget Buyer ${index}`, phone: `0807${String(1_000_000 + index)}`, source: "referral" });

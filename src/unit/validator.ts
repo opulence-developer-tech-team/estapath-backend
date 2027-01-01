@@ -3,7 +3,8 @@ import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { UnitStatus, UnitType } from "./enum";
 import { houseValidator } from "./house";
-import { ICreateUnitInput, IListUnitsQuery, IUnitInput, IUnitStatusInput } from "./interface";
+import { MANY_UNITS_MAX } from "./constants";
+import { IChangePricesInput, ICreateManyUnitsInput, ICreateUnitInput, IListUnitsQuery, IUnitInput, IUnitSeen, IUnitStatusInput } from "./interface";
 
 // The size unit is checked against the organisation's market in the controller.
 const unitFields = {
@@ -30,7 +31,50 @@ const unitFields = {
   house: houseValidator("type"),
 };
 
+const TOO_MANY = `At most ${MANY_UNITS_MAX} plots or units can be saved at once.`;
+
 class UnitValidator {
+  // Doc 19 §A4. A number twice in the list, in any letter case, is refused
+  // here: the database would refuse it too, without saying which.
+  public createMany(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<ICreateManyUnitsInput>({
+      estateId: commonValidator.id("Estate").required(),
+      units: Joi.array()
+        .items(Joi.object<IUnitInput>(unitFields))
+        .min(1)
+        .max(MANY_UNITS_MAX)
+        .unique((a: IUnitInput, b: IUnitInput) => String(a.label).toLowerCase() === String(b.label).toLowerCase())
+        .required()
+        .messages({
+          "any.required": "Please add at least one plot or unit.",
+          "array.min": "Please add at least one plot or unit.",
+          "array.max": TOO_MANY,
+          "array.unique": "{{#value.label}} is in the list twice.",
+        }),
+    });
+    return commonValidator.validate({ body: schema }, req, res, next);
+  }
+
+  public changePrices(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IChangePricesInput>({
+      estateId: commonValidator.id("Estate").required(),
+      priceMinor: unitFields.priceMinor,
+      units: Joi.array()
+        .items(Joi.object<IUnitSeen>({ id: commonValidator.id("Unit").required(), updatedAt: Joi.date().iso().required() }))
+        .min(1)
+        .max(MANY_UNITS_MAX)
+        .unique("id")
+        .required()
+        .messages({
+          "any.required": "Please choose at least one plot or unit.",
+          "array.min": "Please choose at least one plot or unit.",
+          "array.max": TOO_MANY,
+          "array.unique": "The same plot or unit is in the list twice.",
+        }),
+    });
+    return commonValidator.validate({ body: schema }, req, res, next);
+  }
+
   public list(req: Request, res: Response, next: NextFunction) {
     const schema = Joi.object<IListUnitsQuery>({
       estateId: commonValidator.id("Estate").required(),

@@ -2,7 +2,7 @@ import { Response } from "express";
 import { ClientSession, Types } from "mongoose";
 import { CustomRequest, IQueryId } from "../utils/interface";
 import { MessageResponse, RequestSource } from "../utils/enum";
-import { AppError, duplicateAs409 } from "../utils/error";
+import { AppError, duplicateAs409, isDuplicateKeyError, LockConflictError } from "../utils/error";
 import { utils } from "../utils";
 import { transactionUtil } from "../utils/transaction";
 import { marketConfig } from "../config/market";
@@ -11,10 +11,10 @@ import { AuditAction, AuditEntity } from "../auditEvent/enum";
 import { IOrganization } from "../organization/interface";
 import { estateService } from "../estate/service";
 import { EstateStatus } from "../estate/enum";
-import { unitService } from "./service";
-import { UnitStatus } from "./enum";
+import { NAMED_IN_ANSWER } from "./constants";
+import { EDITABLE_STATUSES, unitService } from "./service";
 import { houseLine, publicHouse } from "./house";
-import { ICreateUnitInput, IListUnitsQuery, IUnit, IUnitInput, IUnitStatusInput } from "./interface";
+import { IChangePricesInput, ICreateManyUnitsInput, ICreateUnitInput, IListUnitsQuery, IUnit, IUnitInput, IUnitStatusInput } from "./interface";
 
 const LABEL_TAKEN = "This estate already has a plot or unit with this number.";
 const LOCKED = "Sold and allocated units come from a sale and can't be changed here.";
@@ -51,8 +51,19 @@ const loadUnit = async (id: string, session: ClientSession) => {
 };
 
 const assertEditable = (unit: IUnit) => {
-  if (unit.status === UnitStatus.Sold || unit.status === UnitStatus.Allocated) throw new AppError(409, LOCKED);
+  if (!EDITABLE_STATUSES.includes(unit.status)) throw new AppError(409, LOCKED);
 };
+
+// "A-1, A-2 and A-3", or the first ten "and 4 more".
+const named = (labels: string[]) => {
+  const sorted = [...labels].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const shown = sorted.slice(0, NAMED_IN_ANSWER);
+  const more = sorted.length - shown.length;
+  if (more) return `${shown.join(", ")} and ${more} more`;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : shown[0];
+};
+
+const takenAnswer = (labels: string[]) => new AppError(409, `Nothing was saved. This estate already has ${named(labels)}.`);
 
 class UnitController {
   public async list(_req: CustomRequest, res: Response) {
@@ -102,6 +113,91 @@ class UnitController {
       message: MessageResponse.Success,
       description: "Unit added.",
       data: { unit: unitService.toPublic(unit) },
+    });
+  }
+
+  // Doc 19 §A4: all of them, or none. Each gets its own line in the log.
+  public async createMany(req: CustomRequest, res: Response) {
+    const body: ICreateManyUnitsInput = req.body;
+    const inputs = body.units.map(unitInput);
+    for (const input of inputs) checkSizeUnit(req.organization!, input);
+    const labels = inputs.map((input) => input.label);
+
+    await transactionUtil
+      .run(async (session) => {
+        const estate = await loadEstate(body.estateId, session);
+        const taken = await unitService.labelsTaken(estate._id, labels, session);
+        if (taken.length) throw takenAnswer(taken);
+        const created = await unitService.createMany(inputs, { estateId: estate._id, currency: req.organization!.currency, createdBy: req.userId! }, session);
+        await auditEventService.recordMany(
+          created.map((unit) => ({
+            action: AuditAction.UnitCreated,
+            entity: AuditEntity.Unit,
+            entityId: unit._id,
+            details: { label: unit.label, estateId: String(estate._id), estateName: estate.name },
+          })),
+          session
+        );
+      })
+      // Somebody else added one of them in the same moment: name it too.
+      .catch(async (error: unknown) => {
+        if (!isDuplicateKeyError(error)) throw error;
+        const taken = await unitService.labelsTaken(new Types.ObjectId(body.estateId), labels);
+        throw taken.length ? takenAnswer(taken) : new AppError(409, LABEL_TAKEN);
+      });
+
+    return utils.customResponse({
+      status: 201,
+      res,
+      message: MessageResponse.Success,
+      description: inputs.length === 1 ? "Unit added." : `${inputs.length} units added.`,
+      data: { added: inputs.length },
+    });
+  }
+
+  // Doc 19 §A4, correction 7: only the price, all or none, under the rules
+  // of the single edit. A sale keeps its own price: nothing agreed changes.
+  public async changePrices(req: CustomRequest, res: Response) {
+    const { estateId, priceMinor, units: seen }: IChangePricesInput = req.body;
+    const versionSeen = new Map(seen.map((unit) => [unit.id, new Date(unit.updatedAt).getTime()]));
+
+    const changed = await transactionUtil.run(async (session) => {
+      const estate = await loadEstate(estateId, session);
+      const units = await unitService.findMany(estate._id, [...versionSeen.keys()], session);
+      if (units.length !== versionSeen.size) throw new AppError(404, "Unit not found.");
+
+      const sold = units.filter((unit) => !unit.isDeleted && !EDITABLE_STATUSES.includes(unit.status));
+      const moved = units.filter((unit) => !sold.includes(unit) && (unit.isDeleted || unit.updatedAt.getTime() !== versionSeen.get(String(unit._id))));
+      if (sold.length || moved.length) {
+        const reasons = [
+          sold.length && `Sold since you opened this list: ${named(sold.map((unit) => unit.label))}.`,
+          moved.length && `Changed by somebody else: ${named(moved.map((unit) => unit.label))}.`,
+        ].filter(Boolean);
+        throw new AppError(409, `No price was changed. ${reasons.join(" ")} Look at the list again.`);
+      }
+
+      const toChange = units.filter((unit) => unit.priceMinor !== priceMinor);
+      if (!toChange.length) throw new AppError(400, "That is already the price of every plot you chose.");
+      const count = await unitService.setPrices(toChange.map((unit) => unit._id), priceMinor, session);
+      if (count !== toChange.length) throw new LockConflictError("A plot changed while its price was being saved.");
+      await auditEventService.recordMany(
+        toChange.map((unit) => ({
+          action: AuditAction.UnitUpdated,
+          entity: AuditEntity.Unit,
+          entityId: unit._id,
+          details: { label: unit.label, estateId: String(estate._id), estateName: estate.name, previousPriceMinor: unit.priceMinor, priceMinor, currency: unit.currency },
+        })),
+        session
+      );
+      return count;
+    });
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: changed === 1 ? "1 price changed." : `${changed} prices changed.`,
+      data: { changed },
     });
   }
 

@@ -44,6 +44,26 @@ export interface ICreateUnitInput extends IUnitInput {
   estateId: string;
 }
 
+// Doc 19 §A4: many plots at once, all or none.
+export interface ICreateManyUnitsInput {
+  estateId: string;
+  units: IUnitInput[];
+}
+
+// Doc 19 §A4, correction 7: one new price for many plots. Each comes with
+// the version the person was looking at (its updatedAt), so a plot somebody
+// else changed in the meantime is never overwritten.
+export interface IUnitSeen {
+  id: string;
+  updatedAt: Date;
+}
+
+export interface IChangePricesInput {
+  estateId: string;
+  priceMinor: number;
+  units: IUnitSeen[];
+}
+
 export interface IListUnitsQuery {
   estateId: string;
   status?: UnitStatus;

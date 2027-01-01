@@ -154,7 +154,7 @@ class InspectionOutcomeService {
       count: (answer) => (answer.interest ? 1 : 0) + answer.concerns.length + (answer.tidyNotes ? 1 : 0) + answer.unitsText.length + (answer.nextAction ? 1 : 0),
     });
 
-    const units = await Unit.find({ estateId: inspection.estateId }).select("label").limit(MAX_UNITS_READ).lean<{ _id: Types.ObjectId; label: string }[]>();
+    const units = await Unit.find({ estateId: inspection.estateId }).select("label").limit(MAX_UNITS_READ).batchSize(MAX_UNITS_READ).lean<{ _id: Types.ObjectId; label: string }[]>();
     const checked = checkOutcome(value, { maskedNote, currency: organization.currency, today, timeZone: organization.timezone, units });
 
     // A new draft replaces the last one nobody saved.

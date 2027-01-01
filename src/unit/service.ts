@@ -1,9 +1,13 @@
 import { ClientSession, Types } from "mongoose";
 import { Unit } from "./entity";
 import { publicHouse } from "./house";
+import { UNITS_IN_ONE_PIECE } from "./constants";
 import { UnitStatus } from "./enum";
 import { IListUnitsQuery, IPublicUnit, IUnit, IUnitCounts, IUnitInput } from "./interface";
 import { CASE_INSENSITIVE } from "../utils/collation";
+
+// Sold and allocated come from a sale, and can't be changed by hand.
+export const EDITABLE_STATUSES = [UnitStatus.Available, UnitStatus.Reserved];
 
 const emptyCounts = (): IUnitCounts => ({ total: 0, available: 0, reserved: 0, sold: 0, allocated: 0 });
 
@@ -17,11 +21,41 @@ class UnitService {
     return unit;
   }
 
+  // Doc 19 §A4: many at once, in one insert.
+  public async createMany(inputs: IUnitInput[], common: { estateId: Types.ObjectId; currency: string; createdBy: Types.ObjectId }, session: ClientSession) {
+    const statusChangedAt = new Date();
+    return Unit.insertMany(inputs.map((input) => ({ ...input, ...common, statusChangedAt })), { session });
+  }
+
+  // Which of these numbers the estate has already, as it has them written.
+  public async labelsTaken(estateId: Types.ObjectId, labels: string[], session?: ClientSession) {
+    const rows = await Unit.find({ estateId, label: { $in: labels }, isDeleted: false })
+      .select("label")
+      .collation(CASE_INSENSITIVE)
+      .batchSize(UNITS_IN_ONE_PIECE)
+      .session(session ?? null)
+      .lean();
+    return rows.map((row) => row.label);
+  }
+
+  // These plots of one estate, removed ones too: an answer can name them.
+  public async findMany(estateId: Types.ObjectId, ids: string[], session: ClientSession) {
+    return Unit.find({ estateId, _id: { $in: ids } }).setOptions({ withDeleted: true }).batchSize(UNITS_IN_ONE_PIECE).session(session).lean();
+  }
+
+  // One new price for many, in one update. A plot sold or removed in this
+  // very moment doesn't match; the caller compares the count.
+  public async setPrices(ids: Types.ObjectId[], priceMinor: number, session: ClientSession) {
+    const { modifiedCount } = await Unit.updateMany({ _id: { $in: ids }, status: { $in: EDITABLE_STATUSES } }, { $set: { priceMinor } }, { session });
+    return modifiedCount;
+  }
+
   // Natural order: "A-2" before "A-10".
   public async list(query: IListUnitsQuery) {
     return Unit.find({ estateId: query.estateId, ...(query.status && { status: query.status }) })
       .collation({ locale: "en", numericOrdering: true })
       .sort({ label: 1 })
+      .batchSize(UNITS_IN_ONE_PIECE)
       .lean();
   }
 
