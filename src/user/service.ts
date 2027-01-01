@@ -24,6 +24,7 @@ const HIDDEN_FIELDS = [
   "passwordResetOtpHash",
   "passwordResetOtpExpiration",
   "passwordResetAttempts",
+  "googleSub",
 ];
 
 const hidden = (keep: string[] = []): PipelineStage.Project => ({
@@ -79,6 +80,15 @@ class UserService {
       unscoped: UnscopedReason.LoginByEmail,
     });
     return row ? hydrateJoined(row) : null;
+  }
+
+  // Whoever has this Google account, and whoever has this email: one person
+  // or two (19 §D4). Each side has its own index.
+  public async findForGoogle(googleSub: string, email: string): Promise<IUserWithOrganization[]> {
+    const rows = await User.aggregate<IJoinedUserRow>([{ $match: { $or: [{ googleSub }, { email }] } }, { $limit: 2 }, hidden(["googleSub"]), withOrganization]).option({
+      unscoped: UnscopedReason.GoogleSignIn,
+    });
+    return rows.map(hydrateJoined);
   }
 
   public async findForEmailVerification(email: string) {
@@ -171,9 +181,19 @@ class UserService {
     return User.countDocuments({ role: Role.OwnerAdmin, status: UserStatus.Active }).session(session ?? null);
   }
 
+  // Google is for Owners and Admins: losing the role takes it off, and being
+  // made Owner again doesn't bring it back (19 §D4, 6a). `user` needn't have
+  // the hidden id loaded: taking it away doesn't read it.
   public async setRole(user: IUser, role: Role, session: ClientSession) {
+    const takesGoogleOff = role !== Role.OwnerAdmin && Boolean(user.googleJoinedAt);
     user.role = role;
-    return user.save({ session });
+    await user.save({ session });
+    if (takesGoogleOff) await this.takeGoogleOff(user, session);
+    return takesGoogleOff;
+  }
+
+  public async takeGoogleOff(user: IUser, session: ClientSession) {
+    await User.updateOne({ _id: user._id }, { $unset: { googleSub: 1, googleEmail: 1, googleJoinedAt: 1 } }, { session });
   }
 
   public async setPermissions(user: IUser, permissions: Permission[], session: ClientSession) {

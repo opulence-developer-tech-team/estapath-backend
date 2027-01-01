@@ -10,6 +10,9 @@ import { AppError, AppendOnlyViolationError, TenantViolationError, isDatabaseUna
 import { utils } from "./utils";
 import GeneralMiddleware from "./middleware/general";
 import { AuthRouter } from "./auth/router";
+import { GOOGLE_PATHS } from "./googleSignIn/constants";
+import { googleReturnIsAPage } from "./googleSignIn/middleware";
+import { GoogleSignInRouter } from "./googleSignIn/router";
 import { MarketRouter } from "./market/router";
 import { HealthRouter } from "./health/router";
 import { OrganizationRouter } from "./organization/router";
@@ -117,8 +120,10 @@ if (config.testSupport.outboxEnabled) {
 // Routes
 // The health check reports the database itself; every other route needs it.
 app.use("/api/v1/health", HealthRouter);
+app.use(GOOGLE_PATHS.return, googleReturnIsAPage);
 app.use(GeneralMiddleware.DatabaseReady);
 app.use("/api/v1/markets", MarketRouter);
+app.use("/api/v1/auth/google", GoogleSignInRouter);
 app.use("/api/v1/auth", AuthRouter);
 app.use("/api/v1/organizations", OrganizationRouter);
 app.use("/api/v1/users", UserRouter);

@@ -36,6 +36,8 @@ export const APP_ROLE: Record<string, DbAction[]> = {
   // Updated, never removed.
   platformadmins: READ_ADD_CHANGE,
   supportaccessgrants: READ_ADD_CHANGE,
+  // Phase 8.2: a trip to Google and back; expires by itself (19 §D2).
+  googlesignins: READ_ADD_CHANGE,
   estates: READ_ADD_CHANGE,
   units: READ_ADD_CHANGE,
   paymentplans: READ_ADD_CHANGE,

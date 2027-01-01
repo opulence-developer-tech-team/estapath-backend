@@ -43,6 +43,7 @@ Changes from RUNBOOK §8 as it stood:
 - **Added in Phase 7 (27 December 2026):** `metricbaselines` (`find`, `insert`, `update`; never removed: a figure is corrected or emptied, 16 §9). The owner added it to `estapathApp` on the test project on 27 December 2026 (42 / 42 / 29 / 8), and synced its index with `npm run db:sync-indexes`; nothing was dropped.
 - **Added in Phase 7b (28 December 2026):** `issuedreceipts` (`find`, `insert`: a receipt never changes), `issuedreceiptparties` (`find`, `insert`, `update`: a name can be overwritten on request) and `inspectiondays` (`find`, `insert`, `update`; a day is cancelled, never removed). The totals become **45 / 45 / 31 / 8** (17 §C2). 11 new indexes, built with `npm run db:sync-indexes`. The owner did both on the test project on 28 December 2026; nothing was dropped. The Atlas check of 29 December ran with `DB_PRIVILEGE_CHECK=true` and logged no `Database privileges:` line and no permission error.
 - **Added in Phase 8.1 (1 January 2027).** New: `buyerremovals` (`find`, `insert`, `update`; never removed). Changed: `timelineevents` also gets `update`, because a timeline's words about a removed buyer are overwritten (18 §E7); the model refuses every other change to it. The totals become **46 / 46 / 33 / 8**. Twelve new indexes, built with `npm run db:sync-indexes`: seven of Part 8.1, and five of the timeline that the command had left out since 24 December 2026 (18 §H). The role needs nothing more for them. The owner did both on the test project on 1 January 2027: 12 built, 0 dropped. The Atlas check that day ran with `DB_PRIVILEGE_CHECK=true` and logged no `Database privileges:` line and no permission error.
+- **Added in Part 8.2 (1 January 2027), for the owner to do on the test project.** New: `googlesignins` (`find`, `insert`, `update`; never removed: MongoDB clears it by itself). The totals become **47 / 47 / 34 / 8**. Four new indexes, built with `npm run db:sync-indexes`: 156 declared become 160. Until both are done, leave the Google settings out there; then the button doesn't show and nothing else needs them.
 - **Phase 6 (26 December 2026): no change to the role.** It has no new collection, and every write it makes (`buyers` update; `aisuggestions` insert and update; `timelineevents` insert, never an update) is already in `estapathApp`. Its three new indexes are built by `estapath_migrate`, through `npm run db:sync-indexes` (15 §11.1).
 
 Expiring records need no `remove` right. These are sessions, keys, throttles, AI runs, page visits and purged import rows. MongoDB's own TTL monitor removes them, not the app's user.
@@ -97,9 +98,9 @@ It reads nothing from `.env` and connects to nothing.
 1. Open **Custom Roles → Add New Custom Role**.
 2. Name it `estapathApp`.
 3. Under **Collection Actions**, add each action with its collections, all on database `estapath-test`, exactly as printed:
-   - **find:** all 46 collections;
-   - **insert:** all 46;
-   - **update:** the 33 printed;
+   - **find:** all 47 collections;
+   - **insert:** all 47;
+   - **update:** the 34 printed;
    - **remove:** the 8 printed.
 4. Leave **Database Actions and Roles** and **Global Actions and Roles** empty. Do not leave a collection field empty: an empty field means the whole database.
 5. Save.
@@ -144,7 +145,7 @@ Atlas may take a minute to apply a role change.
 
 In Atlas:
 - [ ] `estapathApp` has exactly the rows printed by `npm run db:print-roles`:
-  - [ ] find 46, insert 46, update 33, remove 8;
+  - [ ] find 47, insert 47, update 34, remove 8;
   - [ ] no database-wide or global action;
   - [ ] no empty collection field.
 - [ ] `estapathMigrate` has the ten database actions on `estapath-test` and nothing else.

@@ -46,6 +46,11 @@ x-backend-env: &backend-env
   SEED_PASSWORD: ${SEED_PASSWORD:-}
   ENABLE_TEST_OUTBOX: ${ENABLE_TEST_OUTBOX:-false}
   LOG_LEVEL: ${LOG_LEVEL:-info}
+  # Sign in with Google (19 §D7): both the id and the secret, or neither (no
+  # button). The test service stands in for Google on localhost only.
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  GOOGLE_TEST_SERVICE_URL: ${GOOGLE_TEST_SERVICE_URL:-}
   # Estapath AI: the local stacks (and so the walkthrough) always use the
   # fake provider: scripted answers, no network, no cost. ANTHROPIC_API_KEY
   # is deliberately not passed in (RUNBOOK §AI).

@@ -2,6 +2,7 @@ import { ClientSession, Types } from "mongoose";
 import { Invitation } from "./entity";
 import { InvitationStatus } from "./enum";
 import { ICreateInvitationRecord, IInvitation, IIssuedInvitation, IPublicInvitation } from "./interface";
+import { Organization } from "../organization/entity";
 import { authUtil } from "../utils/auth";
 import { utils } from "../utils";
 import { UnscopedReason } from "../utils/enum";
@@ -32,11 +33,23 @@ class InvitationService {
     return { invitation, token };
   }
 
-  // The only unscoped invitation read: the link itself identifies it.
+  // The link itself identifies it.
   public async findByToken(token: string) {
     return Invitation.findOne({ tokenHash: authUtil.sha256(token) }).setOptions({
       unscoped: UnscopedReason.InvitationAcceptance,
     });
+  }
+
+  // The newest invitation waiting for this email, in any organisation, with
+  // that organisation's name: only for somebody Google proved has the email.
+  public async findWaitingForEmail(email: string): Promise<{ companyName: string } | null> {
+    const [row] = await Invitation.aggregate<{ organizationRows: { name: string }[] }>([
+      { $match: { email, status: InvitationStatus.Pending, expiresAt: { $gt: new Date() } } },
+      { $sort: { createdAt: -1 } },
+      { $limit: 1 },
+      { $lookup: { from: Organization.collection.collectionName, localField: "organizationId", foreignField: "_id", as: "organizationRows" } },
+    ]).option({ unscoped: UnscopedReason.GoogleSignIn });
+    return row?.organizationRows[0] ? { companyName: row.organizationRows[0].name } : null;
   }
 
   public async findById(id: Types.ObjectId | string, session?: ClientSession) {

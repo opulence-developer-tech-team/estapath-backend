@@ -219,7 +219,9 @@ Sources, all read 1 January 2027: Google's [OpenID Connect](https://developers.g
 - **So no email, name or reason is ever in an address, in the history or in a log.** That holds for the sign-in form with a rep's email filled in, and for every refusal of D4: they are all drawn by this one page.
 - Without a valid cookie it says "Start again from this browser".
 
-- **No Google script, font or picture from Google on any page.** The button is ours, drawn to Google's rules: its four-colour G unchanged, white with a `#747775` line, `#1f1f1f` words, "Sign in with Google" or "Sign up with Google". The strict content policy needs no new address.
+- **No page asks Google for a script, a font or a picture.** The button follows Google's rules: white with a `#747775` line, `#1f1f1f` words, "Sign in with Google" or "Sign up with Google". The strict content policy needs no new address.
+- **Wrong in the design, found while building slice 5:** it said the G would be our own drawing. [Google's rules](https://developers.google.com/identity/branding-guidelines) forbid that, and ask for its own font, Google Sans. So the G is cut from Google's own button file, unchanged, and the font is Google's, under its open licence, with only the letters of the two labels (2 KB). **Our own server sends both**, and only a page with the button loads them.
+- **Where it is:** on sign-up first, above the form. On sign-in below the email, with "For Owners and Admins. Sales reps sign in with their email.", because most people who sign in are reps.
 - **The start is a POST, not a link.** Our policy allows forms and calls to our own API only, and a POST carries our origin check, so another site can't start one.
 - **Inside another app's browser** (a link opened in Instagram or Facebook) Google refuses to work. The button is then replaced by "To use Google, open this page in Chrome or Safari." Email and password work there.
 
@@ -236,6 +238,7 @@ Sources, all read 1 January 2027: Google's [OpenID Connect](https://developers.g
 - **A person may take longer than 10 minutes (correction 3).** On the return the start is used up, its cookie is cleared, and a **new** handle is made: its own cookie, `estapath_google_finish`, `HttpOnly`, the same path, 30 minutes, with only its fingerprint in the database. The old handle opens nothing from then on.
 - **Everything is checked again in the transaction that finishes (correction 3).** Between the return and the finish the email's account may have been verified, invited, deactivated or joined to somebody else. The finish decides from what is true at that moment, never from what the return saw. In row 9 only an account that is **still** unfinished then is removed; the removal names that condition in the same database step.
 - **Nobody can choose where the person lands.** The page asked for is checked when the sign-in *starts* (a path of our own app, the rules we have today, now in the API too), and kept in the database. The return reads `code`, `state`, `iss` and `error`, and nothing else from its address. **Test:** every trick address of today's list, at the start and on the return, ends on Home.
+- **The start carries no `Idempotency-Key`:** it saves nothing of a company, like signing in. Pressed twice, the newest start counts.
 - Google's answer never reaches a page: the code stays on the API's address, which answers with a move and `Referrer-Policy: no-referrer`. The request log already drops what follows "?".
 
 ## D3. Every check on the token
@@ -280,6 +283,7 @@ Our record of the start is used up before the exchange, in one database step, so
 | 10c | **The email's account is joined to a different Google account** | Row 2's page without joining: "This account opens with another Google account. Sign in with your password, then change it in Settings." | Nothing | D4-10c |
 | 11a | **They say no at Google** | Sign-in, with "You didn't finish with Google. Try again, or use your email." | The start is used up | D4-11a |
 | 11b | **Google is down or slow** | After 10 seconds: "Google isn't answering. Use your email and password, or try again." | Nothing | D4-11b down, slow, and a broken answer |
+| 11e | **Google's answer fails a check** of D3, other than the email (added in slice 5) | "We couldn't check Google's answer. Try again, or use your email." | Nothing. Our log names the check, never a value | D3, one test for each check |
 | 11c | **The return is used twice** (Back, refresh) | Signed in already: their Home. If not: "That sign-in was already used. Try again." | Nothing more | D4-11c, also two at once |
 | 11d | **It comes back in another browser**, or after 10 minutes | "Start again from this browser." | Nothing | D4-11d |
 
@@ -492,9 +496,11 @@ Every create route needs an `Idempotency-Key`. Every signed-in route is tested f
 | `PATCH /units/prices` (correction 7) | Owner/Admin | 1 to 500 plots of one estate; one price; each with the version seen | 8, for 1 or 500 |
 | `PATCH /auth/me/first-steps` (tour seen, checklist hidden) | Yourself only | Two known switches | 2 |
 | `GET /platform-admin/organizations/:id/first-hour` | Platform staff | Dates only | 6 |
-| `POST /auth/google/start` | Anyone; joining needs a signed-in Owner and the password | The sign-in limit | 2 |
+| `GET /auth/google` (added in slice 5) | Anyone. Says only whether the button is offered; the web server keeps the answer a minute, so sign-in never waits for it | The general limit | 0 |
+| `POST /auth/google/start` | Anyone | The sign-in limit | 1 |
+| `POST /auth/google/join` (slice 6) | Signed-in Owner, with the password. Its own route: one route for a stranger and for a signed-in person was a risk for nothing | The sign-in limit | Set in slice 6 |
 | `GET /auth/google/return` | Anyone, with the cookie | The sign-in limit | 6 |
-| `GET /auth/google/pending` (correction 3) | The same browser | The sign-in limit; never kept by the browser | 3 |
+| `GET /auth/google/pending` (correction 3) | The same browser | The sign-in limit; never kept by the browser | 1 |
 | `POST /auth/google/finish` (new company, or password once) | The same browser | The sign-in limit; 10 wrong passwords lock | 10 |
 | `DELETE /auth/google` | Signed-in Owner, with the password | – | 5 |
 | `POST /auth/password` (the first one, by emailed code) | Signed-in person without one | 5 tries a code | 5 |
@@ -566,7 +572,7 @@ Each is the API with its tests, then the screen, then end to end, pushed before 
 | 2 | Many plots at once, on the Units screen, with the number rules (correction 8); the price of many plots (correction 7); the folded estate form; the two ready plans | The biggest gain, useful by itself |
 | 3 | Setup: `GET /setup`, its four steps, kept words, the dead ends of A1 | Uses slice 2's forms |
 | 4 | The checklist on Home; skip, hide, finish | Uses slice 3's read |
-| 5 | The production addresses (correction 6). Google: the test service, start, return, every check, rows 3 to 7 and 11. **Then the role line and index command go to you** | The risky part, alone |
+| 5 | The production addresses (correction 6). Google: the test service, start, return, every check, rows 3 to 7 and 11; a new person and an Owner with a password see a page without its form until slice 6. **Then the role line and index command go to you** | The risky part, alone |
 | 6 | Google: rows 1, 2, 8, 9, 10; Settings; the first password; then D9: nobody learns who has an account, and whose password works (corrections 1 and 2) | Uses slice 5 |
 | 7 | The rep's tour | On its own |
 | 8 | The first hour in the platform console | Reads what 3 and 4 make |

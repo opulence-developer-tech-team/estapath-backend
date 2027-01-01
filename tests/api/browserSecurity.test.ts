@@ -83,9 +83,14 @@ const asProduction = (apiUrl: string) => {
   vi.doMock("dotenv", () => ({ default: { config: () => ({}) } }));
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("API_URL", apiUrl);
+  // A real address takes the whole set of real settings: logged emails and
+  // the fake AI are for a run whose app and API are both on localhost (19 §D7).
+  const local = apiUrl.startsWith("http://localhost");
+  vi.stubEnv("APP_URL", local ? "http://localhost:3000" : "https://app.estapath.example");
+  vi.stubEnv("ANTHROPIC_API_KEY", local ? "" : "test-only");
   vi.stubEnv("COOKIE_DOMAIN", ".estapath.example");
   vi.stubEnv("COOKIE_SECURE", "");
-  vi.stubEnv("MAIL_TRANSPORT", "log");
+  vi.stubEnv("MAIL_TRANSPORT", local ? "log" : "gmail");
   vi.stubEnv("ENABLE_TEST_OUTBOX", "false");
   for (const [name, value] of Object.entries(PRODUCTION_FILES)) vi.stubEnv(name, value);
 };

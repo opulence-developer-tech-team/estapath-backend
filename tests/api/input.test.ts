@@ -38,6 +38,10 @@ const fillParams = (path: string) =>
 // ad platforms add their own (fbclid, ttclid …). It reads only utm_* strings
 // and its slug; tests/api/campaigns.test.ts and the case below cover it.
 const isShortLink = (path: string) => path.endsWith("/:slug");
+// So does Google's return: Google adds its own (scope, authuser, prompt …).
+// It reads four, and always answers with a move to our own page, never with
+// what it was sent (19 §D2; tests/api/googleSignIn.test.ts, and below).
+const isGoogleReturn = (path: string) => path.endsWith("/auth/google/return");
 
 const OPERATORS = [{ $gt: "" }, { $ne: null }];
 
@@ -124,11 +128,18 @@ describe("every route validates its input", () => {
 
   it("refuses an unknown query key on every route", async () => {
     const failures: string[] = [];
-    for (const { method, path } of listRoutes().filter((route) => !isShortLink(route.path))) {
+    for (const { method, path } of listRoutes().filter((route) => !isShortLink(route.path) && !isGoogleReturn(route.path))) {
       const res = await send(agentFor(path), method, `${fillParams(path)}?unexpected=1`);
       if (res.status !== 400) failures.push(`${method.toUpperCase()} ${path}: ${res.status}`);
     }
     expect(failures).toEqual([]);
+  });
+
+  it("Google's return takes unknown query keys, and passes none of them on", async () => {
+    for (const query of ["unexpected=1", "scope=openid&authuser=0&prompt=consent", "state[$ne]=x&code[$gt]=", "state=a&state=b", "redirectTo=https://evil.example"]) {
+      const res = await owner.get(`/api/v1/auth/google/return?${query}`).redirects(0);
+      expect([res.status, new URL(res.headers.location).pathname + new URL(res.headers.location).search], query).toEqual([303, "/google"]);
+    }
   });
 
   it("refuses an unknown body key on every route that writes", async () => {

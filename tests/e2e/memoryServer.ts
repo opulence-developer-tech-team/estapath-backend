@@ -1,5 +1,6 @@
 import path from "path";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { GoogleTestService, TEST_CLIENT } from "../helpers/googleTestService";
 import { MONGOD_ARGS } from "../helpers/mongodLog";
 
 // The binary cache of this repo, wherever the command is started from (the
@@ -35,6 +36,13 @@ const start = async () => {
   // As the local stacks and staging: a buyer who paid leaves a locked record.
   process.env.IDENTITY_RECORD_YEARS ||= "NG=5";
 
+  // THE TEST GOOGLE SERVICE stands in for Google (doc 19 §D7); real settings
+  // in a developer's .env are never used here.
+  const google = await new GoogleTestService().start(Number(process.env.GOOGLE_TEST_PORT || 4300));
+  process.env.GOOGLE_TEST_SERVICE_URL = google.url;
+  process.env.GOOGLE_CLIENT_ID = TEST_CLIENT.id;
+  process.env.GOOGLE_CLIENT_SECRET = TEST_CLIENT.secret;
+
   const { default: config } = await import("../../src/config");
   const { connectDB } = await import("../../src/config/db");
   const { seedDemoData } = await import("../../src/scripts/seedDemo");
@@ -54,6 +62,7 @@ const start = async () => {
   app.listen(config.app.port, () => console.log(`E2E API listening on port ${config.app.port}; demo accounts use SEED_PASSWORD`));
 
   const stop = async () => {
+    await google.stop();
     await replSet.stop();
     process.exit(0);
   };

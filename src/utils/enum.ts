@@ -73,6 +73,8 @@ export enum ContextScope {
 // { unscoped: UnscopedReason.X }; any other value throws.
 export enum UnscopedReason {
   LoginByEmail = "login_by_email",
+  // Somebody Google proved: by their Google account, or by their email (19 §D4).
+  GoogleSignIn = "google_sign_in",
   EmailUniquenessCheck = "email_uniqueness_check",
   EmailVerificationLookup = "email_verification_lookup",
   PasswordResetLookup = "password_reset_lookup",
@@ -100,6 +102,9 @@ export enum CookieName {
   PlatformAccessToken = "estapath_pat",
   PlatformRefreshToken = "estapath_prt",
   PlatformSessionHint = "estapath_platform_session",
+  // One trip to Google (19 §D2): while away, then while finishing.
+  GoogleStart = "estapath_google",
+  GoogleFinish = "estapath_google_finish",
 }
 
 // Where a validator reads its input from.

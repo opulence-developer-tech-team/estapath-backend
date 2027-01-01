@@ -29,9 +29,9 @@ const userSchema = new Schema<IUser>(
       type: String,
       match: /^\+[1-9]\d{6,14}$/,
     },
+    // Missing for a person who came by Google and hasn't set one (19 §D6).
     passwordHash: {
       type: String,
-      required: true,
       select: false,
     },
     role: {
@@ -68,6 +68,11 @@ const userSchema = new Schema<IUser>(
     // 30-second resend cooldown for every code we email.
     lastOtpSentAt: { type: Date },
     lastLoginAt: { type: Date },
+    // The Google account joined to this one (19 §D). `googleSub` is Google's
+    // own id for it: never sent to a browser, never logged.
+    googleSub: { type: String, maxlength: 255, select: false },
+    googleEmail: { type: String, lowercase: true, trim: true, maxlength: 254 },
+    googleJoinedAt: { type: Date },
     // This person hid the setup checklist on their own Home (19 §B).
     checklistHiddenAt: { type: Date },
     invitedBy: { type: Schema.Types.ObjectId, ref: "User" },
@@ -81,6 +86,8 @@ userSchema.plugin(tenantPlugin);
 
 // Login, sign-up and invitation checks (one email, one account everywhere).
 userSchema.index({ email: 1 }, { unique: true });
+// One person per Google account.
+userSchema.index({ googleSub: 1 }, { unique: true, partialFilterExpression: { googleSub: { $exists: true } } });
 // Daily clean-up of unverified sign-ups (status + age).
 userSchema.index({ status: 1, createdAt: 1 });
 // Team list, round-robin assignment, last-owner check.

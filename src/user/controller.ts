@@ -38,12 +38,13 @@ class UserController {
       if (member.role === role) return member;
 
       const previous = member.role;
-      await userService.setRole(member, role, session);
+      const googleTakenOff = await userService.setRole(member, role, session);
       await this.assertOwnerRemains(session);
       await auditEventService.record(
         { action: AuditAction.UserRoleChanged, entity: AuditEntity.User, entityId: member._id, details: { from: previous, to: role } },
         session
       );
+      if (googleTakenOff) await auditEventService.record({ action: AuditAction.UserGoogleTakenOff, entity: AuditEntity.User, entityId: member._id, details: { because: "role" } }, session);
       return member;
     });
 

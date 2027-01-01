@@ -54,7 +54,7 @@ docker compose down
 docker compose --profile production up --build -d --wait api-production worker-production web-production proxy-production
 ```
 
-Demo accounts come from `seed-test-accounts`, a one-off development-mode container that seeds the test database and exits before the production API starts; the production API itself never gets `SEED_PASSWORD`. Emails are logged (`MAIL_TRANSPORT=log`) so the walkthrough can read codes; production start-up refuses that transport unless `APP_URL` is `http://localhost…`. HSTS is sent only over HTTPS, so this mode can't pin your browser to HTTPS for localhost.
+Demo accounts come from `seed-test-accounts`, a one-off development-mode container that seeds the test database and exits before the production API starts; the production API itself never gets `SEED_PASSWORD`. Emails are logged (`MAIL_TRANSPORT=log`) so the walkthrough can read codes; production start-up refuses that transport unless `APP_URL` and `API_URL` are both on localhost. In production mode the API doesn't start without both (19 §D7); Compose gives them. HSTS is sent only over HTTPS, so this mode can't pin your browser to HTTPS for localhost.
 
 Stop it with `docker compose --profile production down`.
 
@@ -291,7 +291,7 @@ With `MAIL_TRANSPORT=log` (the default locally), emails are written to the API l
 ## 7. Indexes and migrations
 
 - **Indexes** are declared on the schemas. `npm run db:sync-indexes` builds them and drops ones no schema declares (`src/scripts/indexes.ts`, which the tests use too). Run it at every deploy; `autoIndex` is off in production. Docker Compose runs it on start. The script loads the models from `src/scripts/entities.ts`: **every new `entity.ts` must be imported there**, or production runs without its indexes (unique ones included). A source-rules test fails when one is missing (added in P3-S7, when the seven Phase 3 models were found missing).
-- **What it says.** `All 156 declared indexes are in place: 12 built, 0 dropped.` The first number is counted from the schemas. Run again, it says `0 built, 0 dropped`. If an index is missing at the end, it names it and ends with an error; don't start the new version then.
+- **What it says.** `All 160 declared indexes are in place: 4 built, 0 dropped.` The first number is counted from the schemas. Run again, it says `0 built, 0 dropped`. If an index is missing at the end, it names it and ends with an error; don't start the new version then.
 - **"Doubled records".** A unique index can't be built over records that break it. The command then changes nothing, says which index and how many records, and ends with an error. Don't delete anything to get past it: find out first how they were doubled.
 - **Until 1 January 2027 it left out five indexes of the timeline and still said "in sync"** (doc 18 §H). Any database synced before then needs it run again.
 - **Data migrations** use migrate-mongo: `npm run db:migrate`, `npm run db:migrate:status`. Files live in `migrations/`. Apart from them, only the three files that `tests/static/sourceRules.test.ts` names may use driver calls (`Model.collection.*`).
@@ -707,3 +707,14 @@ Design: doc 18 §E. An Owner/Admin removes a buyer's personal details; no balanc
 2. It removes everybody on the list again, does the worker's steps, and prints how many. It ends with an error if one failed. It can be run again.
 
 **Checks.** `DESIGN_SET=8.1 DESIGN_SHOTS=after npm run design:shots` takes the screens of a removal on phone, tablet and desktop. `DESIGN_SET=8.1/waiting` with `-- --project=phone` takes Home and Collections with last month's money still waiting. The walkthrough's scenarios 106 to 110 are in `e2e/walkthrough/phase-8.spec.ts`. `walkthrough:reset` also clears the buyers a walkthrough removed, with the record of each removal.
+
+## 21. Sign in with Google (Part 8.2, 1 January 2027)
+
+Design and every rule: [19 §D](docs/architecture/19-first-hour-design.md). What to do at Google: §D8 there.
+
+- **Settings, by name:** `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Both, or neither: with one alone the API doesn't start. With neither there is no button, and nothing else changes.
+- **The address to give Google** ("Authorized redirect URIs"): `[API_URL]/api/v1/auth/google/return`, exactly.
+- **On a database it hasn't run on before:** first the role line (`docs/architecture/12-atlas-least-privilege.md`) and `npm run db:sync-indexes`, then the settings.
+- **The test Google service** (`tests/helpers/googleTestService.ts`) stands in for Google in tests. It is never Google, and it isn't in the server image. `npm run dev:memory` starts it on port 4300 (`GOOGLE_TEST_PORT`) and uses it always, whatever `.env` has. `GOOGLE_TEST_SERVICE_URL` is for tests only: production refuses it unless `APP_URL` and `API_URL` are both on localhost.
+- **When somebody says it doesn't work:** the log has `Google's answer was refused:` and the name of the check, or that Google didn't answer. Never a value. `time` means this server's clock is wrong; `audience` means the client id isn't the one the button used.
+- **Google's G and its font** are files of ours (`public/assets/brand/google-g.png`, `public/assets/fonts/GoogleSans-button.woff2`, with its licence). The font has only the letters of the two labels: a new label needs a new file, and a test says so.

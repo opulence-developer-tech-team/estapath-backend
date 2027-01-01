@@ -65,6 +65,8 @@ invitationSchema.index(
   { organizationId: 1, email: 1 },
   { unique: true, partialFilterExpression: { status: InvitationStatus.Pending } }
 );
+// Somebody who came by Google may be expected somewhere (19 §D4, row 8).
+invitationSchema.index({ email: 1 }, { partialFilterExpression: { status: InvitationStatus.Pending } });
 // Pending invitations list.
 invitationSchema.index({ organizationId: 1, status: 1, createdAt: -1 });
 

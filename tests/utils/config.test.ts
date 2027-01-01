@@ -64,6 +64,27 @@ describe("production startup", () => {
     await expect(loadProduction(overrides)).rejects.toThrow(message);
   });
 
+  // Part 8.2, correction 6. APP_URL falls back to localhost when nobody sets
+  // it, so a real server that forgot it counted as this Mac: it started with
+  // the fake AI and wrote sign-in codes to its log.
+  const LOCAL = { MAIL_TRANSPORT: "log", AI_PROVIDER: "fake", ANTHROPIC_API_KEY: undefined };
+  it.each([
+    ["without APP_URL", { APP_URL: undefined }, "APP_URL must be set in production."],
+    ["with an empty APP_URL", { APP_URL: "" }, "APP_URL must be set in production."],
+    ["without API_URL", { API_URL: undefined }, "API_URL must be set in production."],
+    ["without APP_URL, asking for what only this Mac may have", { ...LOCAL, APP_URL: undefined }, "APP_URL must be set in production."],
+    ["with only the app on localhost: logged emails", { MAIL_TRANSPORT: "log", APP_URL: "http://localhost:3000" }, "MAIL_TRANSPORT=log is refused in production except on http://localhost."],
+    ["with only the API on localhost: the fake AI", { AI_PROVIDER: "fake", API_URL: "http://localhost:4000" }, "The fake AI provider is refused in production except on http://localhost."],
+    ["with the app on localhost and the API not: the fake AI", { AI_PROVIDER: "fake", APP_URL: "http://localhost:3000" }, "The fake AI provider is refused in production except on http://localhost."],
+    ["with the test Google service on a real domain", { GOOGLE_TEST_SERVICE_URL: "http://localhost:4300" }, "GOOGLE_TEST_SERVICE_URL is refused in production except on http://localhost."],
+    ["with the test Google service and only the app on localhost", { GOOGLE_TEST_SERVICE_URL: "http://localhost:4300", APP_URL: "http://localhost:3000" }, "GOOGLE_TEST_SERVICE_URL is refused in production except on http://localhost."],
+    ["with half of Google's settings", { GOOGLE_CLIENT_ID: "id" }, "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together"],
+    ["with the other half", { GOOGLE_CLIENT_SECRET: "s3cret" }, "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together"],
+    ["with a name that only begins like localhost", { ...LOCAL, APP_URL: "http://localhost.evil.example", API_URL: "http://localhost:4000" }, "is refused in production except on http://localhost."],
+  ])("refuses to start %s", async (_, overrides, message) => {
+    await expect(loadProduction(overrides)).rejects.toThrow(message);
+  });
+
   // 18 §E1, correction 1: until a lawyer has answered, the number isn't set.
   it("how long a paid buyer's locked record is kept: not set in production, and read by country when it is", async () => {
     expect((await loadProduction({ IDENTITY_RECORD_YEARS: undefined })).buyerRemoval.identityRecordYears).toEqual({});
@@ -96,6 +117,14 @@ describe("production startup", () => {
     const config = await loadProduction({ MAIL_TRANSPORT: "log", APP_URL: "http://localhost:3000", API_URL: "http://localhost:4000" });
     expect(config.mail.transport).toBe("log");
     expect(config.app.hsts).toBe(false);
+  });
+
+  it("the test Google service: a production-mode run on localhost only, and never shown in a refusal", async () => {
+    const config = await loadProduction({ ...LOCAL, GOOGLE_TEST_SERVICE_URL: "http://localhost:4300/", GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "s3cret", APP_URL: "http://localhost:3000", API_URL: "http://localhost:4000" });
+    expect(config.google).toMatchObject({ testServiceUrl: "http://localhost:4300", clientId: "id" });
+    vi.resetModules();
+    const error = await loadProduction({ GOOGLE_CLIENT_SECRET: "s3cret" }).catch((caught: Error) => caught);
+    expect((error as Error).message).not.toContain("s3cret");
   });
 
   it("allows the fake AI provider for a production-mode run on localhost (the walkthrough)", async () => {

@@ -9,7 +9,7 @@ export interface IUser extends Document {
   lastName: string;
   email: string;
   phoneE164?: string;
-  passwordHash: string;
+  passwordHash?: string;
   role: Role;
   permissions: Permission[];
   status: UserStatus;
@@ -24,6 +24,9 @@ export interface IUser extends Document {
   passwordResetAttempts?: number;
   lastOtpSentAt?: Date;
   lastLoginAt?: Date;
+  googleSub?: string;
+  googleEmail?: string;
+  googleJoinedAt?: Date;
   checklistHiddenAt?: Date;
   invitedBy?: Types.ObjectId;
   deactivatedAt?: Date;

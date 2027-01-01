@@ -57,7 +57,11 @@ const env = getEnv("NODE_ENV", "development") as AppEnvironment;
 const isProduction = env === AppEnvironment.PRODUCTION;
 const isTest = env === AppEnvironment.TEST;
 const appUrl = getEnv("APP_URL", "http://localhost:3000");
-const isLocalApp = /^http:\/\/localhost(:\d+)?$/.test(appUrl);
+const apiUrl = getEnv("API_URL", "http://localhost:4000");
+// This Mac: the app and the API are both on localhost. Only such a
+// production-mode run (our own walkthrough) may have the fake AI, logged
+// emails and the test Google service (19 §D7, correction 6).
+const isLocal = [appUrl, apiUrl].every((url) => /^http:\/\/localhost(:\d+)?$/.test(url));
 const anthropicApiKey = getOptionalEnv("ANTHROPIC_API_KEY");
 
 const config = {
@@ -68,9 +72,9 @@ const config = {
     // The web app, the API and the short-link host (Q3). Subdomains of one
     // domain in production (app., api., go.); localhost ports in development.
     appUrl,
-    apiUrl: getEnv("API_URL", "http://localhost:4000"),
+    apiUrl,
     // Strict-Transport-Security: production over HTTPS only.
-    hsts: isProduction && getEnv("API_URL", "http://localhost:4000").startsWith("https://"),
+    hsts: isProduction && apiUrl.startsWith("https://"),
     shortLinkUrl: getEnv("SHORT_LINK_URL", "http://localhost:4000/l"),
     corsOrigins: getEnv("CORS_ORIGIN", appUrl)
       .split(",")
@@ -145,6 +149,16 @@ const config = {
     // Hashes IP addresses in sessions so they are useful for matching but
     // not stored in the clear.
     hashSecret: getEnv("HASH_SECRET"),
+  },
+  google: {
+    // "Sign in with Google" (19 §D). Both or neither: without them the
+    // button isn't shown.
+    clientId: getOptionalEnv("GOOGLE_CLIENT_ID"),
+    clientSecret: getOptionalEnv("GOOGLE_CLIENT_SECRET"),
+    // The test Google service, which stands in for Google in our tests.
+    testServiceUrl: getOptionalEnv("GOOGLE_TEST_SERVICE_URL").replace(/\/+$/, ""),
+    // Everything asked of Google for one person, together.
+    timeoutMs: 10_000,
   },
   mail: {
     transport: getEnv("MAIL_TRANSPORT", isProduction ? MailTransport.ZeptoMail : MailTransport.Log) as MailTransport,
@@ -324,6 +338,22 @@ const config = {
   },
 };
 
+// Both have a localhost default for development. A real server that forgot
+// one would count as this Mac, and could start with the fake AI, sign-in
+// codes in its log, or the test Google service (19 §D7, correction 6).
+for (const name of ["APP_URL", "API_URL"]) {
+  if (isProduction && !getOptionalEnv(name)) throw new Error(`${name} must be set in production.`);
+}
+
+if (Boolean(config.google.clientId) !== Boolean(config.google.clientSecret)) {
+  throw new Error("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together: set both, or neither.");
+}
+
+// It signs in anybody as anybody: never on a real domain.
+if (isProduction && config.google.testServiceUrl && !isLocal) {
+  throw new Error("GOOGLE_TEST_SERVICE_URL is refused in production except on http://localhost.");
+}
+
 if (isProduction && config.testSupport.outboxEnabled) {
   throw new Error("ENABLE_TEST_OUTBOX must never be set in production.");
 }
@@ -352,7 +382,7 @@ if (config.ai.provider === LlmProviderName.Anthropic && !config.ai.anthropicApiK
 
 // The fake provider answers with made-up suggestions: never on a real
 // domain (it is allowed for the production-mode walkthrough on localhost).
-if (isProduction && config.ai.provider === LlmProviderName.Fake && !isLocalApp) {
+if (isProduction && config.ai.provider === LlmProviderName.Fake && !isLocal) {
   throw new Error("The fake AI provider is refused in production except on http://localhost. Set ANTHROPIC_API_KEY.");
 }
 
@@ -391,7 +421,7 @@ if (isProduction && config.mail.transport === MailTransport.Memory) {
 
 // Logged emails contain sign-in codes. Production mode may log them only on
 // a local machine (the production-mode walkthrough), never on a real domain.
-if (isProduction && config.mail.transport === MailTransport.Log && !isLocalApp) {
+if (isProduction && config.mail.transport === MailTransport.Log && !isLocal) {
   throw new Error("MAIL_TRANSPORT=log is refused in production except on http://localhost.");
 }
 

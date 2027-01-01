@@ -3,6 +3,7 @@ import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { CookieOptions, Response } from "express";
 import config from "../config";
+import { GOOGLE_PATHS } from "../googleSignIn/constants";
 import { CookieName } from "./enum";
 import { IAccessTokenPayload, ISessionCookieNames, ISessionTokens } from "./interface";
 import { SessionPrincipalType } from "../session/enum";
@@ -106,6 +107,16 @@ class AuthUtil {
       maxAge: refreshMaxAge,
     });
     res.cookie(names.hint, "1", { ...this.baseCookie(), httpOnly: false, path: "/", maxAge: refreshMaxAge });
+  }
+
+  // The handle of one trip to Google: sent to those routes only (19 §D2).
+  // Lax, so it comes along when Google sends the browser back.
+  public setGoogleCookie(res: Response, name: CookieName.GoogleStart | CookieName.GoogleFinish, handle: string, maxAge: number) {
+    res.cookie(name, handle, { ...this.baseCookie(), path: GOOGLE_PATHS.cookies, maxAge });
+  }
+
+  public clearGoogleCookie(res: Response, name: CookieName.GoogleStart | CookieName.GoogleFinish) {
+    res.clearCookie(name, { ...this.baseCookie(), path: GOOGLE_PATHS.cookies });
   }
 
   public clearSessionCookies(res: Response, principalType: SessionPrincipalType) {

@@ -16,6 +16,7 @@ import { MAIN_TIMELINE_KINDS } from "../../src/timeline/enum";
 import { fakeProvider } from "../../src/llm/provider";
 import { LlmError } from "../../src/llm/interface";
 import { AiErrorCode } from "../../src/llm/enum";
+import { withoutGoogle, withTestGoogle } from "../helpers/google";
 import { inviteSalesRep, newAgent, signUpVerified } from "../helpers/api";
 
 // Part B (11 December): a query budget per API endpoint used by the main
@@ -75,6 +76,11 @@ const BUDGET: Record<string, number> = {
   "GET /setup (after 30 days)": 12,
   "PATCH /setup": 2,
   "PATCH /auth/me/first-steps": 2,
+  // 8.2 (19 §G2): there, back signed in, and back to the finishing page.
+  "POST /auth/google/start": 1,
+  "GET /auth/google/return": 6,
+  "GET /auth/google/return (to a page)": 4,
+  "GET /auth/google/pending": 1,
   "GET /buyers": 4,
   // 2 → 3, 28 December 2026 (7b.2, 17 §A2): the receipts this buyer holds
   // that are no longer true, read beside the names.
@@ -703,6 +709,15 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /setup (after 30 days)", "get", "/api/v1/setup");
     await call("PATCH /setup", "patch", "/api/v1/setup", { step: "team", skipped: true });
     await call("PATCH /auth/me/first-steps", "patch", "/api/v1/auth/me/first-steps", { checklistHidden: true });
+
+    const google = await withTestGoogle();
+    const there = async () => (await call("POST /auth/google/start", "post", "/api/v1/auth/google/start", {}, 200)).url as string;
+    const back = (url: string) => url.slice("http://localhost:4000".length);
+    await call("GET /auth/google/return (to a page)", "get", back(google.approve(await there(), { email: fresh.email, sub: "budget" })), undefined, 303);
+    await call("GET /auth/google/pending", "get", "/api/v1/auth/google/pending");
+    await mongoose.connection.db!.collection("users").updateOne({ email: fresh.email }, { $set: { googleSub: "budget" } });
+    await call("GET /auth/google/return", "get", back(google.approve(await there(), { email: fresh.email, sub: "budget" })), undefined, 303);
+    await withoutGoogle(google);
     owner = settled;
 
     expect(overBudget(BUDGET)).toEqual([]);

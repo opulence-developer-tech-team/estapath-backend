@@ -61,6 +61,8 @@ export const NOT_ABOUT: Record<string, string[]> = {
   chatimports: ["timezone"],
   estates: ["description", "location.address", "location.area", "location.city", "location.mapUrl", "location.region", "name", "page.slug"],
   estatephotos: ["variants.mimeType"],
+  // A company's own person signing in with Google: never a buyer. Gone within the hour.
+  googlesignins: ["codeVerifier", "companyName", "email", "firstName", "lastName", "nonce", "returnTo", "state", "sub"],
   idempotencyrecords: ["route"],
   importbatches: ["mapping.blocks.columns.column", "mapping.blocks.columns.header", "planChoices.name", "planChoices.terms.name"],
   importrows: ["cells.column", "values.paymentDate", "values.saleDate"],
@@ -91,5 +93,5 @@ export const NOT_ABOUT: Record<string, string[]> = {
   timelineevents: ["kind", "relatedEntity"],
   trackedlinks: ["adId", "label", "utmDefaults.campaign", "utmDefaults.content", "utmDefaults.medium", "utmDefaults.source", "utmDefaults.term"],
   units: ["label", "size.unit"],
-  users: ["email", "emailVerificationOtpHash", "emailVerifiedCodeHash", "firstName", "lastName", "passwordHash", "passwordResetOtpHash", "phoneE164"],
+  users: ["email", "emailVerificationOtpHash", "emailVerifiedCodeHash", "firstName", "googleEmail", "googleSub", "lastName", "passwordHash", "passwordResetOtpHash", "phoneE164"],
 };

@@ -3,6 +3,7 @@
 import "../organization/entity";
 import "../user/entity";
 import "../session/entity";
+import "../googleSignIn/entity";
 import "../invitation/entity";
 import "../auditEvent/entity";
 import "../platformAdmin/entity";
