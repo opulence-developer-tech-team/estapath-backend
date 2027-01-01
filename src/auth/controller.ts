@@ -75,6 +75,7 @@ class AuthController {
             timezone: body.timezone,
             locale: market.locale,
             createdVia: OrganizationCreatedVia.SelfSignup,
+            setup: { startedAt: new Date() },
           },
           session
         );

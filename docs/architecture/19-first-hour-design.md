@@ -86,7 +86,7 @@ After step 4: "Palm Grove Estate is ready", and the way to the first payment: **
 
 - Each step's button saves through the normal route. Setup then **reads what exists and shows the first step that is missing.** Nothing says "you are at step 3"; so a closed app, a lost network, another phone or another browser all carry on at the right place.
 - **Words typed in an unfinished step** are kept on that phone only, in the browser's storage, by person, company and step. They are cleared when the step is saved, on signing out, and after 7 days. They are an estate's name, plot numbers and prices: no buyer's details. On another phone that one step is empty: one unfinished step is the most that can be lost.
-- **Network lost while saving:** as everywhere, "It may have gone through: tap the same button again." The `Idempotency-Key` is kept with the words, so it is never saved twice.
+- **Network lost while saving:** as everywhere, "It may have gone through: tap the same button again." **Changed while building (slice 3):** the key isn't kept with the words. It isn't needed: an estate's name, a plot's number and a plan's name can each exist once, so a second save is refused by the database. Setup then reads the records again, says "This step is already saved", and shows the next one. The same path serves the other Owner who saved first.
 
 ## A4. No second way of saving
 
@@ -126,9 +126,7 @@ A test opens both places and compares the fields, so neither can gain one alone.
 | **keeps everything in Excel** | Step 3 has "Paste from Excel" for the plot list. After step 4, "I have a sheet of buyers" opens the import |
 | **doesn't know a price yet** | The step says "Use the price you'd quote today. You can change it until the plot is sold." They can add only the plots they have prices for, or leave the step and look around. **A plot without a price stays impossible:** a sale, the AI's answers and the estate page all rely on it |
 
-**Importing as a quicker way through a step: yes for step 3, after step 2; no for step 4.**
-- The import needs an estate, so step 2 always comes first.
-- It makes the sold plots with their buyers, so it really does finish step 3: a plot exists. Step 3 therefore has a third way, "Import buyers and payments".
+**Importing as a quicker way through a step: no.** The design said yes for step 3. **That was wrong, found while building slice 3:** the import refuses a plot the estate doesn't have yet when there is no plot to copy its type and size from ("Add one unit to the estate first"). Offering it in step 3 would have been a new dead end. So step 3 is typing or pasting, and the import is offered right after step 4 and beside the first payment.
 - It brings each sale's own terms but makes no plan to offer a new buyer. So step 4 is still asked. It takes half a minute.
 - It is the same import, with the same review. Nothing is saved without it.
 
@@ -137,7 +135,7 @@ A test opens both places and compares the fields, so neither can gain one alone.
 | Who | What happens |
 | --- | --- |
 | **A company that exists at the release** | Never setup, never the checklist. It has no `setup` field, and nothing adds one |
-| **A new company that has the four things** (an import, a second Owner) | `/setup` says "Everything needed is there" and goes to Home |
+| **A new company that has the four things** (a second Owner) | Until the first payment, `/setup` is the last screen, with the way to that payment. After it, `/setup` goes to Home |
 | **A company the platform console makes** | The same as signing up: its Owner lands in setup after accepting |
 | **The Owner who signs up** | Lands in setup. "Look around first" goes to Home, where the checklist's next step is one tap back. Every page works. **Guided back, never locked in, as you said.** Setup doesn't open by itself again |
 | **A second Owner/Admin, before it is finished** | The same setup, at the same step: it belongs to the company. Signing in takes them to Home, with the checklist |
@@ -153,7 +151,7 @@ Offered in the checklist, in B's order. Each has "Skip for now". A skip is the c
 | First payment | "Collections and receipts start from it." | A payment exists, recorded or imported |
 | Import buyers and payments | "Bring your sheet in, instead of typing it." | An import was saved |
 | Invite sales reps | "Each rep gets their own sign-in and their own list." | A second person, or an invitation waiting |
-| Property information for the AI | "The AI can't answer about this estate until it's done." | An approved version on an active estate |
+| Property information for the AI | "The AI can't answer about this estate until it's done." | An active estate whose approved information has nothing missing (changed in slice 3: an approved version can still lack things, and then the AI can't be turned on, so "done" would be untrue) |
 | Turn on the sales AI | "It drafts the follow-ups; your reps send them." **Shown only when the information is complete** (§15 item 13) | On for one estate |
 | First campaign | "See which advert brings buyers who pay." **Suggested only after the sales AI** (item 14) | A campaign exists |
 | Receipt details | "Your address, number and logo, on every receipt." | Address and registration number are filled in |
@@ -167,7 +165,7 @@ Offered in the checklist, in B's order. Each has "Skip for now". A skip is the c
 
 - **What it shows:** how many are done, one "Next" with a button, the next three steps, and "Show all".
 - **The first payment's button follows the records (correction 9).** No buyer: "Add a buyer". A buyer without a sale: "Record the sale", on that buyer. A sale without a payment: "Record the payment", on that sale. No sale can exist without a buyer, so there is always exactly one.
-- **The order of "Next":** the four required steps; first payment; invite sales reps; property information; turn on the sales AI; first campaign; receipt details; set a password. Importing is offered beside "first payment", not as its own "next": it is the same aim, done faster.
+- **The order of "Next":** the four required steps; first payment; invite sales reps; property information; turn on the sales AI; first campaign; receipt details; set a password; importing. Importing is offered beside "first payment", so it comes as its own "next" only at the very end: otherwise a company that typed everything could never finish the list.
   - **Why payment first:** it is the aim of the hour, and until there is one, Collections, receipts and reminders are empty.
   - **Why the AI before campaigns:** §15 item 14.
 - **Never ticked by hand.** Each read looks at the records.

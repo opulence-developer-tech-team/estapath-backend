@@ -1,4 +1,5 @@
 import { Document, Types } from "mongoose";
+import { SetupStep } from "../setup/enum";
 import { AiPlan, LeadAssignment, OrganizationCreatedVia, OrganizationStatus } from "./enum";
 
 export interface IOrganizationQuietHours {
@@ -23,6 +24,12 @@ export interface IOrganizationAi {
   monthlyAllowanceMicroUsd?: number;
 }
 
+export interface IOrganizationSetup {
+  startedAt: Date;
+  skipped: SetupStep[];
+  finishedAt?: Date;
+}
+
 export interface IOrganization extends Document {
   _id: Types.ObjectId;
   name: string;
@@ -37,6 +44,8 @@ export interface IOrganization extends Document {
   currencyLockedAt?: Date;
   teamVersion: number;
   ai?: IOrganizationAi;
+  // Only on companies made from Part 8.2 on.
+  setup?: IOrganizationSetup;
   suspendedAt?: Date;
   suspendedReason?: string;
   createdAt: Date;
@@ -51,6 +60,7 @@ export interface ICreateOrganizationInput {
   locale: string;
   createdVia: OrganizationCreatedVia;
   createdByPlatformAdminId?: Types.ObjectId;
+  setup?: Pick<IOrganizationSetup, "startedAt">;
 }
 
 export interface IUpdateOrganizationInput {
@@ -90,5 +100,7 @@ export interface IPublicOrganization {
   registrationNumber: string | null;
   // The logo's id: it changes with the logo, so a screen knows to read it.
   logoId: string | null;
+  // A new company whose setup isn't closed: its Owners are shown what is next.
+  settingUp: boolean;
   createdAt: Date;
 }

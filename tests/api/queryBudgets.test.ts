@@ -70,6 +70,10 @@ const BUDGET: Record<string, number> = {
   "GET /auth/me": 1,
   "GET /organizations/current/market": 1,
   "GET /dashboard": 14,
+  // 8.2 (19 §G2): a company that has all but its first payment asks the most.
+  "GET /setup": 12,
+  "GET /setup (after 30 days)": 12,
+  "PATCH /setup": 2,
   "GET /buyers": 4,
   // 2 → 3, 28 December 2026 (7b.2, 17 §A2): the receipts this buyer holds
   // that are no longer true, read beside the names.
@@ -686,6 +690,18 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await call("GET /buyer-removals/gone", "get", `/api/v1/buyer-removals/gone?ids=${gone.id}`);
     const { record: locked } = await call("POST /buyer-removals/:id/open", "post", `/api/v1/buyer-removals/${removals[0].id}/open`, { reason: "To check the budget" }, 200);
     await call("GET /buyer-removals/:id/photos/:fileId", "get", `/api/v1/buyer-removals/${removals[0].id}/photos/${locked.photoIds[0]}`);
+
+    // 8.2: a new company's setup, with everything to read and nothing to skip.
+    const settled = owner;
+    const fresh = await signUpVerified();
+    owner = fresh.agent;
+    const { estate: firstEstate } = await call("POST /estates", "post", "/api/v1/estates", { name: "First Estate" });
+    await call("POST /units", "post", "/api/v1/units", { estateId: firstEstate.id, label: "A-1", type: "plot", size: { value: 500, unit: "sqm" }, priceMinor: 10 * M });
+    await call("GET /setup", "get", "/api/v1/setup");
+    await mongoose.connection.db!.collection("organizations").updateOne({ _id: new mongoose.Types.ObjectId(fresh.organization.id) }, { $set: { "setup.startedAt": new Date(Date.now() - 31 * 86_400_000) } });
+    await call("GET /setup (after 30 days)", "get", "/api/v1/setup");
+    await call("PATCH /setup", "patch", "/api/v1/setup", { step: "team", skipped: true });
+    owner = settled;
 
     expect(overBudget(BUDGET)).toEqual([]);
     expect(Object.keys(BUDGET).filter((name) => !counts.some(([counted]) => counted === name))).toEqual([]);

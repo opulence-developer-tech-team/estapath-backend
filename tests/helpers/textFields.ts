@@ -71,7 +71,7 @@ export const NOT_ABOUT: Record<string, string[]> = {
   issuedreceipts: ["facts.amountInWords", "facts.company.address", "facts.company.name", "facts.company.phone", "facts.company.registrationNumber", "facts.estateName", "facts.symbol", "facts.unitLabel"],
   ledgerentries: ["operationId"],
   linkclicks: ["utm.campaign", "utm.content", "utm.medium", "utm.source", "utm.term"],
-  organizations: ["locale", "name", "settings.address", "settings.hiddenSources", "settings.registrationNumber", "settings.salesPhoneE164", "suspendedReason", "timezone"],
+  organizations: ["locale", "name", "settings.address", "settings.hiddenSources", "settings.registrationNumber", "settings.salesPhoneE164", "setup.skipped", "suspendedReason", "timezone"],
   paymentevents: ["chainKey"],
   paymentplans: ["name"],
   paymentstates: ["lastOperationId"],

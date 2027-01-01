@@ -1,10 +1,22 @@
 import mongoose, { Schema } from "mongoose";
-import { IOrganization } from "./interface";
+import { IOrganization, IOrganizationSetup } from "./interface";
+import { SKIPPABLE_STEPS } from "../setup/constants";
 import { ORGANIZATION_LIMITS } from "./constants";
 import { AiPlan, LeadAssignment, OrganizationCreatedVia, OrganizationStatus } from "./enum";
 
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const E164 = /^\+[1-9]\d{6,14}$/;
+
+// A new company's first hour (19 §G1). Its own schema, so a company made
+// before Part 8.2 has none at all, not an empty one.
+const setupSchema = new Schema<IOrganizationSetup>(
+  {
+    startedAt: { type: Date, required: true },
+    skipped: { type: [String], enum: SKIPPABLE_STEPS, default: [] },
+    finishedAt: { type: Date },
+  },
+  { _id: false }
+);
 
 // Platform-level: the organisation is the tenant itself.
 const organizationSchema = new Schema<IOrganization>(
@@ -92,6 +104,7 @@ const organizationSchema = new Schema<IOrganization>(
       // Millionths of a US dollar per calendar month; unset means the plan's default.
       monthlyAllowanceMicroUsd: { type: Number, min: 0, validate: { validator: Number.isInteger, message: "A whole number." } },
     },
+    setup: { type: setupSchema },
     suspendedAt: {
       type: Date,
     },

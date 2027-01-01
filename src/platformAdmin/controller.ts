@@ -177,6 +177,7 @@ class PlatformAdminController {
           locale: market.locale,
           createdVia: OrganizationCreatedVia.PlatformAdmin,
           createdByPlatformAdminId: admin._id,
+          setup: { startedAt: new Date() },
         },
         session
       );

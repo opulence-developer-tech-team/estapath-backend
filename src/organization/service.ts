@@ -66,7 +66,7 @@ class OrganizationService {
     return { organizations, total };
   }
 
-  public toPublic(organization: Pick<IOrganization, "_id" | "name" | "country" | "currency" | "timezone" | "locale" | "status" | "currencyLockedAt" | "createdAt"> & { settings?: Partial<IOrganizationSettings> }): IPublicOrganization {
+  public toPublic(organization: Pick<IOrganization, "_id" | "name" | "country" | "currency" | "timezone" | "locale" | "status" | "currencyLockedAt" | "createdAt" | "setup"> & { settings?: Partial<IOrganizationSettings> }): IPublicOrganization {
     return {
       id: String(organization._id),
       name: organization.name,
@@ -83,6 +83,7 @@ class OrganizationService {
       address: organization.settings?.address ?? null,
       registrationNumber: organization.settings?.registrationNumber ?? null,
       logoId: organization.settings?.logoFileId ? String(organization.settings.logoFileId) : null,
+      settingUp: Boolean(organization.setup && !organization.setup.finishedAt),
       createdAt: organization.createdAt,
     };
   }

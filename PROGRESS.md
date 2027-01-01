@@ -662,7 +662,8 @@ The owner wrote `APPROVED: BUILD PHASE 8.2` on 1 January 2027, with answers to t
 | --- | --- | --- |
 | 0 | The answers and corrections, in every document they touch | Done |
 | 1 | The tagline, the link preview, both READMEs; sign-in measured before: content 0.53–0.58 s, usable 5,497 ms (median of three phone runs); sign-up 2.35 s and 5,884 ms. Limits: 5,800 and 6,200 ms | Done |
-| 2 | Many plots in one save, one new price for many, the short estate form, two ready plans. **Found on the way:** an estate with more than 100 plots cost one more database round trip on two routes, because MongoDB sends 101 records first ("GET /units: 4 > 3", "POST /inspections/:id/outcome-draft: 14 > 13"); fixed by asking for all at once, no budget raised. Backend 2,881 tests, frontend 474 unit tests, 0 failed. Frontend `51e7b6a` (slice 1), `07a3e76` (slice 2) | Done |
+| 2 | Many plots in one save, one new price for many, the short estate form, two ready plans. **Found on the way:** an estate with more than 100 plots cost one more database round trip on two routes, because MongoDB sends 101 records first ("GET /units: 4 > 3", "POST /inspections/:id/outcome-draft: 14 > 13"); fixed by asking for all at once, no budget raised. Backend 2,881 tests, frontend 474 unit tests, 0 failed. Frontend `51e7b6a` (slice 1), `07a3e76` (slice 2); backend `0d1e115` | Done |
+| 3 | Frontend `590e8de`. Setting up: `GET /setup` and `PATCH /setup` (12 and 2 round trips), the four steps at `/setup`, words kept on the phone, and a way out of each dead end. Three things in the design were wrong or unclear; 19 §A3, §A5, §A7 and §B say what changed and why | Done |
 
 ## Part 8.2, Stage 1: the design of a new company's first hour (1 January 2027, approved the same day)
 
