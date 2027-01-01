@@ -2,7 +2,7 @@
 
 # 18. Ready for real companies (Phase 8)
 
-Written 29 December 2026, before the build. **Approved by the owner on 29 December 2026 (`APPROVED: BUILD PHASE 8.1`), with answers to the five questions (N) and fourteen corrections, marked "correction 1" to "correction 14" where they apply.** Part 8.1 is settled in full (A to J). Parts 8.2 (K) and 8.3 (L) are outlines. M lists what the owner must arrange, for Phase 8 and Phase 9.
+Written 29 December 2026, before the build. **Approved by the owner on 29 December 2026 (`APPROVED: BUILD PHASE 8.1`), with answers to the five questions (N) and fourteen corrections, marked "correction 1" to "correction 14" where they apply.** Part 8.1 is settled in full (A to J), built, and **approved by the owner on 1 January 2027** (app code backend `be1324b`, frontend `63e1bc0`; what is not proved is under O). Part 8.2 has its own design: [19-first-hour-design.md](19-first-hour-design.md). Part 8.3 (L) is an outline. M lists what the owner must arrange, for Phase 8 and Phase 9.
 
 Spec: §13 rows 8.1 to 8.3, §13 "Phase 8 notes", §15 items 1, 8, 13 and 14. Speed: `10`. Database users: `12`. Receipts and statements: `17`. Decisions: Q9, Q35, Q48, Q49.
 
@@ -21,7 +21,7 @@ Spec: §13 rows 8.1 to 8.3, §13 "Phase 8 notes", §15 items 1, 8, 13 and 14. Sp
 11. **Files go to Cloudflare R2, in the EU,** always read through our API, never by a link.
 12. The activity log shows the amounts it is missing, read from the payment itself.
 13. Two gaps found: an import's original files, and the names in its trial run, are never cleared.
-14. **Hosting (8.3): AWS Lightsail in Frankfurt with Atlas, about $64–108 a month at launch,** staging included. From Lagos, Cape Town measured further away than Europe.
+14. **Replaced on 29 December 2026 (L0).** ~~**Hosting (8.3): AWS Lightsail in Frankfurt with Atlas, about $64–108 a month at launch,** staging included.~~ From Lagos, Cape Town measured further away than Europe.
 15. **Start now: company papers, a domain, a lawyer, and the details for a one-page website.** Meta's verification comes after it.
 
 # Part 8.1. The app itself
@@ -511,6 +511,8 @@ After slice 7 I ask you for the role change and the index command (H), and wait 
 
 # Part 8.2. A new company's first hour (outline) (k)
 
+**The full design is [19-first-hour-design.md](19-first-hour-design.md)** (1 January 2027). It settles every point of this outline and takes its place; where the two differ, 19 is right.
+
 **Onboarding.** Each step is saved when it is finished, so closing the app loses at most one step.
 
 | Step | Required? | What is saved |
@@ -541,11 +543,30 @@ After slice 7 I ask you for the role change and the index command (H), and wait 
 
 # Part 8.3. Running it for real (outline) (l)
 
+## L0. The services (owner, 29 December 2026)
+
+Recorded here on 1 January 2027. These decisions **replace** what L1, L3, L5, table M and answer 4 of N say; each old line is marked. The prices beside the old lines are not worked out again here: 8.3 does that.
+
+| What | Decided |
+| --- | --- |
+| Database | **Atlas's free tier** to start, then **Flex when a developer pays**, then **M10** |
+| Hosting | **Railway**, not AWS Lightsail |
+| Domain | At Namecheap |
+| Emails the app sends | Resend (free) |
+| The inbox | Zoho (free) |
+| Files | Cloudflare R2 (as before, F1) |
+| Our own copy | Every night, encrypted: the database **and** the files, to a separate company (**Backblaze B2**), kept **35 days** |
+| The load test | On the free tier |
+
+**For 8.3 to settle:** where Railway runs and how far that is from the database; what the free tier allows (its size, operations a second, and whether it keeps any backup: if not, the nightly copy is the only one); whether the pass marks of L5 can be met on it; and how a file erased on request also leaves a copy that is kept 35 days (E2's removal list is applied after a restore).
+
 ## L1. Where it runs
 
 **Distance, measured.** From this Mac in Lagos on 29 December 2026, the time to open a connection, 12 tries each, median: Paris 153 ms, **Frankfurt 156**, London 160, Ireland 163, **Cape Town 196**, Hetzner in Germany 238, Hetzner in Finland 256. **Cape Town is no nearer than Europe from here.** One line on one morning proves little about phones, so 8.3 repeats it from an MTN and an Airtel phone before you pay for anything.
 
 **The database decides the region:** Atlas offers its Flex tier in Frankfurt, Ireland and Cape Town, but not in London ([Atlas on AWS](https://www.mongodb.com/docs/atlas/reference/amazon-aws/)).
+
+**Replaced on 29 December 2026 (L0).** The table, the recommendation and "Not chosen" below are kept as the record of what was compared. Hosting is Railway.
 
 Monthly prices for one production server and one staging server, with the database. AI spending and domains are extra.
 
@@ -557,9 +578,9 @@ Monthly prices for one production server and one staging server, with the databa
 | Same region as the database | Yes | Yes (Frankfurt) | Yes |
 | Looking after it | Ours: updates, certificates | Theirs | Ours |
 
-- **A is recommended:** the lowest price that keeps the server and database in one place, and the same files already tested here. **The size at 50 companies is a guess until the load test, so every total in that row is an estimate.** Prices are read again on the day you open the account.
-- **Atlas (correction 13).** $57 for M10 is MongoDB's price in Virginia; the Frankfurt price is read in 8.3. **Flex stops at 500 operations a second and 5 GB** ([its limits](https://www.mongodb.com/docs/atlas/reference/flex-limitations/)). The load test (L5) runs on the same Atlas tier that we launch on.
-- **Not chosen:** Hetzner (cheapest, but about 80 ms further from here, and not in Atlas's own data centre), Fly.io (its Johannesburg site is closing), Railway and DigitalOcean (dearer or no nearer).
+- ~~**A is recommended:**~~ (replaced, 29 December 2026: Railway) the lowest price that keeps the server and database in one place, and the same files already tested here. **The size at 50 companies is a guess until the load test, so every total in that row is an estimate.** Prices are read again on the day you open the account.
+- **Atlas (correction 13).** $57 for M10 is MongoDB's price in Virginia; the Frankfurt price is read in 8.3. **Flex stops at 500 operations a second and 5 GB** ([its limits](https://www.mongodb.com/docs/atlas/reference/flex-limitations/)). ~~The load test (L5) runs on the same Atlas tier that we launch on.~~ Replaced, 29 December 2026: we start on the free tier, and the load test runs there.
+- **Not chosen:** Hetzner (cheapest, but about 80 ms further from here, and not in Atlas's own data centre), Fly.io (its Johannesburg site is closing), ~~Railway~~ (replaced, 29 December 2026: Railway is chosen) and DigitalOcean (dearer or no nearer).
 - Sources: [Lightsail](https://aws.amazon.com/lightsail/pricing/), [Render](https://render.com/pricing), [EC2](https://aws.amazon.com/ec2/pricing/on-demand/), [Atlas](https://www.mongodb.com/pricing).
 
 ## L2. Putting out a version, and going back
@@ -570,12 +591,15 @@ Monthly prices for one production server and one staging server, with the databa
 
 ## L3. Backups and a restore
 
+**Replaced on 29 December 2026 (L0).** The database starts on the free tier, and our own nightly copy holds the database and the files, at Backblaze B2, for 35 days. The two "Our own copy" rows are replaced by that one; the Flex and M10 rows apply once we are on those tiers.
+
 | | What | How often | Kept |
 | --- | --- | --- | --- |
 | Atlas Flex | The database | Daily | the last 8 ([Atlas](https://www.mongodb.com/docs/atlas/backup/cloud-backup/flex-cluster-backup/)) |
 | Atlas M10, once several companies pay | The database, to any minute | All the time | 7 days |
-| Our own copy, encrypted, in another account | The database | Nightly | 35 days |
-| Our own copy | New files | Nightly | While the file exists; erased when it is erased |
+| ~~Our own copy, encrypted, in another account~~ (replaced, 29 December 2026) | ~~The database~~ | ~~Nightly~~ | ~~35 days~~ |
+| ~~Our own copy~~ (replaced, 29 December 2026) | ~~New files~~ | ~~Nightly~~ | ~~While the file exists; erased when it is erased~~ |
+| **Our own copy, encrypted, at Backblaze B2** (29 December 2026) | The database and the files | Nightly | 35 days |
 
 **A restore is carried out and timed** on an empty server: restore, apply the removal list (E2), check every balance against the ledger, sign in, open a receipt. **Pass: under 2 hours, and at most 24 hours of work lost on Flex.** That loss is a business choice. M10 brings it to minutes for about $30–50 a month more (question 4).
 
@@ -589,10 +613,14 @@ Monthly prices for one production server and one staging server, with the databa
 
 - **Brotli.** The speed figures of doc 10 §8.19 depend on the proxy sending the built files with brotli. The host may put its own proxy in front of ours, and that one may unpack them or pack them another way. Check on staging that a script arrives with `content-encoding: br`, then measure again.
 - **The visitor's address.** `trust proxy 1` is right for one proxy only. With the host's in front of ours there are two, and every visitor would then have the host's address and share one sign-in limit. Count the proxies on staging, set the number on both servers, and run the two checks of correction 8 again: two visitors don't share a limit, and a made-up header changes nothing.
+- **The check that stored files are private must repeat until it has run** (owner, 1 January 2027). Today it is tried once, when the API starts (`src/storage/s3.ts`). On 1 January 2027 the local store took more than 10 seconds, so the API ran without the check until its next start. In 8.3:
+  - it tries again, further apart each time, until it has an answer;
+  - if files turn out to be public, the owner is alerted;
+  - if the check hasn't run after a set time, the owner is alerted too.
 
 ## L5. The load test
 
-On staging only, on the same Atlas tier that we launch on (correction 13). Set now, before the test:
+On staging only, ~~on the same Atlas tier that we launch on (correction 13)~~ **on Atlas's free tier** (replaced, 29 December 2026, L0). Set now, before the test:
 
 | | |
 | --- | --- |
@@ -624,7 +652,7 @@ The second is the plan. **Making them private is worth deciding before launch:**
 | | What | Cost | How long | Needed by | Start |
 | --- | --- | --- | --- | --- | --- |
 | 1 | **A registered company (CAC)**, if there isn't one. Meta, the bank and the lawyer all ask for it | About ₦20,000 to ₦24,000 in fees for ₦1 million share capital, without an agent (Legit.ng's 2026 guide, given by the owner; confirm with CAC) | Not checked | 9 | **Now** |
-| 2 | **A domain** (.com.ng about ₦6,000–7,000 a year, .ng about ₦13,000–15,000; 2026 listings, confirm with the registrar) | as shown | Same day | 8.2, 8.3, 9 | **Now** |
+| 2 | **A domain** (.com.ng about ₦6,000–7,000 a year, .ng about ₦13,000–15,000; 2026 listings, confirm with the registrar). Decided 29 December 2026: **at Namecheap** (L0) | as shown | Same day | 8.2, 8.3, 9 | **Now** |
 | 3 | **A lawyer** who knows data protection: E9's questions, the privacy notice, terms, the agreement with each company | Ask for a quote | Weeks | 8.1's E1 answer; the rest before launch | **Now** |
 | 4 | **A live one-page website on the domain, with a privacy page (correction 14: before Meta).** Reviewers look for the same name, address and phone as on the company papers. Its words are written: [one-page-website.md](../launch/one-page-website.md), with your company's details left blank | Hosting only | Fill in the blanks after 1 and 2 | 9, 8.2 | **Now**: your details |
 | 5 | **Meta Business account and business verification** (company papers, the domain, the website, a phone) | Free | Meta gives no time; others report up to 14 working days | 9 | When 1, 2 and 4 are ready |
@@ -632,10 +660,12 @@ The second is the plan. **Making them private is worth deciding before launch:**
 | 6 | Meta permissions (app review), after 5: WhatsApp (`whatsapp_business_messaging`, `whatsapp_business_management`) and Lead Ads (`leads_retrieval`, `ads_management`, `pages_show_list`, `pages_read_engagement`, `pages_manage_ads`, `pages_manage_metadata`). Each needs a video of the working app. For WhatsApp, [Meta asks for two](https://developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/get-started-for-tech-providers): a message sent from our app and received in WhatsApp, and a message template being created (correction 14). **Each developer adds their own payment card for WhatsApp** | Free to ask. WhatsApp is paid per message delivered | Meta gives no time | 9 | When Phase 9 works in test |
 | 7 | A phone number for WhatsApp that isn't used in the WhatsApp app | A SIM | Same day | 9 | Later |
 | 8 | Registering with the Data Protection Commission as an organisation of "major importance", and an audit filing if the numbers ask for it | ₦10,000 (200–1,000 people in 6 months), ₦100,000 (1,000–5,000), ₦250,000 (over 5,000) a year (GAID 2025) | Within 6 months of reaching it (the Act, s.44) | Launch | Ask the lawyer |
-| 9 | Hosting: an AWS account with two-factor sign-in | $48 a month at launch (L1) | Same day; a new account may wait for a check | 8.3 | At 8.3 |
-| 10 | **A separate MongoDB Atlas account** for production, by the checklist in doc 12 §8 | $8–30 a month (Flex), then from $57 (M10) | Same day | 8.3 | At 8.3 |
+| 9 | ~~Hosting: an AWS account with two-factor sign-in~~ Replaced, 29 December 2026: **a Railway account** with two-factor sign-in (L0) | ~~$48 a month at launch (L1)~~ Worked out in 8.3 | Same day; a new account may wait for a check | 8.3 | At 8.3 |
+| 10 | **A separate MongoDB Atlas account** for production, by the checklist in doc 12 §8 | ~~$8–30 a month (Flex), then from $57 (M10)~~ Replaced, 29 December 2026: the free tier, Flex when a developer pays, then M10 (L0) | Same day | 8.3 | At 8.3 |
 | 11 | Cloudflare account and an R2 bucket, EU jurisdiction (fixed when it is made) | Free to 10 GB | Same day; asks for a card | 8.3 | At 8.3 |
 | 12 | Email sending (Resend) and the domain's records | Free to 3,000 a month, 100 a day; then $20 ([Resend](https://resend.com/pricing)) | Hours after the domain | 8.3 | After 2 |
+| 12a | Added 29 December 2026 (L0): a **Zoho** mailbox for the domain | Free | Same day | 8.3 | After 2 |
+| 12b | Added 29 December 2026 (L0): a **Backblaze B2** account for the nightly copy | Worked out in 8.3 | Same day | 8.3 | At 8.3 |
 | 13 | Sentry, EU region, and an outside uptime check | Free, then $26–29 a month | Same day | 8.3 | At 8.3 |
 | 14 | Google Cloud project and consent screen (Part 8.2) | Free | Minutes, or 2–3 working days | 8.2 | After 2 and 4 |
 | 15 | **A person or firm for the security review** | Ask for quotes from two or three | Weeks to book | 8.3 | Ask in 8.2 |
@@ -655,10 +685,16 @@ Sources: Meta [business verification](https://developers.facebook.com/docs/devel
 | 1 | A buyer who paid: keep a small locked identity record (E1)? | **Yes, with correction 1:** refused in production until a lawyer has answered |
 | 2 | Replace axios and tailwind-merge (A3)? | **Yes, with corrections 6 and 7.** The goal stays 6.0 s |
 | 3 | Read private files through the API, with no links (F2)? | **Yes, with correction 9** |
-| 4 | Atlas Flex for the first companies, M10 before several are paying (L3)? | **Yes, for the plan.** Confirmed again in 8.3, after the load test |
+| 4 | Atlas Flex for the first companies, M10 before several are paying (L3)? | ~~**Yes, for the plan.** Confirmed again in 8.3, after the load test~~ Replaced the same day, 29 December 2026: **the free tier first**, Flex when a developer pays, then M10 (L0) |
 | 5 | Make both repositories private before launch (L6)? | **Yes, in 8.3.** No GitHub setting changes now: the reviewer's access is set up first |
 
 # O. What the build changed in this design
+
+**Approved by the owner on 1 January 2027. Not proved, and not holding the approval:**
+- files kept in a real Cloudflare R2 account;
+- a lawyer's answer about the locked record, so a buyer who paid still can't be removed in production;
+- the cause of the connection that dropped once at step 81.3;
+- "A buyer" is at 6,039 ms on slow 3G, against a goal of 6,000.
 
 Written while building; each with its reason.
 

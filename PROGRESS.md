@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (1 January 2027: Phase 7b approved; Part 8.1 built, its two fixes accepted and its Atlas check passed, waiting for the owner's review; details below)
+## Current state (1 January 2027: Part 8.1 approved; Part 8.2 designed, waiting for the owner's review; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -654,7 +654,26 @@ It reads code only. It does not look for denial of service, missing rate limits,
 
 **Tests on the final code** (backend `c2946ac`, frontend `f56388e`): backend 2,206; frontend 193 unit and 236 browser tests; lint and both typechecks clean.
 
-## Part 8.1, Stage 2: the app itself (29–30 December 2026, waiting for the owner's review)
+## Part 8.2, Stage 1: the design of a new company's first hour (1 January 2027, waiting for the owner's review)
+
+**The design:** [19-first-hour-design.md](docs/architecture/19-first-hour-design.md), with [drawings](docs/design/8.2/README.md), [a checklist to send a new developer](docs/launch/new-developer-checklist.md) and [a sheet for timing one real person](docs/launch/timing-one-real-person.md). **No app code of 8.2 is written until the owner writes "APPROVED: BUILD PHASE 8.2".**
+
+- **Today's first hour, measured** (phone, slow 3G, typing at 400 ms a letter): 15 screens, 33 fields, 4 min 34 s with 5 plots. A plot takes 12.5 s, so 300 would take over an hour. Nine dead ends and wrong turns are listed in 19 §A1.
+- **Found, not fixed (planned for 8.2, slice 6):** somebody who signs up with another person's email keeps their password working after that person types the emailed code. Shown in the test API.
+
+**A browser test that could fail when the app is right** (tests only, no app code):
+- **The cause.** A page that arrives in pieces holds the server's copy of a part, hidden, for up to 0.3 s. If the page updates in that moment, React draws the part itself, and the words are there twice, one of them hidden. A person sees one; a plain `getByText` finds two and fails. Measured: 1 of 27 loads at full speed, 4 of 20 at a quarter of it.
+- **Failed first, every time:** "discard before saving" with the page held in that moment failed 3 of 3: "strict mode violation: getByText('No imported messages yet.') resolved to 2 elements".
+- **The fix:** it looks only at the visible one. A second test proves that the check still fails when the sentence is missing, and when two are shown.
+- **The same pattern elsewhere.** All 323 browser tests were run with every streamed part held like that. Found and fixed: the sign-up form (`auth` twice, `slowWrites`, `security`, `activity`) and the sale of a removed buyer (`removedBuyers`, two checks). `e2e/streamedPage.ts` holds a page in that moment, and has `arrived()` for a page a test types into at once.
+
+## Part 8.1, Stage 2: the app itself (29 December 2026 to 1 January 2027, approved 1 January 2027)
+
+**Part 8.1 was approved by the owner on 1 January 2027.** The app's code is backend `be1324b`, frontend `63e1bc0`; the last commits are backend `e6cf127`, frontend `843a266`. Recorded as **not proved**, without holding the approval:
+- files kept in a real Cloudflare R2 account;
+- a lawyer's answer about the locked record, so a buyer who paid still can't be removed in production;
+- the cause of the connection that dropped once at step 81.3;
+- "A buyer" is at 6,039 ms on slow 3G, against a goal of 6,000.
 
 The owner wrote "APPROVED: BUILD PHASE 8.1" on 29 December 2026, with five answers and 14 corrections. All are in [18-ready-for-real-companies-design.md](docs/architecture/18-ready-for-real-companies-design.md), each marked "correction N"; what the build changed, and why, is in its section O.
 
@@ -1377,7 +1396,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. The owner's review of Part 8.1. Parts 8.2 and 8.3 (PROJECT_SPEC §13) each have their own prompt and review; nothing of them is started.
+1. The owner's review of the design of Part 8.2 ([19-first-hour-design.md](docs/architecture/19-first-hour-design.md)). No app code of 8.2 is written until the owner writes "APPROVED: BUILD PHASE 8.2". Part 8.3 (PROJECT_SPEC §13) has its own prompt and review; nothing of it is started.
 2. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
 3. ~~Part 8.1: load the receipt-reading card on the buyer's page when it is tapped (doc 10 §8.16).~~ Done in Part 8.1 (doc 18 §A3).
 4. Part 8.3: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8), CI, staging, backups with a tested restore, a load test on staging, live error alerts to the owner, and the independent human security review before any real customer's data goes in (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").

@@ -13,7 +13,7 @@ Estapath is a sales and payments tool for Nigerian property developers. There ar
 | The product, phases and approved decisions | `PROJECT_SPEC.md` (§13 phases and phase notes, §15 decisions) |
 | What is built, decisions made while building, commit hashes | `PROGRESS.md` |
 | How to run, test, seed, reset, verify; database users | `RUNBOOK.md` |
-| Design documents and resolved questions | `docs/architecture/` (`05-open-questions.md`, the ledger `04`/`07`, imports `09`, first load `10`, receipts `11`, database users `12`, Phase 8 `18`) |
+| Design documents and resolved questions | `docs/architecture/` (`05-open-questions.md`, the ledger `04`/`07`, imports `09`, first load `10`, receipts `11`, database users `12`, Phase 8 `18`, a new company's first hour `19`) |
 | Walkthrough and security reports | `docs/qa/` |
 | Design notes | `docs/design/` |
 
