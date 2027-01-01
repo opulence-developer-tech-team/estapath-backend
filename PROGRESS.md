@@ -661,6 +661,7 @@ The owner wrote `APPROVED: BUILD PHASE 8.2` on 1 January 2027, with answers to t
 | | Slice | State |
 | --- | --- | --- |
 | 0 | The answers and corrections, in every document they touch | Done |
+| 1 | The tagline, the link preview, both READMEs; sign-in measured before: content 0.53–0.58 s, usable 5,497 ms (median of three phone runs); sign-up 2.35 s and 5,884 ms. Limits: 5,800 and 6,200 ms | Done |
 
 ## Part 8.2, Stage 1: the design of a new company's first hour (1 January 2027, approved the same day)
 

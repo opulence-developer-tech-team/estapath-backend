@@ -31,7 +31,9 @@
 
 ## 1. The product in one paragraph
 
-An AI sales assistant for **property developers in any country** (companies that sell their own estates, plots and houses, often on instalment plans). It helps their sales teams manage every buyer **from the first enquiry to the final instalment payment**, so fewer buyers slip through the cracks and sales reps spend their time selling instead of doing admin. The AI does the administrative and follow-up work; human sales reps own the relationship, the inspections, the negotiation and the close.
+**The AI sales and collections assistant for property developers.**
+
+For **property developers in any country** (companies that sell their own estates, plots and houses, often on instalment plans). It helps their sales teams manage every buyer **from the first enquiry to the final instalment payment**, so fewer buyers slip through the cracks and sales reps spend their time selling instead of doing admin. The AI does the administrative and follow-up work; human sales reps own the relationship, the inspections, the negotiation and the close.
 
 **One-line pitch:** "It does the chasing, so your reps do the closing."
 
