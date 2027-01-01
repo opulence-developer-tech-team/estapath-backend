@@ -25,7 +25,7 @@ Read in this order. Approved on 3 December 2026 with corrections (applied). Phas
 | [16-metrics-design.md](16-metrics-design.md) | Phase 7: dashboard and metrics (approved 27 December 2026) |
 | [17-receipts-and-inspection-days-design.md](17-receipts-and-inspection-days-design.md) | Phase 7b: buyer receipts, statements and group inspection days (approved 28 December 2026) |
 | [18-ready-for-real-companies-design.md](18-ready-for-real-companies-design.md) | Phase 8: speed, removing a buyer's details, cloud files (8.1 in full); running it for real (8.3) in outline; what the owner must arrange (approved 29 December 2026, with corrections; 8.1 approved 1 January 2027) |
-| [19-first-hour-design.md](19-first-hour-design.md) | Phase 8.2: a new company's first hour, the checklist, the rep's tour, Sign in with Google (design, waiting for approval) |
+| [19-first-hour-design.md](19-first-hour-design.md) | Phase 8.2: a new company's first hour, the checklist, the rep's tour, Sign in with Google (approved 1 January 2027, with eleven corrections) |
 
 ## Phase 1 plan once approved
 

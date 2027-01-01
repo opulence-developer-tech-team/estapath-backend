@@ -4,11 +4,13 @@
 
 *For the owner to send to a new developer, a day or two before they start. Everything below the line is the message.*
 
+*Once Google sign-in is live, add to step 1: "Or press Sign up with Google, if you are an Owner. Then there is no code to type." Until then, leave it out.*
+
 ---
 
 Hello,
 
-Setting up your company in Estapath takes less than an hour if these are ready. You can do it on your phone.
+Plan about an hour to set up your company in Estapath, with these ready. You can do it on your phone.
 
 **Have ready**
 
@@ -27,7 +29,7 @@ Setting up your company in Estapath takes less than an hour if these are ready. 
 
 **The steps**
 
-1. Create your account and type the code from your email.
+1. Create your account and type the code from your email, on the same phone or computer. On another one, you will be asked for your password too.
 2. Add the estate.
 3. Add its plots. Plots with the same size and price go in together, for example "A-1 to A-30".
 4. Choose how buyers pay.

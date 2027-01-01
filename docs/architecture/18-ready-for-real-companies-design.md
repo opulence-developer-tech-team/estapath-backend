@@ -671,7 +671,7 @@ The second is the plan. **Making them private is worth deciding before launch:**
 | 15 | **A person or firm for the security review** | Ask for quotes from two or three | Weeks to book | 8.3 | Ask in 8.2 |
 | 16 | GitHub settings: private or public, a paid plan or not, required checks (L6) | L6 | Same day | 8.3 | At 8.3 |
 | 17 | Anthropic: the production key, a spending limit, and its data terms read by the lawyer | By use | Same day | Launch | At 8.3 |
-| 18 | A real iPhone, a real Android phone, an MTN and an Airtel line, for an hour | – | – | 8.3 | At 8.3 |
+| 18 | A real iPhone, a real Android phone, an MTN and an Airtel line, for an hour. Added 1 January 2027 (doc 19, correction 5): **Sign in with Google from the home screen**, there and back, on both phones; our tests can't prove it | – | – | 8.3 | At 8.3 |
 | 19 | One real developer who will set up a company at a desk, timed | – | – | 8.2 | Ask in 8.2 |
 
 **So start four things now: the company papers, the domain, the lawyer, and your details for the one-page website.** Meta's business verification follows as soon as the website is live. Everything else can wait for its part.

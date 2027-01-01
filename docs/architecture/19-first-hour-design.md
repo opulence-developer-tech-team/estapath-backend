@@ -2,24 +2,24 @@
 
 # 19. A new company's first hour (Phase 8.2)
 
-Written 1 January 2027, before the build. **Waiting for the owner's approval: no app code of Part 8.2 is written until the owner writes `APPROVED: BUILD PHASE 8.2`.**
+Written 1 January 2027, before the build. **Approved by the owner on 1 January 2027 (`APPROVED: BUILD PHASE 8.2`), with answers to the three questions (G7) and eleven corrections, marked "correction 1" to "correction 11" where they apply.**
 
 It takes the place of the outline in [18](18-ready-for-real-companies-design.md) (K). Spec: §13 row 8.2, §15 items 1, 8, 13 and 14, §2b. Drawings: [docs/design/8.2/](../design/8.2/README.md).
 
 ## 0. In fifteen lines
 
 1. **Today a new company needs 4 min 34 s from sign-up to its first recorded payment** on a phone on slow 3G, with only 5 plots, by a script that never hesitates. Each plot is its own form, 12.5 s: 40 plots make it about 12 minutes, and 300 plots over an hour.
-2. So the biggest change is small: **many plots at once**, as a range ("A-1 to A-30") or pasted from Excel. In setup, and on the normal Units screen.
+2. So the biggest change is small: **many plots at once**, as a range ("A-1 to A-30") or pasted from Excel. In setup, and on the normal Units screen. The price of many plots can be changed at once too (correction 7).
 3. **Setup is four steps:** company (done by signing up), first estate, its plots, one payment plan. Each is saved when it is finished.
 4. There is no second way of saving. Setup shows the normal forms and calls the normal routes.
 5. A new Owner lands in setup, and can leave it at any time. Home then shows one tap back.
 6. **A company that exists today never sees setup or the checklist.** Nothing is guessed: only a company made after the release has the mark.
-7. **The checklist on Home** is worked out from real records, with one next step. Once a sale exists it is one line, under the day's work.
+7. **The checklist on Home** is worked out from real records, with one next step. **It stays first on Home until the first payment exists** (correction 9), then it is one line under the day's work.
 8. The dashboard's own request and its budget of 14 stay as they are. The checklist is its own small read, and only new companies make it.
 9. **A rep** gets up to four short cards, once, on any device. Only what they may do.
 10. **Sign in with Google** goes through our server. No Google script on any page. We keep Google's id for the person, never match by email alone.
 11. An Owner with a password joins Google by signing in with the password once.
-12. **A stranger's unfinished sign-up is removed, never taken over.** Its password dies with it.
+12. **A stranger's unfinished sign-up is removed, never taken over.** Its password dies with it. A code alone no longer opens an account (correction 2), and no public page tells whether an email has one (correction 1).
 13. The tagline goes on sign-in, sign-up, the title, and a link's preview with a picture.
 14. **Your side:** one change to the Atlas role (one new collection) and four indexes, when I say; a Google project with two addresses.
 15. The time is measured by the walkthrough at a person's typing speed. **The real proof is one real person at a desk.**
@@ -67,7 +67,7 @@ Measured on 1 January 2027 on the app of Part 8.1 (frontend `63e1bc0`), before a
 
 ## A2. The steps
 
-Setup has its own address, `/setup`. The menu stays in place.
+Setup has its own address, `/setup`. The menu stays in place, and marks **Home** on a phone and on a desktop alike (correction 11): setup is the start of Home, and a phone has no Estates button to mark.
 
 | Step | Why (shown in one line) | Asked | Left out, and where it went |
 | --- | --- | --- | --- |
@@ -100,9 +100,21 @@ A test opens both places and compares the fields, so neither can gain one alone.
 
 **Many plots at once** is new: 40 plots one at a time is eight minutes of the same three fields, and 300 breaks the hour. One group is: numbers, type, size, price. "Add plots at another price" adds a group.
 - **Numbers** are read as a person writes them: `A-1 to A-30`, `1-20`, `A-31, A-35, B-2`. Before saving the screen says what it understood: "30 plots: A-1 to A-30, 500 m², ₦15,000,000 each".
+- **Correction 8, the exact rules:**
+  - Zeros are kept as typed: `A-01 to A-30` gives A-01, A-02 … A-30. The length of the first number decides.
+  - Refused, each with its own sentence: a range across two letters (`A-1 to B-30`), one that runs backwards (`A-30 to A-1`), and a number that is in the list twice, in any letter case. The API refuses the last one too.
+  - **`1-20` can be one plot (block 1, plot 20) or twenty.** We take it as twenty and say so: "Read as 20 plots, 1 to 20. **It is one plot called 1-20**", and the second sentence is a button. Pressed, it says the other way round, with the way back. `1 to 20` is never in doubt.
 - **Paste from Excel:** rows of number, size and price, copied from any sheet. Each row is shown before saving, and a row that can't be read says why.
 - **At most 500 in one save**, all or none, in one transaction. If a number is taken, nothing is saved and the answer names which ones.
 - Each plot gets its own "added" line in the activity log, as today. The log's existing words don't change.
+
+**The price of many plots (correction 7),** on the Units screen, behind "Change prices". Once 300 plots go in with one tap, one wrong zero would mean 300 edits.
+- **Choose** all that can change, one group of the same price, or plots by hand. Type one new price. The screen says "30 plots: ₦15,000,000 becomes ₦16,500,000", one line for each old price. Save.
+- **At most 500, all or none,** in one transaction. Which plots may change is the rule of the single edit: never a sold or allocated one.
+- The browser sends each plot with the version it was looking at. If one was sold or changed by somebody else since, nothing is saved and the answer names it.
+- Each plot gets its usual "changed" line in the log, with the old and the new price.
+- **Nothing already agreed changes.** A sale keeps its own price. Tested: every balance, schedule and receipt is the same before and after.
+- Only the price: no percentages, no planned dates, no other field.
 
 ## A5. Real companies differ
 
@@ -154,15 +166,20 @@ Offered in the checklist, in B's order. Each has "Skip for now". A skip is the c
 # B. The checklist on Home
 
 - **What it shows:** how many are done, one "Next" with a button, the next three steps, and "Show all".
+- **The first payment's button follows the records (correction 9).** No buyer: "Add a buyer". A buyer without a sale: "Record the sale", on that buyer. A sale without a payment: "Record the payment", on that sale. No sale can exist without a buyer, so there is always exactly one.
 - **The order of "Next":** the four required steps; first payment; invite sales reps; property information; turn on the sales AI; first campaign; receipt details; set a password. Importing is offered beside "first payment", not as its own "next": it is the same aim, done faster.
   - **Why payment first:** it is the aim of the hour, and until there is one, Collections, receipts and reminders are empty.
   - **Why the AI before campaigns:** §15 item 14.
 - **Never ticked by hand.** Each read looks at the records.
-- **Where it stands.** Until the first sale it is the first thing on Home, in place of today's three links. **After that it is one line of 56 px, under "Needs attention",** so the day's work never moves. Open it with a tap.
-- **When it goes away.** When every step is done or skipped and the required four are done, it says "You're all set" once, with "Close". It also goes by itself 30 days after the sign-up, if the required four are done. Then `setup.finishedAt` is set and the company never asks for it again.
+- **Where it stands (correction 9).** Until the first payment exists, recorded or imported, it is the first thing on Home, in place of today's three links. **After that it is one line of 56 px, under "Needs attention",** so the day's work never moves. Open it with a tap. ~~Until the first sale:~~ that was just before the step the hour is about.
+- **When it goes away.** When every step is done or skipped and the required four are done, it says "You're all set" once, with "Close". It also goes by itself 30 days after the sign-up, if the required four were done.
+- **Opening a page never writes (correction 10).** `GET /setup` only works things out:
+  - **"Close"** is a tap, so it may write: it saves `setup.finishedAt`, and the company never asks again.
+  - **The 30 days are counted, not saved.** After them the checklist is finished when an estate, a plot and a plan **have each existed at some time**, archived and removed ones included: we never delete those records, so the answer can't turn back, and nothing has to be remembered.
+  - If one of the three has never existed after 30 days, the checklist stays: that company still can't sell.
 - **Hiding it** is each person's own. More then shows "Setup checklist", which opens it, as long as it isn't finished. While a required step is missing it can be folded to the one line, not hidden.
 - **If something is undone** (the only estate is archived), the step is open again while the checklist is there, because that is the truth. Once it is finished it does **not** come back: an established company that archives an estate isn't a new company. Estates says what is missing, and so does "Record a sale" (A1, 2).
-- **Budget.** `GET /dashboard` stays at 14 round trips and isn't touched. The checklist is `GET /setup`, at most 10 reads side by side, each through an index and limited to one record. The web server asks for both at once, so the screen doesn't wait longer. Only companies with an unfinished `setup` ask. It is measured against the same limit, 6,200 ms.
+- **Budget.** `GET /dashboard` stays at 14 round trips and isn't touched. The checklist is `GET /setup`, at most 12 reads, each through an index and limited to one record. (10 before correction 9: the button of the first payment has to know the waiting buyer and sale.) The web server asks for both at once, so the screen doesn't wait longer. Only companies with an unfinished `setup` ask. It is measured against the same limit, 6,200 ms.
 
 **For a new developer:** [new-developer-checklist.md](../launch/new-developer-checklist.md), a page you send before they start: what to have ready, and the steps.
 
@@ -196,7 +213,12 @@ Sources, all read 1 January 2027: Google's [OpenID Connect](https://developers.g
 2. The browser goes to Google. We ask for `openid email profile`: the name and the email only.
 3. Google sends the browser back to **the API**: `GET /auth/google/return`.
 4. The API checks everything (D3), asks Google's server for the signed token, and decides (D4).
-5. It sends the browser to a page of our app, signed in or not.
+5. It sends the browser to a page of our app: where the person was going if they are signed in, or else **the finishing page, `/google`**.
+
+**The finishing page (correction 3).** It is always the same address with nothing after it, and it asks the API what to show: `GET /auth/google/pending`.
+- The answer is which of a fixed list of pages to draw and, only when that page needs it, the email, what is missing from the name, and the inviting company. It is never stored by the browser (`Cache-Control: no-store`).
+- **So no email, name or reason is ever in an address, in the history or in a log.** That holds for the sign-in form with a rep's email filled in, and for every refusal of D4: they are all drawn by this one page.
+- Without a valid cookie it says "Start again from this browser".
 
 - **No Google script, font or picture from Google on any page.** The button is ours, drawn to Google's rules: its four-colour G unchanged, white with a `#747775` line, `#1f1f1f` words, "Sign in with Google" or "Sign up with Google". The strict content policy needs no new address.
 - **The start is a POST, not a link.** Our policy allows forms and calls to our own API only, and a POST carries our origin check, so another site can't start one.
@@ -212,6 +234,8 @@ Sources, all read 1 January 2027: Google's [OpenID Connect](https://developers.g
 | PKCE secret | Database; only its fingerprint (S256) goes to Google | A stolen code is useless |
 
 - **The cookie:** `HttpOnly`, `Secure` in production, path `/api/v1/auth/google`, 10 minutes, **`SameSite=Lax`**. The return is an ordinary page opening that comes from Google's site. `Strict` would hold the cookie back and nobody could ever come back; `None` would send it with any site's requests. `Lax` sends it exactly here.
+- **A person may take longer than 10 minutes (correction 3).** On the return the start is used up, its cookie is cleared, and a **new** handle is made: its own cookie, `estapath_google_finish`, `HttpOnly`, the same path, 30 minutes, with only its fingerprint in the database. The old handle opens nothing from then on.
+- **Everything is checked again in the transaction that finishes (correction 3).** Between the return and the finish the email's account may have been verified, invited, deactivated or joined to somebody else. The finish decides from what is true at that moment, never from what the return saw. In row 9 only an account that is **still** unfinished then is removed; the removal names that condition in the same database step.
 - **Nobody can choose where the person lands.** The page asked for is checked when the sign-in *starts* (a path of our own app, the rules we have today, now in the API too), and kept in the database. The return reads `code`, `state`, `iss` and `error`, and nothing else from its address. **Test:** every trick address of today's list, at the start and on the return, ends on Home.
 - Google's answer never reaches a page: the code stays on the API's address, which answers with a move and `Referrer-Policy: no-referrer`. The request log already drops what follows "?".
 
@@ -227,7 +251,11 @@ The code is exchanged from our server to Google's, over HTTPS, with our secret a
 | `exp`, `iat` | Expired, or made more than 10 minutes ago; one minute allowed for clocks |
 | `nonce` | Not the one of this start |
 | `sub` | Missing, or longer than 255 |
-| `email_verified` | Anything but true |
+| `email_verified` | Anything but `true` or the text `"true"` (correction 4). Google's page describes it as true or false, and its own example shows the text. `"false"`, `1`, `"TRUE"` or nothing at all are refused |
+
+**Keys that change (correction 4).** Google changes its signing keys. A token signed with a key we don't know makes us fetch the keys again once, then it is refused. At most one such fetch a minute for the whole server, so made-up tokens can't make us flood Google.
+
+**Names (correction 4).** Google says `name`, `given_name` and `family_name` are never guaranteed. Our first and last names are required, 60 letters at most. The finishing page asks only for the one that is missing or too long. We never cut a name or split one ourselves.
 
 Our record of the start is used up before the exchange, in one database step, so two returns at once can't both pass. We keep `sub` and the email. **We don't ask for offline access and keep no Google token.** Checked with `jsonwebtoken`, which we have: no new package.
 
@@ -237,7 +265,7 @@ Our record of the start is used up before the exchange, in one database step, so
 
 | | Who comes back | What they see | What is saved | Test |
 | --- | --- | --- | --- | --- |
-| 1 | **A new person** | "One thing Google can't tell us": company name, country; currency and time zone in one line with "Change" | Company, and its Owner with `sub`, a verified email, no password. Signed in, into setup | D4-1 new person: two fields, no code by email |
+| 1 | **A new person** | "One thing Google can't tell us": company name, country; currency and time zone in one line with "Change" | Company, and its Owner with `sub`, a verified email, no password. Signed in, into setup | D4-1 new person: two fields, no code by email; also with no name, one name, and a very long one (correction 4) |
 | 2 | **An Owner with a password** | "Sign in with your password once". "Forgot your password?" works there | After the right password: `sub` joined, a line in the activity log. Wrong: nothing, and it counts as a failed password | D4-2 not signed in before the password; joined after; wrong password joins nothing |
 | 3 | **An Owner already joined** | Their Home, or the page they asked for | A session | D4-3 |
 | 4 | **An email Google hasn't verified** | "Google hasn't confirmed this email yet. Confirm it with Google, or use your email and password here." | Nothing. **The same words whether or not the email has an account** | D4-4 |
@@ -246,8 +274,8 @@ Our record of the start is used up before the exchange, in one database step, so
 | 6b | **A rep who becomes Owner** | Row 2: password once | As row 2. An old join never comes back by itself | D4-6b |
 | 7a | **A deactivated person** | The words the password gives today | Nothing | D4-7a |
 | 7b | **A suspended company** | The words the password gives today | Nothing | D4-7b |
-| 8 | **Invited, not accepted yet** | "You have an invitation to join [company]. Open the link in that email." And below: "Create my own company instead" | Nothing, or row 1 if they choose it. The invitation's link stays the only way to accept | D4-8 both ways |
-| 9 | **A stranger's unfinished sign-up with this email** | Row 1. They never see the stranger's company | **The unfinished company, its person, code and password are removed**, and a new company is made, in one transaction | D4-9 the stranger's password gets "Email or password is incorrect", and their old code nothing |
+| 8 | **Invited, not accepted yet** | "You have an invitation to join [company]. Open the link in that email." And below: "Create my own company instead", with **"You won't be able to use the invitation after that: one email has one account."** (correction 5) | Nothing, or row 1 if they choose it. The invitation's link stays the only way to accept. Opened after they chose their own company, the link says "This email already has its own Estapath account, so the invitation can't be used. Ask [company] to invite another email." | D4-8 both ways, and the link afterwards |
+| 9 | **A stranger's unfinished sign-up with this email** | Row 1. They never see the stranger's company | **The unfinished company, its person, code and password are removed**, and a new company is made, in one transaction. **Only if it is still unfinished at that moment** (correction 3); verified meanwhile, it is row 2 | D4-9 also the race; the stranger's password gets "Email or password is incorrect", and their old code nothing |
 | 10a | **Their Google email has changed** | Row 3: `sub` is the same | The Google email shown in Settings. **The Estapath email doesn't change** | D4-10a |
 | 10b | **This Google account is joined to somebody else** (joining from Settings) | "This Google account already opens another Estapath account." | Nothing; the database allows one person per `sub` | D4-10b, also two at once |
 | 10c | **The email's account is joined to a different Google account** | Row 2's page without joining: "This account opens with another Google account. Sign in with your password, then change it in Settings." | Nothing | D4-10c |
@@ -258,14 +286,14 @@ Our record of the start is used up before the exchange, in one database step, so
 
 **About row 9.** Today a sign-up left unfinished is kept for up to 24 hours before another person can take the email. A Google-verified person doesn't wait: Google has proved what the stranger never did. An account whose email **was** verified is never removed: that is row 2.
 
-**A weakness of today, found while writing row 9.** It isn't about Google. A stranger signs up with your email. The code comes to you. If you type it in, thinking it is yours, the company is verified **with the stranger's password still on it.** Shown to work on 1 January 2027, in the test API: after the code, the stranger's password signed in. The fix: after the code, when the browser isn't the one that signed up, ask for the password that was chosen, or "I didn't choose one", which sets a new one by a second code and ends the old. It goes into slice 6, with a test that fails first.
+**A weakness of today, found while writing row 9.** It isn't about Google. A stranger signs up with your email. The code comes to you. If you type it in, thinking it is yours, the company is verified **with the stranger's password still on it.** Shown to work on 1 January 2027, in the test API: after the code, the stranger's password signed in. Fixed in slice 6, as D9.
 
 **About "verified".** Google says it is the authority for Gmail and Workspace addresses. For another address it was verified when the Google account was made, and may have changed hands since. That is why an email alone never opens an account that exists (row 2). It can only start a new company.
 
 ## D5. Privacy, lockout, limits
 
 - **Who learns that an email has an account?** Only somebody Google says owns that email (rows 2, 5, 7, 8). Anyone else gets row 4's words, or none.
-- **Today's sign-up does say it:** "An account with this email already exists." That is older than this part and isn't about Google. See question 1.
+- **Today's email pages do say it,** in five places. All are closed in slice 6 (D9, correction 1).
 - **Lockout is apart.** Ten wrong passwords lock the password for that email for 15 minutes, as today; Google still works. Failed returns from Google count for the visitor's address only, and never touch the password's count. The password asked for in row 2 is a password try like any other.
 - **Limits:** start, return and finish are under the same limit per visitor as signing in.
 - **"Log out everywhere", deactivating a person and suspending a company** end every session, however it began. A start waiting at that moment is checked again when it returns.
@@ -279,12 +307,15 @@ Our record of the start is used up before the exchange, in one database step, so
   - **Join:** asks for the password again, then goes to Google. Somebody at an unlocked phone can't join their own.
   - **Take off:** asks for the password. Without one: "Set a password first", with the emailed code. So it can't leave an Owner with no way in.
   - Both write a line in the activity log: who, and when. Never the Google id.
+- **An email each time (correction 5).** Joining Google, taking it off, and setting a first password each send a short email to the account's own address: what happened, when, and what to do if it wasn't you. No Google id in it.
+- **From the phone's home screen (correction 5).** Estapath can be added to a home screen. Going to Google and back from there **isn't proved by our tests**. It is on the real-phone list of Part 8.3 ([18](18-ready-for-real-companies-design.md)).
 
 ## D7. Testing without a Google account
 
 - **A test service inside our tests plays Google's part** ("the test Google service", always named so). It has its own keys, its own settings document and its own "choose an account" page. It makes real signed tokens, and every wrong one: wrong audience, wrong nonce, expired, bad signature, not verified, wrong issuer, no answer, slow answer.
 - **Settings, by name only:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and for tests `GOOGLE_TEST_SERVICE_URL`.
 - **Production refuses to start if `GOOGLE_TEST_SERVICE_URL` is set.** The one exception is the one we already have for the fake AI and logged emails: a production-mode run on `http://localhost`, which is our own walkthrough. Any real address is refused.
+- **That exception asks for more (correction 6).** `APP_URL` falls back to `http://localhost:3000` when nobody sets it, so a real server that forgot it would have counted as local. Now, in production mode: **no start without both `APP_URL` and `API_URL`**, and "local" means **both** are on localhost. The fake AI and the logged emails are protected by the same rule. The production-mode stack on this Mac gets both from its own compose file, never from `.env`.
 - **The button shows only when both Google settings are there.** One without the other refuses to start.
 
 ## D8. What you do at Google
@@ -308,6 +339,68 @@ Our record of the start is used up before the exchange, in one database step, so
 5. Publish, and ask for the brand check: minutes, or 2 to 3 working days if a person looks. Until it passes, Google shows the domain instead of our name. **Press "Publish branding" within 7 days of the result.**
 
 Your check with the real Google doesn't hold this part's approval. Until then it is listed as not proved.
+
+## D9. Who learns what, and whose password works (corrections 1 and 2, slice 6)
+
+**The rule.** A person who hasn't proved that the email is theirs gets the same status, the same words and the same data in every case, in about the same time. The owner of the inbox learns the truth from the email.
+
+**Five places tell today.** The reviewer found the second, third and fourth; the fifth was found while writing this.
+
+| Route | Today | After |
+| --- | --- | --- |
+| `sign-up` | 409 "An account with this email already exists" | Always 201, "Check your email. We sent a message to [email]." |
+| `verify-email`, wrong code | Three different sentences | Always 400, "That code didn't work. A code lasts 10 minutes and allows 5 tries. Use the newest email, or ask for a new code." |
+| `resend-otp` | 429 "Please wait 30 seconds" for an unfinished sign-up only | Always 200, "If this email is waiting for a code, a new one is on its way.", and 30 seconds on the button. Asked too soon, nothing is sent, and the answer is the same |
+| `reset-password`, wrong code | Two different sentences | The sentence of `verify-email` |
+| `login`, **with the password just typed at sign-up** | "Please verify your email" if the email was free, "incorrect" if it had an account. So sign-up followed by sign-in tells | The same "Please verify your email" both times (below) |
+
+**What each person gets by email after a sign-up:**
+
+| The email has | The email says |
+| --- | --- |
+| No account, or an unfinished one | The code |
+| A verified account | "You already have an Estapath account." Sign in, or choose a new password. If it wasn't you, nothing has changed |
+| A deactivated one | The same start, and that the account was turned off: ask the company's Owner |
+
+All of them are under today's limits: one in 30 seconds, and ten requests in 15 minutes for one email, whatever the email has. Asking for a new code sends the same message again.
+
+**Signing up with an email whose sign-up is unfinished.** Today: 409 for 24 hours. After: **the newest sign-up takes the place of the unfinished one at once.** The old company, person and password are removed, as row 9 does.
+- It is what a person who starts again expects: what they typed last is what counts.
+- If a code was sent less than 30 seconds ago, no second email goes out, and that code works for the new sign-up.
+- A stranger can do this to you too, before you type your code. They gain nothing: your browser is then not the one that signed up last, so you are asked for a password, and you end with one you chose.
+- **So in every order of events, whoever owns the inbox ends with a password they chose.**
+
+**Whose password works (correction 2).** The code proves the inbox. It doesn't prove who chose the password. So the email is verified only when the code comes with one of these:
+
+| Proof | How the API knows |
+| --- | --- |
+| The browser that signed up last | A cookie, `estapath_sign_up`: `HttpOnly`, path `/api/v1/auth`, 7 days. Its value can't be guessed; the database has only its fingerprint. Signing in with the right password to an unfinished account gives that browser the cookie too |
+| The password that was chosen | Typed with the code. A wrong one counts towards the same lockout as signing in |
+| A new password | "I didn't choose one": typed with the code. The old password ends, and so does the other browser's cookie |
+
+- **In any other browser the right code alone** doesn't verify, makes no session and isn't used up: it isn't counted as one of the five tries. The answer asks for the password and shows the company's name, because the inbox is proved by then.
+- **The same after a lost answer.** The same code sent again within 10 minutes signs in only with one of the proofs. Today the code alone did.
+- **The cookie's value is made from the sign-up's own `Idempotency-Key`,** mixed with the server's secret, not drawn by chance at each request. So a sign-up sent again because its answer was lost gives the browser the same proof. A chance value would turn an honest person on a bad line into a stranger.
+- **The real person:** signs up on a phone, types the code on a laptop, gives their own password, and is in. Tested.
+
+**Sign-in after a sign-up that changed nothing.** When the email has a verified account, the password typed at that sign-up is kept for 7 days, as a slow hash like any password. It never opens anything: signing in with it only gets "Please verify your email", as an unfinished account would, and the owner gets their message again. It goes when it is 7 days old, or when the password changes. It is hashed with the account's own salt, so signing in still costs one slow hash, whoever asks.
+
+**Time.** Every path does the same reads and one slow hash. What is left (writing a company takes longer than writing nothing) is hidden by a smallest answer time: 1 second for sign-up, 0.4 for the other three. Nobody waits longer for it on a phone's network than they would notice.
+
+**Tests.** One goes through every public sign-in route with every kind of account (none, unfinished, verified, invited, deactivated, joined to Google without a password) and compares status, words, data, headers and time. It fails on today's code. Another follows sequences: sign up, then sign in; five wrong codes; twice in 30 seconds.
+
+**Existing tests that expect the old words:**
+
+| Test | What changes |
+| --- | --- |
+| `tests/api/auth.test.ts`, "rejects a second sign-up with the same email" | 201, and the account is unchanged; its owner gets the message |
+| `tests/api/auth.test.ts`, the code tests (wrong, expired, five tries) | One sentence in place of three; still refused, still counted |
+| `tests/api/unverified.test.ts`, lines 42 and 73 (409 before 24 hours) | 201, and the newest sign-up counts. Everything it checks about what is removed stays |
+| `tests/api/writeRepeats.test.ts`, "a wrong code after verifying still says 'already verified'" | The one sentence; still signs nobody in |
+| `tests/api/throttle.test.ts`, resend within 30 seconds, if it expects 429 | 200, and no email sent |
+| Walkthrough Phase 1: wrong code, lockout, the taken email | The new sentences |
+
+The final list, with what each one proved before and after, goes in the report.
 
 ---
 
@@ -367,8 +460,11 @@ One real person at a desk, timed by you: [timing-one-real-person.md](../launch/t
 | --- | --- | --- |
 | `organizations` | `setup { startedAt, skipped[], finishedAt }` | Only on companies made after the release |
 | `users` | `googleSub`, `googleEmail`, `googleJoinedAt`; `tourWaiting`; `checklistHiddenAt` | `googleSub` is never sent to a browser and never logged |
+| `users` | `signUpBrowserHash`; `signUpAgain { passwordHash, at }`; `accountNoticeSentAt` | Corrections 1 and 2 (D9). None is ever sent to a browser |
 | `users` | `passwordHash` no longer required | A person without one gets the same "Email or password is incorrect", in the same time |
 | **`googlesignins`** (new collection) | Fingerprint of the handle, `state`, `nonce`, PKCE secret, what it is for, the page asked for, `usedAt`, `expiresAt`; after the return, the proved `sub`, email and name while the person finishes | Never an organisation's record: it exists before one is known. Gone after 10 minutes, 30 when the person is finishing |
+
+**The corrections add fields, but no collection and no index:** the counts below stay as they were.
 
 **Indexes, four new: 156 becomes 160.**
 
@@ -391,16 +487,20 @@ Every create route needs an `Idempotency-Key`. Every signed-in route is tested f
 
 | Route | Who | Limits | Most round trips |
 | --- | --- | --- | --- |
-| `GET /setup` | Owner/Admin | – | 10 |
+| `GET /setup` | Owner/Admin | Writes nothing (correction 10) | 12 (was 10, correction 9) |
 | `PATCH /setup` (skip, un-skip, close) | Owner/Admin | Known steps only; a required step can't be skipped | 3 |
 | `POST /units/many` | Owner/Admin | 1 to 500 plots; 10 groups; the estate must be active | 9, for 1 or 500 |
+| `PATCH /units/prices` (correction 7) | Owner/Admin | 1 to 500 plots of one estate; one price; each with the version seen | 8, for 1 or 500 |
 | `PATCH /auth/me/first-steps` (tour seen, checklist hidden) | Yourself only | Two known switches | 2 |
 | `GET /platform-admin/organizations/:id/first-hour` | Platform staff | Dates only | 6 |
 | `POST /auth/google/start` | Anyone; joining needs a signed-in Owner and the password | The sign-in limit | 2 |
 | `GET /auth/google/return` | Anyone, with the cookie | The sign-in limit | 6 |
+| `GET /auth/google/pending` (correction 3) | The same browser | The sign-in limit; never kept by the browser | 3 |
 | `POST /auth/google/finish` (new company, or password once) | The same browser | The sign-in limit; 10 wrong passwords lock | 10 |
 | `DELETE /auth/google` | Signed-in Owner, with the password | – | 5 |
 | `POST /auth/password` (the first one, by emailed code) | Signed-in person without one | 5 tries a code | 5 |
+
+**Changed by corrections 1 and 2:** `POST /auth/sign-up`, `verify-email`, `resend-otp`, `login` and `reset-password`. If one needs more round trips than its budget today, the reason is written beside the number in `queryBudgets.test.ts` and listed in the report.
 
 `GET /dashboard` stays 14, `GET /dashboard (rep)` 25, `GET /auth/me` 1. No budget goes up, and no read may scan a collection.
 
@@ -431,6 +531,11 @@ Setup's first step is server-first, like the other screens. **No existing limit 
 | Every row of D4 | One test each, named as in the table; walkthrough: new, joined, refused, said no |
 | Every wrong token | API, one each (D7) |
 | Nobody chooses the landing page | API and browser (D2) |
+| Nobody learns that an email has an account | API: every public route, every kind of account, compared (D9) |
+| The code alone opens nothing | API: another browser, the same code again, a wrong password, a new one. Browser: phone, then laptop |
+| The price of many plots | API: one sold or changed meanwhile, two at once, 500; balances, schedules and receipts the same before and after |
+| The first payment's button | API and browser: no buyer, a buyer, a sale |
+| Production needs its addresses | Unit: without `APP_URL`, without `API_URL`, one on localhost and one not (correction 6) |
 | No Google script | Browser: every address asked for on sign-in is our own |
 | The first hour's times | API against records made by hand |
 
@@ -446,7 +551,8 @@ Setup's first step is server-first, like the other screens. **No existing limit 
 | `e2e/design/auth.spec.ts` | Only its pictures |
 | Walkthrough Phase 1, sign-up; its company made in the console | Lands in setup |
 | Walkthrough `office.ts`, `newCompany` (phases 7 and 7b) | One step: "Look around first" |
-| `tests/api/auth.test.ts`, `unverified.test.ts`, `throttle.test.ts`, `writeRepeats.test.ts`, `roundTrips.test.ts` | Expected to pass unchanged. `auth.test.ts` may need the code-typing fix of D4, and I will list it |
+| `tests/api/auth.test.ts`, `unverified.test.ts`, `throttle.test.ts`, `writeRepeats.test.ts` | The list in D9 |
+| `tests/api/roundTrips.test.ts` | Expected to pass unchanged |
 | `tests/api/dbPrivileges.test.ts`, the schema tests | One collection more |
 
 "A user resets a forgotten password" signs up too but never reaches Home that way: unchanged.
@@ -458,11 +564,11 @@ Each is the API with its tests, then the screen, then end to end, pushed before 
 | | Slice | Why here |
 | --- | --- | --- |
 | 1 | The tagline, the link preview, both READMEs; sign-in measured before | Small, and the "before" must come first |
-| 2 | Many plots at once, on the Units screen; the folded estate form; the two ready plans | The biggest gain, useful by itself |
+| 2 | Many plots at once, on the Units screen, with the number rules (correction 8); the price of many plots (correction 7); the folded estate form; the two ready plans | The biggest gain, useful by itself |
 | 3 | Setup: `GET /setup`, its four steps, kept words, the dead ends of A1 | Uses slice 2's forms |
 | 4 | The checklist on Home; skip, hide, finish | Uses slice 3's read |
-| 5 | Google: the test service, start, return, every check, rows 3 to 7 and 11. **Then the role line and index command go to you** | The risky part, alone |
-| 6 | Google: rows 1, 2, 8, 9, 10; Settings; the first password; the code-typing weakness | Uses slice 5 |
+| 5 | The production addresses (correction 6). Google: the test service, start, return, every check, rows 3 to 7 and 11. **Then the role line and index command go to you** | The risky part, alone |
+| 6 | Google: rows 1, 2, 8, 9, 10; Settings; the first password; then D9: nobody learns who has an account, and whose password works (corrections 1 and 2) | Uses slice 5 |
 | 7 | The rep's tour | On its own |
 | 8 | The first hour in the platform console | Reads what 3 and 4 make |
 | 9 | The walkthrough, then the whole of 2B | |
@@ -484,10 +590,28 @@ Each is the API with its tests, then the screen, then end to end, pushed before 
 | 11 | "Confirm password" stays on sign-up | Taking it away isn't needed for the hour, and would change a dozen tests |
 | 12 | The sign-up form keeps showing currency and time zone | They are filled in already and cost nothing; currency can't change after the first sale |
 
-## G7. Questions for you
+## G7. The questions, answered by the owner (1 January 2027)
 
-| | Question | What I recommend |
+| | Question | Answer |
 | --- | --- | --- |
-| 1 | **Sign-up tells anyone whether an email has an account** (since Phase 1). Should it stop? The safe way: always say "Check your email", and write to the owner of that email "you already have an account" | **Yes, in slice 6.** It is the rule you set for Google. The cost: somebody who forgot they signed up learns it one step later, in the email |
-| 2 | **Changing the price of many plots at once** isn't in this part. After a price rise, 40 plots are 40 edits | **Later, as its own small piece.** The first hour doesn't need it. Real companies soon will |
-| 3 | **Who is the real person to time?** | Somebody in a developer's office who has never seen Estapath, not the Owner who agreed to try it. **Ask now:** it is needed before launch, not for this approval |
+| 1 | Should sign-up stop telling whether an email has an account? | **Yes, in slice 6, with correction 1** (D9) |
+| 2 | Changing the price of many plots at once? | **Yes, in this part, kept small** (correction 7, A4) |
+| 3 | Who is the real person to time? | **Somebody in a developer's office who has never seen Estapath.** The owner finds them before launch. It doesn't hold this part |
+
+Two points of the prompt stand as this design changed them: the company step is done by signing up, and the test Google service may run in production mode on localhost only (correction 6).
+
+## G8. The corrections, and where each is
+
+| | About | Where |
+| --- | --- | --- |
+| 1 | Nobody learns that an email has an account | D9, D5 |
+| 2 | A code alone opens nothing | D9 |
+| 3 | The finishing page; its own handle; checked again at the end | D1, D2, D4 row 9, G2 |
+| 4 | What Google may send: names, "true" as text, new keys | D3, D4 row 1 |
+| 5 | The invitation that can't be used; emails; the home screen | D4 row 8, D6 |
+| 6 | Production's localhost exception | D7 |
+| 7 | The price of many plots | A4, G2 |
+| 8 | Plot numbers | A4 |
+| 9 | The checklist stays first until the first payment | B |
+| 10 | Opening a page never writes | B |
+| 11 | The same menu mark on both; "Plan about an hour" | A2, [new-developer-checklist.md](../launch/new-developer-checklist.md) |
