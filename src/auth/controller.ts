@@ -19,6 +19,7 @@ import { IEmailInput, IEmailVerifyInput, IFirstPasswordInput, ILoginInput, IPass
 import { organizationService } from "../organization/service";
 import { OrganizationStatus } from "../organization/enum";
 import { userService } from "../user/service";
+import Logging from "../utils/loggin";
 import { Role, UserStatus } from "../user/enum";
 import { IFirstStepsInput, IUser } from "../user/interface";
 import { IOrganization } from "../organization/interface";
@@ -33,8 +34,9 @@ import { AuthThrottleAction } from "../authThrottle/enum";
 
 const HAS_PASSWORD = "You already have a password. To change it, use \"Forgot password?\" on the sign-in page.";
 const CODE_REFUSED = "That code didn't work. A code lasts 10 minutes and allows 5 tries. Use the newest email, or ask for a new code.";
-// Sign-ups with one email at the same moment: read again, and once more.
-const SIGN_UP_TRIES = 3;
+// Sign-ups with one email at the same moment: one is saved each time round, so
+// five at once need five. A person sends one, or two by mistake.
+const SIGN_UP_TRIES = 6;
 const PASSWORD_RESET_SENT = "If an account exists for this email, we have sent a code to reset the password.";
 
 class AuthController {
@@ -53,7 +55,9 @@ class AuthController {
     let done = await this.signUpOver(existing, body, browserHash);
     // Another sign-up with this email, or its code, came in the same moment.
     for (let tries = 1; !done && tries < SIGN_UP_TRIES; tries += 1) done = await this.signUpOver(await userService.findForSignUp(body.email), body, browserHash);
-    if (!done) throw new AppError(503, "We couldn't finish that. Please try again.", MessageResponse.Unavailable);
+    // Still not: the others' sign-up stands, and its code is in the inbox. The
+    // answer stays the same, and the owner of the inbox can choose a password.
+    if (!done) Logging.warn("Sign-up: other sign-ups with the same email kept coming first.");
 
     return this.codeSent(res, 201, body.email, `Check your email. We sent a message to ${body.email}.`);
   }
@@ -102,8 +106,9 @@ class AuthController {
       if (issued) sendEmailVerificationMail({ email: user.email, firstName: user.firstName, otp: issued.otp });
       return true;
     } catch (error) {
-      // One email, one account: the database took the other one.
-      if (isDuplicateKeyError(error)) return false;
+      // One email, one account: the database took the other one, or they kept
+      // colliding until the transaction gave up (409).
+      if (isDuplicateKeyError(error) || (error instanceof AppError && error.status === 409)) return false;
       throw error;
     }
   }

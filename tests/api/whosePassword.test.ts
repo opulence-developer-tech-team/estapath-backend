@@ -247,13 +247,15 @@ describe("signing up with an email whose sign-up is unfinished", () => {
     expect((await verify(agent, email, code)).status).toBe(400);
   });
 
-  it("five at once: every answer the same, one company, and whoever owns the inbox gets in", async () => {
+  // Ten times over: with three tries for five sign-ups, about half the rounds
+  // gave one of them another answer (503), and one round alone often passed.
+  it.each(Array.from({ length: 10 }, (_, round) => round + 1))("five at once, round %i: every answer the same, one company, and whoever owns the inbox gets in", async (round) => {
     const email = uniqueEmail("race");
-    const answers = await Promise.all(Array.from({ length: 5 }, (_, i) => signUpAs(newAgent(), email, STRANGERS, `Company ${i}`)));
+    const answers = await Promise.all(Array.from({ length: 5 }, (_, i) => signUpAs(newAgent(), email, STRANGERS, `Round ${round} Company ${i}`)));
     expect(answers.map(({ status }) => status)).toEqual([201, 201, 201, 201, 201]);
     expect(new Set(answers.map(({ body }) => JSON.stringify(body))).size).toBe(1);
     expect(await User.countDocuments({ email }).setOptions({ unscoped: UnscopedReason.EmailUniquenessCheck })).toBe(1);
-    expect(await Organization.countDocuments({ name: /^Company \d$/ })).toBe(1);
+    expect(await Organization.countDocuments({ name: new RegExp(`^Round ${round} Company`) })).toBe(1);
     isIn(await verify(newAgent(), email, await codeFor(email), { newPassword: MINE, confirmPassword: MINE }));
   });
 });
