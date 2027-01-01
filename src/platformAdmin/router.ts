@@ -82,6 +82,19 @@ PlatformAdminRouter.post(
 );
 
 /**
+ * @route GET /api/v1/platform-admin/organizations/:id/first-hour
+ * @desc When a new company's first estate, plot, plan and payment were added: times only
+ * @access Platform admin
+ */
+PlatformAdminRouter.get(
+  "/organizations/:id/first-hour",
+  [platformAdminValidator.organizationId],
+  utils.wrapAsync(
+    platformAdminController.firstHour.bind(platformAdminController),
+  ),
+);
+
+/**
  * @route PATCH /api/v1/platform-admin/organizations/:id/suspend
  * @access Super admin
  */

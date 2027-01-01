@@ -2,7 +2,7 @@ import { AiPlan } from "../organization/enum";
 import { LlmProviderName } from "../llm/enum";
 import { AiLimitLevel } from "../ai/enum";
 import { Document, Types } from "mongoose";
-import { PlatformAdminRole, PlatformAdminStatus } from "./enum";
+import { FirstHourMoment, PlatformAdminRole, PlatformAdminStatus } from "./enum";
 import { IPublicOrganization } from "../organization/interface";
 
 export interface IPlatformAdmin extends Document {
@@ -56,8 +56,23 @@ export interface IPlatformCreateOrganizationInput {
 
 export interface IPlatformOrganizationRow extends IPublicOrganization {
   users: number;
+  // Made since the first hour is measured: its row can open it (19 §F2).
+  hasFirstHour: boolean;
   // Estapath AI this month (5a): the allowance a platform admin can change.
   ai: { plan: AiPlan; allowanceMicroUsd: number; spentMicroUsd: number };
+}
+
+// Times only: no name, no amount, no record's id.
+export interface IFirstHour {
+  createdAt: Date;
+  // Made by our staff: it starts when the owner accepts the invitation.
+  madeByStaff: boolean;
+  startedAt: Date | null;
+  moments: { moment: FirstHourMoment; at: Date | null }[];
+  // How long after the company was made these are looked for, and whether
+  // that time is over.
+  days: number;
+  isOver: boolean;
 }
 
 export interface IAiAllowanceInput {

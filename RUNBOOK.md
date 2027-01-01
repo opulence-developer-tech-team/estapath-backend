@@ -717,5 +717,13 @@ Design and every rule: [19 §D](docs/architecture/19-first-hour-design.md). What
 - **The address to give Google** ("Authorized redirect URIs"): `[API_URL]/api/v1/auth/google/return`, exactly.
 - **On a database it hasn't run on before:** first the role line (`docs/architecture/12-atlas-least-privilege.md`) and `npm run db:sync-indexes`, then the settings.
 - **The test Google service** (`tests/helpers/googleTestService.ts`) stands in for Google in tests. It is never Google, and it isn't in the server image. `npm run dev:memory` starts it on port 4300 (`GOOGLE_TEST_PORT`) and uses it always, whatever `.env` has. `GOOGLE_TEST_SERVICE_URL` is for tests only: production refuses it unless `APP_URL` and `API_URL` are both on localhost.
+- **On the Docker stack** (the walkthrough's scenario 116 and the design shots of Part 8.2 need it): start the service on this computer, then the stack with three settings for that run. `.env` isn't changed. The id and the secret are made up, and open nothing.
+
+  ```bash
+  npm run test:google    # in its own terminal; port 4300
+  GOOGLE_CLIENT_ID=test-client.apps.example GOOGLE_CLIENT_SECRET=test-only-google-secret \
+  GOOGLE_TEST_SERVICE_URL=http://host.docker.internal:4300 \
+    docker compose …     # the same command as in §3, development or production mode
+  ```
 - **When somebody says it doesn't work:** the log has `Google's answer was refused:` and the name of the check, or that Google didn't answer. Never a value. `time` means this server's clock is wrong; `audience` means the client id isn't the one the button used.
 - **Google's G and its font** are files of ours (`public/assets/brand/google-g.png`, `public/assets/fonts/GoogleSans-button.woff2`, with its licence). The font has only the letters of the two labels: a new label needs a new file, and a test says so.

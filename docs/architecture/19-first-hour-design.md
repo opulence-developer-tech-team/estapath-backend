@@ -370,7 +370,7 @@ Your check with the real Google doesn't hold this part's approval. Until then it
 
 All of them are under today's limits: one in 30 seconds, and ten requests in 15 minutes for one email, whatever the email has. Asking for a new code sends the same message again, but only after such a sign-up: nobody can make us write to an owner by asking for codes alone.
 
-**Signing up with an email whose sign-up is unfinished.** Today: 409 for 24 hours. After: **the newest sign-up takes the place of the unfinished one at once.** The old company, person and password are removed, as row 9 does.
+**Signing up with an email whose sign-up is unfinished.** Today: 409 for 24 hours. After: **the newest sign-up takes the place of the unfinished one at once.** (Several in the same moment are saved one after another, each trying again. If one still isn't after 6 tries, its answer is the same as the others': the sign-up that was saved has its code in the inbox, and whoever opens the inbox can choose the password.) The old company, person and password are removed, as row 9 does.
 - It is what a person who starts again expects: what they typed last is what counts.
 - If a code was sent less than 30 seconds ago, no second email goes out, and that code works for the new sign-up.
 - A stranger can do this to you too, before you type your code. They gain nothing: your browser is then not the one that signed up last, so you are asked for a password, and you end with one you chose.
@@ -458,6 +458,14 @@ The final list, with what each one proved before and after, goes in the report.
 | First payment | The log's first "payment recorded". Imported payments count apart |
 
 In the platform console, a company's row opens "First hour": four times and the minutes between them. Only companies made after the release; looked for in their first 30 days, so the read stays small. **No names, no amounts:** dates only. Platform staff only.
+
+**Settled while building:**
+
+- **A company our staff made** starts when its owner accepts the invitation: the days an email waits aren't their first hour. Until then there is no start.
+- **Opened from the company's name** in the console, by support staff too: they only look. A company from before the release has nothing to open, and the API answers 404 with a sentence.
+- **Three reads of the activity log, side by side**, through its own scope rule, which allows no aggregate: the plots, the payments, and the lines there are few of. With signing in (two) and the company, 6 round trips.
+- **An import that brought no payments** isn't counted as imported payments.
+- What isn't there says "Not yet", or "Not in the first 30 days" once they are over.
 
 It starts when the sign-up form is sent, so the minute or two of filling it in isn't in it. The walkthrough's time includes it.
 

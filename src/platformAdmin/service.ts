@@ -1,8 +1,14 @@
 import { Types } from "mongoose";
 import { PlatformAdmin } from "./entity";
-import { PlatformAdminStatus } from "./enum";
-import { ICreatePlatformAdminInput, IPlatformAdmin, IPublicPlatformAdmin, ISupportStaffMember } from "./interface";
+import { FirstHourMoment, PlatformAdminStatus } from "./enum";
+import { FIRST_HOUR_ACTIONS, FIRST_HOUR_DAYS } from "./constants";
+import { ICreatePlatformAdminInput, IFirstHour, IPlatformAdmin, IPublicPlatformAdmin, ISupportStaffMember } from "./interface";
 import { authUtil } from "../utils/auth";
+import { requestContext } from "../utils/requestContext";
+import { auditEventService } from "../auditEvent/service";
+import { AuditAction } from "../auditEvent/enum";
+import { IOrganization } from "../organization/interface";
+import { OrganizationCreatedVia } from "../organization/enum";
 
 class PlatformAdminService {
   public async createPlatformAdmin({ password, ...rest }: ICreatePlatformAdminInput) {
@@ -37,6 +43,23 @@ class PlatformAdminService {
   public async recordLogin(admin: IPlatformAdmin) {
     admin.lastLoginAt = new Date();
     return admin.save();
+  }
+
+  public async firstHour(organization: Pick<IOrganization, "_id" | "createdAt" | "createdVia">): Promise<IFirstHour> {
+    const { createdAt } = organization;
+    const until = new Date(createdAt.getTime() + FIRST_HOUR_DAYS * 86_400_000);
+    const madeByStaff = organization.createdVia === OrganizationCreatedVia.PlatformAdmin;
+    const moments = Object.values(FirstHourMoment);
+    const actions = [...moments.map((moment) => FIRST_HOUR_ACTIONS[moment]), ...(madeByStaff ? [AuditAction.InvitationAccepted] : [])];
+    const times = await requestContext.runInOrganization(organization._id, async () => auditEventService.firstTimes(actions, createdAt, until), { readOnly: true });
+    return {
+      createdAt,
+      madeByStaff,
+      startedAt: madeByStaff ? times.get(AuditAction.InvitationAccepted) ?? null : createdAt,
+      moments: moments.map((moment) => ({ moment, at: times.get(FIRST_HOUR_ACTIONS[moment]) ?? null })),
+      days: FIRST_HOUR_DAYS,
+      isOver: until.getTime() <= Date.now(),
+    };
   }
 
   public toPublic(admin: Pick<IPlatformAdmin, "_id" | "email" | "firstName" | "lastName" | "role">): IPublicPlatformAdmin {

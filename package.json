@@ -18,6 +18,7 @@
     "test:live": "vitest run -c vitest.live.config.mts",
     "seed": "tsx src/scripts/seed.ts",
     "walkthrough:reset": "tsx src/scripts/walkthrough_reset.ts",
+    "test:google": "tsx tests/e2e/googleService.ts",
     "walkthrough:money-snapshot": "tsx src/scripts/money_snapshot.ts",
     "db:sync-indexes": "tsx src/scripts/sync_indexes.ts",
     "storage:copy": "tsx src/scripts/storage_copy.ts",

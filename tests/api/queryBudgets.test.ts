@@ -17,7 +17,7 @@ import { fakeProvider } from "../../src/llm/provider";
 import { LlmError } from "../../src/llm/interface";
 import { AiErrorCode } from "../../src/llm/enum";
 import { withoutGoogle, withTestGoogle } from "../helpers/google";
-import { inviteSalesRep, latestEmail, newAgent, PASSWORD, signUpVerified, uniqueEmail } from "../helpers/api";
+import { inviteSalesRep, latestEmail, newAgent, PASSWORD, signedInPlatformAdmin, signUpVerified, uniqueEmail } from "../helpers/api";
 
 // Part B (11 December): a query budget per API endpoint used by the main
 // screens and the money actions. Each database round trip costs the
@@ -76,6 +76,9 @@ const BUDGET: Record<string, number> = {
   "GET /setup (after 30 days)": 12,
   "PATCH /setup": 2,
   "PATCH /auth/me/first-steps": 2,
+  // 8.2 (19 §F2): sign-in (two), the company, and three reads of its activity log
+  // side by side: its plots, its payments, and the lines there are few of.
+  "GET /platform-admin/organizations/:id/first-hour": 6,
   // 8.2 (19 §G2): there, back signed in, and back to the finishing page.
   "POST /auth/google/start": 1,
   "GET /auth/google/return": 6,
@@ -748,6 +751,8 @@ describe("database round trips per endpoint (main screens and money actions)", (
     const otp = (await latestEmail(byGoogle))!.code;
     await call("POST /auth/password", "post", "/api/v1/auth/password", { otp, newPassword: PASSWORD, confirmPassword: PASSWORD }, 200);
     await withoutGoogle(google);
+    owner = (await signedInPlatformAdmin()).agent;
+    await call("GET /platform-admin/organizations/:id/first-hour", "get", `/api/v1/platform-admin/organizations/${fresh.organization.id}/first-hour`);
     owner = settled;
 
     expect(overBudget(BUDGET)).toEqual([]);

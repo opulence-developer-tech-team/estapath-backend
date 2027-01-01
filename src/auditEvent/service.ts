@@ -22,6 +22,9 @@ import { buyerService } from "../buyer/service";
 // The entries about a payment that don't hold its amount.
 const WITHOUT_AMOUNT = [AuditAction.PaymentConfirmed, AuditAction.PaymentRejected, AuditAction.PaymentVerificationCorrected];
 
+// Written once for each plot, however many are added in one save, and for each payment.
+const OFTEN = [AuditAction.UnitCreated, AuditAction.PaymentRecorded];
+
 class AuditEventService {
   // Pass the transaction's session so the audit record commits or rolls back
   // with the change it describes.
@@ -63,6 +66,25 @@ class AuditEventService {
   // One entry of this organisation's, or null.
   public async findOne(match: { _id: string; action: AuditAction; entityId: Types.ObjectId }, session?: ClientSession) {
     return AuditEvent.findOne(match).session(session ?? null).lean<IAuditEvent>();
+  }
+
+  // When each of these first happened in the organisation in the context,
+  // between two times. What can be there hundreds of times is looked up one by
+  // one; the rest, a few lines each, in one read.
+  public async firstTimes(actions: AuditAction[], from: Date, until: Date) {
+    const createdAt = { $gte: from, $lt: until };
+    const few = actions.filter((action) => !OFTEN.includes(action));
+    const [lines, ...often] = await Promise.all([
+      AuditEvent.find({ createdAt, action: { $in: few }, $nor: [{ action: AuditAction.ImportCompleted, "details.payments": 0 }] })
+        .sort({ createdAt: 1 })
+        .select("action createdAt")
+        .batchSize(1_000)
+        .lean(),
+      ...actions.filter((action) => OFTEN.includes(action)).map((action) => AuditEvent.findOne({ createdAt, action }).sort({ createdAt: 1 }).select("action createdAt").lean()),
+    ]);
+    const times = new Map<AuditAction, Date>();
+    for (const line of [...lines, ...often]) if (line && !times.has(line.action)) times.set(line.action, line.createdAt);
+    return times;
   }
 
   // Organisation requests only: the scope plugin adds the organisation.

@@ -145,6 +145,7 @@ class PlatformAdminController {
     const rows: IPlatformOrganizationRow[] = organizations.map((organization) => ({
       ...organizationService.toPublic(organization),
       users: usersByOrganization.get(String(organization._id)) ?? 0,
+      hasFirstHour: Boolean(organization.setup),
       ai: { plan: organization.ai?.plan ?? AiPlan.Pilot, allowanceMicroUsd: allowanceOf(organization), spentMicroUsd: spend.get(String(organization._id)) ?? 0 },
     }));
 
@@ -154,6 +155,22 @@ class PlatformAdminController {
       message: MessageResponse.Success,
       description: "Organisations fetched successfully.",
       data: { organizations: rows, total, page, pageSize: PAGE_SIZE },
+    });
+  }
+
+  // 19 §F2: how long a new company took, in times only.
+  public async firstHour(_req: CustomRequest, res: Response) {
+    const { id } = utils.input<IQueryId>(res, RequestSource.Params);
+    const organization = await organizationService.findById(id);
+    if (!organization) throw new AppError(404, "Organisation not found.");
+    if (!organization.setup) throw new AppError(404, "This company was made before Estapath measured the first hour.");
+
+    return utils.customResponse({
+      status: 200,
+      res,
+      message: MessageResponse.Success,
+      description: "First hour fetched successfully.",
+      data: { firstHour: await platformAdminService.firstHour(organization) },
     });
   }
 
