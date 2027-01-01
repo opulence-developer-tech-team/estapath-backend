@@ -467,7 +467,7 @@ So the command adds **12 indexes on the test project: the seven above and these 
 | update | 31 | 33 | + `buyerremovals`, + `timelineevents` |
 | remove | 8 | 8 | none |
 
-**When:** not now. After the 8.1 code is pushed and before its Atlas check, you run `npm run db:print-roles`, change the role on the test project, then run `npm run db:sync-indexes`. I will ask at that point and wait.
+**Done on 1 January 2027:** the owner changed the role and built the 12 indexes, and the Atlas check passed ([the report](../qa/phase-8-walkthrough.md)). The plan was: after the 8.1 code is pushed and before its Atlas check, you run `npm run db:print-roles`, change the role on the test project, then run `npm run db:sync-indexes`. I will ask at that point and wait.
 
 ## I. The rules and their tests (i)
 

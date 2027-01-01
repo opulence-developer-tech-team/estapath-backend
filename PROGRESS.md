@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (1 January 2027: Phase 7b approved; Part 8.1 reviewed, one fix made, its Atlas check waiting for the owner; details below)
+## Current state (1 January 2027: Phase 7b approved; Part 8.1 built, its two fixes accepted and its Atlas check passed, waiting for the owner's review; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -679,7 +679,6 @@ The owner wrote "APPROVED: BUILD PHASE 8.1" on 29 December 2026, with five answe
 - Usable on slow 3G ([10 §8.19](docs/architecture/10-first-load-speed.md)): 5.5 to 6.0 s, from 6.7 to 7.3. The 6,000 goal is reached on 19 of 20 screens, not 20: "A buyer" took 5,979, then 6,039 (accepted by the owner on 1 January 2027; its limit stays 6,400). 4G stays over its goal of 1,250 (1,264 to 1,375).
 
 **Not done or not proved:**
-- The Atlas check waits for the owner's role and index change ([12 §8](docs/architecture/12-atlas-least-privilege.md)).
 - A real R2 or S3 account was never used; the local cloud store was.
 - How long a buyer's locked record must be kept waits for a lawyer. Until then production refuses to remove a buyer who has paid.
 - The cause of one dropped connection in step 81.3 was reproduced, not proved for that request.
@@ -725,6 +724,11 @@ The owner's reviewer found it on backend `fd76241`. `npm run db:sync-indexes` le
 - **The tests that failed first:** "pendingMinor: expected 300000000, received 0" (API and dashboard), and "expected +0 to be 50000000" (Collections beside Performance on the first of the next month).
 - **The fix:** `src/collections/service.ts` counts every waiting payment. "Collected this month" is unchanged. No ledger rule, balance or query count changes. Fixed in `be1324b`; backend tests then 2,863 of 2,863.
 - **Step 91.2 failed too, by its own fault:** in January "This year" and "This month" are the same days, and the menu shows "This month". The step now expects that in January.
+
+**The last checks, 1 January 2027** ([the report](docs/qa/phase-8-walkthrough.md)). The owner accepted `be1324b`, changed the role on the test project and built the 12 indexes there (12 built, 0 dropped).
+- **Atlas check:** 60 of 60 steps (scenarios 74, 90 and 106 to 110), rule B not needed, no permission warning, no server error. Collections and Performance agree to the kobo. Seeded money `4f4ee5b03eb35ee1` before and after.
+- **Phases 4, 7 and 8 again on a phone** (local, production, slow 3G), a partial run: 213 of 213 steps, 17:43–18:10. Seeded money `a6c4e9a6156a368c` before and after.
+- **Two pictures** of Home and Collections with December's money still waiting: no figure clipped.
 
 ## Phase 8, Stage 1 (29 December 2026, approved 29 December 2026)
 

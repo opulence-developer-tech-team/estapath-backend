@@ -706,4 +706,4 @@ Design: doc 18 §E. An Owner/Admin removes a buyer's personal details; no balanc
 1. After every restore, **before the app opens to anyone,** run `npm run removals:apply` with the restored database's and the list's settings.
 2. It removes everybody on the list again, does the worker's steps, and prints how many. It ends with an error if one failed. It can be run again.
 
-**Checks.** `DESIGN_SET=8.1 DESIGN_SHOTS=after npm run design:shots` takes the screens of a removal on phone, tablet and desktop. The walkthrough's scenarios 106 to 110 are in `e2e/walkthrough/phase-8.spec.ts`. `walkthrough:reset` also clears the buyers a walkthrough removed, with the record of each removal.
+**Checks.** `DESIGN_SET=8.1 DESIGN_SHOTS=after npm run design:shots` takes the screens of a removal on phone, tablet and desktop. `DESIGN_SET=8.1/waiting` with `-- --project=phone` takes Home and Collections with last month's money still waiting. The walkthrough's scenarios 106 to 110 are in `e2e/walkthrough/phase-8.spec.ts`. `walkthrough:reset` also clears the buyers a walkthrough removed, with the record of each removal.

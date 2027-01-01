@@ -43,7 +43,25 @@ Final app code: backend `55b7757` (later commits change only scripts, tests and 
 
 **Seeded money (local):** `a6c4e9a6156a368c` before and after.
 
-**The Atlas check is not done.** It waits for the owner's role and index change (12 §8).
+**The Atlas check, 1 January 2027** (production, phone, slow 3G, `DB_PRIVILEGE_CHECK=true`, 17:23:53–17:42:25 WAT, from the reset; backend `9fdd786`, frontend `4a50004`):
+- **60 of 60 steps passed:** scenario 74, one chat import (8 steps), 90, Collections beside Performance (15), and 106 to 110 (37). Rule B was not needed.
+- **Step 90.13,** the figures that the second fault had made different: collected ₦3,000,000, overdue ₦3,000,000 and waiting ₦1,242,000 on both pages.
+- No `Database privileges:` line, no "not authorized", no error line and no server error (5xx) in the API's or the worker's log.
+- The web server's log had 5 fallbacks: four answers of 404 that the scenarios ask for, and one slow read of the dashboard (`reason: [timeout]`). No step failed because of it.
+- **Role and indexes:** the owner changed the role (46 / 46 / 33 / 8) and ran `npm run db:sync-indexes`: 12 built, 0 dropped. Before the check they were confirmed by reading only: all 12 are there, and none of the 156 declared is missing. The API was started with `node dist/server.js` and the seed container was not started, so the check ran no index command on Atlas.
+- **Seeded money:** `4f4ee5b03eb35ee1` before and after.
+
+**Phases 4, 7 and 8 again on a phone, 1 January 2027,** because `be1324b` changed a figure on Home and Collections after the full phone pass of 30 December. Local database, production mode, phone, slow 3G, from the reset, backend `9fdd786`, frontend `4a50004`:
+
+| Run | Time (WAT) | Phase 4 | 7 | 8 | Total | Failed |
+| --- | --- | --- | --- | --- | --- | --- |
+| Production, phone (slow 3G), partial | 17:43:43–18:10:50 | 123 | 53 | 37 | 213 | 0 |
+
+- It is a partial run: its results are apart, and the full pass's results files and reports did not change (the same checksum before and after). The results below are still those of the full passes. No phase needed an earlier one.
+- Step 90.13: collected ₦56,000,000, overdue ₦8,000,000 and waiting ₦5,443,623 on both pages.
+- Seeded money `a6c4e9a6156a368c` before and after. No server error (5xx).
+- **One error line in the API's log, at its start:** "the check that files are private could not run". The local file store had just been started and took more than the 10 seconds allowed for its first write. The API then starts without the check, as designed (`src/storage/s3.ts`), and doesn't repeat it until its next start. Asked directly afterwards, the store refused a stranger's read of its list and of a file (403). On the Atlas check's start the line was not there.
+- **Older money still waiting, in two pictures:** [Home](../design/8.1/waiting/after/phone/home.webp) and [Collections](../design/8.1/waiting/after/phone/collections.webp). A QA payment of ₦123,456,789.50 dated 15 December raised both from ₦5,443,623 to ₦128,900,412.50, and Performance said the same. No figure is clipped, nothing scrolls sideways, axe 0. Taken by `e2e/design/waiting.spec.ts`.
 
 **Design shots** (`docs/design/8.1/after/`, production): 15 screens at each of three sizes. axe 0, targets under 48 px 0, missing "e.g." 0, clipped words 0, nothing under the floating button, nothing scrolls sideways. All three sizes were looked at. **tailwind-merge's removal:** 58 pages were drawn by the build before Part 8.1 and by the new one, over the same data, on a phone and a desktop. 108 of the 116 pictures are the same to the pixel. The other eight: the activity log (amounts, on purpose), the time of day on two Performance pages, and the AI usage page, whose rows the database gives back in no fixed order in either build.
 
