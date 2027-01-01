@@ -93,5 +93,5 @@ export const NOT_ABOUT: Record<string, string[]> = {
   timelineevents: ["kind", "relatedEntity"],
   trackedlinks: ["adId", "label", "utmDefaults.campaign", "utmDefaults.content", "utmDefaults.medium", "utmDefaults.source", "utmDefaults.term"],
   units: ["label", "size.unit"],
-  users: ["email", "emailVerificationOtpHash", "emailVerifiedCodeHash", "firstName", "googleEmail", "googleSub", "lastName", "passwordHash", "passwordResetOtpHash", "phoneE164"],
+  users: ["email", "emailVerificationOtpHash", "emailVerifiedCodeHash", "firstName", "googleEmail", "googleSub", "lastName", "passwordHash", "passwordResetOtpHash", "phoneE164", "signUpAgain.browserHash", "signUpAgain.passwordHash", "signUpBrowserHash"],
 };

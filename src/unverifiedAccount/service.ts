@@ -5,8 +5,6 @@ import { requestContext } from "../utils/requestContext";
 import { transactionUtil } from "../utils/transaction";
 import Logging from "../utils/loggin";
 import { userService } from "../user/service";
-import { UserStatus } from "../user/enum";
-import { IUser } from "../user/interface";
 import { invitationService } from "../invitation/service";
 import { sessionService } from "../session/service";
 import { organizationService } from "../organization/service";
@@ -19,22 +17,12 @@ import { ISweepResult, IUnverifiedAccount } from "./interface";
 const HOUR_MS = 60 * 60 * 1000;
 const SWEEP_BATCH = 500;
 
-// QA2 answer 7. Sign-ups nobody verified: a new sign-up may take the email
-// over after 24 hours, and a daily job removes them after 7 days. Their
-// audit events are kept.
+// QA2 answer 7. Sign-ups nobody verified: a new sign-up with the email takes
+// their place at once (19 §D9), and a daily job removes them after 7 days.
+// Their audit events are kept.
 class UnverifiedAccountService {
-  public takeoverCutoff(now = new Date()) {
-    return new Date(now.getTime() - config.auth.unverifiedTakeoverHours * HOUR_MS);
-  }
-
   public retentionCutoff(now = new Date()) {
     return new Date(now.getTime() - config.auth.unverifiedRetentionDays * 24 * HOUR_MS);
-  }
-
-  // An unverified sign-up older than the cut-off: a new sign-up with the
-  // same email may replace it. Decided from the account sign-up already read.
-  public isReplaceable(user: Pick<IUser, "status" | "emailVerified" | "createdAt">, now = new Date()) {
-    return user.status === UserStatus.PendingVerification && !user.emailVerified && user.createdAt <= this.takeoverCutoff(now);
   }
 
   // Removes the person, and their organisation when nobody else is in it and
@@ -83,6 +71,7 @@ class UnverifiedAccountService {
   public async sweep(now = new Date()): Promise<ISweepResult> {
     const result: ISweepResult = { removed: 0, failed: 0 };
     const cutoff = this.retentionCutoff(now);
+    await userService.forgetOldSignUpAgain();
 
     for (;;) {
       const users = await userService.findExpiredUnverified(cutoff, SWEEP_BATCH);

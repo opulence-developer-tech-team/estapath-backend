@@ -26,6 +26,16 @@ export interface ISignUpInput extends ICompanyInput {
 export interface IEmailVerifyInput {
   email: string;
   otp: string;
+  // In a browser that isn't the one that signed up, one of these (19 §D9).
+  password?: string;
+  newPassword?: string;
+  confirmPassword?: string;
+}
+
+// The code is right; the password is asked for.
+export interface IPasswordNeeded {
+  email: string;
+  companyName: string;
 }
 
 export interface IEmailInput {

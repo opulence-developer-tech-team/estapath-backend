@@ -7,7 +7,6 @@ import { OtpCheckResult, OtpPurpose, UserOtpField } from "./enum";
 import { IEmailVerificationCheck, IIssuedOtp, IOtpFields, IStartedSession } from "./interface";
 import { userService } from "../user/service";
 import { IUser } from "../user/interface";
-import { UserStatus } from "../user/enum";
 import { SessionPrincipalType } from "../session/enum";
 import { sessionService } from "../session/service";
 
@@ -44,53 +43,25 @@ class AuthService {
   public async checkOtp(user: IUser, otp: string, purpose: OtpPurpose): Promise<OtpCheckResult> {
     const fields = OTP_FIELDS[purpose];
     const counted = await userService.consumeOtpAttempt(user._id, fields, config.auth.otpMaxAttempts);
-    if (!counted) return this.whyNotCounted(user, fields);
-    return this.compare(counted, fields, otp);
+    return counted ? this.compare(counted, fields, otp) : OtpCheckResult.Invalid;
   }
 
   // Email verification by email: the guess is counted and the account
-  // returned in one round trip. Only when nothing matched is the account
-  // read again, to say why (P2-FIX).
+  // returned in one round trip. Only when nothing matched: the code that
+  // verified this email moments ago, sent again because its answer was lost.
   public async checkEmailVerificationOtp(email: string, otp: string): Promise<IEmailVerificationCheck> {
     const fields = OTP_FIELDS[OtpPurpose.EmailVerification];
     const counted = await userService.consumeEmailVerificationAttempt(email, fields, config.auth.otpMaxAttempts);
     if (counted) return { result: this.compare(counted, fields, otp), user: counted };
 
-    const user = await userService.findForEmailVerification(email);
-    if (!user || user.status === UserStatus.Deactivated) return { result: OtpCheckResult.NoneActive, user: null };
-    if (user.emailVerified) {
-      const repeat = await userService.consumeVerifiedRepeatAttempt(email, config.auth.otpMaxAttempts, config.auth.repeatWindowMinutes * 60_000);
-      const same = repeat?.emailVerifiedCodeHash && authUtil.safeEqual(repeat.emailVerifiedCodeHash, authUtil.keyedHash(otp));
-      return { result: same ? OtpCheckResult.RepeatOfVerified : OtpCheckResult.AlreadyVerified, user };
-    }
-    return { result: this.whyNotCounted(user, fields), user };
+    const repeat = await userService.consumeVerifiedRepeatAttempt(email, config.auth.otpMaxAttempts, config.auth.repeatWindowMinutes * 60_000);
+    const same = repeat?.emailVerifiedCodeHash && authUtil.safeEqual(repeat.emailVerifiedCodeHash, authUtil.keyedHash(otp));
+    return same ? { result: OtpCheckResult.RepeatOfVerified, user: repeat } : { result: OtpCheckResult.Invalid, user: null };
   }
 
   private compare(counted: IUser, fields: IOtpFields, otp: string) {
     const storedHash = counted.get(fields.hash) as string;
     return authUtil.safeEqual(storedHash, authUtil.keyedHash(otp)) ? OtpCheckResult.Valid : OtpCheckResult.Invalid;
-  }
-
-  // Nothing matched: say why, from the user as loaded.
-  private whyNotCounted(user: IUser, fields: IOtpFields) {
-    if (!user.get(fields.hash) || !user.get(fields.expiration)) return OtpCheckResult.NoneActive;
-    if ((user.get(fields.expiration) as Date).getTime() <= Date.now()) return OtpCheckResult.Expired;
-    return OtpCheckResult.TooManyAttempts;
-  }
-
-  public otpErrorDescription(result: OtpCheckResult) {
-    switch (result) {
-      case OtpCheckResult.Expired:
-        return "This code has expired. Please request a new one.";
-      case OtpCheckResult.TooManyAttempts:
-        return "Too many wrong codes. Please request a new one.";
-      case OtpCheckResult.NoneActive:
-        return "There is no active code for this email. Please request a new one.";
-      case OtpCheckResult.AlreadyVerified:
-        return "This email is already verified. Please sign in.";
-      default:
-        return "That code is not correct.";
-    }
   }
 
   // Creates the session and sets the cookies (Q11).

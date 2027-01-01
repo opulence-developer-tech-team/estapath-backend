@@ -1,5 +1,5 @@
 import config from "../config";
-import { AccountNotice } from "./enum";
+import { AccountNotice, SignUpNotice } from "./enum";
 
 export const BRAND_NAME = config.app.brandName;
 // The brand's green and text colours (docs/design/p3-ui/README.md).
@@ -86,6 +86,30 @@ export const getAccountNoticeTemplate = (firstName: string, notice: AccountNotic
     `<p style="font-size:20px;font-weight:600;color:${BRAND_DARK};">Hi ${escapeHtml(firstName)},</p>
      <p>${happened} This was done on ${when}.</p>
      <p>If it wasn't you, ${ifNotYou} You can also write to us at ${SUPPORT_EMAIL}.</p>`,
+    subject
+  );
+};
+
+// Somebody signed up with an email that has an account. Only its inbox learns
+// so (19 §D9).
+export const SIGN_UP_NOTICES: Record<SignUpNotice, { subject: string; next: string }> = {
+  [SignUpNotice.HasAccount]: {
+    subject: `You already have an ${BRAND_NAME} account`,
+    next: `<a href="${config.app.appUrl}/sign-in" style="color:${BRAND_PRIMARY};">Sign in</a>, or <a href="${config.app.appUrl}/forgot-password" style="color:${BRAND_PRIMARY};">choose a new password</a> if you don't remember yours.`,
+  },
+  [SignUpNotice.Deactivated]: {
+    subject: `Your ${BRAND_NAME} account is turned off`,
+    next: "It was turned off. Ask your company's Owner to turn it on again.",
+  },
+};
+
+export const getSignUpNoticeTemplate = (firstName: string, notice: SignUpNotice) => {
+  const { subject, next } = SIGN_UP_NOTICES[notice];
+  return getEstapathEmailTemplate(
+    `<p style="font-size:20px;font-weight:600;color:${BRAND_DARK};">Hi ${escapeHtml(firstName)},</p>
+     <p>Somebody just signed up to ${BRAND_NAME} with this email. It already has an account.</p>
+     <p>${next}</p>
+     <p>If it wasn't you, nothing has changed, and you can ignore this email.</p>`,
     subject
   );
 };

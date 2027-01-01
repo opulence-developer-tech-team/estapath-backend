@@ -363,7 +363,8 @@ The worker (`npm run dev:worker`, or the `worker` service in Docker) runs one da
 
 - It checks every hour. A Redis lock (`estapath:job:unverified-cleanup`, about 24 hours) lets one run through per day, however many workers run. Without Redis it runs once a day in that process.
 - Each run removes accounts left unverified for 7 days. It also removes each one's organisation if nobody else is in it and it came from self sign-up. Audit events are kept, and each removal is written to the platform log ("Removed an unverified sign-up…").
-- Separately, a new sign-up may take over an email whose account has stayed unverified for more than 24 hours (`src/unverifiedAccount/`).
+- Separately, a new sign-up with the same email takes the place of an unverified one at once (since Part 8.2; before, after 24 hours). [19 §D9](docs/architecture/19-first-hour-design.md) says why.
+- The same run also removes the passwords kept from sign-ups with an email that had an account already, after 7 days. They never open anything (19 §D9).
 - The worker logs `Unverified clean-up: N removed, M failed` after each run. To run it again at once, delete the Redis key and restart the worker.
 - The job only removes from `users`, `organizations`, `invitations` and `sessions`, which `estapath_app` can already do (§8). It needs no extra database rights.
 

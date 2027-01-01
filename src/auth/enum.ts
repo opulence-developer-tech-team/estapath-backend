@@ -6,11 +6,8 @@ export enum OtpPurpose {
 
 export enum OtpCheckResult {
   Valid = "valid",
+  // Wrong, expired, used up, or no code at all: nobody is told which (19 §D9).
   Invalid = "invalid",
-  Expired = "expired",
-  TooManyAttempts = "too_many_attempts",
-  NoneActive = "none_active",
-  AlreadyVerified = "already_verified",
   // The code that verified this email, sent again soon after (A1).
   RepeatOfVerified = "repeat_of_verified",
 }

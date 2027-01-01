@@ -195,18 +195,22 @@ describe("signed-out actions repeated", () => {
   it("verifying the email again with the same code soon after signs the person in", async () => {
     const agent = newAgent();
     const email = uniqueEmail("verify");
-    expect((await signUp(agent, { email })).status).toBe(201);
+    const signedUp = await signUp(agent, { email });
+    expect(signedUp.status).toBe(201);
     const { code } = (await latestEmail(email))!;
     expect((await agent.post("/api/v1/auth/verify-email").send({ email, otp: code })).status).toBe(200);
 
+    // The browser that signed up, without the answer that signed it in. From
+    // any other, the code alone isn't enough (whosePassword.test.ts).
     const browser = newAgent();
-    const again = await browser.post("/api/v1/auth/verify-email").send({ email, otp: code });
+    const signUpCookie = `${CookieName.SignUp}=${cookieFrom(signedUp, CookieName.SignUp)}`;
+    const again = await browser.post("/api/v1/auth/verify-email").set("Cookie", signUpCookie).send({ email, otp: code });
     expect(again.status, again.body.description).toBe(200);
     expect(cookieFrom(again, CookieName.AccessToken)).toBeTruthy();
     expect((await browser.get("/api/v1/auth/me")).status).toBe(200);
   });
 
-  it("a wrong code after verifying still says 'already verified', and signs nobody in", async () => {
+  it("a wrong code after verifying doesn't say that the email is verified, and signs nobody in", async () => {
     const agent = newAgent();
     const email = uniqueEmail("verify");
     await signUp(agent, { email });
@@ -214,6 +218,7 @@ describe("signed-out actions repeated", () => {
     await agent.post("/api/v1/auth/verify-email").send({ email, otp: code });
     const wrong = await newAgent().post("/api/v1/auth/verify-email").send({ email, otp: code === "000000" ? "111111" : "000000" });
     expect(wrong.status).toBe(400);
+    expect(wrong.body.description).not.toMatch(/already|verified/i);
     expect(cookieFrom(wrong, CookieName.AccessToken)).toBeFalsy();
   });
 

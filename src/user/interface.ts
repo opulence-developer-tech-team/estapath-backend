@@ -19,6 +19,9 @@ export interface IUser extends Document {
   emailVerificationAttempts?: number;
   emailVerifiedCodeHash?: string;
   emailVerifiedAt?: Date;
+  signUpBrowserHash?: string;
+  signUpAgain?: ISignUpAgain;
+  accountNoticeSentAt?: Date;
   passwordResetOtpHash?: string;
   passwordResetOtpExpiration?: Date;
   passwordResetAttempts?: number;
@@ -33,6 +36,13 @@ export interface IUser extends Document {
   deactivatedBy?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
+}
+
+// A sign-up with an email that already had an account (19 §D9).
+export interface ISignUpAgain {
+  passwordHash: string;
+  browserHash: string;
+  at: Date;
 }
 
 export interface ICreateUserInput {
@@ -51,6 +61,8 @@ export interface ICreateUserInput {
   invitedBy?: Types.ObjectId;
   emailVerificationOtpHash?: string;
   emailVerificationOtpExpiration?: Date;
+  emailVerificationAttempts?: number;
+  signUpBrowserHash?: string;
   lastOtpSentAt?: Date;
   lastLoginAt?: Date;
   googleSub?: string;

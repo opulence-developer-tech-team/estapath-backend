@@ -62,6 +62,18 @@ const userSchema = new Schema<IUser>(
     // signs the person in instead of saying "already verified".
     emailVerifiedCodeHash: { type: String, select: false },
     emailVerifiedAt: { type: Date, select: false },
+    // The browser that signed up, while the email isn't verified and for a
+    // lost answer just after: the fingerprint of its cookie (19 §D9).
+    signUpBrowserHash: { type: String, select: false },
+    // Somebody signed up again with this account's email. It opens nothing:
+    // that password only gets "verify your email", as it would if the email
+    // had no account, so nobody can tell. Counts for 7 days.
+    signUpAgain: {
+      type: new Schema({ passwordHash: { type: String, required: true }, browserHash: { type: String, required: true }, at: { type: Date, required: true } }, { _id: false }),
+      select: false,
+    },
+    // The last email that told its owner so: one in 30 seconds, like codes.
+    accountNoticeSentAt: { type: Date },
     passwordResetOtpHash: { type: String, select: false },
     passwordResetOtpExpiration: { type: Date, select: false },
     passwordResetAttempts: { type: Number, default: 0, select: false },

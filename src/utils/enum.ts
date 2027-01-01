@@ -2,6 +2,9 @@ export enum MessageResponse {
   Error = "error",
   Success = "success",
   VerifyEmail = "verify_email",
+  // The emailed code is right, but this isn't the browser that signed up:
+  // the password chosen then, or a new one (19 §D9). data.companyName.
+  PasswordNeeded = "password_needed",
   Suspended = "suspended",
   Deactivated = "deactivated",
   MethodNotAllowed = "method_not_allowed",
@@ -105,6 +108,8 @@ export enum CookieName {
   // One trip to Google (19 §D2): while away, then while finishing.
   GoogleStart = "estapath_google",
   GoogleFinish = "estapath_google_finish",
+  // The browser that signed up (19 §D9).
+  SignUp = "estapath_sign_up",
 }
 
 // Where a validator reads its input from.
@@ -131,6 +136,12 @@ export enum AccountNotice {
   GoogleJoined = "google_joined",
   GoogleTakenOff = "google_taken_off",
   FirstPassword = "first_password",
+}
+
+// Somebody signed up with an email that has an account (19 §D9).
+export enum SignUpNotice {
+  HasAccount = "has_account",
+  Deactivated = "deactivated",
 }
 
 export enum MailTransport {

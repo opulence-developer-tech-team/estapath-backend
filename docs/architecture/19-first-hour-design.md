@@ -366,7 +366,7 @@ Your check with the real Google doesn't hold this part's approval. Until then it
 | A verified account | "You already have an Estapath account." Sign in, or choose a new password. If it wasn't you, nothing has changed |
 | A deactivated one | The same start, and that the account was turned off: ask the company's Owner |
 
-All of them are under today's limits: one in 30 seconds, and ten requests in 15 minutes for one email, whatever the email has. Asking for a new code sends the same message again.
+All of them are under today's limits: one in 30 seconds, and ten requests in 15 minutes for one email, whatever the email has. Asking for a new code sends the same message again, but only after such a sign-up: nobody can make us write to an owner by asking for codes alone.
 
 **Signing up with an email whose sign-up is unfinished.** Today: 409 for 24 hours. After: **the newest sign-up takes the place of the unfinished one at once.** The old company, person and password are removed, as row 9 does.
 - It is what a person who starts again expects: what they typed last is what counts.
@@ -389,7 +389,15 @@ All of them are under today's limits: one in 30 seconds, and ten requests in 15 
 
 **Sign-in after a sign-up that changed nothing.** When the email has a verified account, the password typed at that sign-up is kept for 7 days, as a slow hash like any password. It never opens anything: signing in with it only gets "Please verify your email", as an unfinished account would, and the owner gets their message again. It goes when it is 7 days old, or when the password changes. It is hashed with the account's own salt, so signing in still costs one slow hash, whoever asks.
 
-**Time.** Every path does the same reads and one slow hash. What is left (writing a company takes longer than writing nothing) is hidden by a smallest answer time: 1 second for sign-up, 0.4 for the other three. Nobody waits longer for it on a phone's network than they would notice.
+**A hole in this design, closed while building it (slice 6).** A right password starts the count of wrong ones again. If the password kept from a sign-up did that too, a stranger could sign up with your email, and then guess your real password for ever: nine guesses, their own password, nine more. So the answer "Please verify your email" never starts the count again, whoever gets it. Test: nine wrong, theirs, then locked.
+
+**What the page says.** "We sent a message to [email]. Type the 6-digit code in it." and, under the box, "No code in the message? It says what to do instead." Both are true for everybody.
+
+**The seconds are always 30.** What is left of the wait would tell too, so sign-up, sign-in and a new code all answer with the full 30.
+
+**Still told, on purpose.** An Owner who invites an email that has an account is told so (409), because an invitation that can never be accepted helps nobody. They are signed in, and the invitation is in their company's activity log. It isn't one of the public routes of correction 1.
+
+**Time.** Every path does one slow hash. What is left (writing a company takes longer than writing nothing) is hidden by a smallest answer time: 1 second for sign-up, 0.4 for the others, asking for a reset code and the "Please verify your email" of signing in too. Nobody waits longer for it on a phone's network than they would notice.
 
 **Tests.** One goes through every public sign-in route with every kind of account (none, unfinished, verified, invited, deactivated, joined to Google without a password) and compares status, words, data, headers and time. It fails on today's code. Another follows sequences: sign up, then sign in; five wrong codes; twice in 30 seconds.
 
@@ -401,7 +409,8 @@ All of them are under today's limits: one in 30 seconds, and ten requests in 15 
 | `tests/api/auth.test.ts`, the code tests (wrong, expired, five tries) | One sentence in place of three; still refused, still counted |
 | `tests/api/unverified.test.ts`, lines 42 and 73 (409 before 24 hours) | 201, and the newest sign-up counts. Everything it checks about what is removed stays |
 | `tests/api/writeRepeats.test.ts`, "a wrong code after verifying still says 'already verified'" | The one sentence; still signs nobody in |
-| `tests/api/throttle.test.ts`, resend within 30 seconds, if it expects 429 | 200, and no email sent |
+| `tests/api/writeRepeats.test.ts`, "verifying the email again with the same code soon after" (not foreseen here) | The second browser now has the cookie of the one that signed up. Without it, the code alone isn't enough any more |
+| `tests/api/auth.test.ts`, "limits code resends to one every 30 seconds" (this table said `throttle.test.ts`, which needed no change) | 200 in place of 429, and it counts the emails: one |
 | Walkthrough Phase 1: wrong code, lockout, the taken email | The new sentences |
 
 The final list, with what each one proved before and after, goes in the report.
@@ -464,7 +473,7 @@ One real person at a desk, timed by you: [timing-one-real-person.md](../launch/t
 | --- | --- | --- |
 | `organizations` | `setup { startedAt, skipped[], finishedAt }` | Only on companies made after the release |
 | `users` | `googleSub`, `googleEmail`, `googleJoinedAt`; `tourWaiting`; `checklistHiddenAt` | `googleSub` is never sent to a browser and never logged |
-| `users` | `signUpBrowserHash`; `signUpAgain { passwordHash, at }`; `accountNoticeSentAt` | Corrections 1 and 2 (D9). None is ever sent to a browser |
+| `users` | `signUpBrowserHash`; `signUpAgain { passwordHash, browserHash, at }`; `accountNoticeSentAt` | Corrections 1 and 2 (D9). None is ever sent to a browser |
 | `users` | `passwordHash` no longer required | A person without one gets the same "Email or password is incorrect", in the same time |
 | **`googlesignins`** (new collection) | Fingerprint of the handle, `state`, `nonce`, PKCE secret, what it is for, the page asked for, `usedAt`, `expiresAt`; after the return, the proved `sub`, email and name while the person finishes. Slice 6 adds who is joining from Settings and from which session, and who a finish signed in and with which session, so a lost answer can be given again | Never an organisation's record: it exists before one is known. Gone after 10 minutes, 30 when the person is finishing |
 
@@ -507,7 +516,7 @@ Every create route needs an `Idempotency-Key`. Every signed-in route is tested f
 | `GET /auth/me/ways-in` (slice 6): a password or not, and which Google email | Yourself only | – | 2 |
 | `POST /auth/password` (the first one, by emailed code) | Signed-in person without one | 5 tries a code | 6 |
 
-**Changed by corrections 1 and 2:** `POST /auth/sign-up`, `verify-email`, `resend-otp`, `login` and `reset-password`. If one needs more round trips than its budget today, the reason is written beside the number in `queryBudgets.test.ts` and listed in the report.
+**Changed by corrections 1 and 2:** `POST /auth/sign-up`, `verify-email`, `resend-otp`, `login` and `reset-password`. **None needed its budget raised:** a new sign-up is still 9, the code from the browser that signed up 6, signing in 5. Every other case has its first written budget in `tests/api/roundTrips.test.ts`, from 2 (a wrong code) to 15 (a sign-up that replaces an unfinished one).
 
 `GET /dashboard` stays 14, `GET /dashboard (rep)` 25, `GET /auth/me` 1. No budget goes up, and no read may scan a collection.
 

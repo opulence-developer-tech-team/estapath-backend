@@ -2,8 +2,8 @@ import nodemailer, { Transporter } from "nodemailer";
 import config from "../config";
 import Logging from "./loggin";
 import { MailTransport } from "./enum";
-import { IAccountNoticeInput, IInvitationEmailInput, IOtpEmailInput, IOutboxEmail, ISendEmail } from "./interface";
-import { ACCOUNT_NOTICES, BRAND_NAME, emailToText, getAccountNoticeTemplate, getEmailVerificationTemplate, getInvitationTemplate, getPasswordResetTemplate } from "./template";
+import { IAccountNoticeInput, ISignUpNoticeInput, IInvitationEmailInput, IOtpEmailInput, IOutboxEmail, ISendEmail } from "./interface";
+import { ACCOUNT_NOTICES, getSignUpNoticeTemplate, SIGN_UP_NOTICES, BRAND_NAME, emailToText, getAccountNoticeTemplate, getEmailVerificationTemplate, getInvitationTemplate, getPasswordResetTemplate } from "./template";
 
 const { gmailUser, gmailPass, from, zeptomailApiKey, resendApiKey } = config.mail;
 
@@ -164,4 +164,12 @@ export const sendAccountNoticeMail = ({ email, firstName, notice, timezone }: IA
     receiverEmail: email,
     subject: ACCOUNT_NOTICES[notice].subject,
     emailTemplate: getAccountNoticeTemplate(firstName, notice, new Date(), timezone),
+  });
+
+// What nobody is told on screen: that this email has an account (19 §D9).
+export const sendSignUpNoticeMail = ({ email, firstName, notice }: ISignUpNoticeInput) =>
+  sendQuietly({
+    receiverEmail: email,
+    subject: SIGN_UP_NOTICES[notice].subject,
+    emailTemplate: getSignUpNoticeTemplate(firstName, notice),
   });

@@ -1,19 +1,21 @@
 import { Request, Response } from "express";
 import { Types } from "mongoose";
 import { CustomRequest } from "../utils/interface";
-import { AccountNotice, ActorType, CookieName, MessageResponse } from "../utils/enum";
-import { AppError } from "../utils/error";
+import { AccountNotice, ActorType, CookieName, MessageResponse, SignUpNotice } from "../utils/enum";
+import { AppError, isDuplicateKeyError } from "../utils/error";
 import { googleSignInService } from "../googleSignIn/service";
 import { utils } from "../utils";
 import { authUtil } from "../utils/auth";
 import { requestContext } from "../utils/requestContext";
 import { transactionUtil } from "../utils/transaction";
-import { sendAccountNoticeMail, sendEmailVerificationMail, sendPasswordResetMail } from "../utils/email";
+import { sendAccountNoticeMail, sendEmailVerificationMail, sendPasswordResetMail, sendSignUpNoticeMail } from "../utils/email";
 import config from "../config";
 import { authService } from "./service";
 import { OtpCheckResult, OtpPurpose } from "./enum";
 import { createCompanyWithOwner } from "./newCompany";
-import { IEmailInput, IEmailVerifyInput, IFirstPasswordInput, ILoginInput, IPendingVerification, IResetPasswordInput, ISignUpInput, IWaysIn } from "./interface";
+import { passwordConfirmed } from "./password";
+import { signUpBrowser } from "./signUpBrowser";
+import { IEmailInput, IEmailVerifyInput, IFirstPasswordInput, ILoginInput, IPasswordNeeded, IPendingVerification, IResetPasswordInput, ISignUpInput, IWaysIn } from "./interface";
 import { organizationService } from "../organization/service";
 import { OrganizationStatus } from "../organization/enum";
 import { userService } from "../user/service";
@@ -30,45 +32,53 @@ import { authThrottleService } from "../authThrottle/service";
 import { AuthThrottleAction } from "../authThrottle/enum";
 
 const HAS_PASSWORD = "You already have a password. To change it, use \"Forgot password?\" on the sign-in page.";
+const CODE_REFUSED = "That code didn't work. A code lasts 10 minutes and allows 5 tries. Use the newest email, or ask for a new code.";
+// Sign-ups with one email at the same moment: read again, and once more.
+const SIGN_UP_TRIES = 3;
 const PASSWORD_RESET_SENT = "If an account exists for this email, we have sent a code to reset the password.";
 
 class AuthController {
+  /**
+   * The same answer whatever the email has (19 §D9): only its inbox learns
+   * that there is an account. An unfinished sign-up gives way to this one.
+   */
   public async signUp(req: Request, res: Response) {
     const body: ISignUpInput = req.body;
 
-    // Independent work side by side (P2-FIX): the per-email limit, the
-    // existing account (one read answers both "taken" and "may be taken
-    // over") and the slow password hash.
-    const [throttle, existing, passwordHash] = await Promise.all([
-      authThrottleService.state(AuthThrottleAction.CodeRequest, body.email),
-      userService.findForSignUp(body.email),
-      authUtil.hashPassword(body.password),
-    ]);
+    const [throttle, existing] = await Promise.all([authThrottleService.state(AuthThrottleAction.CodeRequest, body.email), userService.findForSignUp(body.email)]);
     if (throttle.lockedSeconds) return authThrottleService.lockedResponse(res, AuthThrottleAction.CodeRequest, throttle.lockedSeconds);
-    const counted = authThrottleService.record(AuthThrottleAction.CodeRequest, body.email);
+    await authThrottleService.record(AuthThrottleAction.CodeRequest, body.email);
 
-    // An account left unverified for over 24 hours may be taken over (QA2
-    // answer 7); any other existing account blocks the sign-up.
-    const replaceable = existing && unverifiedAccountService.isReplaceable(existing) ? existing : null;
-    if (existing && !replaceable) {
-      await counted;
-      return utils.customResponse({
-        status: 409,
-        res,
-        message: MessageResponse.Error,
-        description: "An account with this email already exists. Please sign in instead.",
-        data: null,
+    const browserHash = signUpBrowser.hashFor(req, body.email);
+    let done = await this.signUpOver(existing, body, browserHash);
+    // Another sign-up with this email, or its code, came in the same moment.
+    for (let tries = 1; !done && tries < SIGN_UP_TRIES; tries += 1) done = await this.signUpOver(await userService.findForSignUp(body.email), body, browserHash);
+    if (!done) throw new AppError(503, "We couldn't finish that. Please try again.", MessageResponse.Unavailable);
+
+    return this.codeSent(res, 201, body.email, `Check your email. We sent a message to ${body.email}.`);
+  }
+
+  // False when what `existing` says is no longer true.
+  private async signUpOver(existing: IUser | null, body: ISignUpInput, signUpBrowserHash: string): Promise<boolean> {
+    if (existing && !userService.isUnfinished(existing)) {
+      // The same salt, so signing in still costs one slow hash.
+      const passwordHash = await authUtil.hashPassword(body.password, existing.passwordHash);
+      await requestContext.runInOrganization(existing.organizationId, async () => {
+        await userService.keepSignUpAgain(existing, { passwordHash, browserHash: signUpBrowserHash, at: new Date() });
+        await this.tellOwner(existing);
       });
+      return true;
     }
 
-    const { otp, otpHash, expiration } = authService.issueOtp();
-
-    // The organisation and its first Owner/Admin are created together.
-    const [, user] = await Promise.all([
-      counted,
-      transactionUtil.run(async (session) => {
-        if (replaceable && !(await unverifiedAccountService.remove(replaceable, UnverifiedRemovalReason.TakenOver, session))) throw new AppError(409, "An account with this email already exists. Please sign in instead.");
-
+    // A code sent moments ago still works, for this sign-up now: no second
+    // email in 30 seconds.
+    const sentJustNow = existing?.emailVerificationOtpHash && authService.resendAvailableInSeconds(existing) > 0 ? existing : null;
+    const issued = sentJustNow ? null : authService.issueOtp();
+    const passwordHash = await authUtil.hashPassword(body.password);
+    try {
+      // The organisation and its first Owner/Admin are created together.
+      const user = await transactionUtil.run(async (session) => {
+        if (existing && !(await unverifiedAccountService.remove(existing, UnverifiedRemovalReason.TakenOver, session))) return null;
         const created = await createCompanyWithOwner(
           body,
           {
@@ -76,76 +86,82 @@ class AuthController {
             lastName: body.lastName,
             email: body.email,
             passwordHash,
+            signUpBrowserHash,
             status: UserStatus.PendingVerification,
             emailVerified: false,
-            emailVerificationOtpHash: otpHash,
-            emailVerificationOtpExpiration: expiration,
-            lastOtpSentAt: new Date(),
+            emailVerificationOtpHash: issued?.otpHash ?? sentJustNow!.emailVerificationOtpHash,
+            emailVerificationOtpExpiration: issued?.expiration ?? sentJustNow!.emailVerificationOtpExpiration,
+            emailVerificationAttempts: sentJustNow?.emailVerificationAttempts ?? 0,
+            lastOtpSentAt: sentJustNow?.lastOtpSentAt ?? new Date(),
           },
           session
         );
         return created.user;
-      }),
-    ]);
-
-    sendEmailVerificationMail({ email: user.email, firstName: user.firstName, otp });
-
-    const data: IPendingVerification = {
-      email: user.email,
-      resendAvailableInSeconds: authService.resendAvailableInSeconds(user),
-    };
-
-    return utils.customResponse({
-      status: 201,
-      res,
-      message: MessageResponse.VerifyEmail,
-      description: "Account created. Enter the code we sent to your email.",
-      data,
-    });
+      });
+      if (!user) return false;
+      if (issued) sendEmailVerificationMail({ email: user.email, firstName: user.firstName, otp: issued.otp });
+      return true;
+    } catch (error) {
+      // One email, one account: the database took the other one.
+      if (isDuplicateKeyError(error)) return false;
+      throw error;
+    }
   }
 
-  public async verifyEmail(req: Request, res: Response) {
-    const { email, otp }: IEmailVerifyInput = req.body;
+  /**
+   * The code proves the inbox, not who chose the password (19 §D9, correction
+   * 2). So it comes with one of: the browser that signed up, the password
+   * chosen then, or a new one. Alone, it does nothing and isn't used up.
+   */
+  public async verifyEmail(req: Request, res: Response): Promise<Response | void> {
+    const { email, otp, password, newPassword }: IEmailVerifyInput = req.body;
 
     // Counts the guess and loads the account in one round trip.
     const { result, user } = await authService.checkEmailVerificationOtp(email, otp);
-    // The same code again soon after it verified the email: the first
-    // answer was lost (a timeout, a reload), so sign the person in (A1).
+    if (result === OtpCheckResult.Invalid || !user) return this.codeRefused(res);
+    // The same code again soon after it verified the email: the first answer
+    // was lost (a timeout, a reload), so sign the person in (A1). It changes
+    // no password any more.
     const repeat = result === OtpCheckResult.RepeatOfVerified;
-    if ((result !== OtpCheckResult.Valid && !repeat) || !user) {
-      return utils.customResponse({
-        status: 400,
-        res,
-        message: MessageResponse.Error,
-        description: authService.otpErrorDescription(result),
-        data: null,
-      });
-    }
+    const typed = password ?? (repeat ? newPassword : undefined);
 
     return requestContext.runInOrganization(
       user.organizationId,
       async () => {
+        const choosesNew = newPassword !== undefined && !repeat;
+        if (!choosesNew && !signUpBrowser.is(req, user.signUpBrowserHash)) {
+          if (typed === undefined) {
+            const [organization] = await Promise.all([organizationService.findById(user.organizationId), userService.giveBackOtpAttempt(user)]);
+            const data: IPasswordNeeded = { email, companyName: organization!.name };
+            return utils.customResponse({ status: 200, res, message: MessageResponse.PasswordNeeded, description: "Your email is confirmed. Enter the password chosen for this account, or choose a new one.", data });
+          }
+          // A wrong one counts with sign-in's own, and has answered already.
+          if (!(await passwordConfirmed(res, email, typed, user.passwordHash))) return userService.giveBackOtpAttempt(user);
+        }
+        const newPasswordHash = choosesNew ? await authUtil.hashPassword(newPassword) : undefined;
+
         // Verified and signed in together: the account, the new session and
-        // both audit events commit as one; the organisation is read
-        // alongside.
-        const [organization, started] = await Promise.all([
+        // the audit events commit as one; the organisation is read alongside.
+        const [organization, done] = await Promise.all([
           organizationService.findById(user.organizationId),
           transactionUtil.run(async (session) => {
-            if (!repeat) await userService.markEmailVerified(user, session, true);
-            const issued = await authService.createSession(req, SessionPrincipalType.User, user._id, user.organizationId, session);
+            const person = repeat ? user : await userService.finishSignUp(user, newPasswordHash, session);
+            if (!person) return null;
+            const started = await authService.createSession(req, SessionPrincipalType.User, user._id, user.organizationId, session);
+            const actions = [...(repeat ? [] : [AuditAction.UserEmailVerified]), ...(newPasswordHash ? [AuditAction.UserPasswordReset] : []), AuditAction.UserLoggedIn];
             await auditEventService.recordMany(
-              [
-                ...(repeat ? [] : [{ action: AuditAction.UserEmailVerified, entity: AuditEntity.User, entityId: user._id }]),
-                { action: AuditAction.UserLoggedIn, entity: AuditEntity.User, entityId: user._id },
-              ],
+              actions.map((action) => ({ action, entity: AuditEntity.User, entityId: user._id })),
               session
             );
-            return issued;
+            return { person, started };
           }),
         ]);
+        // The same code twice at once: the other one did it, and this is its
+        // repeat.
+        if (!done) return this.verifyEmail(req, res);
 
-        authService.setSessionCookies(res, started);
-        return this.signedIn(res, user, organization!, "Email verified. Welcome to Estapath!");
+        authService.setSessionCookies(res, done.started);
+        return this.signedIn(res, done.person, organization!, "Email verified. Welcome to Estapath!");
       },
       { actorType: ActorType.User, actorId: user._id }
     );
@@ -154,45 +170,22 @@ class AuthController {
   public async resendVerificationOtp(req: Request, res: Response) {
     const { email }: IEmailInput = req.body;
     const user = await userService.findForEmailVerification(email);
-    const description = "If this email needs verifying, we have sent a new code.";
 
     const locked = await authThrottleService.consume(AuthThrottleAction.CodeRequest, email);
     if (locked) return authThrottleService.lockedResponse(res, AuthThrottleAction.CodeRequest, locked);
 
-    // Same answer whether or not the account exists.
-    if (!user || user.emailVerified || user.status === UserStatus.Deactivated) {
-      return utils.customResponse({
-        status: 200,
-        res,
-        message: MessageResponse.Success,
-        description,
-        data: { email, resendAvailableInSeconds: 0 },
+    // Whatever is sent, or nothing, the answer is the same.
+    if (user) {
+      await requestContext.runInOrganization(user.organizationId, async () => {
+        if (userService.isUnfinished(user)) await this.sendVerificationCode(user);
+        else if (userService.signedUpAgain(user)) await this.tellOwner(user);
       });
     }
-
-    const wait = authService.resendAvailableInSeconds(user);
-    if (wait > 0) {
-      return utils.customResponse({
-        status: 429,
-        res,
-        message: MessageResponse.Error,
-        description: `Please wait ${wait} seconds before asking for a new code.`,
-        data: { retryAfterSeconds: wait },
-      });
-    }
-
-    await requestContext.runInOrganization(user.organizationId, () => this.sendVerificationCode(user));
-
-    return utils.customResponse({
-      status: 200,
-      res,
-      message: MessageResponse.Success,
-      description,
-      data: { email, resendAvailableInSeconds: authService.resendAvailableInSeconds(user) },
-    });
+    return this.codeSent(res, 200, email, "If this email is waiting for a code, a new one is on its way.", MessageResponse.Success);
   }
 
   public async login(req: Request, res: Response) {
+    const startedAt = performance.now();
     const { email, password }: ILoginInput = req.body;
 
     // The lockout and the account (with its organisation) are read together.
@@ -206,9 +199,13 @@ class AuthController {
     if (throttle.lockedSeconds) return authThrottleService.lockedResponse(res, AuthThrottleAction.SignIn, throttle.lockedSeconds);
 
     const user = found?.user;
-    const passwordMatches = await authUtil.comparePassword(password, user?.passwordHash);
+    // The password typed at a sign-up with this email, which had an account
+    // already: it opens nothing, and gets the answer of an unfinished one.
+    const signedUpAgain = user && userService.signedUpAgain(user);
+    const matches = await authUtil.matchingPassword(password, { chosen: user?.passwordHash, again: signedUpAgain?.passwordHash });
+    if (user && !matches.chosen && matches.again) return this.askForCode(req, res, user, signedUpAgain!.browserHash, startedAt);
 
-    if (!user || !passwordMatches) {
+    if (!user || !matches.chosen) {
       const nowLocked = await authThrottleService.record(AuthThrottleAction.SignIn, email);
       if (nowLocked) return authThrottleService.lockedResponse(res, AuthThrottleAction.SignIn, nowLocked);
       return utils.customResponse({
@@ -219,6 +216,9 @@ class AuthController {
         data: null,
       });
     }
+
+    // Right password, unverified email: the emailed code is asked for.
+    if (userService.isUnfinished(user)) return this.askForCode(req, res, user, user.signUpBrowserHash, startedAt);
 
     // A successful sign-in starts the count again (only when there is one).
     const cleared = throttle.hasRecord ? authThrottleService.clear(AuthThrottleAction.SignIn, email) : Promise.resolve();
@@ -249,24 +249,6 @@ class AuthController {
     return requestContext.runInOrganization(
       user.organizationId,
       async () => {
-        // Right password, unverified email: send a code (unless one was sent
-        // in the last 30 seconds) and ask for it.
-        if (!user.emailVerified) {
-          const sending = authService.resendAvailableInSeconds(user) === 0 ? this.sendVerificationCode(user) : Promise.resolve();
-          await Promise.all([cleared, sending]);
-          const data: IPendingVerification = {
-            email,
-            resendAvailableInSeconds: authService.resendAvailableInSeconds(user),
-          };
-          return utils.customResponse({
-            status: 200,
-            res,
-            message: MessageResponse.VerifyEmail,
-            description: "Please verify your email. We sent you a code.",
-            data,
-          });
-        }
-
         await cleared;
         return this.completeLogin(req, res, user, organization, "Login successful.");
       },
@@ -433,7 +415,7 @@ class AuthController {
     if (user.passwordHash) throw new AppError(409, HAS_PASSWORD);
 
     const result = await authService.checkOtp(user, otp, OtpPurpose.PasswordReset);
-    if (result !== OtpCheckResult.Valid) throw new AppError(400, authService.otpErrorDescription(result));
+    if (result !== OtpCheckResult.Valid) throw new AppError(400, CODE_REFUSED);
 
     const passwordHash = await authUtil.hashPassword(newPassword);
     await transactionUtil.run(async (session) => {
@@ -474,34 +456,20 @@ class AuthController {
     const { email, otp, newPassword }: IResetPasswordInput = req.body;
     const user = await userService.findForPasswordReset(email);
 
-    if (!user || user.status === UserStatus.Deactivated) {
-      return utils.customResponse({
-        status: 400,
-        res,
-        message: MessageResponse.Error,
-        description: authService.otpErrorDescription(OtpCheckResult.NoneActive),
-        data: null,
-      });
-    }
+    if (!user || user.status === UserStatus.Deactivated) return this.codeRefused(res);
 
     return requestContext.runInOrganization(
       user.organizationId,
       async () => {
         const result = await authService.checkOtp(user, otp, OtpPurpose.PasswordReset);
-        if (result !== OtpCheckResult.Valid) {
-          return utils.customResponse({
-            status: 400,
-            res,
-            message: MessageResponse.Error,
-            description: authService.otpErrorDescription(result),
-            data: null,
-          });
-        }
+        if (result !== OtpCheckResult.Valid) return this.codeRefused(res);
 
         const first = !user.passwordHash;
         // The code proved the email, so an unverified account becomes
         // verified; every other device is signed out.
-        await transactionUtil.run(async (session) => {
+        const replaced = await transactionUtil.run(async (session) => {
+          // A newer sign-up took this unfinished one's place a moment ago.
+          if (!(await userService.findById(user._id, session))) return true;
           await userService.resetPassword(user, newPassword, session);
           if (!user.emailVerified) await userService.markEmailVerified(user, session);
           await sessionService.revokeAllForPrincipal(user._id, SessionRevokedReason.PasswordReset, session);
@@ -509,7 +477,9 @@ class AuthController {
             { action: first ? AuditAction.UserPasswordSet : AuditAction.UserPasswordReset, entity: AuditEntity.User, entityId: user._id },
             session
           );
+          return false;
         });
+        if (replaced) return this.codeRefused(res);
         if (first) {
           const organization = await organizationService.findById(user.organizationId);
           sendAccountNoticeMail({ email: user.email, firstName: user.firstName, notice: AccountNotice.FirstPassword, timezone: organization!.timezone });
@@ -529,7 +499,44 @@ class AuthController {
 
   // ── helpers ──
 
+  // One sentence for every code that doesn't work: which reason it was would
+  // tell whether the email has an account.
+  private codeRefused(res: Response) {
+    return utils.customResponse({ status: 400, res, message: MessageResponse.Error, description: CODE_REFUSED, data: null });
+  }
+
+  // The seconds are always the full wait: what is left of it would tell too.
+  private codeSent(res: Response, status: number, email: string, description: string, message = MessageResponse.VerifyEmail) {
+    const data: IPendingVerification = { email, resendAvailableInSeconds: config.auth.otpResendCooldownSeconds };
+    return utils.customResponse({ status, res, message, description, data });
+  }
+
+  /**
+   * The password typed at sign-up, before the email is verified; or at a
+   * sign-up with an email that had an account. Both get this answer, and the
+   * inbox gets the code or the truth. It never starts the count of wrong
+   * passwords again: a stranger who signed up with somebody's email could
+   * otherwise guess that person's password for ever.
+   */
+  private async askForCode(req: Request, res: Response, user: IUser, browserHash: string | undefined, startedAt: number) {
+    await requestContext.runInOrganization(user.organizationId, () =>
+      Promise.all([
+        userService.isUnfinished(user) ? this.sendVerificationCode(user) : this.tellOwner(user),
+        signUpBrowser.is(req, browserHash) ? undefined : userService.setSignUpBrowser(user, signUpBrowser.trust(res)),
+      ])
+    );
+    await utils.waitUntil(startedAt + config.auth.codeAnswerMs);
+    return this.codeSent(res, 200, user.email, "Please verify your email. We sent you a code.");
+  }
+
+  private async tellOwner(user: IUser) {
+    if (!(await userService.claimAccountNotice(user))) return;
+    sendSignUpNoticeMail({ email: user.email, firstName: user.firstName, notice: user.status === UserStatus.Deactivated ? SignUpNotice.Deactivated : SignUpNotice.HasAccount });
+  }
+
+  // Unless one was sent in the last 30 seconds.
   private async sendVerificationCode(user: IUser) {
+    if (authService.resendAvailableInSeconds(user) > 0) return;
     const { otp, otpHash, expiration } = authService.issueOtp();
     await userService.setEmailVerificationOtp(user, { otpHash, expiration });
     sendEmailVerificationMail({ email: user.email, firstName: user.firstName, otp });

@@ -13,11 +13,16 @@ import { SessionPrincipalType } from "../session/enum";
 // hashes, or the timing would reveal which emails have accounts.
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(crypto.randomUUID(), config.auth.bcryptRounds);
 
+// "$2b$12$" and 22 characters: where a bcrypt hash keeps its cost and salt.
+const BCRYPT_SALT_LENGTH = 29;
+
 const ACCESS_COOKIE_MAX_AGE_MS = 15 * 60 * 1000;
 
 class AuthUtil {
-  public hashPassword(password: string): Promise<string> {
-    return bcrypt.hash(password, config.auth.bcryptRounds);
+  // `like`: with the salt of a hash we have, so one slow hash tells whether a
+  // password is this one or that one (matchingPassword).
+  public hashPassword(password: string, like?: string): Promise<string> {
+    return bcrypt.hash(password, like ? like.slice(0, BCRYPT_SALT_LENGTH) : config.auth.bcryptRounds);
   }
 
   // Exposed for the test that checks its cost.
@@ -25,6 +30,13 @@ class AuthUtil {
 
   public comparePassword(password: string, hashed: string | undefined | null): Promise<boolean> {
     return bcrypt.compare(password, hashed ?? DUMMY_PASSWORD_HASH);
+  }
+
+  // Which of two hashes, made with the same salt, this password has. One slow
+  // hash, whatever there is to compare with.
+  public async matchingPassword(password: string, { chosen, again }: { chosen?: string; again?: string }) {
+    const hash = await this.hashPassword(password, chosen ?? again ?? DUMMY_PASSWORD_HASH);
+    return { chosen: Boolean(chosen) && this.safeEqual(hash, chosen!), again: Boolean(again) && this.safeEqual(hash, again!) };
   }
 
   // Refresh and invitation tokens (32 random bytes) are stored as SHA-256
@@ -117,6 +129,11 @@ class AuthUtil {
 
   public clearGoogleCookie(res: Response, name: CookieName.GoogleStart | CookieName.GoogleFinish) {
     res.clearCookie(name, { ...this.baseCookie(), path: GOOGLE_PATHS.cookies });
+  }
+
+  // Kept as long as an unfinished sign-up is.
+  public setSignUpCookie(res: Response, value: string) {
+    res.cookie(CookieName.SignUp, value, { ...this.baseCookie(), path: "/api/v1/auth", maxAge: config.auth.unverifiedRetentionDays * 24 * 60 * 60 * 1000 });
   }
 
   public clearSessionCookies(res: Response, principalType: SessionPrincipalType) {

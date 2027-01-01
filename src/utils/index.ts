@@ -52,6 +52,12 @@ class Utils {
   }
 
   // Seconds until a cooldown that started at `since` ends (0 when over).
+  // On performance.now()'s clock.
+  public async waitUntil(at: number) {
+    const left = at - performance.now();
+    if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
+  }
+
   public secondsUntil(since: Date | undefined | null, cooldownSeconds: number): number {
     if (!since) return 0;
     const remainingMs = since.getTime() + cooldownSeconds * 1000 - Date.now();

@@ -60,7 +60,12 @@ class AuthValidator {
     const schema = Joi.object<IEmailVerifyInput>({
       email: commonValidator.email().required(),
       otp: commonValidator.otp().required(),
-    });
+      password: Joi.string().max(128).messages({ "string.empty": "Password is required." }),
+      newPassword: commonValidator.password("New password"),
+      confirmPassword: commonValidator.confirmPassword("newPassword").when("newPassword", { is: Joi.exist(), then: Joi.required(), otherwise: Joi.forbidden() }),
+    })
+      .oxor("password", "newPassword")
+      .messages({ "object.oxor": "Give the password you chose, or a new one, not both." });
 
     return commonValidator.validate({ body: schema }, req, res, next);
   }

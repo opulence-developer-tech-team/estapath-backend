@@ -121,6 +121,10 @@ Indexes: `{ status: 1, createdAt: -1 }` (platform list). Deletion: *Deactivate* 
 | status | enum `UserStatus` | `pending_verification`, `active`, `deactivated` |
 | emailVerified | Boolean | default false |
 | emailVerificationOtpHash, emailVerificationOtpExpiration, emailVerificationAttempts | String, Date, Number | `select: false` |
+| signUpBrowserHash | String | `select: false`. Fingerprint of the cookie of the browser that signed up (19 §D9) |
+| signUpAgain | { passwordHash, browserHash, at } | `select: false`. A sign-up with an email that had this account: opens nothing, gone after 7 days (19 §D9) |
+| accountNoticeSentAt | Date | The last email that told the owner so; one in 30 seconds |
+| googleSub, googleEmail, googleJoinedAt | String, String, Date | The Google account joined (19 §D). `googleSub` is `select: false`, unique where there is one |
 | passwordResetOtpHash, passwordResetOtpExpiration, passwordResetAttempts | String, Date, Number | `select: false` |
 | lastOtpSentAt | Date | 30 s cooldown |
 | lastLoginAt | Date | |

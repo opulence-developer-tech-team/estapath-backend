@@ -1,7 +1,8 @@
 import { ClientSession, PipelineStage, Types } from "mongoose";
 import { User } from "./entity";
 import { Permission, Role, UserStatus } from "./enum";
-import { ICreateUserInput, IFirstStepsInput, IPublicUser, ISessionPrincipal, ISetOtpInput, IUser, IUserWithOrganization } from "./interface";
+import { ICreateUserInput, IFirstStepsInput, IPublicUser, ISessionPrincipal, ISetOtpInput, ISignUpAgain, IUser, IUserWithOrganization } from "./interface";
+import config from "../config";
 import { UnscopedReason } from "../utils/enum";
 import { authUtil } from "../utils/auth";
 import { IOtpFields } from "../auth/interface";
@@ -21,6 +22,8 @@ const HIDDEN_FIELDS = [
   "emailVerificationAttempts",
   "emailVerifiedCodeHash",
   "emailVerifiedAt",
+  "signUpBrowserHash",
+  "signUpAgain",
   "passwordResetOtpHash",
   "passwordResetOtpExpiration",
   "passwordResetAttempts",
@@ -66,17 +69,16 @@ class UserService {
     return Boolean(found);
   }
 
-  // The account by email with its organisation, in one round trip (sign-up's
-  // uniqueness and takeover check).
+  // Who has this email, for a new sign-up with it.
   public async findForSignUp(email: string) {
     return User.findOne({ email })
-      .select("organizationId status emailVerified createdAt")
+      .select(`+passwordHash ${OTP_FIELDS}`)
       .setOptions({ unscoped: UnscopedReason.EmailUniquenessCheck });
   }
 
   // The account with its password hash and organisation, in one round trip.
   public async findForLogin(email: string): Promise<IUserWithOrganization | null> {
-    const [row] = await User.aggregate<IJoinedUserRow>([{ $match: { email } }, { $limit: 1 }, hidden(["passwordHash"]), withOrganization]).option({
+    const [row] = await User.aggregate<IJoinedUserRow>([{ $match: { email } }, { $limit: 1 }, hidden(["passwordHash", "signUpBrowserHash", "signUpAgain"]), withOrganization]).option({
       unscoped: UnscopedReason.LoginByEmail,
     });
     return row ? hydrateJoined(row) : null;
@@ -92,7 +94,7 @@ class UserService {
   }
 
   public async findForEmailVerification(email: string) {
-    return User.findOne({ email }).select(OTP_FIELDS).setOptions({ unscoped: UnscopedReason.EmailVerificationLookup });
+    return User.findOne({ email }).select(`+signUpAgain ${OTP_FIELDS}`).setOptions({ unscoped: UnscopedReason.EmailVerificationLookup });
   }
 
   public async findForPasswordReset(email: string) {
@@ -216,7 +218,7 @@ class UserService {
   public async setFirstPassword(id: Types.ObjectId, passwordHash: string, session: ClientSession) {
     return User.findOneAndUpdate(
       { _id: id, passwordHash: { $exists: false } },
-      { $set: { passwordHash }, $unset: { passwordResetOtpHash: 1, passwordResetOtpExpiration: 1 } },
+      { $set: { passwordHash }, $unset: { passwordResetOtpHash: 1, passwordResetOtpExpiration: 1, signUpAgain: 1 } },
       { returnDocument: "after", session }
     );
   }
@@ -242,20 +244,51 @@ class UserService {
     return user.save({ session });
   }
 
-  public async setEmailVerificationOtp(user: IUser, { otpHash, expiration }: ISetOtpInput, session?: ClientSession) {
-    user.emailVerificationOtpHash = otpHash;
-    user.emailVerificationOtpExpiration = expiration;
-    user.emailVerificationAttempts = 0;
-    user.lastOtpSentAt = new Date();
-    return user.save({ session });
+  // By id, not through the document: a newer sign-up may have replaced the
+  // person a moment ago, and then there is nobody to give the code to.
+  public async setEmailVerificationOtp({ _id }: Pick<IUser, "_id">, { otpHash, expiration }: ISetOtpInput) {
+    await User.updateOne({ _id }, { $set: { emailVerificationOtpHash: otpHash, emailVerificationOtpExpiration: expiration, emailVerificationAttempts: 0, lastOtpSentAt: new Date() } });
   }
 
-  public async setPasswordResetOtp(user: IUser, { otpHash, expiration }: ISetOtpInput, session?: ClientSession) {
-    user.passwordResetOtpHash = otpHash;
-    user.passwordResetOtpExpiration = expiration;
-    user.passwordResetAttempts = 0;
-    user.lastOtpSentAt = new Date();
-    return user.save({ session });
+  public async setPasswordResetOtp({ _id }: Pick<IUser, "_id">, { otpHash, expiration }: ISetOtpInput) {
+    await User.updateOne({ _id }, { $set: { passwordResetOtpHash: otpHash, passwordResetOtpExpiration: expiration, passwordResetAttempts: 0, lastOtpSentAt: new Date() } });
+  }
+
+  // A sign-up that nobody has finished: no account yet.
+  public isUnfinished(user: Pick<IUser, "status" | "emailVerified">) {
+    return user.status === UserStatus.PendingVerification && !user.emailVerified;
+  }
+
+  // ── Somebody signed up with an email that has an account (19 §D9) ──
+
+  public async keepSignUpAgain({ _id }: Pick<IUser, "_id">, signUpAgain: ISignUpAgain) {
+    await User.updateOne({ _id }, { $set: { signUpAgain } });
+  }
+
+  public signedUpAgain({ signUpAgain }: Pick<IUser, "signUpAgain">): ISignUpAgain | undefined {
+    return signUpAgain && signUpAgain.at > this.signUpAgainCutoff() ? signUpAgain : undefined;
+  }
+
+  // The password it brought is kept no longer than it counts (daily job).
+  public async forgetOldSignUpAgain() {
+    await User.updateMany({ "signUpAgain.at": { $lte: this.signUpAgainCutoff() } }, { $unset: { signUpAgain: 1 } }).setOptions({ unscoped: UnscopedReason.SchedulerSweep });
+  }
+
+  // True for one request in 30 seconds: that one sends the email.
+  public async claimAccountNotice({ _id }: Pick<IUser, "_id">): Promise<boolean> {
+    const before = new Date(Date.now() - config.auth.otpResendCooldownSeconds * 1000);
+    const { modifiedCount } = await User.updateOne({ _id, $or: [{ accountNoticeSentAt: { $exists: false } }, { accountNoticeSentAt: { $lte: before } }] }, { $set: { accountNoticeSentAt: new Date() } });
+    return modifiedCount === 1;
+  }
+
+  // Another browser gave the password chosen at sign-up: it counts as the one
+  // that signed up from now on.
+  public async setSignUpBrowser(user: IUser, hash: string) {
+    await User.updateOne({ _id: user._id }, { $set: this.isUnfinished(user) ? { signUpBrowserHash: hash } : { "signUpAgain.browserHash": hash } });
+  }
+
+  private signUpAgainCutoff() {
+    return new Date(Date.now() - config.auth.unverifiedRetentionDays * 24 * 60 * 60 * 1000);
   }
 
   // Counts one guess at an emailed code atomically, before the code is
@@ -293,7 +326,7 @@ class UserService {
       { $inc: { emailVerificationAttempts: 1 } },
       { returnDocument: "after" }
     )
-      .select("+emailVerifiedCodeHash")
+      .select("+emailVerifiedCodeHash +passwordHash +signUpBrowserHash")
       .setOptions({ unscoped: UnscopedReason.EmailVerificationLookup });
   }
 
@@ -310,14 +343,41 @@ class UserService {
       { $inc: { [fields.attempts]: 1 } },
       { returnDocument: "after" }
     )
-      .select(`+${fields.hash}`)
+      .select(`+${fields.hash} +passwordHash +signUpBrowserHash`)
       .setOptions({ unscoped: UnscopedReason.EmailVerificationLookup });
   }
 
-  // signedIn: verifying also signs the person in, so the same write records it.
-  public async markEmailVerified(user: IUser, session?: ClientSession, signedIn = false) {
+  // The right code without a password to go with it isn't a guess: given back.
+  public async giveBackOtpAttempt({ _id }: Pick<IUser, "_id">) {
+    await User.updateOne({ _id, emailVerificationAttempts: { $gt: 0 } }, { $inc: { emailVerificationAttempts: -1 } });
+  }
+
+  // The code and whose password it is are both known: verified and signed in,
+  // in one step. Null when this code no longer does it: the email was verified
+  // a moment ago, or a newer sign-up took its place.
+  public async finishSignUp(user: IUser, newPasswordHash: string | undefined, session: ClientSession) {
+    const now = new Date();
+    return User.findOneAndUpdate(
+      { _id: user._id, emailVerified: false, status: UserStatus.PendingVerification, emailVerificationOtpHash: user.emailVerificationOtpHash },
+      {
+        $set: {
+          emailVerified: true,
+          status: UserStatus.Active,
+          lastLoginAt: now,
+          // Kept a short while, for an answer that gets lost.
+          emailVerifiedCodeHash: user.emailVerificationOtpHash,
+          emailVerifiedAt: now,
+          emailVerificationAttempts: 0,
+          ...(newPasswordHash && { passwordHash: newPasswordHash }),
+        },
+        $unset: { emailVerificationOtpHash: 1, emailVerificationOtpExpiration: 1, ...(newPasswordHash && { signUpBrowserHash: 1 }) },
+      },
+      { returnDocument: "after", session }
+    );
+  }
+
+  public async markEmailVerified(user: IUser, session?: ClientSession) {
     user.emailVerified = true;
-    if (signedIn) user.lastLoginAt = new Date();
     if (user.status === UserStatus.PendingVerification) user.status = UserStatus.Active;
     // Kept a short while, so the same code sent again signs the person in.
     user.emailVerifiedCodeHash = user.emailVerificationOtpHash;
@@ -333,6 +393,9 @@ class UserService {
     user.passwordResetOtpHash = undefined;
     user.passwordResetOtpExpiration = undefined;
     user.passwordResetAttempts = 0;
+    // Whoever signed up with this email before has nothing to do with it now.
+    user.signUpBrowserHash = undefined;
+    user.signUpAgain = undefined;
     return user.save({ session });
   }
 

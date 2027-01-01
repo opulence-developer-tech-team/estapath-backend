@@ -140,10 +140,14 @@ const config = {
     // was lost: a timeout, a reload) signs the person in instead of saying
     // the code or link was used (A1, 14 December 2026).
     repeatWindowMinutes: 10,
-    // QA2 answer 7: a new sign-up may replace an account left unverified
-    // this long; the daily job removes ones left unverified for retention.
-    unverifiedTakeoverHours: 24,
+    // QA2 answer 7: the daily job removes sign-ups left unverified this long.
+    // (A new sign-up replaces one at once: 19 §D9, 1 January 2027.)
     unverifiedRetentionDays: 7,
+    // The soonest answers, so the time tells nobody whether an email has an
+    // account (19 §D9). Zero in tests, which sign up thousands of times; one
+    // test sets them.
+    signUpAnswerMs: isTest ? 0 : 1000,
+    codeAnswerMs: isTest ? 0 : 400,
     supportGrantDefaultHours: 72,
     supportGrantMaxHours: 30 * 24,
     // Hashes IP addresses in sessions so they are useful for matching but

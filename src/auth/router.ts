@@ -8,28 +8,35 @@ import { isAuth } from "../middleware/is_auth";
 import { isVerified } from "../middleware/is_verified";
 import GeneralMiddleware from "../middleware/general";
 import { publicIdempotency } from "../middleware/idempotency";
+import { leastAnswerTime } from "../middleware/leastAnswerTime";
+import { signUpBrowser } from "./signUpBrowser";
+import config from "../config";
 
 export const AuthRouter = Router();
 
+// 19 §D9: these answer the same whatever the email has, and as slowly.
+const codeAnswerTime = leastAnswerTime(() => config.auth.codeAnswerMs);
+
 /**
  * @route POST /api/v1/auth/sign-up
- * @desc Create an organisation (country, currency, time zone) and its first Owner/Admin; emails a code
+ * @desc Create an organisation (country, currency, time zone) and its first Owner/Admin; emails a code.
+ *       The same answer when the email has an account: only its inbox learns so
  * @access Public
  */
 AuthRouter.post(
   "/sign-up",
-  [GeneralMiddleware.AuthRateLimiting, authValidator.signUp, publicIdempotency((req) => String(req.body.email).toLowerCase())],
+  [GeneralMiddleware.AuthRateLimiting, authValidator.signUp, leastAnswerTime(() => config.auth.signUpAnswerMs), signUpBrowser.remember, publicIdempotency((req) => String(req.body.email).toLowerCase())],
   utils.wrapAsync(authController.signUp.bind(authController))
 );
 
 /**
  * @route POST /api/v1/auth/verify-email
- * @desc Check the emailed code; signs the user in
+ * @desc Check the emailed code; signs the user in, with the password or from the browser that signed up
  * @access Public
  */
 AuthRouter.post(
   "/verify-email",
-  [GeneralMiddleware.AuthRateLimiting, authValidator.verifyEmail],
+  [GeneralMiddleware.AuthRateLimiting, authValidator.verifyEmail, codeAnswerTime],
   utils.wrapAsync(authController.verifyEmail.bind(authController))
 );
 
@@ -40,7 +47,7 @@ AuthRouter.post(
  */
 AuthRouter.post(
   "/resend-otp",
-  [GeneralMiddleware.AuthRateLimiting, authValidator.email],
+  [GeneralMiddleware.AuthRateLimiting, authValidator.email, codeAnswerTime],
   utils.wrapAsync(authController.resendVerificationOtp.bind(authController))
 );
 
@@ -76,7 +83,7 @@ AuthRouter.post("/logout", [commonValidator.none], utils.wrapAsync(authControlle
  */
 AuthRouter.post(
   "/request-password-reset",
-  [GeneralMiddleware.AuthRateLimiting, authValidator.email],
+  [GeneralMiddleware.AuthRateLimiting, authValidator.email, codeAnswerTime],
   utils.wrapAsync(authController.requestPasswordReset.bind(authController))
 );
 
@@ -87,7 +94,7 @@ AuthRouter.post(
  */
 AuthRouter.post(
   "/reset-password",
-  [GeneralMiddleware.AuthRateLimiting, authValidator.resetPassword],
+  [GeneralMiddleware.AuthRateLimiting, authValidator.resetPassword, codeAnswerTime],
   utils.wrapAsync(authController.resetPassword.bind(authController))
 );
 

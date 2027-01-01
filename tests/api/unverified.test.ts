@@ -10,7 +10,7 @@ import { unverifiedAccountService } from "../../src/unverifiedAccount/service";
 import { asOrganization, asPlatform } from "../helpers/context";
 import { newAgent, signUp, signUpVerified, uniqueEmail } from "../helpers/api";
 
-// P1-QA2 answer 7: unverified sign-ups may be taken over after 24 hours and
+// P1-QA2 answer 7: unverified sign-ups give way to a new one, and
 // are removed after 7 days; their audit events are kept.
 
 const HOUR = 60 * 60 * 1000;
@@ -36,13 +36,16 @@ const removalEvents = (userId: Types.ObjectId) =>
   asPlatform(() => AuditEvent.find({ scope: AuditScope.Platform, action: AuditAction.UnverifiedAccountRemoved, entityId: userId }).lean());
 
 describe("taking over an unverified sign-up", () => {
-  it("is refused within 24 hours", async () => {
+  // 19 §D9 (1 January 2027): at once, not after 24 hours.
+  it("happens at once: the newest sign-up counts", async () => {
     const email = await signUpUnverified();
-    await age(email, 23);
-    expect((await signUp(newAgent(), { email })).status).toBe(409);
+    const old = await userByEmail(email);
+    expect((await signUp(newAgent(), { email })).status).toBe(201);
+    expect(String((await userByEmail(email))!._id)).not.toBe(String(old!._id));
+    expect(await Organization.findById(old!.organizationId)).toBeNull();
   });
 
-  it("after 24 hours, a new sign-up replaces the account and its empty organisation; audit events are kept", async () => {
+  it("a day later too, a new sign-up replaces the account and its empty organisation; audit events are kept", async () => {
     const email = await signUpUnverified("Old Name Homes");
     const old = await age(email, 25);
 
@@ -69,8 +72,11 @@ describe("taking over an unverified sign-up", () => {
 
   it("never applies to a verified account, however old", async () => {
     const { email } = await signUpVerified();
-    await age(email, 24 * 30);
-    expect((await signUp(newAgent(), { email })).status).toBe(409);
+    const before = await age(email, 24 * 30);
+    await signUp(newAgent(), { email });
+    const after = await userByEmail(email);
+    expect(String(after!._id)).toBe(String(before._id));
+    expect(after!.organizationId).toEqual(before.organizationId);
   });
 });
 

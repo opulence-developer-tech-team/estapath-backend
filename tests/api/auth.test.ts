@@ -5,6 +5,7 @@ import { User } from "../../src/user/entity";
 import { CookieName, MessageResponse, UnscopedReason } from "../../src/utils/enum";
 import { Role, UserStatus } from "../../src/user/enum";
 import { authUtil } from "../../src/utils/auth";
+import { emailOutbox } from "../../src/utils/email";
 import { cookieFrom, latestEmail, login, newAgent, PASSWORD, signUp, signUpVerified, uniqueEmail } from "../helpers/api";
 import { asOrganization } from "../helpers/context";
 
@@ -41,10 +42,13 @@ describe("sign-up and email verification", () => {
     expect(JSON.stringify(stored)).not.toContain(PASSWORD);
   });
 
-  it("refuses an email that already has an account", async () => {
-    const { email } = await signUpVerified();
-    const res = await signUp(newAgent(), { email: email.toUpperCase() });
-    expect(res.status).toBe(409);
+  // 19 §D9 (1 January 2027): the answer no longer says that there is one.
+  it("makes no second account for an email that has one, and doesn't say so", async () => {
+    const { email, organization } = await signUpVerified();
+    const res = await signUp(newAgent(), { email: email.toUpperCase(), organizationName: "Second Company" });
+    expect(res.status).toBe(201);
+    const accounts = await User.find({ email }).setOptions({ unscoped: UnscopedReason.EmailUniquenessCheck }).lean();
+    expect(accounts.map(({ organizationId }) => String(organizationId))).toEqual([organization.id]);
   });
 
   it("validates the form: weak password, mismatch, unknown country and currency", async () => {
@@ -78,9 +82,12 @@ describe("sign-up and email verification", () => {
     const agent = newAgent();
     const email = uniqueEmail();
     await signUp(agent, { email });
+    const { code } = (await latestEmail(email))!;
     const res = await agent.post("/api/v1/auth/resend-otp").send({ email });
-    expect(res.status).toBe(429);
-    expect(res.body.data.retryAfterSeconds).toBeGreaterThan(0);
+    // Asked too soon, nothing is sent; the answer doesn't say so (19 §D9).
+    expect(res.status).toBe(200);
+    expect(emailOutbox.forRecipient(email)).toHaveLength(1);
+    expect((await agent.post("/api/v1/auth/verify-email").send({ email, otp: code })).status).toBe(200);
   });
 });
 
@@ -241,7 +248,9 @@ describe("password reset", () => {
 
 // Fix 2: the attempt limit holds under concurrent guesses. Fix 3: codes are
 // stored as keyed hashes.
-const INVALID = "That code is not correct.";
+// One sentence, whatever the reason (19 §D9): how many were evaluated is read
+// from the count kept with the account.
+const INVALID = "That code didn't work. A code lasts 10 minutes and allows 5 tries. Use the newest email, or ask for a new code.";
 const wrongCodeFor = (code: string) => (code === "000000" ? "111111" : "000000");
 
 const loadOtpState = (organizationId: string, email: string) =>
@@ -263,7 +272,7 @@ describe("emailed code limits", () => {
       Array.from({ length: 20 }, () => newAgent().post("/api/v1/auth/verify-email").send({ email, otp: wrongCodeFor(code!) })),
     );
     expect(results.every((r) => r.status === 400)).toBe(true);
-    expect(results.filter((r) => r.body.description === INVALID).length).toBeLessThanOrEqual(5);
+    expect(results.every((r) => r.body.description === INVALID)).toBe(true);
 
     const stored = await User.findOne({ email }, "+emailVerificationAttempts organizationId", { unscoped: UnscopedReason.EmailVerificationLookup }).lean();
     expect(stored?.emailVerificationAttempts).toBe(5);
@@ -287,7 +296,7 @@ describe("emailed code limits", () => {
       Array.from({ length: 20 }, () => newAgent().post("/api/v1/auth/reset-password").send(body(wrongCodeFor(code!)))),
     );
     expect(results.every((r) => r.status === 400)).toBe(true);
-    expect(results.filter((r) => r.body.description === INVALID).length).toBeLessThanOrEqual(5);
+    expect(results.every((r) => r.body.description === INVALID)).toBe(true);
     expect((await loadOtpState(organization.id, email))?.passwordResetAttempts).toBe(5);
     expect((await newAgent().post("/api/v1/auth/reset-password").send(body(code!))).status).toBe(400);
 
