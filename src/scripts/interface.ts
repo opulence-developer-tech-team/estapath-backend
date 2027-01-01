@@ -1,3 +1,4 @@
+import { IndexOptions } from "mongoose";
 import { Permission, Role } from "../user/enum";
 import { PlatformAdminRole } from "../platformAdmin/enum";
 import { IEstateInput } from "../estate/interface";
@@ -178,4 +179,25 @@ export interface ISeedMoneyCase {
   buyer?: ISeedBuyer;
   sale?: ISeedSale;
   steps: ISeedMoneyStep[];
+}
+
+// ---- The index sync ----
+
+export interface IKindSchema {
+  discriminatorMapping?: { key: string; value: string };
+}
+
+export interface IDeclaredIndex {
+  name: string;
+  keys: Record<string, unknown>;
+  options: IndexOptions;
+}
+
+export type IExistingIndex = IndexOptions & { name: string; key: Record<string, unknown> };
+
+export interface IIndexSyncResult {
+  declared: number;
+  // "collection: index name"
+  built: string[];
+  dropped: string[];
 }

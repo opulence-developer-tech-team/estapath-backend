@@ -112,7 +112,7 @@ Saved on "A buyer", at 50 KB a second. Steps 1, 5 and 6 come from exact sizes; t
 | Every screen, usable, 4G | 979–1,371 | 900–1,250 | **1,250 or less** |
 | Content, first visit, slow 3G | under 2,500 | under 2,500 | **under 2,500, every run** |
 
-**Measured at the end (30 December 2026, doc 10 §8.19):** 19 of the 20 screens are at 6,000 or less (5,510 to 5,979). "A buyer" is on the line: 5,979 in one check, 6,039 in the last. Content is under 2,500 on every run. **4G isn't met as the check measures it:** 1,264 to 1,375.
+**Measured at the end (30 December 2026, doc 10 §8.19):** 19 of the 20 screens are at 6,000 or less (5,510 to 5,979). "A buyer" misses it: 5,979 in one check, 6,039 in the last. The owner accepted this on 1 January 2027; the goal stays 6,000 and its limit 6,400. Content is under 2,500 on every run. **4G isn't met as the check measures it:** 1,264 to 1,375.
 
 **Why 6 seconds.** The floor is 4.6 s, and our own code and the smaller packages add about 1.1 s after the cuts. That leaves about 0.2 s for this machine's noise. Content is readable from about 2.1 s; what waits is tapping. A returning phone, which is most visits, is usable in about 0.9 s.
 
@@ -440,6 +440,24 @@ So: how long does a link last? There is none. The published estate page's photos
 | `paymentparties {organizationId, senderName}` | Search by a sender's name reads every sender today (found on 29 December). With the index it reads only this company's names |
 | `buyers {organizationId, deletedAt}`, partial, named `hidden_buyers` | The buyers that aren't shown any more, without reading every buyer |
 
+**Five indexes that were never built (found by the owner's reviewer, 1 January 2027).** They are on `timelineevents`, and were declared on 24 December 2026 (`c425f49`; the last on 26 December, `c0213fc`):
+
+| Index | What it is for |
+| --- | --- |
+| `imported_message_seq`, unique | One message for each place in an imported chat |
+| `imported_message_key`, unique | A save that is run again adds no message twice (13 §4.4) |
+| `imported_message_buyer_key` | Finding messages that an earlier import saved |
+| `imported_message_page` | The Imported messages page |
+| `conversation_message_send_key`, unique | One record for each message sent (15 §8.3) |
+
+- **Cause:** their partial filter names `kind`, which tells the timeline's kinds apart. Mongoose 9 skips such an index for the base model, and each kind's model then drops it. `npm run db:sync-indexes` still said "in sync". The tests' and the browser tests' databases used the same loop, so no test noticed.
+- **What it did:** a worker stopped after saving a chat's messages and before marking the import done added them all again: 36 messages in place of 18.
+- **Now:** `src/scripts/indexes.ts` is the one place that builds indexes, for the command, the tests and the browser tests. It compares the database with the schemas itself, and looks again at the end: if one is missing, it names it and ends with an error.
+- **Doubled records:** a unique index can't be built over them. The command counts them first. If there are any, it changes nothing and says which index and how many, never what they hold.
+- **Every pass and test run up to 30 December 2026 ran without these five.**
+
+So the command adds **12 indexes on the test project: the seven above and these five.**
+
 **The role `estapathApp`:**
 
 | Action | Today | After | Change |
@@ -566,6 +584,11 @@ Monthly prices for one production server and one staging server, with the databa
 - **Sentry, EU region** (Frankfurt; chosen when the account is made and can't be changed later, [Sentry](https://docs.sentry.io/organization/data-storage-location/)). Free for one person and 5,000 errors a month; Team is $26–29. **Plus an outside check** of the web page and the API's health every minute.
 - **What reaches you:** an email and a phone notification within 5 minutes, saying which part, how many times, and the request's id.
 - **Buyers' data is kept out by sending only a fixed list:** the error's kind, our own code's lines, the route's shape (`/buyers/:id`), the version, the request's id. Never a body, a question typed in search, a cookie, an address or a name. A test throws errors full of made-up names and checks what would be sent.
+
+## L4a. To prove again behind the real host (owner, 1 January 2027)
+
+- **Brotli.** The speed figures of doc 10 §8.19 depend on the proxy sending the built files with brotli. The host may put its own proxy in front of ours, and that one may unpack them or pack them another way. Check on staging that a script arrives with `content-encoding: br`, then measure again.
+- **The visitor's address.** `trust proxy 1` is right for one proxy only. With the host's in front of ours there are two, and every visitor would then have the host's address and share one sign-in limit. Count the proxies on staging, set the number on both servers, and run the two checks of correction 8 again: two visitors don't share a limit, and a made-up header changes nothing.
 
 ## L5. The load test
 

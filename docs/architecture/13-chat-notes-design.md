@@ -183,7 +183,7 @@ The person must choose for every sender: The buyer / Our team / Someone else. Ex
 It is stored as `messageKey`.
 
 **Which earlier messages count (correction 2.1).** Messages are append-only, so a removed import's messages stay in the collection (left out of every view, §4.9). A key therefore can't be unique per buyer, or the same chat could never be imported again after a wrong import was removed. Instead:
-- **Within one import** the key is unique: index `{ organizationId, chatImportId, messageKey }` unique. A retried save job can't add a message twice.
+- **Within one import** the key is unique: index `{ organizationId, chatImportId, messageKey }` unique. A retried save job can't add a message twice. **This was not true until 1 January 2027:** the index sync left this index out, so a worker stopped after saving the messages and before marking the import done added them all again (18 §H, "Five indexes that were never built"). It is tested now (`tests/api/chatImports.test.ts`).
 - **Across imports** code skips every message whose key is already saved by **one of this buyer's imports that is not removed** (a lookup on `{ organizationId, buyerId, messageKey }` with `chatImportId` in that list), before inserting a batch.
 - **One save at a time per buyer,** so two saves can't both miss each other's messages: a unique partial index `{ organizationId, buyerId }` on ChatImports whose status is `saving`. A second confirm while one is saving gets 409 "Another chat for this buyer is being saved. Try again in a minute."
 
@@ -225,10 +225,10 @@ Indexes: `{ organizationId: 1, buyerId: 1, createdAt: -1 }` (07); `{ organizatio
 - `messageKey`.
 
 Indexes:
-- `{ organizationId: 1, chatImportId: 1, lineNumber: 1 }` unique partial on `kind: "imported_message"` (07);
-- `{ organizationId: 1, chatImportId: 1, messageKey: 1 }` unique partial on `kind: "imported_message"` (§4.4);
-- `{ organizationId: 1, buyerId: 1, messageKey: 1 }` partial on `kind: "imported_message"`, not unique (the lookup across imports, §4.4);
-- `{ organizationId: 1, chatImportId: 1, occurredAt: -1 }` partial on `kind: "imported_message"` (the imported-messages view and the AI read, below);
+- `{ organizationId: 1, chatImportId: 1, seq: 1 }` unique partial on `kind: "imported_message"`, named `imported_message_seq` (built with the sequence number, not the line number: a long message is saved in parts);
+- `{ organizationId: 1, chatImportId: 1, messageKey: 1 }` unique partial on `kind: "imported_message"`, named `imported_message_key` (§4.4);
+- `{ organizationId: 1, buyerId: 1, messageKey: 1 }` partial on `kind: "imported_message"`, not unique, named `imported_message_buyer_key` (the lookup across imports, §4.4);
+- `{ organizationId: 1, chatImportId: 1, occurredAt: -1, _id: -1 }` partial on `kind: "imported_message"`, named `imported_message_page` (the imported-messages view and the AI read, below);
 - `{ organizationId: 1, buyerId: 1, kind: 1, occurredAt: -1 }` (the main timeline, below).
 
 `actorType` is `system`: an import wrote it, not the buyer live.

@@ -29,8 +29,11 @@ describe("source rules", () => {
   // tenant isolation and append-only. Migrations live outside src/.
   // 29 December 2026 (18 §E7): two functions, for a removed buyer's words. Each
   // names the organisation, and removalFields.test.ts holds who may call them.
+  // 1 January 2027: and the index sync, which works on whole collections: it
+  // reads and builds indexes, and counts doubled records of every company,
+  // hidden ones too, as a unique index does. It writes no record.
   it("no Model.collection.* driver calls", () => {
-    expect(offenders(/\.collection\.(?!collectionName\b)\w+\s*\(/, [path.join("aiSuggestion", "overwrite.ts"), path.join("timeline", "overwrite.ts")])).toEqual([]);
+    expect(offenders(/\.collection\.(?!collectionName\b)\w+\s*\(/, [path.join("aiSuggestion", "overwrite.ts"), path.join("timeline", "overwrite.ts"), path.join("scripts", "indexes.ts")])).toEqual([]);
   });
 
   // config/db.ts may take the client only to listen to command events (the

@@ -1,15 +1,13 @@
 import mongoose from "mongoose";
 import config from "../../src/config";
+import { syncDeclaredIndexes } from "../../src/scripts/indexes";
 
 // Collections and indexes are created up front: a collection cannot be
 // created implicitly inside a multi-document transaction in every case, and
 // unique-index tests need the indexes built.
 export const connectTestDatabase = async () => {
   await mongoose.connect(config.db.uri);
-  for (const model of Object.values(mongoose.models)) {
-    await model.createCollection();
-    await model.syncIndexes();
-  }
+  await syncDeclaredIndexes();
 };
 
 export const disconnectTestDatabase = async () => {

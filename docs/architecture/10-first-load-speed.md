@@ -682,14 +682,14 @@ Production mode, phone 390×844, slow 3G, first visit, "usable" in ms, the media
 | Imported messages | 6,875 | 6,187 | **5,536** | 5,900 | 2,338 · 1,822 · 2,339 | 986 → 1,316 |
 | Estate page (public) | – | – | **–** | – | 575 · 547 · 538 | – → – |
 
-**The goal was 6,000 ms or less (18 §A4). 19 of the 20 screens with a goal reach it; "A buyer" is on the line.** Its median was 5,979 in one check (`p81-all`: 6,050 · 5,979 · 5,969) and 6,039 in the last (5,921 · 6,039 · 6,161), against 7,317 before.
+**The goal was 6,000 ms or less (18 §A4). It is reached on 19 of the 20 screens with a goal, not on 20: "A buyer" misses it.** Its median was 5,979 in one check (`p81-all`: 6,050 · 5,979 · 5,969) and 6,039 in the last (5,921 · 6,039 · 6,161), against 7,317 before.
 - **What is left on "A buyer":** 172 KB of scripts, against 241 before. React and Next are most of it and can't be cut (18 §A2). Its own part is spread over pieces of about 1 KB that it shows at once: the timeline, the stage, the sales, the inspections. All seven steps of 18 §A3 are done. Splitting its words further would save about 1 KB, 20 ms. Nothing a person uses was removed, and the goal wasn't changed (correction 8).
 - **Content** is under 2,500 on every screen and every run; the slowest was 2,372. Chat review and Imported messages took 7,400 before; they now come with their page and are held to 2,500 too.
 - **Why so many say about 2,330:** React holds a streamed part that is ready between 2.0 and 2.3 s until 2.3 s, to show it once with whatever else arrives. It is in React's own code, not ours.
 
 **The limits were lowered** to each screen's new median plus 300 ms, rounded up to 100 (`e2e/perf/limits.ts`). A unit test fails if one goes up.
 
-**4G: the goal of 1,250 ms isn't met as the check measures it** (1,264 to 1,375; before, 979 to 1,371). The check taps More, waits 400 ms for its sheet, then tries again, so its figures fall in steps. The page's own clock, on four screens (`p81-4g-old`, `p81-4g-new`, three rounds):
+**4G: the goal of 1,250 ms isn't met as the check measures it** (1,264 to 1,375; before, 979 to 1,371). The owner accepted this on 1 January 2027; the goal and the way it is measured stay. The check taps More, waits 400 ms for its sheet, then tries again, so its figures fall in steps. The page's own clock, on four screens (`p81-4g-old`, `p81-4g-new`, three rounds):
 
 | Screen, 4G | The menu works: before → now | The screen's own controls work: before → now |
 | --- | --- | --- |
@@ -712,7 +712,7 @@ The menu works about 90 ms sooner. "A sale" is 200 ms later in its own controls.
 | My figures | 2,027 → 1,347 | 1,307 → 1,351 | 1,293 → 1,353 |
 
 - **A tap right after opening** no longer waits behind what was being fetched ahead.
-- **One thing is slower:** Payments and Collections tapped about 3 s after opening, by 0.4 to 0.6 s, because the menu's screens now come two at a time. By 6 s they are as before (18 §O, slice 11).
+- **One thing is slower, a known cost the owner accepted on 1 January 2027, because a tap at once is faster:** Payments and Collections tapped about 3 s after opening, by 0.4 to 0.6 s, because the menu's screens now come two at a time. By 6 s they are as before (18 §O, slice 11).
 - **Coming back** to Chat review and Imported messages: 1,450 and 1,511 → about 870 and 890, the frame itself.
 
 **The API**, production, on the final code (`p81-last`, 30 December), 95th percentile:

@@ -39,14 +39,11 @@ const start = async () => {
   const { connectDB } = await import("../../src/config/db");
   const { seedDemoData } = await import("../../src/scripts/seedDemo");
   const { default: app } = await import("../../src/app");
-  const { default: mongoose } = await import("mongoose");
+  const { syncDeclaredIndexes } = await import("../../src/scripts/indexes");
 
   await connectDB();
   // As npm run db:sync-indexes: collections and indexes before any transaction.
-  for (const model of Object.values(mongoose.models)) {
-    await model.createCollection();
-    await model.syncIndexes();
-  }
+  await syncDeclaredIndexes();
   await seedDemoData(config.seed.password);
   const { importJobs } = await import("../../src/importBatch/jobs");
   importJobs.start();

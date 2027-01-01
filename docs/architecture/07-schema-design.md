@@ -355,6 +355,8 @@ Base: `organizationId`, `buyerId`, `kind`, `occurredAt` (required), `actorType` 
 
 **`conversation_message` as built in Phase 6:** outbound and `logged_by_rep` only. `channel` also has `copied`; `purpose`, `saleId`, `instalmentIds`, `inspectionId`, `draftSource` (`ai`, `template`), `edited`, `sendKey` (unique in the organisation: two taps make one record), and `before` and `after` (the follow-up and last contact), so "I didn't send this" can put them back. The correction is its own `system_event`, `message_marked_not_sent`, at most one per message (unique partial index on `relatedEntityId`); the message stays. The delivery fields come with Phase 9.
 
+**Indexes for one kind** (`imported_message_seq`, `_key`, `_buyer_key`, `_page` and `conversation_message_send_key`) are declared on this base schema with a partial filter on `kind`. Mongoose's own sync skips such an index, so none of the five existed before 1 January 2027; `src/scripts/indexes.ts` builds them (18 §H).
+
 Reports pick kinds explicitly: enquiries count `lead_submission` and buyer creation; response times use `conversation_message` only; imported messages never count.
 
 ### Inspection — soft delete

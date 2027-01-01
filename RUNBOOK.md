@@ -290,8 +290,11 @@ With `MAIL_TRANSPORT=log` (the default locally), emails are written to the API l
 
 ## 7. Indexes and migrations
 
-- **Indexes** are declared on the schemas. `npm run db:sync-indexes` builds them and drops ones no schema declares. Run it at every deploy; `autoIndex` is off in production. Docker Compose runs it on start. The script loads the models from `src/scripts/entities.ts`: **every new `entity.ts` must be imported there**, or production runs without its indexes (unique ones included). A source-rules test fails when one is missing (added in P3-S7, when the seven Phase 3 models were found missing).
-- **Data migrations** use migrate-mongo: `npm run db:migrate`, `npm run db:migrate:status`. Files live in `migrations/`. Migrations are the only code allowed to use driver calls (`Model.collection.*`).
+- **Indexes** are declared on the schemas. `npm run db:sync-indexes` builds them and drops ones no schema declares (`src/scripts/indexes.ts`, which the tests use too). Run it at every deploy; `autoIndex` is off in production. Docker Compose runs it on start. The script loads the models from `src/scripts/entities.ts`: **every new `entity.ts` must be imported there**, or production runs without its indexes (unique ones included). A source-rules test fails when one is missing (added in P3-S7, when the seven Phase 3 models were found missing).
+- **What it says.** `All 156 declared indexes are in place: 12 built, 0 dropped.` The first number is counted from the schemas. Run again, it says `0 built, 0 dropped`. If an index is missing at the end, it names it and ends with an error; don't start the new version then.
+- **"Doubled records".** A unique index can't be built over records that break it. The command then changes nothing, says which index and how many records, and ends with an error. Don't delete anything to get past it: find out first how they were doubled.
+- **Until 1 January 2027 it left out five indexes of the timeline and still said "in sync"** (doc 18 §H). Any database synced before then needs it run again.
+- **Data migrations** use migrate-mongo: `npm run db:migrate`, `npm run db:migrate:status`. Files live in `migrations/`. Apart from them, only the three files that `tests/static/sourceRules.test.ts` names may use driver calls (`Model.collection.*`).
 
 ## 8. Database users (production; correction 8)
 

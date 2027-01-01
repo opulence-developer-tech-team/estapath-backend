@@ -369,6 +369,33 @@ describe("the same chat again (13 §4.4, correction 2.4)", () => {
     expect((await upload(owner, buyerId, fixture("01-iphone-clean.txt"))).status).toBe(201);
   });
 
+  // 1 January 2027: the worker stops after the messages are saved and before
+  // the import is marked done. Another takes the job once its lease is over.
+  it("a save that was stopped after its messages were saved adds none of them twice when it runs again", async () => {
+    const buyerId = await addBuyer(owner, "Chidinma Stopped Save");
+    const chatImport = await uploaded(owner, buyerId, fixture("01-iphone-clean.txt"));
+    expect((await confirm(owner, chatImport.id, rolesFor(chatImport, "Chidinma Eze", ["Ada Okafor"]))).status).toBe(202);
+    // The process is gone: the step after saving never comes back.
+    const stopped = new Promise<void>((resolve) => {
+      vi.spyOn(ImportedMessage, "countDocuments").mockImplementationOnce((() => {
+        resolve();
+        return new Promise(() => undefined);
+      }) as never);
+    });
+    void chatImportJobs.drain();
+    await stopped;
+    vi.restoreAllMocks();
+    const count = () => inOrg(() => ImportedMessage.countDocuments({ chatImportId: new Types.ObjectId(chatImport.id as string) }));
+    expect(await count()).toBe(18);
+    await inOrg(() => ChatImport.updateOne({ _id: chatImport.id }, { $set: { "job.heartbeatAt": new Date(Date.now() - DAY) } }));
+
+    await chatImportJobs.drain();
+    expect(await count()).toBe(18);
+    expect(await allMessages(owner, buyerId)).toHaveLength(18);
+    const after = (await owner.get(`/api/v1/chat-imports/${chatImport.id}`)).body.data.chatImport;
+    expect(after.counts).toMatchObject({ added: 18, alreadySaved: 0 });
+  });
+
   it("the same file on another buyer is not stopped", async () => {
     const first = await addBuyer(owner, "Chidinma Eze");
     const second = await addBuyer(owner, "Chidinma Eze B");
