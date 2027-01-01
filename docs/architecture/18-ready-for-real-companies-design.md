@@ -440,7 +440,7 @@ So: how long does a link last? There is none. The published estate page's photos
 | `paymentparties {organizationId, senderName}` | Search by a sender's name reads every sender today (found on 29 December). With the index it reads only this company's names |
 | `buyers {organizationId, deletedAt}`, partial, named `hidden_buyers` | The buyers that aren't shown any more, without reading every buyer |
 
-**Five indexes that were never built (found by the owner's reviewer, 1 January 2027).** They are on `timelineevents`, and were declared on 24 December 2026 (`c425f49`; the last on 26 December, `c0213fc`):
+**Five indexes that the command never built (found by the owner's reviewer, 1 January 2027).** They are on `timelineevents`, and were declared on 24 December 2026 (`c425f49`; the last on 26 December, `c0213fc`):
 
 | Index | What it is for |
 | --- | --- |
@@ -454,7 +454,7 @@ So: how long does a link last? There is none. The published estate page's photos
 - **What it did:** a worker stopped after saving a chat's messages and before marking the import done added them all again: 36 messages in place of 18.
 - **Now:** `src/scripts/indexes.ts` is the one place that builds indexes, for the command, the tests and the browser tests. It compares the database with the schemas itself, and looks again at the end: if one is missing, it names it and ends with an error.
 - **Doubled records:** a unique index can't be built over them. The command counts them first. If there are any, it changes nothing and says which index and how many, never what they hold.
-- **Every pass and test run up to 30 December 2026 ran without these five.**
+- **What ran without them:** every production pass, the Atlas checks, and the tests and browser tests, up to 30 December 2026. Development passes had them: in development the server also lets Mongoose build indexes as it starts, and that way skips none. So development hid the fault. Checked on 1 January 2027 with the images of 30 December: production left none of the five in the database, development all five.
 
 So the command adds **12 indexes on the test project: the seven above and these five.**
 

@@ -136,6 +136,19 @@ describe("the same money everywhere", () => {
       expect(mine.now.waitingMinor).toBe(totals.pendingMinor);
     }
   });
+
+  // 1 January 2027: on the first of a month Collections forgot what was still
+  // waiting from the month before (walkthrough step 90.13).
+  it("on the first of the next month, money still waiting is the same on both, and not nothing", async () => {
+    const first = new Date("2026-09-01T09:00:00Z");
+    for (const user of [ownerOf(data.world), repUser(data.users.ada), repUser(data.users.bayo)]) {
+      const mine = await data.world.inOrg(() => metricsService.collections(user, company, {}, first));
+      const { totals } = await data.world.inOrg(() => collectionsService.summary(user as IUser, LAGOS, "NGN", 5, first));
+      expect(totals.pendingMinor).toBe(mine.now.waitingMinor);
+      expect(totals.collectedMinor).toBe(0);
+      if (user.role === ownerOf(data.world).role) expect(totals.pendingMinor).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe.each(RANGES)("the list behind each figure, %s", (_name, range) => {

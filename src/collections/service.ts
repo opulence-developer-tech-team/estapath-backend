@@ -13,7 +13,7 @@ import { IUser } from "../user/interface";
 import { paymentService } from "../payment/service";
 import { userService } from "../user/service";
 import { zonedTime } from "../utils/zonedTime";
-import { NET_EXPRESSION, paidIn } from "./collected";
+import { CONFIRMED, NET_EXPRESSION, paidIn } from "./collected";
 import { DUE_SOON_DAYS } from "./constants";
 import { byMostOverdue, IOverdueRow, overdueOf, splitCovered } from "./overdue";
 import { ICollections, ICollectionsTotals, IOverdueSale } from "./interface";
@@ -31,13 +31,13 @@ const byId = <T extends { _id: Types.ObjectId }>(rows: T[]) => new Map(rows.map(
  * so nobody chases a buyer whose money is already in.
  */
 class CollectionsService {
-  // The month's money by verification outcome, by the date the buyer paid.
+  // What was confirmed this month, by the date the buyer paid, and all that is
+  // still waiting to be verified, however old: as on Performance (16 §2.3).
   private async month(repBuyers: Types.ObjectId[] | null, monthStart: Date) {
     const rows = await PaymentState.aggregate<{ _id: VerificationStatus; minor: number; count: number }>([
       {
         $match: {
-          ...paidIn([{ start: monthStart }]),
-          verificationStatus: { $in: [VerificationStatus.Confirmed, VerificationStatus.PendingVerification] },
+          $or: [{ ...CONFIRMED, ...paidIn([{ start: monthStart }]) }, { verificationStatus: VerificationStatus.PendingVerification }],
           ...(repBuyers && { currentBuyerId: { $in: repBuyers } }),
         },
       },

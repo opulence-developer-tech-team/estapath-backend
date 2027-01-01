@@ -55,6 +55,8 @@ All figures come from a new module, `src/metrics`. The existing dashboard and Co
 | **Overdue follow-ups** | Buyers whose next action was due before today | `Buyer` (`overdueFollowUpQuery`, the same rule as Today and the dashboard) | **Now**, always | The buyer's rep now | 0 |
 | **Waiting to be verified** | Payments recorded but not yet confirmed | `PaymentState` | **Now** | The buyer's rep now | Not shown |
 
+**Collections and the dashboard show the same "waiting to be verified" figure:** all of it, whatever the month. Until 1 January 2027 they left out payments from earlier months.
+
 ### 2.4 A fault this puts right
 
 The dashboard's "enquired this month" counts imported buyers in the month they were imported, against Q36. The new module leaves them out. The build starts with a failing test for it.

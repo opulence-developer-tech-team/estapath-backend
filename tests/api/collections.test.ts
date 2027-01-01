@@ -138,6 +138,19 @@ beforeAll(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("collections", () => {
+  it("a payment still waiting from an earlier month is shown on Collections and on the dashboard; one confirmed then isn't collected this month", async () => {
+    const other = (await signUpVerified()).agent;
+    const buyer = await other.post("/api/v1/buyers").send({ name: "Earlier Month", phone: "08031230001", source: "referral" });
+    const lastMonth = zonedTime.calendarDate(new Date(Date.now() - 40 * 86_400_000), ZONE);
+    for (const [amountMinor, confirm] of [[3 * M, false], [4 * M, true]] as const) {
+      const res = await post(other, "/api/v1/payments", { paidAt: lastMonth, method: "bank_transfer", senderName: "Payer", buyerId: buyer.body.data.buyer.id, amountMinor });
+      expect(res.status, res.body.description).toBe(201);
+      if (confirm) expect((await post(other, `/api/v1/payments/${res.body.data.payment.id}/confirm`, {})).status).toBe(200);
+    }
+    expect((await collections(other)).totals).toMatchObject({ pendingMinor: 3 * M, pendingCount: 1, collectedMinor: 0, collectedCount: 0 });
+    expect((await other.get("/api/v1/dashboard")).body.data.collections).toMatchObject({ pendingMinor: 3 * M, collectedMinor: 0 });
+  });
+
   it("adds up the hand-calculated organisation for the Owner/Admin", async () => {
     const { totals } = await collections(owner);
     expect(totals).toMatchObject({
