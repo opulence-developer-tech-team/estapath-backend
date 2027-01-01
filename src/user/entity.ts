@@ -68,6 +68,8 @@ const userSchema = new Schema<IUser>(
     // 30-second resend cooldown for every code we email.
     lastOtpSentAt: { type: Date },
     lastLoginAt: { type: Date },
+    // This person hid the setup checklist on their own Home (19 §B).
+    checklistHiddenAt: { type: Date },
     invitedBy: { type: Schema.Types.ObjectId, ref: "User" },
     deactivatedAt: { type: Date },
     deactivatedBy: { type: Schema.Types.ObjectId, ref: "User" },

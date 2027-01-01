@@ -74,6 +74,7 @@ const BUDGET: Record<string, number> = {
   "GET /setup": 12,
   "GET /setup (after 30 days)": 12,
   "PATCH /setup": 2,
+  "PATCH /auth/me/first-steps": 2,
   "GET /buyers": 4,
   // 2 → 3, 28 December 2026 (7b.2, 17 §A2): the receipts this buyer holds
   // that are no longer true, read beside the names.
@@ -701,6 +702,7 @@ describe("database round trips per endpoint (main screens and money actions)", (
     await mongoose.connection.db!.collection("organizations").updateOne({ _id: new mongoose.Types.ObjectId(fresh.organization.id) }, { $set: { "setup.startedAt": new Date(Date.now() - 31 * 86_400_000) } });
     await call("GET /setup (after 30 days)", "get", "/api/v1/setup");
     await call("PATCH /setup", "patch", "/api/v1/setup", { step: "team", skipped: true });
+    await call("PATCH /auth/me/first-steps", "patch", "/api/v1/auth/me/first-steps", { checklistHidden: true });
     owner = settled;
 
     expect(overBudget(BUDGET)).toEqual([]);

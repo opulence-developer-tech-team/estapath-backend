@@ -24,6 +24,7 @@ export interface IUser extends Document {
   passwordResetAttempts?: number;
   lastOtpSentAt?: Date;
   lastLoginAt?: Date;
+  checklistHiddenAt?: Date;
   invitedBy?: Types.ObjectId;
   deactivatedAt?: Date;
   deactivatedBy?: Types.ObjectId;
@@ -65,7 +66,14 @@ export interface IPublicUser {
   status: UserStatus;
   emailVerified: boolean;
   lastLoginAt?: Date;
+  checklistHidden: boolean;
   createdAt: Date;
+}
+
+// What a person has seen or put away in their first days: their own, never
+// another person's.
+export interface IFirstStepsInput {
+  checklistHidden: boolean;
 }
 
 export interface IChangeRoleInput {

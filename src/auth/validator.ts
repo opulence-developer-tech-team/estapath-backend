@@ -2,6 +2,7 @@ import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { commonValidator } from "../utils/validator";
 import { marketConfig } from "../config/market";
+import { IFirstStepsInput } from "../user/interface";
 import { IEmailInput, IEmailVerifyInput, ILoginInput, IResetPasswordInput, ISignUpInput } from "./interface";
 
 class AuthValidator {
@@ -85,6 +86,14 @@ class AuthValidator {
       otp: commonValidator.otp().required(),
       newPassword: commonValidator.password("New password").required(),
       confirmPassword: commonValidator.confirmPassword("newPassword").required(),
+    });
+
+    return commonValidator.validate({ body: schema }, req, res, next);
+  }
+
+  public firstSteps(req: Request, res: Response, next: NextFunction) {
+    const schema = Joi.object<IFirstStepsInput>({
+      checklistHidden: Joi.boolean().strict().required().messages({ "any.required": "Say what to change.", "boolean.base": "Say whether to hide the checklist." }),
     });
 
     return commonValidator.validate({ body: schema }, req, res, next);

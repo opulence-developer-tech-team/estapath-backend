@@ -99,6 +99,13 @@ AuthRouter.post(
 AuthRouter.get("/me", [isAuth, isVerified, commonValidator.none], utils.wrapAsync(authController.me.bind(authController)));
 
 /**
+ * @route PATCH /api/v1/auth/me/first-steps
+ * @desc Hide the setup checklist on your own Home, or show it again
+ * @access Private (yourself only)
+ */
+AuthRouter.patch("/me/first-steps", [isAuth, isVerified, authValidator.firstSteps], utils.wrapAsync(authController.firstSteps.bind(authController)));
+
+/**
  * @route POST /api/v1/auth/logout-everywhere
  * @desc End every session of the signed-in user
  * @access Private

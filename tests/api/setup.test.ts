@@ -274,3 +274,32 @@ describe("who has it", () => {
     expect((await setup()).finished).toBe(false);
   });
 });
+
+describe("hiding the checklist", () => {
+  const hide = (agent: TestAgent, checklistHidden: unknown = true) => agent.patch("/api/v1/auth/me/first-steps").send({ checklistHidden } as object);
+  const hidden = async (agent: TestAgent) => ok(await agent.get("/api/v1/auth/me")).user.checklistHidden;
+
+  it("is one person's: the other Owner keeps theirs, and the company's setup stays as it was", async () => {
+    const email = uniqueEmail("second");
+    ok(await owner.post("/api/v1/invitations").send({ email, role: "owner_admin" }));
+    const second = newAgent();
+    ok(await acceptInvitation(second, await invitationTokenFor(email)));
+    expect(await hidden(owner)).toBe(false);
+
+    const before = await stored();
+    expect(ok(await hide(owner)).user).toMatchObject({ checklistHidden: true });
+    expect([await hidden(owner), await hidden(second)]).toEqual([true, false]);
+    expect((await stored())!.setup).toEqual(before!.setup);
+    expect((await setup()).next).toBe(SetupStep.Estate);
+
+    ok(await hide(owner, false));
+    expect(await hidden(owner)).toBe(false);
+  });
+
+  it("only for a signed-in person, one known switch, and the answer holds no secret", async () => {
+    expect((await hide(newAgent())).status).toBe(401);
+    for (const body of [{}, { checklistHidden: "yes" }, { checklistHidden: true, role: "owner_admin" }, { checklistHidden: true, userId: String(new Types.ObjectId()) }])
+      expect((await owner.patch("/api/v1/auth/me/first-steps").send(body)).status).toBe(400);
+    expect(JSON.stringify((await hide(owner)).body)).not.toMatch(/hash|otp/i);
+  });
+});

@@ -16,7 +16,7 @@ import { organizationService } from "../organization/service";
 import { OrganizationCreatedVia, OrganizationStatus } from "../organization/enum";
 import { userService } from "../user/service";
 import { Role, UserStatus } from "../user/enum";
-import { IUser } from "../user/interface";
+import { IFirstStepsInput, IUser } from "../user/interface";
 import { IOrganization } from "../organization/interface";
 import { sessionService } from "../session/service";
 import { RefreshOutcome, SessionPrincipalType, SessionRevokedReason } from "../session/enum";
@@ -441,6 +441,12 @@ class AuthController {
         organization: organizationService.toPublic(req.organization!),
       },
     });
+  }
+
+  public async firstSteps(req: CustomRequest, res: Response) {
+    const body: IFirstStepsInput = req.body;
+    const user = await userService.setFirstSteps(req.userId!, body);
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Saved.", data: { user: userService.toPublic(user!) } });
   }
 
   public async requestPasswordReset(req: Request, res: Response) {

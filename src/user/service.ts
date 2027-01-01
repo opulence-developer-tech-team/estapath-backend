@@ -1,7 +1,7 @@
 import { ClientSession, PipelineStage, Types } from "mongoose";
 import { User } from "./entity";
 import { Permission, Role, UserStatus } from "./enum";
-import { ICreateUserInput, IPublicUser, ISessionPrincipal, ISetOtpInput, IUser, IUserWithOrganization } from "./interface";
+import { ICreateUserInput, IFirstStepsInput, IPublicUser, ISessionPrincipal, ISetOtpInput, IUser, IUserWithOrganization } from "./interface";
 import { UnscopedReason } from "../utils/enum";
 import { authUtil } from "../utils/auth";
 import { IOtpFields } from "../auth/interface";
@@ -292,7 +292,13 @@ class UserService {
     return user.save();
   }
 
-  public toPublic(user: Pick<IUser, "_id" | "firstName" | "lastName" | "email" | "role" | "permissions" | "status" | "emailVerified" | "lastLoginAt" | "createdAt">): IPublicUser {
+  // The signed-in person's own switches (19 §B, §C).
+  public async setFirstSteps(userId: Types.ObjectId, input: IFirstStepsInput) {
+    const update = input.checklistHidden ? { $set: { checklistHiddenAt: new Date() } } : { $unset: { checklistHiddenAt: 1 } };
+    return User.findOneAndUpdate({ _id: userId }, update, { returnDocument: "after" });
+  }
+
+  public toPublic(user: Pick<IUser, "_id" | "firstName" | "lastName" | "email" | "role" | "permissions" | "status" | "emailVerified" | "lastLoginAt" | "checklistHiddenAt" | "createdAt">): IPublicUser {
     return {
       id: String(user._id),
       firstName: user.firstName,
@@ -304,6 +310,7 @@ class UserService {
       status: user.status,
       emailVerified: user.emailVerified,
       lastLoginAt: user.lastLoginAt,
+      checklistHidden: Boolean(user.checklistHiddenAt),
       createdAt: user.createdAt,
     };
   }
