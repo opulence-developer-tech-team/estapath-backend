@@ -90,9 +90,11 @@ const BUDGET: Record<string, number> = {
   "POST /auth/google/finish (the password once)": 13,
   "POST /auth/google/join": 4,
   "GET /auth/google/return (joining)": 5,
-  "POST /auth/google/take-off": 6,
+  // 6 → 7, 1 January 2027 (the security review): the other devices signed out.
+  "POST /auth/google/take-off": 7,
   "GET /auth/me/ways-in": 2,
-  "POST /auth/password": 6,
+  // 6 → 7, the same day: locked by too many wrong codes? Read beside the code.
+  "POST /auth/password": 7,
   // One read more than GET /setup, only for somebody who came by Google.
   "GET /setup (came by Google)": 13,
   "GET /buyers": 4,

@@ -105,9 +105,10 @@ class SessionService {
     await Session.deleteMany({ principalId }, { session });
   }
 
-  public async revokeAllForPrincipal(principalId: Types.ObjectId, reason: SessionRevokedReason, session?: ClientSession) {
+  // All of them, or all but the one that asks (`except`).
+  public async revokeAllForPrincipal(principalId: Types.ObjectId, reason: SessionRevokedReason, session?: ClientSession, except?: Types.ObjectId) {
     const result = await Session.updateMany(
-      { principalId, revokedAt: { $exists: false } },
+      { principalId, revokedAt: { $exists: false }, ...(except && { _id: { $ne: except } }) },
       { $set: { revokedAt: new Date(), revokedReason: reason } },
       { session }
     );

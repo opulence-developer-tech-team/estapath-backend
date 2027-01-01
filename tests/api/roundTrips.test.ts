@@ -14,31 +14,37 @@ const BUDGET = {
   // 14 December (A1): sign-up's Idempotency-Key, scoped to the email, is
   // claimed and its answer stored: two more.
   signUp: 9,
-  verifyEmail: 6,
+  // 6 → 7, 1 January 2027 (the security review, 19 §D9): is this email locked
+  // by too many wrong codes? Read beside the code itself, so it adds no wait.
+  verifyEmail: 7,
   login: 5,
   signedInRead: 1,
   logout: 3,
 };
 
-// First measured on 1 January 2027, when these routes changed.
+// First measured on 1 January 2027, when these routes changed. Raised the same
+// day after the security review (19 §D9): every route that takes an emailed
+// code reads whether the email is locked by wrong ones (+1, read beside the
+// code) and counts a wrong one (+1); signing in to get a code is counted like
+// any request for one (+2), so nobody can flood an inbox or guess for ever.
 const PUBLIC_BUDGET: Record<string, number> = {
   "sign-up, a new email": 9,
   // The unfinished company, its person and its sessions go first: in the same
   // transaction, with a line in the platform's log.
   "sign-up, an unfinished one": 15,
   "sign-up, an account": 7,
-  "login, an unfinished one": 3,
-  "login, the password of a sign-up again": 4,
+  "login, an unfinished one": 5,
+  "login, the password of a sign-up again": 6,
   "login, a wrong password": 3,
   "resend-otp, an unfinished one": 3,
   "resend-otp, an account": 4,
   "request-password-reset": 3,
-  "reset-password, a wrong code": 2,
-  "verify-email, a wrong code": 2,
-  "verify-email, the code alone": 3,
+  "reset-password, a wrong code": 4,
+  "verify-email, a wrong code": 4,
+  "verify-email, the code alone": 4,
   // One more than from the browser that signed up: the count of wrong passwords.
-  "verify-email, with the password": 7,
-  "verify-email, the same again": 7,
+  "verify-email, with the password": 8,
+  "verify-email, the same again": 8,
 };
 
 const lines: string[] = [];

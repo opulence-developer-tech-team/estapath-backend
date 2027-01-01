@@ -6,6 +6,8 @@ import { passwordConfirmed } from "../auth/password";
 import { authService } from "../auth/service";
 import config from "../config";
 import { organizationService } from "../organization/service";
+import { SessionRevokedReason } from "../session/enum";
+import { sessionService } from "../session/service";
 import { IUserWithOrganization } from "../user/interface";
 import { userService } from "../user/service";
 import { utils } from "../utils";
@@ -158,10 +160,12 @@ class GoogleSignInController {
     if (!(await passwordConfirmed(res, user.email, password, user.passwordHash))) return;
     await transactionUtil.run(async (session) => {
       await userService.takeGoogleOff(user, session);
+      // Somebody else may have joined their own Google and be in by it.
+      await sessionService.revokeAllForPrincipal(user._id, SessionRevokedReason.GoogleTakenOff, session, req.sessionId);
       await auditEventService.record({ action: AuditAction.UserGoogleTakenOff, entity: AuditEntity.User, entityId: user._id }, session);
     });
     sendAccountNoticeMail({ email: user.email, firstName: user.firstName, notice: AccountNotice.GoogleTakenOff, timezone: req.organization!.timezone });
-    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Google is off. Sign in with your password.", data: null });
+    return utils.customResponse({ status: 200, res, message: MessageResponse.Success, description: "Google is off, and your other devices are signed out.", data: null });
   }
 
   // What the finishing page must show. Never kept by the browser.

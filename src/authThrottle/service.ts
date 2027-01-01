@@ -12,6 +12,15 @@ const LOCKED_MESSAGES: Record<AuthThrottleAction, string> = {
   [AuthThrottleAction.PlatformSignIn]: "Too many sign-in attempts for this email.",
   [AuthThrottleAction.CodeRequest]: "Too many code requests for this email.",
   [AuthThrottleAction.PasswordReset]: "Too many password reset requests for this email.",
+  [AuthThrottleAction.WrongCode]: "Too many wrong codes for this email.",
+};
+
+const limitsOf = (action: AuthThrottleAction) => (action === AuthThrottleAction.WrongCode ? config.authThrottle.wrongCodes : config.authThrottle);
+
+const inWords = (seconds: number) => {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  const [count, unit] = minutes > 90 ? [Math.ceil(minutes / 60), "hour"] : [minutes, "minute"];
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
 };
 
 /**
@@ -37,7 +46,7 @@ class AuthThrottleService {
    * after this attempt (0 when still free).
    */
   public async record(action: AuthThrottleAction, email: string): Promise<number> {
-    const { maxAttempts, windowMinutes, lockMinutes } = config.authThrottle;
+    const { maxAttempts, windowMinutes, lockMinutes } = limitsOf(action);
     const now = new Date();
     const inWindow = { $gt: ["$windowEndsAt", now] };
     const lockEnd = utils.addMinutes(now, lockMinutes);
@@ -86,13 +95,12 @@ class AuthThrottleService {
 
   // 429 with a clear message and when to try again.
   public lockedResponse(res: Response, action: AuthThrottleAction, seconds: number) {
-    const minutes = Math.max(1, Math.ceil(seconds / 60));
     res.setHeader("Retry-After", String(seconds));
     return utils.customResponse({
       status: 429,
       res,
       message: MessageResponse.Locked,
-      description: `${LOCKED_MESSAGES[action]} Please try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+      description: `${LOCKED_MESSAGES[action]} Please try again in ${inWords(seconds)}.`,
       data: { retryAfterSeconds: seconds },
     });
   }

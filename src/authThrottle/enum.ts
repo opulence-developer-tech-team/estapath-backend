@@ -7,4 +7,6 @@ export enum AuthThrottleAction {
   CodeRequest = "code_request",
   // Every password reset request.
   PasswordReset = "password_reset",
+  // Every wrong emailed code, of a sign-up or a reset.
+  WrongCode = "wrong_code",
 }

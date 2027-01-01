@@ -259,6 +259,13 @@ class UserService {
     return user.status === UserStatus.PendingVerification && !user.emailVerified;
   }
 
+  // An unfinished sign-up too old to count, which the daily job hasn't removed
+  // yet. It ends at the same moment as `signUpAgain`: a difference would tell
+  // whether the email has an account.
+  public isGivenUp(user: Pick<IUser, "status" | "emailVerified" | "createdAt">) {
+    return this.isUnfinished(user) && user.createdAt <= this.signUpCutoff();
+  }
+
   // ── Somebody signed up with an email that has an account (19 §D9) ──
 
   public async keepSignUpAgain({ _id }: Pick<IUser, "_id">, signUpAgain: ISignUpAgain) {
@@ -266,12 +273,12 @@ class UserService {
   }
 
   public signedUpAgain({ signUpAgain }: Pick<IUser, "signUpAgain">): ISignUpAgain | undefined {
-    return signUpAgain && signUpAgain.at > this.signUpAgainCutoff() ? signUpAgain : undefined;
+    return signUpAgain && signUpAgain.at > this.signUpCutoff() ? signUpAgain : undefined;
   }
 
   // The password it brought is kept no longer than it counts (daily job).
   public async forgetOldSignUpAgain() {
-    await User.updateMany({ "signUpAgain.at": { $lte: this.signUpAgainCutoff() } }, { $unset: { signUpAgain: 1 } }).setOptions({ unscoped: UnscopedReason.SchedulerSweep });
+    await User.updateMany({ "signUpAgain.at": { $lte: this.signUpCutoff() } }, { $unset: { signUpAgain: 1 } }).setOptions({ unscoped: UnscopedReason.SchedulerSweep });
   }
 
   // True for one request in 30 seconds: that one sends the email.
@@ -287,7 +294,7 @@ class UserService {
     await User.updateOne({ _id: user._id }, { $set: this.isUnfinished(user) ? { signUpBrowserHash: hash } : { "signUpAgain.browserHash": hash } });
   }
 
-  private signUpAgainCutoff() {
+  private signUpCutoff() {
     return new Date(Date.now() - config.auth.unverifiedRetentionDays * 24 * 60 * 60 * 1000);
   }
 

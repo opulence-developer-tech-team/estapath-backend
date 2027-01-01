@@ -122,8 +122,9 @@ class AuthController {
     const { email, otp, password, newPassword }: IEmailVerifyInput = req.body;
 
     // Counts the guess and loads the account in one round trip.
-    const { result, user } = await authService.checkEmailVerificationOtp(email, otp);
-    if (result === OtpCheckResult.Invalid || !user) return this.codeRefused(res);
+    const [throttle, { result, user }] = await Promise.all([authThrottleService.state(AuthThrottleAction.WrongCode, email), authService.checkEmailVerificationOtp(email, otp)]);
+    if (throttle.lockedSeconds) return authThrottleService.lockedResponse(res, AuthThrottleAction.WrongCode, throttle.lockedSeconds);
+    if (result === OtpCheckResult.Invalid || !user) return this.wrongCode(res, email);
     // The same code again soon after it verified the email: the first answer
     // was lost (a timeout, a reload), so sign the person in (A1). It changes
     // no password any more.
@@ -166,6 +167,7 @@ class AuthController {
         if (!done) return this.verifyEmail(req, res);
 
         authService.setSessionCookies(res, done.started);
+        authUtil.clearGoogleCookie(res, CookieName.GoogleFinish);
         return this.signedIn(res, done.person, organization!, "Email verified. Welcome to Estapath!");
       },
       { actorType: ActorType.User, actorId: user._id }
@@ -203,7 +205,7 @@ class AuthController {
     // stops even when the guess would be right.
     if (throttle.lockedSeconds) return authThrottleService.lockedResponse(res, AuthThrottleAction.SignIn, throttle.lockedSeconds);
 
-    const user = found?.user;
+    const user = found && !userService.isGivenUp(found.user) ? found.user : undefined;
     // The password typed at a sign-up with this email, which had an account
     // already: it opens nothing, and gets the answer of an unfinished one.
     const signedUpAgain = user && userService.signedUpAgain(user);
@@ -239,7 +241,7 @@ class AuthController {
       });
     }
 
-    const organization = found.organization;
+    const organization = found!.organization;
     if (!organization || organization.status === OrganizationStatus.Suspended) {
       await cleared;
       return utils.customResponse({
@@ -374,6 +376,7 @@ class AuthController {
     });
 
     authUtil.clearSessionCookies(res, SessionPrincipalType.User);
+    authUtil.clearGoogleCookie(res, CookieName.GoogleFinish);
     return utils.customResponse({
       status: 200,
       res,
@@ -419,8 +422,9 @@ class AuthController {
     const user = (await userService.findOwnWithPassword(req.userId!))!;
     if (user.passwordHash) throw new AppError(409, HAS_PASSWORD);
 
-    const result = await authService.checkOtp(user, otp, OtpPurpose.PasswordReset);
-    if (result !== OtpCheckResult.Valid) throw new AppError(400, CODE_REFUSED);
+    const [throttle, result] = await Promise.all([authThrottleService.state(AuthThrottleAction.WrongCode, user.email), authService.checkOtp(user, otp, OtpPurpose.PasswordReset)]);
+    if (throttle.lockedSeconds) return authThrottleService.lockedResponse(res, AuthThrottleAction.WrongCode, throttle.lockedSeconds);
+    if (result !== OtpCheckResult.Valid) return this.wrongCode(res, user.email);
 
     const passwordHash = await authUtil.hashPassword(newPassword);
     await transactionUtil.run(async (session) => {
@@ -459,15 +463,16 @@ class AuthController {
 
   public async resetPassword(req: Request, res: Response) {
     const { email, otp, newPassword }: IResetPasswordInput = req.body;
-    const user = await userService.findForPasswordReset(email);
+    const [throttle, user] = await Promise.all([authThrottleService.state(AuthThrottleAction.WrongCode, email), userService.findForPasswordReset(email)]);
+    if (throttle.lockedSeconds) return authThrottleService.lockedResponse(res, AuthThrottleAction.WrongCode, throttle.lockedSeconds);
 
-    if (!user || user.status === UserStatus.Deactivated) return this.codeRefused(res);
+    if (!user || user.status === UserStatus.Deactivated) return this.wrongCode(res, email);
 
     return requestContext.runInOrganization(
       user.organizationId,
       async () => {
         const result = await authService.checkOtp(user, otp, OtpPurpose.PasswordReset);
-        if (result !== OtpCheckResult.Valid) return this.codeRefused(res);
+        if (result !== OtpCheckResult.Valid) return this.wrongCode(res, email);
 
         const first = !user.passwordHash;
         // The code proved the email, so an unverified account becomes
@@ -504,6 +509,16 @@ class AuthController {
 
   // ── helpers ──
 
+  /**
+   * A new code gives five new tries, so the wrong ones are also counted over
+   * all the codes of an email, for a day (19 §D9). By email, whether or not it
+   * has an account: the lock tells nothing.
+   */
+  private async wrongCode(res: Response, email: string) {
+    const nowLocked = await authThrottleService.record(AuthThrottleAction.WrongCode, email);
+    return nowLocked ? authThrottleService.lockedResponse(res, AuthThrottleAction.WrongCode, nowLocked) : this.codeRefused(res);
+  }
+
   // One sentence for every code that doesn't work: which reason it was would
   // tell whether the email has an account.
   private codeRefused(res: Response) {
@@ -521,12 +536,14 @@ class AuthController {
    * sign-up with an email that had an account. Both get this answer, and the
    * inbox gets the code or the truth. It never starts the count of wrong
    * passwords again: a stranger who signed up with somebody's email could
-   * otherwise guess that person's password for ever.
+   * otherwise guess that person's password for ever. It counts as a request for
+   * a code; past the limit nothing is sent, and the answer stays the same.
    */
   private async askForCode(req: Request, res: Response, user: IUser, browserHash: string | undefined, startedAt: number) {
+    const locked = await authThrottleService.consume(AuthThrottleAction.CodeRequest, user.email);
     await requestContext.runInOrganization(user.organizationId, () =>
       Promise.all([
-        userService.isUnfinished(user) ? this.sendVerificationCode(user) : this.tellOwner(user),
+        locked ? undefined : userService.isUnfinished(user) ? this.sendVerificationCode(user) : this.tellOwner(user),
         signUpBrowser.is(req, browserHash) ? undefined : userService.setSignUpBrowser(user, signUpBrowser.trust(res)),
       ])
     );

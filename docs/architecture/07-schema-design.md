@@ -149,7 +149,7 @@ Indexes: `{ email: 1 }` unique; `{ organizationId: 1, status: 1, role: 1 }` (tea
 | ipHash | String | SHA-256 of IP + secret |
 | lastUsedAt | Date | |
 | expiresAt | Date | required, TTL `expires: 0` |
-| revokedAt, revokedReason | Date, enum `logout`, `logout_all`, `reuse_detected`, `user_deactivated`, `password_reset` | |
+| revokedAt, revokedReason | Date, enum `logout`, `logout_all`, `reuse_detected`, `user_deactivated`, `password_reset`, `google_taken_off` | |
 
 Indexes: `{ refreshTokenHash: 1 }` unique; `{ previousRefreshTokenHash: 1 }` sparse; `{ principalId: 1, revokedAt: 1 }`; TTL on `expiresAt`. Deletion: *TTL*.
 

@@ -10,6 +10,7 @@ export enum SessionRevokedReason {
   ReuseDetected = "reuse_detected",
   UserDeactivated = "user_deactivated",
   PasswordReset = "password_reset",
+  GoogleTakenOff = "google_taken_off",
 }
 
 export enum RefreshOutcome {

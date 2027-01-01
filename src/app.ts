@@ -6,7 +6,7 @@ import cookieParser from "cookie-parser";
 import config, { AppEnvironment } from "./config";
 import Logging from "./utils/loggin";
 import { MessageResponse } from "./utils/enum";
-import { AppError, AppendOnlyViolationError, TenantViolationError, isDatabaseUnavailable } from "./utils/error";
+import { AppError, AppendOnlyViolationError, TenantViolationError, isDatabaseUnavailable, isDuplicateKeyError } from "./utils/error";
 import { utils } from "./utils";
 import GeneralMiddleware from "./middleware/general";
 import { AuthRouter } from "./auth/router";
@@ -215,14 +215,16 @@ app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
     });
   }
 
-  Logging.error(`Error occurred: ${err.message}`);
+  // MongoDB's own message for a duplicate holds the value: an email, a Google id.
+  const isDuplicate = isDuplicateKeyError(err);
+  Logging.error(`Error occurred: ${isDuplicate ? `duplicate ${Object.keys(err.keyPattern ?? {}).join(", ")} [${req.method} ${loggablePath(req.originalUrl)}]` : err.message}`);
 
-  if (config.app.env !== AppEnvironment.PRODUCTION) {
+  if (config.app.env !== AppEnvironment.PRODUCTION && !isDuplicate) {
     Logging.error(`Error stack: ${err.stack}`);
   }
 
   // Check for MongoDB duplicate key error (E11000)
-  if (err.code === 11000) {
+  if (isDuplicate) {
     return utils.customResponse({
       status: 409,
       res,

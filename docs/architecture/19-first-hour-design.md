@@ -393,6 +393,19 @@ All of them are under today's limits: one in 30 seconds, and ten requests in 15 
 
 **A hole in this design, closed while building it (slice 6).** A right password starts the count of wrong ones again. If the password kept from a sign-up did that too, a stranger could sign up with your email, and then guess your real password for ever: nine guesses, their own password, nine more. So the answer "Please verify your email" never starts the count again, whoever gets it. Test: nine wrong, theirs, then locked.
 
+**After the security review (1 January 2027, before the walkthrough passes).** It found three real faults in this section, and three small ones beside it. Each has a test in `tests/api/guesses.test.ts` that failed first.
+
+| Found | Now |
+| --- | --- |
+| **Day 7 told.** An unfinished sign-up answered until the daily clean-up ran; the password kept on an account stopped at exactly 7 days. In the hours between, signing in with it told whether the email had an account | Both stop at the same moment. An unfinished sign-up 7 days old can't be signed in to, whether or not the clean-up has run |
+| **Signing in to get a code wasn't counted** as a request for one. So it gave five new tries every 30 seconds without end, and could send an owner an email every 30 seconds for 7 days. Correction 1 doesn't allow that | It counts towards the ten in 15 minutes. Past that, nothing is sent and the answer stays the same |
+| **New codes gave new tries for ever**, for a sign-up and for a reset (the reset since Phase 1): about 3,700 guesses a day at one account, one chance in 270 | **30 wrong codes for one email in a day lock its codes for 24 hours,** over every code sent. Counted by email, whether or not it has an account. Signing in with a password or Google isn't touched. A guesser now has 30 chances in a million a day |
+| Taking Google off left everybody signed in who came by it, a stranger too | The other devices are signed out. This one stays |
+| The page of an unfinished Google sign-in stayed on a shared computer after the code, an accepted invitation or "sign out everywhere" | It goes each time |
+| The database's own message for a duplicate, which holds the value, could reach the log | The log names the field only |
+
+**What the day's lock costs.** Somebody who wants to annoy can lock an email's codes for a day by sending 30 wrong ones. They could already hold "Forgot password?" shut, by asking ten times every 15 minutes. The person can still sign in. Thirty and not twenty, because an existing test sends 20 at once and then expects a new code to work, and it stays as it was.
+
 **What the page says.** "We sent a message to [email]. Type the 6-digit code in it." and, under the box, "No code in the message? It says what to do instead." Both are true for everybody.
 
 **The seconds are always 30.** What is left of the wait would tell too, so sign-up, sign-in and a new code all answer with the full 30.
@@ -522,11 +535,11 @@ Every create route needs an `Idempotency-Key`. Every signed-in route is tested f
 | `GET /auth/google/return` | Anyone, with the cookie | The sign-in limit | 6 signed in, 4 to a page, 5 when joining |
 | `GET /auth/google/pending` (correction 3) | The same browser | The sign-in limit; never kept by the browser | 1 |
 | `POST /auth/google/finish` (new company, or password once) | The same browser | The sign-in limit; 10 wrong passwords lock | 12 a new company, 13 the password once (the design said 10: it forgot the two of the `Idempotency-Key`, and who the person is now is read before the transaction and again in it) |
-| `POST /auth/google/take-off` (the design said `DELETE /auth/google`; some proxies drop what a DELETE carries, and the password would be lost) | Signed-in Owner, with the password | 10 wrong passwords lock | 6 |
+| `POST /auth/google/take-off` (the design said `DELETE /auth/google`; some proxies drop what a DELETE carries, and the password would be lost) | Signed-in Owner, with the password | 10 wrong passwords lock | 7 (6 before the security review: the other devices are signed out) |
 | `GET /auth/me/ways-in` (slice 6): a password or not, and which Google email | Yourself only | – | 2 |
-| `POST /auth/password` (the first one, by emailed code) | Signed-in person without one | 5 tries a code | 6 |
+| `POST /auth/password` (the first one, by emailed code) | Signed-in person without one | 5 tries a code, 30 wrong codes a day | 7 (6 before the security review: is the email locked by wrong codes?) |
 
-**Changed by corrections 1 and 2:** `POST /auth/sign-up`, `verify-email`, `resend-otp`, `login` and `reset-password`. **None needed its budget raised:** a new sign-up is still 9, the code from the browser that signed up 6, signing in 5. Every other case has its first written budget in `tests/api/roundTrips.test.ts`, from 2 (a wrong code) to 15 (a sign-up that replaces an unfinished one).
+**Changed by corrections 1 and 2:** `POST /auth/sign-up`, `verify-email`, `resend-otp`, `login` and `reset-password`. **Building them raised no budget; the security review raised one:** a new sign-up is still 9 and signing in 5, and the code from the browser that signed up went from 6 to 7 (is the email locked by wrong codes? read beside the code, so it adds no wait). Every other case has its first written budget in `tests/api/roundTrips.test.ts`, from 3 (a wrong password) to 15 (a sign-up that replaces an unfinished one).
 
 `GET /dashboard` stays 14, `GET /dashboard (rep)` 25, `GET /auth/me` 1. No budget goes up, and no read may scan a collection.
 

@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { CustomRequest, IQueryId } from "../utils/interface";
-import { ActorType, MessageResponse, RequestSource } from "../utils/enum";
+import { ActorType, CookieName, MessageResponse, RequestSource } from "../utils/enum";
 import { AppError } from "../utils/error";
 import { utils } from "../utils";
 import { authUtil } from "../utils/auth";
@@ -230,6 +230,7 @@ class InvitationController {
       });
 
       await authService.startSession(req, res, SessionPrincipalType.User, user._id, user.organizationId);
+      authUtil.clearGoogleCookie(res, CookieName.GoogleFinish);
       await userService.recordLogin(user);
 
       return utils.customResponse({
@@ -256,6 +257,7 @@ class InvitationController {
       if (!matches) throw new AppError(410, LINK_UNUSABLE);
 
       await authService.startSession(req, res, SessionPrincipalType.User, user!._id, user!.organizationId);
+      authUtil.clearGoogleCookie(res, CookieName.GoogleFinish);
       await userService.recordLogin(user!);
       return utils.customResponse({
         status: 201,

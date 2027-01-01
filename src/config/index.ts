@@ -190,6 +190,9 @@ const config = {
     maxAttempts: 10,
     windowMinutes: 15,
     lockMinutes: 15,
+    // Wrong emailed codes, over every code sent to that email: a new code
+    // gives five new tries, so without this the tries never end (19 §D9).
+    wrongCodes: { maxAttempts: 30, windowMinutes: 24 * 60, lockMinutes: 24 * 60 },
   },
   storage: {
     // Files are private (02 D7) and served only through the API. "s3" is
