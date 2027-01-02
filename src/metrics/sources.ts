@@ -8,8 +8,9 @@ import { CampaignPlatform } from "../campaign/enum";
 import { Inspection } from "../inspection/entity";
 import { InspectionStatus } from "../inspection/enum";
 import { Sale } from "../sale/entity";
+import { METRIC_LIMITS } from "./constants";
 import { MetricKey } from "./enum";
-import { belongsTo, EVERYONE, factsIn, total } from "./figures";
+import { factsIn, size, total } from "./figures";
 import { ICampaignCost, IFact, IRange, ISourceFigures, ISourcesMetrics } from "./interface";
 import { isImported } from "./story";
 
@@ -31,7 +32,7 @@ interface IBuyerRow {
   _id: Types.ObjectId;
   source: BuyerSource;
   importBatchId?: Types.ObjectId;
-  isDeleted: boolean;
+  isDeleted?: boolean;
 }
 
 interface IOrigin {
@@ -52,7 +53,7 @@ const originOf = (buyer: IBuyerRow, touch?: { platform: AttributionPlatform; cam
 };
 
 const figuresOf = (facts: IFact[], range: IRange): ISourceFigures => {
-  const count = (key: MetricKey) => factsIn(facts, key, range).length;
+  const count = (key: MetricKey) => size(factsIn(facts, key, range));
   return {
     enquiries: count(MetricKey.Enquiries),
     qualified: count(MetricKey.Qualified),
@@ -63,21 +64,17 @@ const figuresOf = (facts: IFact[], range: IRange): ISourceFigures => {
   };
 };
 
-const groupBy = (facts: IFact[], keyOf: (fact: IFact) => string) => {
-  const groups = new Map<string, IFact[]>();
-  for (const fact of facts) {
-    const group = groups.get(keyOf(fact));
-    if (group) group.push(fact);
-    else groups.set(keyOf(fact), [fact]);
-  }
-  return groups;
+const addTo = (groups: Map<string, IFact[]>, key: string, fact: IFact) => {
+  const group = groups.get(key);
+  if (group) group.push(fact);
+  else groups.set(key, [fact]);
 };
 
 // To the nearest naira; nothing at all when there is nobody to divide by.
 const share = (spentMinor: number | undefined, count: number) => (spentMinor === undefined || count === 0 ? undefined : Math.round(spentMinor / count / 100) * 100);
 
-export const sourcesSummary = async (everybodys: IFact[], range: IRange, currency: string): Promise<Omit<ISourcesMetrics, "period" | "currency">> => {
-  const facts = everybodys.filter(belongsTo(EVERYONE));
+// `known`: the buyers read with the facts; only the others are read here.
+export const sourcesSummary = async (facts: IFact[], known: ReadonlyMap<string, IBuyerRow>, range: IRange, currency: string): Promise<Omit<ISourcesMetrics, "period" | "currency">> => {
   // Removed campaigns too: what they brought still adds up.
   const campaigns = await Campaign.find().setOptions({ withDeleted: true }).select("name platform adSpendMinor currency isDeleted").lean<ICampaignRow[]>();
   const spending = campaigns.filter((campaign) => campaign.adSpendMinor !== undefined);
@@ -87,10 +84,13 @@ export const sourcesSummary = async (everybodys: IFact[], range: IRange, currenc
 
   const touches = await BuyerAttribution.find({ isFirstTouch: true, $or: [{ buyerId: { $in: buyerIds } }, { campaignId: { $in: campaigns.map((campaign) => campaign._id) } }] })
     .select("buyerId platform campaignId")
+    .batchSize(METRIC_LIMITS.readAtOnce)
     .lean<{ buyerId: Types.ObjectId; platform: AttributionPlatform; campaignId?: Types.ObjectId }[]>();
   const touchOf = new Map(touches.map((touch) => [String(touch.buyerId), touch]));
   const wanted = new Map([...buyerIds, ...touches.map((touch) => touch.buyerId)].map((id) => [String(id), id]));
-  const buyers = await Buyer.find({ _id: { $in: [...wanted.values()] } }).setOptions({ withDeleted: true }).select("source importBatchId isDeleted").lean<IBuyerRow[]>();
+  const unread = [...wanted].filter(([key]) => !known.has(key)).map(([, id]) => id);
+  const read = unread.length ? await Buyer.find({ _id: { $in: unread } }).setOptions({ withDeleted: true }).select("source importBatchId isDeleted").batchSize(METRIC_LIMITS.readAtOnce).lean<IBuyerRow[]>() : [];
+  const buyers = [...[...wanted.keys()].flatMap((key) => known.get(key) ?? []), ...read];
   const origins = new Map(buyers.map((buyer) => [String(buyer._id), originOf(buyer, touchOf.get(String(buyer._id)))]));
   const origin = (id?: Types.ObjectId) => (id && origins.get(String(id))) || UNKNOWN;
 
@@ -118,8 +118,12 @@ export const sourcesSummary = async (everybodys: IFact[], range: IRange, currenc
     return { ...about(campaign), spentMinor: spent, enquiries, completed: inspections, sales: purchases, perEnquiryMinor: share(spent, enquiries), perInspectionMinor: share(spent, inspections), perSaleMinor: share(spent, purchases) };
   });
 
-  const bySource = groupBy(facts, (fact) => origin(fact.buyerId).source);
-  const byCampaign = groupBy(facts, (fact) => origin(fact.buyerId).campaignId ?? "");
+  const [bySource, byCampaign] = [new Map<string, IFact[]>(), new Map<string, IFact[]>()];
+  for (const fact of facts) {
+    const { source, campaignId } = origin(fact.buyerId);
+    addTo(bySource, source, fact);
+    addTo(byCampaign, campaignId ?? "", fact);
+  }
   // "Other or not known" always has its row, so nobody has to wonder; it and
   // imports come last.
   const LAST = [BuyerSource.Other, BuyerSource.Import];

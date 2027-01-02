@@ -34,7 +34,12 @@ export const rangeOf = (from: string, to: string, timeZone: string): IRange => (
 });
 
 export const inRange = (fact: { at?: Date; date?: string }, range: IRange) =>
-  fact.date !== undefined ? fact.date >= range.from && fact.date <= range.to : Boolean(fact.at && fact.at >= range.start && fact.at < range.end);
+  fact.date !== undefined ? fact.date >= range.from && fact.date <= range.to : Boolean(fact.at && fact.at.getTime() >= range.start.getTime() && fact.at.getTime() < range.end.getTime());
+
+// Which of these periods a record's moment falls in, for the database to
+// group by: the same first and last instants as inRange.
+export const rangeIndex = (field: string, ranges: IRange[]) =>
+  ranges.length === 1 ? { $literal: 0 } : { $switch: { branches: ranges.map((range, index) => ({ case: { $and: [{ $gte: [field, range.start] }, { $lt: [field, range.end] }] }, then: { $literal: index } })) } };
 
 // This month so far, when no dates are chosen. A future date is refused.
 export const chosenDates = (query: { from?: string; to?: string }, today: string) => {

@@ -22,6 +22,9 @@ export interface IComparisonDates {
 // facts, or the sum of their amounts, so the list behind it always agrees.
 export interface IFact {
   metric: MetricKey;
+  // How many it stands for, when the database has added them up: a figure
+  // needs only their number and their total. Missing: one.
+  count?: number;
   // The record itself: a buyer, an inspection, a sale or a payment.
   id: Types.ObjectId;
   // When it counts: an instant, or a calendar date where that is what's kept.
@@ -46,14 +49,15 @@ export interface IFact {
   isOpen?: boolean;
 }
 
-// The buyer fields the metrics read.
+// The buyer fields the metrics read. Enquirers are never deleted, so for them
+// isDeleted isn't read.
 export interface IMetricBuyer {
   _id: Types.ObjectId;
   enquiredAt: Date;
   source: BuyerSource;
   importBatchId?: Types.ObjectId;
   assignedUserId?: Types.ObjectId;
-  isDeleted: boolean;
+  isDeleted?: boolean;
 }
 
 export interface IStageStep {

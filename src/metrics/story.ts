@@ -1,11 +1,12 @@
 import { Types } from "mongoose";
 import { MARK_UNDONE } from "../buyer/constants";
+import { Buyer } from "../buyer/entity";
 import { BuyerStage } from "../buyer/enum";
 import { TimelineEvent } from "../timeline/entity";
 import { CallOutcome, MessageDirection, SystemEventType, TimelineKind } from "../timeline/enum";
 import { zonedTime } from "../utils/zonedTime";
-import { BEFORE_QUALIFIED, MET_AT_ONCE, QUALIFIED_ON } from "./constants";
-import { IBuyerStory, IMetricBuyer, IStageStep, WasRep } from "./interface";
+import { BEFORE_QUALIFIED, MET_AT_ONCE, METRIC_LIMITS, QUALIFIED_ON } from "./constants";
+import { IBuyerStory, IMetricBuyer, IRange, IStageStep, WasRep } from "./interface";
 
 interface IStoryEvent {
   _id: Types.ObjectId;
@@ -16,6 +17,8 @@ interface IStoryEvent {
 }
 
 const FIELDS = "buyerId occurredAt eventType data.stage data.to data.from data.via data.assignedUserId data.fromUserId data.toUserId";
+// As declared in timeline/entity.ts.
+const BY_BUYER_AND_KIND = { organizationId: 1, buyerId: 1, kind: 1, occurredAt: -1, _id: -1 } as const;
 const STORY_EVENTS = [SystemEventType.BuyerCreated, SystemEventType.StageChanged, SystemEventType.Assigned];
 
 const inOrder = (a: IStoryEvent, b: IStoryEvent) => a.occurredAt.getTime() - b.occurredAt.getTime() || (String(a._id) < String(b._id) ? -1 : 1);
@@ -42,13 +45,7 @@ const toStory = (events: IStoryEvent[]): IBuyerStory => {
   return story;
 };
 
-// What happened to each of these buyers, in one query.
-export const readStories = async (buyerIds: Types.ObjectId[]): Promise<Map<string, IBuyerStory>> => {
-  const stories = new Map<string, IBuyerStory>();
-  if (!buyerIds.length) return stories;
-  const events = await TimelineEvent.find({ buyerId: { $in: buyerIds }, kind: TimelineKind.SystemEvent, eventType: { $in: STORY_EVENTS } })
-    .select(FIELDS)
-    .lean<IStoryEvent[]>();
+const toStories = (events: IStoryEvent[]): Map<string, IBuyerStory> => {
   const byBuyer = new Map<string, IStoryEvent[]>();
   for (const event of events) {
     const key = String(event.buyerId);
@@ -56,8 +53,119 @@ export const readStories = async (buyerIds: Types.ObjectId[]): Promise<Map<strin
     if (list) list.push(event);
     else byBuyer.set(key, [event]);
   }
-  for (const [buyerId, list] of byBuyer) stories.set(buyerId, toStory(list));
-  return stories;
+  return new Map([...byBuyer].map(([buyerId, list]) => [buyerId, toStory(list)]));
+};
+
+// What happened to each of these buyers, in one query.
+const readStories = async (buyerIds: Types.ObjectId[]): Promise<Map<string, IBuyerStory>> =>
+  buyerIds.length
+    ? toStories(
+        await TimelineEvent.find({ buyerId: { $in: buyerIds }, kind: TimelineKind.SystemEvent, eventType: { $in: STORY_EVENTS } })
+          .select(FIELDS)
+          .batchSize(METRIC_LIMITS.readAtOnce)
+          .lean<IStoryEvent[]>()
+      )
+    : new Map();
+
+const TO_QUALIFIED = [
+  { eventType: SystemEventType.StageChanged, "data.to": { $in: QUALIFIED_ON } },
+  { eventType: SystemEventType.BuyerCreated, "data.stage": { $in: QUALIFIED_ON } },
+];
+const within = (ranges: IRange[]) => ranges.map((range) => ({ occurredAt: { $gte: range.start, $lt: range.end } }));
+
+export interface IReached {
+  _id: Types.ObjectId;
+  at: Date;
+}
+
+// Buyers who came to Qualified, or past it, in these periods, and when they
+// first did in them. Whether that was the first time of all is for
+// readQualified to say.
+export const readReached = (ranges: IRange[], buyerIds?: Types.ObjectId[]) =>
+  TimelineEvent.aggregate<IReached>([
+    { $match: { kind: TimelineKind.SystemEvent, ...(buyerIds && { buyerId: { $in: buyerIds } }), $and: [{ $or: within(ranges) }, { $or: TO_QUALIFIED }] } },
+    { $group: { _id: "$buyerId", at: { $min: "$occurredAt" } } },
+  ]).option({ batchSize: METRIC_LIMITS.readAtOnce });
+
+/**
+ * Who had each buyer and from when (`holders`), and when each of `reached`
+ * first came to Qualified (`qualifiedAt`; missing when it wasn't in these
+ * periods). Only what can matter is read: most buyers came to Qualified once
+ * and were never moved back, so their later stages say nothing. Anybody with
+ * an earlier time, a move back or an undone mark has their whole story read,
+ * and firstQualified decides, as for everyone.
+ *
+ * `isCompany`: nobody asks who had them, so only a buyer who was added past
+ * the first stage is read (their contact can't be timed).
+ *
+ * `buyerIds`: everybody asked about, `reached` included, each once.
+ */
+export const readHolders = async (buyerIds: Types.ObjectId[], reached: Map<string, IReached>, ranges: IRange[], timeZone: string, isCompany = false) => {
+  const latest = new Date(Math.max(...ranges.map((range) => range.end.getTime())));
+  const { BuyerCreated, StageChanged, Assigned } = SystemEventType;
+  const asked = [
+    isCompany ? { eventType: BuyerCreated, "data.stage": { $nin: [BuyerStage.Enquiry, null] } } : { eventType: { $in: [BuyerCreated, Assigned] } },
+    ...(reached.size
+      ? [
+          {
+            buyerId: { $in: [...reached.values()].map((buyer) => buyer._id) },
+            $or: [
+              { eventType: StageChanged, "data.to": { $in: BEFORE_QUALIFIED } },
+              { eventType: StageChanged, "data.via": MARK_UNDONE },
+              { occurredAt: { $lt: latest }, $nor: within(ranges), $or: TO_QUALIFIED },
+            ],
+          },
+        ]
+      : []),
+  ];
+  // The index is named: with so many choices in one question, MongoDB may read
+  // every event of the company instead of these buyers' (measured, 10 §8.21).
+  const events = buyerIds.length
+    ? await TimelineEvent.find({ buyerId: { $in: buyerIds }, kind: TimelineKind.SystemEvent, $or: asked }).hint(BY_BUYER_AND_KIND).select(FIELDS).batchSize(METRIC_LIMITS.readAtOnce).lean<IStoryEvent[]>()
+    : [];
+
+  const [isEarlier, isMovedBack, isUnclear] = [new Set<string>(), new Set<string>(), new Set<string>()];
+  for (const event of events) {
+    // Most are of no interest here: who was given the buyer, or added at the
+    // first stage.
+    if (event.eventType === Assigned || (event.eventType === BuyerCreated && !QUALIFIED_ON.includes(event.data?.stage as BuyerStage))) continue;
+    const id = String(event.buyerId);
+    const at = reached.get(id)?.at;
+    if (!at) continue;
+    const to = event.eventType === BuyerCreated ? event.data?.stage : event.data?.to;
+    if (event.data?.via === MARK_UNDONE) isUnclear.add(id);
+    else if (to && QUALIFIED_ON.includes(to)) {
+      if (event.occurredAt < at) isEarlier.add(id);
+    } else if (event.eventType === StageChanged) {
+      isMovedBack.add(id);
+      if (event.occurredAt >= at) isUnclear.add(id);
+    }
+  }
+  for (const id of isEarlier) if (isMovedBack.has(id)) isUnclear.add(id);
+
+  const whole = await readStories([...isUnclear].map((id) => reached.get(id)!._id));
+  const qualifiedAt = new Map<string, Date>();
+  for (const [id, { at }] of reached) {
+    const when = isUnclear.has(id) ? firstQualified(whole.get(id)?.stages ?? [], timeZone) : isEarlier.has(id) ? undefined : at;
+    if (when) qualifiedAt.set(id, when);
+  }
+  return { holders: toStories(events.filter((event) => event.eventType !== StageChanged)), qualifiedAt };
+};
+
+/**
+ * Every buyer this person has now or was ever given: an enquiry, a visit or a
+ * first contact of theirs is always with one of these (16 §7.3).
+ */
+export const readBuyersEverWith = async (userId: string): Promise<Types.ObjectId[]> => {
+  const [now, ever] = await Promise.all([
+    Buyer.find({ assignedUserId: userId }).setOptions({ withDeleted: true }).select("_id").lean<{ _id: Types.ObjectId }[]>(),
+    TimelineEvent.distinct("buyerId", {
+      kind: TimelineKind.SystemEvent,
+      eventType: { $in: [SystemEventType.BuyerCreated, SystemEventType.Assigned] },
+      $or: [{ "data.assignedUserId": userId }, { "data.toUserId": userId }, { "data.fromUserId": userId }],
+    }),
+  ]);
+  return [...new Map([...now.map((buyer) => buyer._id), ...ever].map((id) => [String(id), id])).values()];
 };
 
 // Messages a rep later said were never sent. Few, in any company.
@@ -72,7 +180,7 @@ export const readFirstContacts = async (buyerIds: Types.ObjectId[], notSent: Typ
   const rows = await TimelineEvent.aggregate<{ _id: Types.ObjectId; at: Date }>([
     { $match: { buyerId: { $in: buyerIds }, kind: { $in: [TimelineKind.Call, TimelineKind.ConversationMessage] }, $or: [{ outcome: CallOutcome.Answered }, { kind: TimelineKind.ConversationMessage, direction: MessageDirection.Outbound, _id: { $nin: notSent } }] } },
     { $group: { _id: "$buyerId", at: { $min: "$occurredAt" } } },
-  ]);
+  ]).option({ batchSize: METRIC_LIMITS.readAtOnce });
   return new Map(rows.map((row) => [String(row._id), row.at]));
 };
 

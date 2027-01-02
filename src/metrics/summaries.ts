@@ -2,7 +2,7 @@ import { BaselineField } from "../metricBaseline/enum";
 import { BaselineMetrics } from "../metricBaseline/interface";
 import { TYPED_AS } from "./constants";
 import { MetricKey, RateStep } from "./enum";
-import { average, belongsTo, EVERYONE, factsIn, figure, median, rate, total, Whose } from "./figures";
+import { average, belongsTo, EVERYONE, factsIn, figure, median, rate, size, total, Whose } from "./figures";
 import { ICollectionsMetrics, IFact, IFigure, IRange, IRepFigures, ISalesMetrics } from "./interface";
 
 // The figures of one person, or of everyone, from facts already read. The
@@ -31,8 +31,6 @@ const beside = (key: MetricKey, shown: IFigure, typed: IPeriods["typed"], compar
 const allBeside = (figures: Partial<Record<MetricKey, IFigure>>, typed: IPeriods["typed"]) =>
   Object.fromEntries(Object.entries(figures).map(([key, shown]) => [key, beside(key as MetricKey, shown, typed)])) as Partial<Record<MetricKey, IFigure>>;
 
-const size = (facts: IFact[]) => facts.length;
-
 const reader = (everybodys: IFact[], whose: Whose, { range, earlier }: IPeriods) => {
   // Sorted by figure once: every figure below asks for its own.
   const isTheirs = belongsTo(whose);
@@ -44,11 +42,21 @@ const reader = (everybodys: IFact[], whose: Whose, { range, earlier }: IPeriods)
     else byMetric.set(fact.metric, [fact]);
   }
   const all = (key: MetricKey) => byMetric.get(key) ?? [];
-  const here = (key: MetricKey) => factsIn(all(key), key, range);
-  const before = (key: MetricKey) => (earlier ? factsIn(all(key), key, earlier) : undefined);
+  // Several figures ask for the same facts: each period's are picked out once.
+  const inPeriod = (period: IRange) => {
+    const picked = new Map<MetricKey, IFact[]>();
+    return (key: MetricKey) => {
+      const known = picked.get(key) ?? factsIn(all(key), key, period);
+      picked.set(key, known);
+      return known;
+    };
+  };
+  const here = inPeriod(range);
+  const then = earlier && inPeriod(earlier);
+  const before = (key: MetricKey) => then?.(key);
   const compare = (key: MetricKey, measure: (facts: IFact[]) => number | null) => {
-    const then = before(key);
-    return figure(measure(here(key)), then && measure(then));
+    const earlierFacts = before(key);
+    return figure(measure(here(key)), earlierFacts && measure(earlierFacts));
   };
   return { all, here, before, compare };
 };
@@ -126,7 +134,7 @@ export const collectionsSummary = (everybodys: IFact[], whose: Whose, periods: I
       [MetricKey.Overdue]: beside(MetricKey.Overdue, uncovered(MetricKey.Overdue, total), periods.typed, total(here(MetricKey.Overdue))),
       [MetricKey.PaidAfterReminder]: isCompared ? beside(MetricKey.PaidAfterReminder, compare(MetricKey.PaidAfterReminder, size), periods.typed) : answered,
     },
-    collectedCount: here(MetricKey.Collected).length,
+    collectedCount: size(here(MetricKey.Collected)),
     coveredMinor: total(covered),
     coveredSales: covered.length,
     reminders: { stillOpen: here(MetricKey.Reminded).filter((fact) => fact.isOpen && !paid.has(String(fact.buyerId))).length, isCompared },

@@ -22,6 +22,10 @@ export const METRIC_LIMITS = {
   // Under this many enquiries one person moves a rate too far (16 §4.7).
   enquiriesForARate: 20,
   rowsPerPage: 25,
+  // A figure's records come in one answer from the database. Left alone, it
+  // sends 101 and waits to be asked for the rest: one more trip for each read.
+  // (16 MB is still the most it sends at once.)
+  readAtOnce: 100_000,
   // Paid this many days after a reminder, the day after it being the first
   // (16 §6.5, the owner's answer 3).
   paidAfterReminderDays: 14,

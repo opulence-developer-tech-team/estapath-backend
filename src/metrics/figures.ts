@@ -11,6 +11,9 @@ export const belongsTo = (whose: Whose) => (fact: IFact) => whose === EVERYONE |
 
 export const factsIn = (facts: IFact[], metric: MetricKey, range: IRange) => facts.filter((fact) => fact.metric === metric && inRange(fact, range));
 
+// How many: a fact may stand for several.
+export const size = (facts: IFact[]) => facts.reduce((sum, fact) => sum + (fact.count ?? 1), 0);
+
 export const total = (facts: IFact[]) => facts.reduce((sum, fact) => sum + (fact.amountMinor ?? 0), 0);
 
 export const figure = (value: number | null, earlier?: number | null): IFigure =>
