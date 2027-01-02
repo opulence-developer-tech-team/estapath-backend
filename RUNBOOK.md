@@ -726,4 +726,4 @@ Design and every rule: [19 §D](docs/architecture/19-first-hour-design.md). What
     docker compose …     # the same command as in §3, development or production mode
   ```
 - **When somebody says it doesn't work:** the log has `Google's answer was refused:` and the name of the check, or that Google didn't answer. Never a value. `time` means this server's clock is wrong; `audience` means the client id isn't the one the button used.
-- **Google's G and its font** are files of ours (`public/assets/brand/google-g.png`, `public/assets/fonts/GoogleSans-button.woff2`, with its licence). The font has only the letters of the two labels: a new label needs a new file, and a test says so.
+- **Google's G and its font** are files of ours (`public/assets/brand/google-g.webp`, `public/assets/fonts/GoogleSans-button.woff2`, with its licence). The font has only the letters of the two labels: a new label needs a new file, and a test says so.

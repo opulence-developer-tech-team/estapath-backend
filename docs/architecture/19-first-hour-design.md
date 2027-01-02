@@ -554,6 +554,18 @@ Every create route needs an `Idempotency-Key`. Every signed-in route is tested f
 
 Setup's first step is server-first, like the other screens. **No existing limit goes up.** Sign-in is measured before and after in three phone runs; the button adds its words and the G, about 1 KB.
 
+**As built (2 January 2027).** Times on a phone on slow 3G, by the page's own clock:
+
+| Screen | Before Part 8.2 | First build | Now | Limit |
+| --- | --- | --- | --- | --- |
+| Sign in, usable | 5,183 ms | 5,441 ms | 5,349 ms | 5,500 ms |
+| Sign up, usable | 5,638 ms | 5,903 ms | 5,866 ms | 6,000 ms |
+
+- **The speed check failed, and found a real fault.** React asks for an ordinary picture before the scripts, and Google's G was 7 KB: about 260 ms on both pages. It now loads after the layout, from a lossless copy of 3.8 KB, pixel for pixel the same. What is left, about 200 ms, is the button: its picture, its font and its words, 10 KB and not the 1 KB guessed above.
+- **The check itself was not exact.** Playwright looks about every half second, so the same build gave 5,390 or 5,880 ms by chance. The moment is now noted by the page. **The limits went down**, by the same rule (the time before, plus 300): from 5,800 and 6,200 to 5,500 and 6,000.
+- **The other new screens**, medians of three runs, limit 6,200 ms: Setup 5,730; Home with the checklist 5,935; finishing with Google 6,184, which is close to it; Today under the tour 5,825. The tour comes after Today by design: its first button works at 6,304 ms.
+- Setup is measured at its first step. The other steps are the same page.
+
 ## G4. The rules and their tests
 
 | Rule | Proved by |
