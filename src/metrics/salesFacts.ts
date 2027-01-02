@@ -8,13 +8,12 @@ import { Sale } from "../sale/entity";
 import { METRIC_LIMITS } from "./constants";
 import { MetricKey } from "./enum";
 import { IFact, IMetricBuyer, IRange, WasRep } from "./interface";
+import { asLists } from "./lists";
 import { inRange, rangeIndex } from "./period";
 import { readRoles } from "./roles";
 import { enquiryRep, firstContact, firstHolder, isImported, Reached, readBuyersEverWith, readFirstContacts, readHolders, readNotSent, readReached, repAt } from "./story";
 
 const BUYER_FIELDS = "enquiredAt source importBatchId assignedUserId isDeleted";
-// An enquirer is neither imported nor deleted (enquiredIn).
-const ENQUIRER_FIELDS = "enquiredAt source assignedUserId";
 
 const ENQUIRY = [MetricKey.Enquiries];
 const CONTACT = [MetricKey.FirstContact, MetricKey.NotYetContacted, MetricKey.NotTimed];
@@ -58,6 +57,22 @@ export const countCompanyEnquiries = async (ranges: IRange[]): Promise<IFact[]> 
     await Buyer.aggregate<{ count: number; id: Types.ObjectId; at: Date }>([{ $match: enquiredIn(ranges) }, { $group: { _id: rangeIndex("$enquiredAt", ranges), count: { $sum: 1 }, id: { $min: "$_id" }, at: { $min: "$enquiredAt" } } }]).option({ withRemoved: true } as AggregateOptions)
   ).map(({ count, id, at }) => ({ metric: MetricKey.Enquiries, id, at, count }));
 
+interface IEnquirers {
+  _id: { source: BuyerSource; assignedUserId?: Types.ObjectId };
+  ids: Types.ObjectId[];
+  ats: Date[];
+}
+
+// Who enquired, with what the figures ask of them: an enquirer is neither
+// imported nor deleted.
+const readEnquirers = async (ranges: IRange[], buyerIds: Types.ObjectId[] | undefined, isCompany = false): Promise<IMetricBuyer[]> => {
+  const groups = await Buyer.aggregate<IEnquirers>([
+    { $match: { ...enquiredIn(ranges), ...(buyerIds && { _id: { $in: buyerIds } }) } },
+    asLists({ ids: "$_id", ats: "$enquiredAt" }, { source: "$source", ...(!isCompany && { assignedUserId: "$assignedUserId" }) }),
+  ]).option({ withRemoved: true } as AggregateOptions);
+  return groups.flatMap(({ _id: { source, assignedUserId }, ids, ats }) => ids.map((id, index) => ({ _id: id, enquiredAt: ats[index], source, assignedUserId })));
+};
+
 interface ISalesContext {
   timeZone: string;
   now: Date;
@@ -85,12 +100,11 @@ export const readSalesFacts = async (ranges: IRange[], wanted: readonly MetricKe
   const counts = (fact: IFact) => ranges.some((range) => inRange(fact, range));
   const everWith = userId ? await readBuyersEverWith(userId) : undefined;
   // One person's: among the buyers they ever had, or with their name on it.
-  const theirBuyers = everWith && { _id: { $in: everWith } };
   const theirVisits = everWith && { $or: [{ handledByUserId: userId }, { handledByUserId: { $exists: false }, buyerId: { $in: everWith } }] };
   const theirs = userId && { assignedUserId: userId };
 
   const [enquiries, reached, visits, sales, followUps, notSent, wasRep] = await Promise.all([
-    wants([...ENQUIRY, ...CONTACT]) ? Buyer.find({ ...enquiredIn([...ranges, ...charted]), ...theirBuyers }).setOptions({ withRemoved: true }).select(isCompany ? "enquiredAt source" : ENQUIRER_FIELDS).batchSize(METRIC_LIMITS.readAtOnce).lean<IMetricBuyer[]>() : [],
+    wants([...ENQUIRY, ...CONTACT]) ? readEnquirers([...ranges, ...charted], everWith, isCompany) : [],
     // Buyers who came to Qualified, or past it, in these periods: whether it
     // was the first time is settled below.
     wants([MetricKey.Qualified]) ? readReached(ranges, everWith) : [],

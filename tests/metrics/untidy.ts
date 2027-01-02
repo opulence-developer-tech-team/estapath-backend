@@ -60,6 +60,12 @@ export const makeUntidy = async (organizationId: Types.ObjectId, reps: Types.Obj
   await write("buyers", every(buyers, 14, 1).map((buyer) => [buyer, { $set: { assignedUserId: reps[buyers.indexOf(buyer) % reps.length] } }]));
   for (const buyer of every(buyers, 31, 7)) event(buyer, Assigned, after(at(buyer), 5 * DAY), { ...(buyer.assignedUserId ? { fromUserId: String(buyer.assignedUserId) } : {}) });
   await write("buyers", every(buyers, 31, 7).map((buyer) => [buyer, { $unset: { assignedUserId: 1 } }]));
+  // Given to somebody in the moment they were added, or before it, and added
+  // twice: the order of their events decides.
+  const given = (buyer: Row) => ({ ...(buyer.assignedUserId ? { fromUserId: String(buyer.assignedUserId) } : {}), toUserId: String(reps[buyers.indexOf(buyer) % reps.length]) });
+  for (const buyer of every(buyers, 67, 15)) event(buyer, Assigned, after(at(buyer), 0), given(buyer));
+  for (const buyer of every(buyers, 71, 16)) event(buyer, Assigned, after(at(buyer), -60 * MINUTE), given(buyer));
+  for (const buyer of every(buyers, 73, 17)) event(buyer, SystemEventType.BuyerCreated, after(at(buyer), 60 * MINUTE), { stage: BuyerStage.Contacted, assignedUserId: String(reps[buyers.indexOf(buyer) % reps.length]) });
   await db.collection("timelineevents").insertMany(events);
 
   // Removed, erased, imported, met at once, and from before histories were kept.
