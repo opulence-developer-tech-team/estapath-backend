@@ -2,7 +2,7 @@
 
 # PROGRESS
 
-## Current state (1 January 2027: Part 8.1 approved; Part 8.2 approved to build the same day, in progress; details below)
+## Current state (2 January 2027: Part 8.1 approved; Part 8.2 built, waiting for the owner's review and the Atlas check; details below)
 
 **Phase 1 (foundation and accounts) was approved on 4 December 2026**, including P1-FIX, P1-QA, P1-SEC, P1-QA2 and P1-UI parts 1 and 2 (last commits: backend `60e1bac`, frontend `9e140aa`).
 
@@ -670,7 +670,14 @@ The owner wrote `APPROVED: BUILD PHASE 8.2` on 1 January 2027, with answers to t
 | 6b | Nobody learns who has an account, and a code alone opens nothing (corrections 1 and 2). One test sends what a stranger might send, 11 sequences, to 7 kinds of email and compares everything a browser sees: on the old code 10 of its 12 tests failed. The one on whose password works: 19 of 28 failed. **A hole in the design, closed:** the password kept from a stranger's sign-up would have given them endless guesses at the real one (19 §D9). Backend 3,044 tests, 0 failed. No budget raised | Done |
 | 7 | The tour for an invited sales rep: four cards over Today, three for a rep who may not record payments; once per person on any device; again from More, "Show me around". Fetched after Today is shown. Backend 3,047 tests, 0 failed; 5 browser tests. Frontend `5d1a61d` | Done |
 | 8 | The first hour in the staff console: times only, from the activity log, 6 round trips as designed; a company our staff made starts when its owner accepts. 2 browser tests. Frontend `cdb620b`. **Found on the way, in slice 6b:** five sign-ups with one email at the same moment; each try saves one of them, and there were three tries, so one sometimes got a 503, an answer nobody else gets. The test ran one round and often passed; it now runs ten: 4 of 10 failed on the old code, and all passed three times on the new (backend `3f2f105`). Backend 3,063 tests, 0 failed | Done |
-| 9 | **Security review of everything in 8.2, by a fresh reviewer** (backend `e6cf127` to `7448768`, frontend `843a266` to `cdb620b`): three medium faults and three small ones, all fixed (19 §D9, "After the security review"). Nine tests, all nine failed on the old code. Three budgets raised for it, each with its reason beside it. Backend 3,072 tests, 0 failed. Backend `a9b4fd2`, frontend `87b9ad8`. **Found by the design shots:** long time zone names were cut on sign-up, one title on the Google page was wrong when a name is asked too (`5246ae9`), and the staff's list of companies broke words and let a badge touch a button on a tablet (`b58b6b0`). **Found by the speed check:** Google's G was asked for before the scripts, 260 ms on sign-in and sign-up on slow 3G; fixed, and the check made exact with lower limits (19 §G3) | In progress |
+| 9 | **Security review of everything in 8.2, by a fresh reviewer** (backend `e6cf127` to `7448768`, frontend `843a266` to `cdb620b`): three medium faults and three small ones, all fixed (19 §D9, "After the security review"). Nine tests, all nine failed on the old code. Three budgets raised for it, each with its reason beside it. Backend 3,072 tests, 0 failed. Backend `a9b4fd2`, frontend `87b9ad8`. **Found by the design shots:** long time zone names were cut on sign-up, one title on the Google page was wrong when a name is asked too (`5246ae9`), and the staff's list of companies broke words and let a badge touch a button on a tablet (`b58b6b0`). **Found by the speed check:** Google's G was asked for before the scripts, 260 ms on sign-in and sign-up on slow 3G; fixed, and the check made exact with lower limits (19 §G3) | Done, but for the Atlas check |
+
+**Verified on 2 January 2027**, all in [docs/qa/phase-8b-walkthrough.md](docs/qa/phase-8b-walkthrough.md):
+- Three full local passes from the reset: 895, 898 and 898 steps, 0 failed. Seeded money the same before and after each.
+- Sign-up to the first payment: 3 min 52 s on a phone, 3 min 34 s on a desktop, by a script at a person's typing speed.
+- Backend 3,072 tests, frontend 511 unit and 382 browser tests, 0 failed. Design shots 0 findings. Every screen within its speed limit ([10 §8.20](docs/architecture/10-first-load-speed.md)).
+- **Open:** the Atlas check, which waits for the owner (the role line, then the indexes); and the large-company speed check, which failed three times on a tired Mac, on the old code too.
+- **Not proved:** the real Google, a real person at a desk, Google from a phone's home screen, what WhatsApp shows, sign-up's time on a far database.
 
 ## Part 8.2, Stage 1: the design of a new company's first hour (1 January 2027, approved the same day)
 
@@ -1416,7 +1423,7 @@ The owner's own commit 7c151e1 ("logo") tracks `src/assets/drafts/` (two draft P
 
 ## Next
 
-1. Build and verify Part 8.2 ([19-first-hour-design.md](docs/architecture/19-first-hour-design.md)), then stop for the owner's review. Part 8.3 (PROJECT_SPEC §13) has its own prompt and review; nothing of it is started.
+1. The owner's review of Part 8.2 ([19-first-hour-design.md](docs/architecture/19-first-hour-design.md)), and its Atlas check once the role and the indexes are done. Part 8.3 (PROJECT_SPEC §13) has its own prompt and review; nothing of it is started.
 2. Later items: editing the outcome of an inspection already completed (doc 13 §8, §11 answer 3).
 3. ~~Part 8.1: load the receipt-reading card on the buyer's page when it is tapped (doc 10 §8.16).~~ Done in Part 8.1 (doc 18 §A3).
 4. Part 8.3: confirm the proxy hops on staging for web and API (doc 10 §8.11 A), the production Atlas checklist ([12-atlas-least-privilege.md](docs/architecture/12-atlas-least-privilege.md) §8), CI, staging, backups with a tested restore, a load test on staging, live error alerts to the owner, and the independent human security review before any real customer's data goes in (PROJECT_SPEC §13, "Phase 8: CI, staging, security and database users").

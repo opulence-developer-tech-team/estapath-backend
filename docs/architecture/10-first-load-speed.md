@@ -762,3 +762,82 @@ The menu works about 90 ms sooner. "A sale" is 200 ms later in its own controls.
 | Buyers list | 159 → 182 | 186 → 185 | 417 → 422 |
 | A sale | 206 → 186 | 191 → 168 | 402 → 385 |
 | Collections | 144 → 152 | 173 → 172 | 392 → 396 |
+
+### 8.20 Part 8.2's speed (2 January 2027)
+
+Production mode through the proxy, local database. Phone 390×844 on slow 3G, first visit, three runs (`p82-final-phone`); desktop, one run (`p82-final-desktop`). The Mac's load was 1.4 to 4.9. All in ms. Measured on frontend `b58b6b0`; the one app change after it is Google's G, on the signed-out pages only.
+
+| Screen | Phone: content, slowest run | Phone: usable, median | Limit | Desktop: content | Desktop: usable |
+| --- | --- | --- | --- | --- | --- |
+| Dashboard | 2,369 | 5,872 | 6,200 | 150 | 427 |
+| Buyers list | 2,381 | 5,899 | 6,100 | 189 | 392 |
+| A buyer | 2,346 | 5,996 | 6,400 | 367 | 429 |
+| A sale | 2,351 | 5,838 | 6,000 | 150 | 430 |
+| Payments | 2,341 | 5,786 | 6,100 | 135 | 394 |
+| Collections | 2,348 | 5,661 | 6,000 | 169 | 408 |
+| Daily list | 2,338 | 5,954 | 6,300 | 120 | 401 |
+| Performance | 2,325 | 5,825 | 6,200 | 148 | 414 |
+| Performance: Collections | 2,341 | 5,795 | 6,100 | 173 | 427 |
+| Performance: Reps | 2,328 | 5,843 | 6,300 | 394 | 432 |
+| Performance: Sources | 2,339 | 5,854 | 6,100 | 226 | 417 |
+| Performance: AI | 2,350 | 5,815 | 6,200 | 160 | 423 |
+| Behind a figure | 2,344 | 5,820 | 6,000 | 140 | 401 |
+| My figures | 2,338 | 5,788 | 6,100 | 323 | 418 |
+| Receipt for the buyer | 2,360 | 5,826 | 6,200 | 121 | 391 |
+| A statement | 2,347 | 5,803 | 6,200 | 199 | 424 |
+| Group days | 2,340 | 5,654 | 5,900 | 122 | 360 |
+| A group day | 2,342 | 5,695 | 6,000 | 161 | 440 |
+| Chat review | 2,340 | 5,885 | 6,000 | 125 | 374 |
+| Imported messages | 2,347 | 5,702 | 5,900 | 138 | 404 |
+| Estate page (public) | 547 | – | – | 131 | – |
+| **Setup** (first step) | 2,326 | 5,730 | 6,200 | 165 | 453 |
+| **Home with the checklist** | 2,345 | 5,935 | 6,200 | 119 | 390 |
+| **Finishing with Google** | 533 | 6,184 | 6,200 | 100 | 125 |
+| **Today under the tour** | 2,356 | 5,825 | 6,200 | 106 | 113 |
+| **Sign in** | 545 | 5,349 | 5,500 | – | 135 |
+| **Sign up** | 2,361 | 5,866 | 6,000 | – | 143 |
+
+- **No limit was raised.** Sign in and sign up were lowered, from 5,800 and 6,200.
+- **Some old screens are later than in §8.19, by up to about 190 ms** (Buyers list 5,708 → 5,899, Chat review 5,696 → 5,885); others are the same or earlier. Each sends 1 to 5 KB more script, which explains about 20 to 100 ms. The rest isn't explained; the two days' loads differ.
+- **On 4G,** content took 537 to 574 ms and usable 1,302 to 1,366.
+- **A tap from another screen:** "A buyer" took 1,609 ms, marked slow. It was 1,655 in §8.19, so it isn't new. The cause isn't known.
+- **The first signed-out check failed** (6,023 and 6,398 against 5,800 and 6,200). Cause and fix: 19 §G3.
+
+**The API.** From the request log of the two production passes (10,049 reads and 2,665 writes, health checks left out), 95th percentile in ms, phone pass and desktop pass:
+
+| What | Phone pass | Desktop pass |
+| --- | --- | --- |
+| All reads | 47 | 83 |
+| All writes | 336 | 372 |
+| `GET /setup` | 36 | 41 |
+| `PATCH /setup` | 22 | 21 |
+| `POST /units/many` | 123 (2 requests) | 89 (4 requests) |
+| `PATCH /units/prices` | 29 (1 request) | 60 (1 request) |
+| `GET /metrics/collections` | 131 | **370** |
+| `GET /auth/google/return` | 92 | 104 |
+| `POST /auth/google/finish` | 295 | 279 |
+| `POST /auth/login` | 310 | 372 |
+| `POST /auth/verify-email` | 418 | 414 |
+| `POST /auth/sign-up` | **1,017** | **1,020** |
+
+- **Collections was over its 300 on the desktop pass,** with the walkthrough's browser working on the same Mac. Alone it took 157 to 324 in the check below.
+- **Sign-up is over the 1 second for writes, on purpose:** its smallest answer time is 1 second, so its time tells nobody who has an account (19 §D9). `verify-email`, a new code and the two reset routes wait 0.4 seconds for the same reason.
+
+**The large-company check (`npm run test:speed`) failed three times on 2 January, so it isn't proved for this part.** Limit 300 ms at the 95th percentile, 100 requests to each route:
+
+| Run | Routes at 300 ms or more (median) |
+| --- | --- |
+| First, 08:23 | Reps, a year: 305 (229) |
+| The recheck, 08:44, started with about 9 GB of disk free, against the 10 GB rule | Sales, a year: 496 (204). Collections, a year: 324 (202). Reps, a year: 446 (254). A rep's Collections, a year: 300 (212) |
+| Once more, 09:00, on a calmer Mac | A rep's Collections, a year: 336 (229) |
+
+- **Every route was under 300 in at least one run, but no run had them all under.** A different route was over each time.
+- **Part 8.2 didn't make them slower.** It changed no code of theirs, and Reps for a year was timed by turns on the code of today and of before this part (`e6cf127`), 95th percentile:
+
+| Order | Before this part | Today's |
+| --- | --- | --- |
+| Old code first | 329, 291 | 312, 341 |
+| Today's first | 257, 291, 303 | 248, 278, 278 |
+
+- **The code of 27 December (`2dd4461`), which measured 246 that day, took 326 and 383 today** (today's beside it: 380 and 714). So the Mac explains it: 8 GB of memory with 5 to 6.5 GB moved to disk, and on battery.
+- **Still to do:** one run after restarting the Mac, on its charger, with nothing else open. If it fails then, these routes need work.

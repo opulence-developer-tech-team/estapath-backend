@@ -23,6 +23,7 @@ The whole design is fixed now; each phase creates only its own models, and later
 | 7 Dashboard | `MetricBaseline` | — |
 | 7b Receipts and group days | `IssuedReceipt`, `IssuedReceiptParty`, `InspectionDay` | `Inspection.inspectionDayId`, `.isOnDay`, `.guests`, `.arrivedUnbooked`, `.mark`; `TimelineEvent.issuedReceiptId`, `.inspectionDayId`, `.dayVersion`; `Organization.settings.address`, `.registrationNumber`, `.logoFileId` |
 | 8.1 Ready for real companies | `BuyerRemoval` | `Buyer.removedAt`; `ImportBatch.filesPurgedAt`, `.namesPurgedAt`; `StoredFile.buyerRemovedAt` (all optional, no migration needed) |
+| 8.2 A new company's first hour | `GoogleSignIn` (platform-level, expires by itself) | `Organization.setup`; `User.googleSub`, `.googleEmail`, `.googleJoinedAt`, `.signUpBrowserHash`, `.signUpAgain`, `.accountNoticeSentAt`, `.tourWaiting`, `.checklistHiddenAt`; `User.passwordHash` no longer required (all optional, no migration needed) |
 | 9 WhatsApp & Meta Lead Ads | `ChannelConnection`, `LeadSourceConnection`, `WebhookEvent`, `MessageTemplate`, `OutboundMessage`, `MessageRate`, `MessageCostEntry`, `ConsentEvent`; `TimelineEvent` kind `lead_submission` | `BuyerContact.lastInboundAt` |
 | 10 Mode B | `Handover`, `QualificationRuleSet` | `Estate.modeB`, `Campaign.modeB`, `Buyer.qualification` |
 | 11 More channels | `ContactMergeSuggestion`, `BuyerMerge` | `Buyer.mergedIntoBuyerId`, `Buyer.mergedBuyerIds` |
@@ -102,6 +103,7 @@ Platform-level collections (`Organization`, `Session`, `PlatformAdmin`, `AuditEv
 | settings.leadAssignment | enum | `campaign_then_round_robin` (default), `owner_only` |
 | settings.hiddenSources | [enum BuyerSource] | max 15 |
 | currencyLockedAt | Date | (P4) set once, at the first sale |
+| setup | { startedAt, skipped[], finishedAt } | A new company's first hour (19 §G1). Only on companies made since Part 8.2; an older one has none at all |
 | suspendedAt, suspendedReason | Date, String | |
 | teamVersion | Number | default 0; the team lock. Every team change (role, deactivation, invitation acceptance) increments it first inside its transaction, so two concurrent changes conflict and one retries; the "at least one active Owner/Admin" rule cannot be raced |
 
@@ -115,7 +117,7 @@ Indexes: `{ status: 1, createdAt: -1 }` (platform list). Deletion: *Deactivate* 
 | firstName, lastName | String | required, trim, 1–60 |
 | email | String | required, lowercase, trim, valid email, **unique** (Q13) |
 | phoneE164 | String | optional |
-| passwordHash | String | required (bcrypt, 12 rounds), `select: false` |
+| passwordHash | String | bcrypt, 12 rounds, `select: false`. Not required since Part 8.2: a person who came by Google has none until they set one (19 §D6) |
 | role | enum `Role` | `owner_admin`, `sales_rep` |
 | permissions | [enum `Permission`] | `record_payments`, `verify_payments`, `export_data`; max 10; ignored for `owner_admin` (has all) |
 | status | enum `UserStatus` | `pending_verification`, `active`, `deactivated` |
@@ -152,6 +154,12 @@ Indexes: `{ email: 1 }` unique; `{ organizationId: 1, status: 1, role: 1 }` (tea
 | revokedAt, revokedReason | Date, enum `logout`, `logout_all`, `reuse_detected`, `user_deactivated`, `password_reset`, `google_taken_off` | |
 
 Indexes: `{ refreshTokenHash: 1 }` unique; `{ previousRefreshTokenHash: 1 }` sparse; `{ principalId: 1, revokedAt: 1 }`; TTL on `expiresAt`. Deletion: *TTL*.
+
+### GoogleSignIn — **platform**, expires by itself (Part 8.2)
+
+One trip to Google and back. It exists before any organisation is known. Fields and reasons: 19 §D2 and §G1.
+- It holds the handle's fingerprint, `state`, `nonce`, the PKCE secret, what it is for and the page asked for; after the return, the proved Google account while the person finishes. The page is sent only what it must show.
+- Gone after 10 minutes, or 30 while the person is finishing. Indexes: `{ handleHash }` unique, `{ expiresAt }` TTL.
 
 ### Invitation
 

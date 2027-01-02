@@ -459,6 +459,7 @@ The final list, with what each one proved before and after, goes in the report.
 - **Typing: 400 ms a letter,** which is 30 words a minute. A study of 37,370 people measured 36 on phones ([Aalto University](https://userinterfaces.aalto.fi/typing37k/), read 1 January 2027); they were mostly young and copying easy sentences, so we go slower. **Plus** 1.35 seconds to find each field or button (the usual figure for getting ready to act), 3 seconds to look at each new screen, and 15 seconds to open the email with the code.
 - **The same figures were used for A1,** so before and after can be compared.
 - **Pass: under 1 hour,** set by you. I expect about 5 minutes, because the script never has to look anything up. That is why it isn't the proof.
+- **Measured on 2 January 2027:** 3 min 52 s on a phone on slow 3G and 3 min 34 s on a desktop, 27 fields ([step by step](../qa/phase-8b-walkthrough.md)).
 
 ## F2. In the app
 

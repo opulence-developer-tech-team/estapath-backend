@@ -106,3 +106,13 @@ The three mandatory questions from Section 0:
 | Q48 | Anonymising personal data on immutable payments | Personal details (sender name, bank, receipt file reference) sit in `PaymentParty`, which anonymisation may overwrite; the payment itself stays immutable |
 | Q49 | Imported chat files | Original files deleted 30 days after the import is reviewed; parsed messages kept on the buyer's timeline |
 | Q50 | Data hosting region | One region per deployment, set by configuration (Atlas cluster and bucket); documented in RUNBOOK.md |
+
+## G. Part 8.2, answered by the owner (1 January 2027)
+
+The detail is in [19-first-hour-design.md](19-first-hour-design.md), G7 and G8.
+
+| Question | Answer |
+| --- | --- |
+| Should sign-up stop telling whether an email has an account? | Yes, and so must every other public sign-in route (19 §D9) |
+| Changing the price of many plots at once? | Yes, kept small: only the price, at most 500, all or none (19 §A4) |
+| Who is the real person to time? | Somebody in a developer's office who has never seen Estapath. The owner finds them before launch |

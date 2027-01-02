@@ -73,7 +73,11 @@ estapath-backend/
     │   └── sync_indexes.ts
     │
     │   ── modules (each: router, controller, service, validator, entity, interface, enum[, constants]) ──
-    ├── auth/                 (P1) sign-up, verify email, login, refresh, logout, password reset
+    ├── auth/                 (P1) sign-up, verify email, login, refresh, logout, password reset; signUpBrowser.ts: the
+    │                              cookie of the browser that signed up (P8.2)
+    ├── googleSignIn/         (P8.2, design in 19-first-hour-design.md) client.ts (Google's answer and every check on
+    │                              it), service.ts (the start and the return), finish.ts (the finishing page)
+    ├── setup/                (P8.2) a new company's steps and checklist, worked out from its records
     ├── organization/         (P1) organisation settings, market defaults
     ├── user/                 (P1) team, roles, permissions, deactivate
     ├── session/              (P1)
