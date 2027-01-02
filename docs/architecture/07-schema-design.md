@@ -56,7 +56,7 @@ The whole design is fixed now; each phase creates only its own models, and later
 | `UnscopedReason` | Phase | Where | Query |
 | --- | --- | --- | --- |
 | `login_by_email` | 1 | `authService.login` | `User.findOne({ email })` |
-| `email_uniqueness_check` | 1 | sign-up, invite | `User.exists({ email })` (Q13: email is globally unique) |
+| `email_uniqueness_check` | 1 | sign-up, invite, accept | `User.exists` or `findOne` by `{ email }` (Q13: email is globally unique) |
 | `email_verification_lookup` | 1 | `authService.verifyEmail`, resend | `User.findOne({ email })` |
 | `password_reset_lookup` | 1 | `authService.requestPasswordReset`, `resetPassword` | `User.findOne({ email })` |
 | `invitation_acceptance` | 1 | `invitationService.accept`, `getByToken` | `Invitation.findOne({ tokenHash })` |
@@ -177,7 +177,7 @@ One trip to Google and back. It exists before any organisation is known. Fields 
 | acceptedAt, acceptedUserId | Date, ObjectId → User | |
 | revokedAt, revokedBy | | |
 
-Rule (correction 9): inviting an email that already belongs to any user, in any organisation, is refused with 409 "This email already has an Estapath account" (`email_uniqueness_check`). Accepting re-checks it inside the transaction (the unique index on `User.email` is the final guard).
+Rule (correction 9): inviting an email that already has a finished account, in any organisation, is refused with 409 "This email already has an Estapath account" (`email_uniqueness_check`). A sign-up nobody finished is no account: it can be invited, and accepting removes it (19 §D9). Accepting re-checks it inside the transaction (the unique index on `User.email` is the final guard).
 
 Indexes: `{ tokenHash: 1 }` unique; `{ organizationId: 1, email: 1 }` unique partial `{ status: "pending" }`; `{ organizationId: 1, status: 1, createdAt: -1 }`. Deletion: *Never* (status).
 
@@ -656,7 +656,7 @@ Each line is one `transactionUtil.run` call; every one also writes its `AuditEve
 | --- | --- |
 | Sign-up | Organization + User (+ AuditEvent) |
 | Invite user | email uniqueness check + Invitation |
-| Accept invitation | Invitation status + User + Session |
+| Accept invitation | Invitation status + User + Session; the unfinished sign-up with that email, if there is one, is removed (19 §D9) |
 | Change role / deactivate user | User + revoke Sessions |
 | Approve property info | PropertyInfoVersion status |
 | Create buyer / move stage / assign / toggle switch | Buyer + BuyerContact + TimelineEvent(system) (+ BuyerAttribution) |

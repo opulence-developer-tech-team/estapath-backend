@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { CustomRequest, IQueryId } from "../utils/interface";
 import { ActorType, CookieName, MessageResponse, RequestSource } from "../utils/enum";
-import { AppError } from "../utils/error";
+import { AppError, isDuplicateKeyError } from "../utils/error";
 import { utils } from "../utils";
 import { authUtil } from "../utils/auth";
 import { requestContext } from "../utils/requestContext";
@@ -21,6 +21,8 @@ import { authService } from "../auth/service";
 import { SessionPrincipalType } from "../session/enum";
 import { auditEventService } from "../auditEvent/service";
 import { AuditAction, AuditEntity } from "../auditEvent/enum";
+import { unverifiedAccountService } from "../unverifiedAccount/service";
+import { UnverifiedRemovalReason } from "../unverifiedAccount/enum";
 
 // Opened by somebody who already has their own company (19 §D4, row 8).
 const cantBeUsed = (organizationName = "the company") => `This email already has its own Estapath account, so the invitation can't be used. Ask ${organizationName} to invite another email.`;
@@ -32,8 +34,9 @@ class InvitationController {
     const body: ICreateInvitationInput = req.body;
     const inviter = req.user!;
 
-    // Email is globally unique (Q13, correction 9).
-    if (await userService.emailExists(body.email)) {
+    // Email is globally unique (Q13, correction 9). An unfinished sign-up is no
+    // account; it stays until the invitation is accepted (19 §D9).
+    if (await userService.hasAccount(body.email)) {
       throw new AppError(409, EMAIL_TAKEN);
     }
     if (await invitationService.findPendingByEmail(body.email)) {
@@ -148,7 +151,7 @@ class InvitationController {
     }
 
     // Only the link's holder reads this, and the link came to that email.
-    const [organization, taken] = await Promise.all([organizationService.findById(invitation.organizationId), accepted ? false : userService.emailExists(invitation.email)]);
+    const [organization, taken] = await Promise.all([organizationService.findById(invitation.organizationId), accepted ? false : userService.hasAccount(invitation.email)]);
     if (taken) throw new AppError(409, cantBeUsed(organization?.name));
     const data: IInvitationPreview = {
       email: invitation.email,
@@ -186,11 +189,14 @@ class InvitationController {
     const passwordHash = await authUtil.hashPassword(body.password);
 
     return requestContext.runInOrganization(invitation.organizationId, async () => {
-      const user = await transactionUtil.run(async (session) => {
+      const join = () => transactionUtil.run(async (session) => {
         await organizationService.bumpTeamVersion(invitation.organizationId, session);
         // Checked again inside the transaction; the unique index on
-        // User.email is the final guard.
-        if (await userService.emailExists(invitation.email, session)) {
+        // User.email is the final guard. The link proves the inbox, so a
+        // sign-up nobody finished gives way, with its password and code. The
+        // removal itself asks that it is still unfinished (19 §D9).
+        const existing = await userService.findForInvitation(invitation.email, session);
+        if (existing && !(userService.isUnfinished(existing) && (await unverifiedAccountService.remove(existing, UnverifiedRemovalReason.TakenOver, session)))) {
           throw new AppError(409, cantBeUsed(organization.name));
         }
 
@@ -227,6 +233,12 @@ class InvitationController {
           session
         );
         return created;
+      });
+      // Somebody signed up with the email in the same moment: once more, now
+      // that their sign-up can be seen.
+      const user = await join().catch((error) => {
+        if (!isDuplicateKeyError(error)) throw error;
+        return join();
       });
 
       await authService.startSession(req, res, SessionPrincipalType.User, user._id, user.organizationId);

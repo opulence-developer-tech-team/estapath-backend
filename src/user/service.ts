@@ -69,6 +69,18 @@ class UserService {
     return Boolean(found);
   }
 
+  // Has this email a finished account, of any kind? A sign-up nobody finished
+  // is none (19 §D9): it can't stand in the way of an invitation.
+  public async hasAccount(email: string) {
+    const found = await User.exists({ email, $or: [{ emailVerified: true }, { status: { $ne: UserStatus.PendingVerification } }] }).setOptions({ unscoped: UnscopedReason.EmailUniquenessCheck });
+    return Boolean(found);
+  }
+
+  // Who has this email, for the person accepting its invitation.
+  public async findForInvitation(email: string, session: ClientSession) {
+    return User.findOne({ email }).setOptions({ unscoped: UnscopedReason.EmailUniquenessCheck }).session(session);
+  }
+
   // Who has this email, for a new sign-up with it.
   public async findForSignUp(email: string) {
     return User.findOne({ email })

@@ -376,6 +376,19 @@ All of them are under today's limits: one in 30 seconds, and ten requests in 15 
 - A stranger can do this to you too, before you type your code. They gain nothing: your browser is then not the one that signed up last, so you are asked for a password, and you end with one you chose.
 - **So in every order of events, whoever owns the inbox ends with a password they chose.**
 
+**An invitation and an unfinished sign-up with the same email (added 2 January 2027, found by the owner's reviewer).** An unfinished sign-up is no account, but it blocked invitations both ways: the link answered "This email already has its own Estapath account", and an Owner couldn't invite the email at all. Both were untrue, for up to 7 days, and a stranger could start it again. Now whoever opens the inbox wins here too:
+
+| What happens | What the rule is |
+| --- | --- |
+| An Owner, or our staff making a company, invites an email whose only account is an unfinished sign-up | The invitation is sent. **Inviting removes nothing** |
+| The link is opened | Its page, as for anybody |
+| It is accepted | The unfinished person, their company, password and code are removed, and the person is made in the inviting company, **in one transaction**, by the same guarded removal as row 9. The old password gets "Email or password is incorrect", and the old code nothing |
+| The sign-up was verified a moment before | It stays, and the link says the sentence of row 8 |
+| Somebody signs up with the email again in the same moment | Accepting is tried once more, and removes that one too |
+| A finished account of any kind, deactivated too | 409, as before |
+
+Tests: `inviteUnfinished.test.ts`; walkthrough scenario 114.
+
 **Whose password works (correction 2).** The code proves the inbox. It doesn't prove who chose the password. So the email is verified only when the code comes with one of these:
 
 | Proof | How the API knows |

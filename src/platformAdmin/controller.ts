@@ -180,7 +180,7 @@ class PlatformAdminController {
     const market = marketConfig.get(body.country)!;
     const admin = req.platformAdmin!;
 
-    if (await userService.emailExists(body.ownerEmail)) {
+    if (await userService.hasAccount(body.ownerEmail)) {
       throw new AppError(409, "This email already has an Estapath account.");
     }
 
